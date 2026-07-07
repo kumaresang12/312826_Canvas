@@ -1,13 +1,11 @@
 {
-  "font-family": {
-    "font-family-display": {
-      "$type": "string",
-      "$value": "Inter"
-    },
-    "font-family-body": {
-      "$type": "string",
-      "$value": "Inter"
-    }
+  "font-family-display": {
+    "$type": "string",
+    "$value": "Inter"
+  },
+  "font-family-body": {
+    "$type": "string",
+    "$value": "Inter"
   },
   "font-weight": {
     "regular": {
@@ -45,94 +43,94 @@
   },
   "font-size": {
     "text-xs": {
-      "$type": "number",
-      "$value": 12
+      "$type": "dimension",
+      "$value": "12px"
     },
     "text-sm": {
-      "$type": "number",
-      "$value": 14
+      "$type": "dimension",
+      "$value": "14px"
     },
     "text-md": {
-      "$type": "number",
-      "$value": 16
+      "$type": "dimension",
+      "$value": "16px"
     },
     "text-lg": {
-      "$type": "number",
-      "$value": 18
+      "$type": "dimension",
+      "$value": "18px"
     },
     "text-xl": {
-      "$type": "number",
-      "$value": 20
+      "$type": "dimension",
+      "$value": "20px"
     },
     "display-xs": {
-      "$type": "number",
-      "$value": 24
+      "$type": "dimension",
+      "$value": "24px"
     },
     "display-sm": {
-      "$type": "number",
-      "$value": 30
+      "$type": "dimension",
+      "$value": "30px"
     },
     "display-md": {
-      "$type": "number",
-      "$value": 36
+      "$type": "dimension",
+      "$value": "36px"
     },
     "display-lg": {
-      "$type": "number",
-      "$value": 48
+      "$type": "dimension",
+      "$value": "48px"
     },
     "display-xl": {
-      "$type": "number",
-      "$value": 60
+      "$type": "dimension",
+      "$value": "60px"
     },
     "display-2xl": {
-      "$type": "number",
-      "$value": 78
+      "$type": "dimension",
+      "$value": "78px"
     }
   },
   "line-height": {
     "text-xs": {
-      "$type": "number",
-      "$value": 18
+      "$type": "dimension",
+      "$value": "18px"
     },
     "text-sm": {
-      "$type": "number",
-      "$value": 20
+      "$type": "dimension",
+      "$value": "20px"
     },
     "text-md": {
-      "$type": "number",
-      "$value": 24
+      "$type": "dimension",
+      "$value": "24px"
     },
     "text-lg": {
-      "$type": "number",
-      "$value": 28
+      "$type": "dimension",
+      "$value": "28px"
     },
     "text-xl": {
-      "$type": "number",
-      "$value": 30
+      "$type": "dimension",
+      "$value": "30px"
     },
     "display-xs": {
-      "$type": "number",
-      "$value": 32
+      "$type": "dimension",
+      "$value": "32px"
     },
     "display-sm": {
-      "$type": "number",
-      "$value": 38
+      "$type": "dimension",
+      "$value": "38px"
     },
     "display-md": {
-      "$type": "number",
-      "$value": 44
+      "$type": "dimension",
+      "$value": "44px"
     },
     "display-lg": {
-      "$type": "number",
-      "$value": 60
+      "$type": "dimension",
+      "$value": "60px"
     },
     "display-xl": {
-      "$type": "number",
-      "$value": 72
+      "$type": "dimension",
+      "$value": "72px"
     },
     "display-2xl": {
-      "$type": "number",
-      "$value": 98
+      "$type": "dimension",
+      "$value": "98px"
     }
   }
 }

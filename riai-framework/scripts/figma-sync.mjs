@@ -114,6 +114,7 @@ function normalizeSegment(s) {
     .replace(/\s*\([^)]*\)\s*/g, (m) => `-${m.replace(/[()]/g, '').trim()}-`) // inline (hint) → -hint-
     .trim()
     .toLowerCase()
+    .replace(/[^a-z0-9_\s-]/g, '') // strip chars that aren't valid CSS ident (>, <, =, etc.)
     .replace(/\s+/g, '-')  // spaces → hyphens
     .replace(/-+/g, '-')   // collapse multiple hyphens
     .replace(/^-|-$/g, ''); // trim leading/trailing hyphens
@@ -123,11 +124,13 @@ function normalizeSegment(s) {
 
 /**
  * Convert a Figma variable name (slash-separated) to normalized path parts.
- * "Colors/Brand/400" → ["color", "brand", "400"]
- * "text-primary (900)" → ["text-primary"]  (no slash = single segment)
+ * "Colors/Text/text-primary (900)" → ["color","text-primary"]  (org group collapsed)
+ * "Colors/Brand/400"               → ["color","brand","400"]
+ * "text-primary (900)"             → ["text-primary"]  (no slash = single segment)
  */
 function varNameToParts(name) {
-  return name.split('/').map(normalizeSegment).filter(Boolean);
+  const raw = name.split('/').map(normalizeSegment).filter(Boolean);
+  return collapseRedundantGroups(raw);
 }
 
 /**
@@ -145,7 +148,48 @@ function slug(s) {
 
 /** True for collections whose FLOAT variables represent CSS pixel values */
 function isDimensionCollection(collectionName) {
-  return /radius|spacing|width|container/i.test(collectionName);
+  return /radius|spacing|width|container|typograph/i.test(collectionName);
+}
+
+/**
+ * Collapse intermediate Figma organization groups that are redundant because
+ * the leaf name already embeds the same prefix.
+ *
+ * Figma designers put variables like "text-primary" under a "Text" folder for
+ * visual grouping — but that "Text" segment shouldn't appear in the CSS var name
+ * alongside the leaf that already starts with "text-". Same for Border/border-*,
+ * Background/bg-*, Foreground/fg-*, FontFamily/font-family-* etc.
+ *
+ * Examples:
+ *   ["color","text","text-primary"]       → ["color","text-primary"]
+ *   ["color","border","border-primary"]   → ["color","border-primary"]
+ *   ["color","background","bg-primary"]   → ["color","bg-primary"]
+ *   ["color","foreground","fg-primary"]   → ["color","fg-primary"]
+ *   ["font-family","font-family-body"]    → ["font-family-body"]
+ *   ["color","brand","400"]               → ["color","brand","400"]   (no collapse)
+ */
+const GROUP_ABBREVIATIONS = {
+  background: 'bg',
+  foreground: 'fg',
+  component: 'comp',
+};
+
+function collapseRedundantGroups(parts) {
+  const result = [];
+  for (let i = 0; i < parts.length; i++) {
+    const cur = parts[i];
+    const next = parts[i + 1];
+    if (next) {
+      const abbrev = GROUP_ABBREVIATIONS[cur] ?? cur;
+      const nextIsPrefixed =
+        next === cur || next === abbrev ||
+        next.startsWith(cur + '-') || next.startsWith(cur + '_') ||
+        next.startsWith(abbrev + '-') || next.startsWith(abbrev + '_');
+      if (nextIsPrefixed) continue; // drop this organizational group
+    }
+    result.push(cur);
+  }
+  return result;
 }
 
 /**

@@ -37,18 +37,38 @@ const OUT = 'src/styles/generated/';
 register(StyleDictionary);
 
 // ─── Custom name transform ──────────────────────────────────────────────────
-// Reproduces our existing CSS custom-property names exactly, so no component
-// CSS has to change. Token `path` already encodes the name segments; we just
-// join them — preserving underscores (text-secondary_hover) which lodash-based
-// kebab transforms would mangle — with one special case for paired line-heights
-// (Tailwind v4's `--text-xs--line-height` convention).
+// Tailwind v4 convention: `--text-xs` / `--text-xs--line-height`.
+// Figma exports font-size and line-height with an extra `text-` group prefix
+// (font-size.text-xs, line-height.text-xs) — strip it so we get clean names.
 StyleDictionary.registerTransform({
   name: 'name/riai',
   type: 'name',
   transform: (token) => {
     const p = token.path;
-    if (p[0] === 'line-height') return `text-${p.slice(1).join('-')}--line-height`;
+    // font-size.text-xs → --text-xs  |  font-size.display-xs → --text-display-xs
+    if (p[0] === 'font-size') return `text-${p.slice(1).join('-').replace(/^text-/, '')}`;
+    // line-height.text-xs → --text-xs--line-height
+    if (p[0] === 'line-height') return `text-${p.slice(1).join('-').replace(/^text-/, '')}--line-height`;
     return p.join('-');
+  },
+});
+
+// ─── Font-weight numeric transform ──────────────────────────────────────────
+// Figma exports font-weight as named strings ("Semibold"). CSS needs numerics.
+const WEIGHT_MAP = {
+  thin: '100', extralight: '200', light: '300',
+  regular: '400', normal: '400',
+  medium: '500', semibold: '600', bold: '700',
+  extrabold: '800', heavy: '800', black: '900',
+};
+StyleDictionary.registerTransform({
+  name: 'fontWeight/numeric',
+  type: 'value',
+  filter: (token) => token.path[0] === 'font-weight',
+  transform: (token) => {
+    const raw = String(token.$value ?? token.value);
+    const key = raw.toLowerCase().replace(/\s+italic$/, '').trim();
+    return WEIGHT_MAP[key] ?? raw;
   },
 });
 
@@ -106,7 +126,7 @@ const TARGETS = [
   { sources: ['spacing.json'],    selector: ':root', out: 'spacing.css' },
   { sources: ['widths.json'],     selector: ':root', out: 'widths.css' },
   { sources: ['containers.json'], selector: ':root', out: 'containers.css' },
-  { sources: ['typography.json'], selector: ':root', out: 'typography.css' },
+  { sources: ['typography.json'], selector: ':root', typography: true, out: 'typography.css' },
 
   // Gradient paint styles — only present after `pnpm figma:sync` has run and
   // found GRADIENT_LINEAR fills in the Figma file. Stop colors are token refs
@@ -119,7 +139,10 @@ const TARGETS = [
 
 function configFor(target) {
   const onlyPath = target.only ? join(TOKENS, target.only) : null;
-  const extraTransforms = target.gradient ? ['gradient/css-vars'] : [];
+  const extraTransforms = [
+    ...(target.gradient ? ['gradient/css-vars'] : []),
+    ...(target.typography ? ['fontWeight/numeric'] : []),
+  ];
   return {
     source: target.sources.map((s) => join(TOKENS, s)),
     preprocessors: ['tokens-studio'],

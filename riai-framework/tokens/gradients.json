@@ -364,81 +364,81 @@
       "$description": "Used to create a subtle skeuemorphic effect in components such as primary buttons. This can be removed or replaced with a 1px stroke if you prefer a flat style."
     },
     "brand": {
-      "800->-700": {
+      "800-700": {
         "$type": "gradient",
         "$value": "linear-gradient(27deg, var(--color-brand-800) 0%, var(--color-brand-700) 100%)"
       },
-      "900->-700": {
+      "900-700": {
         "$type": "gradient",
         "$value": "linear-gradient(45deg, var(--color-brand-900) 0%, var(--color-brand-700) 100%)"
       },
-      "800->-600": {
+      "800-600": {
         "$type": "gradient",
         "$value": "linear-gradient(90deg, var(--color-brand-800) 0%, var(--color-brand-600) 100%)"
       },
-      "600->-500": {
+      "600-500": {
         "$type": "gradient",
         "$value": "linear-gradient(90deg, var(--color-brand-600) 0%, var(--color-brand-500) 100%)"
       },
-      "700->-600": {
+      "700-600": {
         "$type": "gradient",
         "$value": "linear-gradient(45deg, var(--color-brand-700) 0%, var(--color-brand-600) 100%)"
       },
-      "900->-600": {
+      "900-600": {
         "$type": "gradient",
         "$value": "linear-gradient(45deg, var(--color-brand-900) 0%, var(--color-brand-600) 100%)"
       }
     },
     "neutral": {
-      "700->-600": {
+      "700-600": {
         "$type": "gradient",
         "$value": "linear-gradient(45deg, var(--color-slate-700) 0%, var(--color-slate-600) 100%)"
       },
-      "900->-700": {
+      "900-700": {
         "$type": "gradient",
         "$value": "linear-gradient(45deg, var(--color-slate-900) 0%, var(--color-slate-700) 100%)"
       },
-      "800->-600": {
+      "800-600": {
         "$type": "gradient",
         "$value": "linear-gradient(90deg, var(--color-slate-800) 0%, var(--color-slate-600) 100%)"
       },
-      "50->-white": {
+      "50-white": {
         "$type": "gradient",
-        "$value": "linear-gradient(180deg, var(--component-colors-alpha-alpha-black-100) 0%, var(--color-slate-50) 100%)"
+        "$value": "linear-gradient(180deg, var(--component-colors-alpha-black-100) 0%, var(--color-slate-50) 100%)"
       },
-      "600->-500": {
+      "600-500": {
         "$type": "gradient",
         "$value": "linear-gradient(90deg, var(--color-slate-600) 0%, var(--color-slate-500) 100%)"
       },
-      "900->-600": {
+      "900-600": {
         "$type": "gradient",
         "$value": "linear-gradient(45deg, var(--color-slate-900) 0%, var(--color-slate-600) 100%)"
       },
-      "800->-700": {
+      "800-700": {
         "$type": "gradient",
         "$value": "linear-gradient(27deg, var(--color-slate-800) 0%, var(--color-slate-700) 100%)"
       },
-      "white->-50": {
+      "white-50": {
         "$type": "gradient",
-        "$value": "linear-gradient(180deg, var(--color-slate-50) 0%, var(--component-colors-alpha-alpha-black-100) 100%)"
+        "$value": "linear-gradient(180deg, var(--color-slate-50) 0%, var(--component-colors-alpha-black-100) 100%)"
       },
-      "200->-50": {
+      "200-50": {
         "$type": "gradient",
         "$value": "linear-gradient(180deg, var(--color-slate-50) 0%, var(--color-slate-200) 100%)"
       },
-      "200->-100": {
+      "200-100": {
         "$type": "gradient",
         "$value": "linear-gradient(180deg, var(--color-slate-100) 0%, var(--color-slate-200) 100%)"
       },
-      "100->-white": {
+      "100-white": {
         "$type": "gradient",
-        "$value": "linear-gradient(180deg, var(--component-colors-alpha-alpha-black-100) 0%, var(--color-slate-100) 100%)"
+        "$value": "linear-gradient(180deg, var(--component-colors-alpha-black-100) 0%, var(--color-slate-100) 100%)"
       },
-      "50->-100": {
+      "50-100": {
         "$type": "gradient",
         "$value": "linear-gradient(180deg, var(--color-slate-100) 0%, var(--color-slate-50) 100%)"
       },
-      "100->-50": {
+      "100-50": {
         "$type": "gradient",
         "$value": "linear-gradient(180deg, var(--color-slate-50) 0%, var(--color-slate-100) 100%)"
       }
