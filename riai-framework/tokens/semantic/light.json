@@ -120,6 +120,16 @@
       "$type": "color",
       "$value": "{color.neutral.900}"
     },
+    "gradient": {
+      "brand-gradient-start": {
+        "$type": "color",
+        "$value": "{color.brand.400}"
+      },
+      "brand-gradient-end": {
+        "$type": "color",
+        "$value": "{color.amber.400}"
+      }
+    },
     "fg-secondary": {
       "$type": "color",
       "$value": "{color.neutral.700}"
@@ -1239,7 +1249,7 @@
       },
       "header-sections": {
         "brand-header": {
-          "????header-brand-text-secondary": {
+          "header-brand-text-secondary": {
             "$type": "color",
             "$value": "{color.brand.200}"
           }

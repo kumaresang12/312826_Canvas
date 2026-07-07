@@ -61,6 +61,8 @@
   --color-border-error: var(--color-red-400);
   --color-border-error_subtle: var(--color-red-500);
   --color-fg-primary: var(--color-base-white);
+  --color-gradient-brand-gradient-start: var(--color-brand-400);
+  --color-gradient-brand-gradient-end: var(--color-amber-400);
   --color-fg-secondary: var(--color-neutral-300);
   --color-fg-secondary_hover: var(--color-neutral-200);
   --color-fg-tertiary: var(--color-neutral-400);
@@ -295,5 +297,5 @@
   --component-colors-components-tooltips-tooltip-supporting-text: var(--color-neutral-300);
   --component-colors-components-text-editor-icon-fg: var(--color-neutral-400);
   --component-colors-components-text-editor-icon-fg_active: var(--color-base-white);
-  --component-colors-components-header-sections-brand-header-????header-brand-text-secondary: var(--color-neutral-300);
+  --component-colors-components-header-sections-brand-header-header-brand-text-secondary: var(--color-neutral-300);
 }

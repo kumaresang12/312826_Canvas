@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.1",
   "scripts": {
-    "figma:sync": "node scripts/figma-sync.mjs",
+    "figma:sync": "node scripts/figma-sync.mjs && pnpm --filter @riai/canvas-ui build:tokens && pnpm --filter @riai/canvas-ui test:tokens",
     "figma:sync:dry": "node scripts/figma-sync.mjs --dry-run",
     "figma:list": "node scripts/figma-sync.mjs --list",
     "dev": "pnpm --filter @riai/canvas-shell dev",

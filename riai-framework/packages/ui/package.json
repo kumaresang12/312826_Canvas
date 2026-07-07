@@ -40,6 +40,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "test:tokens": "vitest run src/styles/generated/generated-tokens.test.ts src/styles/token-parity.test.ts src/theme/generateTheme.test.ts src/theme/ThemeProvider.customThemes.test.tsx",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },
