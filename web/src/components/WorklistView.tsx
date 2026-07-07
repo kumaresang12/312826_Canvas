@@ -87,6 +87,7 @@ interface TemplateApprovalItem {
   createdOn: string;
   status: string;
   approverComments: string;
+  creatorComments: string;
   taskType: string;
 }
 
@@ -138,6 +139,7 @@ const mapApiTemplateApprovalToItem = (
   createdOn: task.created_on ?? '',
   status: task.status ?? '-',
   approverComments: task.approver_comments ?? '',
+  creatorComments: task.creator_comments ?? '',
   taskType: task.task_type ?? '-',
 });
 
@@ -295,7 +297,6 @@ export default function WorklistView() {
   const [approvalMenuPos, setApprovalMenuPos] = useState<{ top: number; left: number } | null>(null);
   const approvalMenuRef = useRef<HTMLDivElement | null>(null);
   const [commentsModalItem, setCommentsModalItem] = useState<TemplateApprovalItem | null>(null);
-  const [commentsModalText, setCommentsModalText] = useState('');
     const denyTemplate = useDenyJourneyTemplate();
   // Filters that have been committed to the API (set when Apply is clicked)
   const [appliedFilters, setAppliedFilters] = useState<{
@@ -633,23 +634,15 @@ export default function WorklistView() {
         chatSessionType: details.chat_session_type ?? null,
       };
 
-      const openTemplateInNewTab = (chatId: string) => {
-        const targetPath = `/playground/${chatId}?viewTask=1&templateId=${encodeURIComponent(templateId)}`;
-        const tabName = `worklist-template-${templateId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-
-        // Persist the template context BEFORE opening the tab. A tab opened via
-        // window.open inherits a copy of the opener's sessionStorage, so keying the
-        // context by chatId lets AppShell hydrate the template view on first paint.
-        // React Router `location.state` does NOT survive the new tab's full page
-        // load — relying on it is why the view previously fell back to an empty
-        // playground session.
+      const openTemplateInAppTab = (chatId: string) => {
+        // Persist the template context keyed by chatId. AppShell reads
+        // `template_ctx_${chatId}` when the active chat changes (tab switch) and
+        // renders the template status bar / welcome message from it.
         try {
           sessionStorage.setItem(
             `template_ctx_${chatId}`,
             JSON.stringify(templateContext),
           );
-          // Seed the template welcome message so useSession renders it in the
-          // chat panel on open (keyed by chatId, inherited by the new tab).
           sessionStorage.setItem(
             `welcome_msg_${chatId}`,
             `Welcome! You are exploring "${templateContext.templateName}"`,
@@ -658,22 +651,41 @@ export default function WorklistView() {
           // ignore quota / serialization issues
         }
 
-        const openedTab = window.open(targetPath, tabName);
+        const onCanvasShell =
+          window.location.pathname === ROUTE_PATHS.PLAYGROUND ||
+          window.location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
-        if (!openedTab) {
-          throw new Error('Popup was blocked. Please allow popups for this site.');
+        if (onCanvasShell) {
+          // Open a new tab *inside* the current Canvas application (no new
+          // browser tab). Canvas listens for this event and adds a doc tab
+          // bound to the chat session, then selects it.
+          window.dispatchEvent(
+            new CustomEvent('open-chat-tab', {
+              detail: {
+                tabId: `chat-${chatId}`,
+                chatSessionId: chatId,
+                chatTitle: templateContext.templateName,
+              },
+            }),
+          );
+          return;
         }
 
-        openedTab.focus();
+        // Fallback: not on the playground yet — navigate into it (same tab) and
+        // let AppShell hydrate the template view from state + sessionStorage.
+        navigate(
+          `${ROUTE_PATHS.PLAYGROUND}/${chatId}?viewTask=1&templateId=${encodeURIComponent(templateId)}`,
+          { state: { templateContext } },
+        );
       };
 
       if (chatIdFromTemplate) {
-        openTemplateInNewTab(chatIdFromTemplate);
+        openTemplateInAppTab(chatIdFromTemplate);
         return;
       }
 
       const newSession = await createChatSession();
-      openTemplateInNewTab(newSession.chat_id);
+      openTemplateInAppTab(newSession.chat_id);
     } catch (err) {
       console.error('Failed to open template from worklist:', err);
       setToastMessage({
@@ -684,16 +696,12 @@ export default function WorklistView() {
   };
 
   const openTemplateComments = (item: TemplateApprovalItem) => {
-    if (!item.templateId) return;
-
     setCommentsModalItem(item);
-    setCommentsModalText(item.approverComments?.trim() ?? '');
     setOpenApprovalMenuId(null);
   };
 
   const closeCommentsModal = () => {
     setCommentsModalItem(null);
-    setCommentsModalText('');
   };
 
   const openApproveModal = (item: TemplateApprovalItem) => {
@@ -2513,26 +2521,76 @@ export default function WorklistView() {
               </div>
 
               <div className="space-y-4 px-5 py-4">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#EA5AB7] text-xs font-semibold text-white">
-                    A
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-base font-medium text-text-primary">Admin</p>
-                    <p className="text-sm text-text-primary">
-                      <span className="font-semibold">Reason:</span>{' '}
-                      {commentsModalText || 'No comments were recorded for this action.'}
+                {commentsModalItem.creatorComments && (
+                  <div>
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#E94B3C] text-xs font-semibold text-white">
+                        C
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-base font-medium text-text-primary">{commentsModalItem.createdBy}</p>
+                        <p className="text-sm text-text-primary">
+                          <span className="font-semibold">Reason:</span>{' '}
+                          {commentsModalItem.creatorComments}
+                        </p>
+                        <p className="text-sm text-text-primary">
+                          <span className="font-semibold">Request Type:</span>{' '}
+                          {getRequestTypeLabel(commentsModalItem.status)} Template
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-sm text-text-secondary">
+                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
                     </p>
-                    <p className="text-sm text-text-primary">
-                      <span className="font-semibold">Request Type:</span>{' '}
-                      {getRequestTypeLabel(commentsModalItem.status)} Template
-                    </p>
                   </div>
-                </div>
+                )}
 
-                <p className="text-sm text-text-secondary">
-                  {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
-                </p>
+                {commentsModalItem.approverComments && (
+                  <div>
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#EA5AB7] text-xs font-semibold text-white">
+                        A
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-base font-medium text-text-primary">Admin</p>
+                        <p className="text-sm text-text-primary">
+                          <span className="font-semibold">Reason:</span>{' '}
+                          {commentsModalItem.approverComments}
+                        </p>
+                        <p className="text-sm text-text-primary">
+                          <span className="font-semibold">Request Type:</span>{' '}
+                          {getRequestTypeLabel(commentsModalItem.status)} Template
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-sm text-text-secondary">
+                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
+                    </p>
+                  </div>
+                )}
+
+                {!commentsModalItem.creatorComments && !commentsModalItem.approverComments && (
+                  <div>
+                    <div className="flex items-start gap-3">
+                      <div className="mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#EA5AB7] text-xs font-semibold text-white">
+                        A
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-base font-medium text-text-primary">Admin</p>
+                        <p className="text-sm text-text-primary">
+                          <span className="font-semibold">Reason:</span> No comments were recorded for this action.
+                        </p>
+                        <p className="text-sm text-text-primary">
+                          <span className="font-semibold">Request Type:</span>{' '}
+                          {getRequestTypeLabel(commentsModalItem.status)} Template
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-sm text-text-secondary">
+                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
