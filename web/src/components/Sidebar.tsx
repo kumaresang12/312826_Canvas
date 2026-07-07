@@ -909,14 +909,16 @@ const Sidebar: React.FC<SidebarProps> = ({
       return;
     }
 
-    const projectConfigMode = projectId ? "view" : "save";
-    const shouldOpenProjectConfiguration = !projectId;
+    // If opening an existing project, navigate to its detail page — no new session needed.
+    if (projectId) {
+      handleOpenProject(projectId);
+      return;
+    }
 
+    // Creating a new project: create a fresh session and open project config panel.
     setIsCreatingProjectSession(true);
     try {
-      const created = await createChatSession(
-        projectId ? { project_id: projectId } : undefined
-      );
+      const created = await createChatSession(undefined);
       const chatId = created.chat_id;
 
       if (!chatId) {
@@ -928,16 +930,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         state: {
           sessionId: chatId,
           chatInitiator: "journey-page",
-          ...(shouldOpenProjectConfiguration
-            ? {
-                openProjectConfiguration: true,
-                projectConfigMode,
-              }
-            : {}),
-          // Add this only for create-new (no existing projectId):
-          ...(projectId
-            ? { projectId, project_id: projectId }
-            : { initialMessage: "Hello", projectCreationTriggeredBy: "sidebar_create_project" }),
+          openProjectConfiguration: true,
+          projectConfigMode: "save",
+          initialMessage: "Hello",
+          projectCreationTriggeredBy: "sidebar_create_project",
         },
       });
     } catch (error) {

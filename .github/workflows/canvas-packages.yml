@@ -25,18 +25,18 @@ on:
   push:
     branches: [main, dev]
     paths:
-      - 'riai-framework/**'
-      - '!riai-framework/**/*.md'
-      - '!riai-framework/docs/**'
-      - '!riai-framework/questions/**'
+      - "riai-framework/**"
+      - "!riai-framework/**/*.md"
+      - "!riai-framework/docs/**"
+      - "!riai-framework/questions/**"
 
   pull_request:
     branches: [dev]
     paths:
-      - 'riai-framework/**'
-      - '!riai-framework/**/*.md'
-      - '!riai-framework/docs/**'
-      - '!riai-framework/questions/**'
+      - "riai-framework/**"
+      - "!riai-framework/**/*.md"
+      - "!riai-framework/docs/**"
+      - "!riai-framework/questions/**"
 
   workflow_dispatch:
     inputs:
@@ -50,17 +50,17 @@ on:
         description: 'Version to apply to selected packages only (e.g. 0.2.0). Leave empty to use current package.json version.'
         required: false
         type: string
-        default: ''
+        default: ""
 
       dry-run:
-        description: 'Build and validate without actually publishing to the registry.'
+        description: "Build and validate without actually publishing to the registry."
         required: false
         type: boolean
         default: true
 
 permissions:
   contents: read
-  id-token: write  # required for OIDC authentication with AWS
+  id-token: write # required for OIDC authentication with AWS
 
 env:
   NODE_VERSION: '20'

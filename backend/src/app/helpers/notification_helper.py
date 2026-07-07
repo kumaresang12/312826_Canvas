@@ -370,6 +370,7 @@ async def _notify_team_member_added(
     actor_name: str,
     added_user_id: str,
     added_user_name: str,
+    project_role: str,
     owner_user_id: str,
     access_token: str | None = None,
 ) -> None:
@@ -378,7 +379,7 @@ async def _notify_team_member_added(
         notifications = [
             Notification(
                 title="Team member added",
-                description="A new team member was added.",
+                description=f'{added_user_name} was added to "{project_name}" as {project_role}.',
                 priority=Priority.MEDIUM,
                 type="team_member_added",
                 source_product=SourceProduct.CANVAS,
@@ -388,12 +389,13 @@ async def _notify_team_member_added(
                 action_url=f"/canvas/playground?project_id={project_id}",
                 action_label="View project",
                 detail_body=(
-                    f'{actor_name} added {added_user_name} to project "{project_name}". '
+                    f'{actor_name} added {added_user_name} to project "{project_name}" as {project_role}. '
                     "Permissions and project visibility were updated for the new member."
                 ),
                 key_details=[
                     KeyDetail(label="Project", value=project_name),
                     KeyDetail(label="Added member", value=added_user_name),
+                    KeyDetail(label="Role", value=project_role),
                 ],
                 actor_name=actor_name,
                 actor_id=actor_id,
@@ -425,7 +427,7 @@ async def _notify_team_member_removed(
         notifications = [
             Notification(
                 title="Team member removed",
-                description="A team member was removed.",
+                description=f'{removed_user_name} was removed from "{project_name}".',
                 priority=Priority.MEDIUM,
                 type="team_member_removed",
                 source_product=SourceProduct.CANVAS,
@@ -453,6 +455,51 @@ async def _notify_team_member_removed(
         await _publish(notifications, access_token=access_token)
     except Exception:
         logger.exception("Error building team_member_removed notification")
+
+
+async def _notify_project_role_changed(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    affected_user_id: str,
+    old_role: str,
+    new_role: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        notif = Notification(
+            title="Project role updated",
+            description=f'Your role in "{project_name}" was changed to {new_role}.',
+            priority=Priority.MEDIUM,
+            type="project_role_changed",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=affected_user_id,
+            action_url=f"/canvas/playground?project_id={project_id}",
+            action_label="View project",
+            detail_body=(
+                f'{actor_name} changed your role in project "{project_name}" '
+                f"from {old_role} to {new_role}. "
+                "Project permissions were updated accordingly."
+            ),
+            key_details=[
+                KeyDetail(label="Project", value=project_name),
+                KeyDetail(label="Previous role", value=old_role),
+                KeyDetail(label="New role", value=new_role),
+            ],
+            actor_name=actor_name,
+            actor_id=actor_id,
+            entity_id=project_id,
+            entity_type="project",
+            tags=["project", "member", "role", "updated"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building project_role_changed notification")
 
 
 async def _notify_project_archived(
@@ -589,6 +636,7 @@ def fire_team_member_added(
     actor_name: str,
     added_user_id: str,
     added_user_name: str,
+    project_role: str,
     owner_user_id: str,
     access_token: str | None = None,
 ) -> None:
@@ -598,7 +646,10 @@ def fire_team_member_added(
     # Resolve names if they look like UUIDs
     resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
     resolved_added_user_name = _get_user_name(added_user_id, tenant_id) if added_user_name == added_user_id else added_user_name
-    logger.debug(f"fire_team_member_added: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}, added_user {added_user_id} resolved from {added_user_name} to {resolved_added_user_name}")
+    logger.debug(
+        f"fire_team_member_added: actor {actor_id} resolved from {actor_name} to {resolved_actor_name}, "
+        f"added_user {added_user_id} resolved from {added_user_name} to {resolved_added_user_name}, role={project_role}"
+    )
     _fire(
         _notify_team_member_added(
             tenant_id=tenant_id,
@@ -608,6 +659,7 @@ def fire_team_member_added(
             actor_name=resolved_actor_name,
             added_user_id=added_user_id,
             added_user_name=resolved_added_user_name,
+            project_role=project_role,
             owner_user_id=owner_user_id,
             access_token=access_token,
         )
@@ -643,6 +695,37 @@ def fire_team_member_removed(
             removed_user_id=removed_user_id,
             removed_user_name=resolved_removed_user_name,
             owner_user_id=owner_user_id,
+            access_token=access_token,
+        )
+    )
+
+
+def fire_project_role_changed(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    actor_id: str,
+    actor_name: str,
+    affected_user_id: str,
+    old_role: str,
+    new_role: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a project_role_changed notification to the affected user."""
+    if not _is_enabled():
+        return
+    resolved_actor_name = _get_user_name(actor_id, tenant_id) if actor_name == actor_id else actor_name
+    _fire(
+        _notify_project_role_changed(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            project_name=project_name,
+            actor_id=actor_id,
+            actor_name=resolved_actor_name,
+            affected_user_id=affected_user_id,
+            old_role=old_role,
+            new_role=new_role,
             access_token=access_token,
         )
     )

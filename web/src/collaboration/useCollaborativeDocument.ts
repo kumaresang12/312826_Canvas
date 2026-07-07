@@ -105,12 +105,7 @@ export function useCollaborativeDocument(
 
   // ── Load initial content on mount ─────────────────────────────────────────
   useEffect(() => {
-    if (initialLoadRef.current) return;
-    initialLoadRef.current = true;
-
-    setConnectionStatus('connecting');
-
-    // If initialContent is provided and non-empty, use it directly without API call
+    // Parent already loaded markdown via useStepVisualization — use it directly.
     if (initialContent && initialContent.trim().length > 0) {
       setContent(initialContent);
       setLastSavedContent(initialContent);
@@ -119,7 +114,17 @@ export function useCollaborativeDocument(
       return;
     }
 
-    getMarkdownVisualizationByStepId(docId)
+    const resolvedJourneyId = journeyId?.trim();
+    if (!docId || !resolvedJourneyId) {
+      return;
+    }
+
+    if (initialLoadRef.current) return;
+    initialLoadRef.current = true;
+
+    setConnectionStatus('connecting');
+
+    getMarkdownVisualizationByStepId(docId, resolvedJourneyId)
       .then((doc) => {
         const resolvedDoc = extractDocumentState(doc);
         if (!resolvedDoc) {
@@ -150,7 +155,7 @@ export function useCollaborativeDocument(
         initialLoadRef.current = false;
       }
     };
-  }, [docId, getMarkdownVisualizationByStepId, initialContent]);
+  }, [docId, journeyId, getMarkdownVisualizationByStepId, initialContent]);
 
   // ── Manual save to backend ────────────────────────────────────────────────
   const save = useCallback(async (contentOverride?: string, docStateOverride?: string) => {
@@ -220,8 +225,13 @@ export function useCollaborativeDocument(
   }, []);
 
   const peekLatestPersistedState = useCallback(async (): Promise<{ content: string; version: number } | null> => {
+    const resolvedJourneyId = journeyId?.trim();
+    if (!resolvedJourneyId) {
+      return null;
+    }
+
     try {
-      const doc = await getMarkdownVisualizationByStepId(docId);
+      const doc = await getMarkdownVisualizationByStepId(docId, resolvedJourneyId);
       const resolvedDoc = extractDocumentState(doc);
       return {
         content: resolvedDoc?.content ?? initialContent,
@@ -231,7 +241,7 @@ export function useCollaborativeDocument(
       console.error('Failed to read latest persisted document:', error);
       return null;
     }
-  }, [docId, getMarkdownVisualizationByStepId, initialContent]);
+  }, [docId, journeyId, getMarkdownVisualizationByStepId, initialContent]);
 
   const refreshFromBackend = useCallback(async (): Promise<string | null> => {
     const latest = await peekLatestPersistedState();

@@ -1,0 +1,18 @@
+/* ============================================================
+   CLIENT THEME TEMPLATE — Dark Mode
+   
+   Dark mode overrides for your client theme.
+   Applied when BOTH [data-theme="{CLIENT_NAME}"] AND
+   [data-mode="dark"] are present on <html>.
+   
+   INSTRUCTIONS:
+   Most themes don't need dark mode brand palette overrides —
+   the semantic-dark.css remapping handles it automatically.
+   
+   Only add overrides here if specific brand shades need
+   adjustment in dark mode (rare).
+   ============================================================ */
+
+[data-theme="{CLIENT_NAME}"][data-mode="dark"] {
+  /* Usually empty. Add overrides only if needed. */
+}
