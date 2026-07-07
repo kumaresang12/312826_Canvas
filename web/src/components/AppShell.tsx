@@ -498,10 +498,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         (location.state as { templateContext?: TemplateContext } | null)
           ?.templateContext ?? null;
       if (fromState) return fromState;
+      
       const chatId = location.pathname.split("/").pop();
       if (!chatId) return null;
-      const stored = sessionStorage.getItem(`template_ctx_${chatId}`);
-      return stored ? (JSON.parse(stored) as TemplateContext) : null;
+      
+      try {
+        const stored = sessionStorage.getItem(`template_ctx_${chatId}`);
+        return stored ? (JSON.parse(stored) as TemplateContext) : null;
+      } catch {
+        return null;
+      }
     });
 
   const [enableActionsOnEditTemplate, setEnableActionsOnEditTemplate] =
@@ -543,13 +549,39 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     // Tab switch or back-navigation: resolve the active chat from
     // currentChatIDState (tab switch) or URL (page load / direct nav).
     const activeChatId = currentChatIDState ?? urlChatId;
-    const stored = activeChatId
+    
+    // Try to retrieve template context from sessionStorage using chatId
+    let stored = activeChatId
       ? sessionStorage.getItem(`template_ctx_${activeChatId}`)
       : null;
-    setActiveTemplateContext(
-      stored ? (JSON.parse(stored) as TemplateContext) : null,
-    );
+    
+    if (stored) {
+      try {
+        setActiveTemplateContext(JSON.parse(stored) as TemplateContext);
+      } catch {
+        setActiveTemplateContext(null);
+      }
+    } else {
+      setActiveTemplateContext(null);
+    }
   }, [currentChatIDState, location.pathname, location.state]);
+
+  // Re-persist template context when it changes (to survive tab switches)
+  useEffect(() => {
+    if (!activeTemplateContext?.templateId) return;
+    
+    const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+    if (!chatId) return;
+    
+    try {
+      sessionStorage.setItem(
+        `template_ctx_${chatId}`,
+        JSON.stringify(activeTemplateContext),
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }, [activeTemplateContext, currentChatIDState, location.pathname]);
 
   const handleDiscard = useCallback(async () => {
     if (!activeTemplateContext?.templateId) return;

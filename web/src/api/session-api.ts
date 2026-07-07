@@ -983,6 +983,7 @@ export interface TemplateApproverWorklistTaskItem {
   created_on: string | null;
   status: string | null;
   approver_comments?: string | null;
+  creator_comments?: string | null;
   task_type: string;
 }
 

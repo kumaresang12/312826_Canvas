@@ -214,6 +214,7 @@ class TemplateApproverWorklistItemResponse(BaseModel):
     created_on: datetime | None = None
     status: str | None = None
     approver_comments: str | None = None
+    creator_comments: str | None = None
     task_type: WorklistTaskType
 
 
