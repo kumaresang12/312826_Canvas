@@ -38,7 +38,6 @@ import {
   readPersistedProjectConfig,
   restorePlaygroundTabsFromStorage,
   clearPlaygroundShellIntentGlobals,
-  clearCanvasTabPersistence,
   toPersistedActiveTabKey,
   toPersistedTabEntry,
   useConversationTitleByChatStore,
