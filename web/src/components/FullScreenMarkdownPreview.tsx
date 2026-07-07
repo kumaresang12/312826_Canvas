@@ -53,6 +53,7 @@ import type {
   StrategyFlowStep,
 } from "../utils/journeyFlowTypes";
 import { isUuid } from "../utils/journeyFlowTypes";
+import { resolveCollaboratorCollabId } from "../utils/collaboratorIdentity";
 
 interface Heading {
   id: string;
@@ -1510,10 +1511,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           (typeof collaborator.name === "string" ? collaborator.name : undefined);
 
         return {
-          collab_id:
-            typeof collaborator.collab_id === "string"
-              ? collaborator.collab_id
-              : undefined,
+          collab_id: resolveCollaboratorCollabId(collaborator),
           user_id: collaborator.user_id,
           user_name: displayName,
           name: displayName,

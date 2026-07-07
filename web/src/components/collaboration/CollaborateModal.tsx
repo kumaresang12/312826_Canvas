@@ -8,6 +8,7 @@ import { LuFileText, LuUsers } from "react-icons/lu";
 import { useInviteStepCollaborators, useRevokeStepCollaborator } from "../../api/session-api";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { useNotificationStore } from "../../stores/notificationStore";
+import { resolveCollaboratorCollabId } from "../../utils/collaboratorIdentity";
 
 type CollaborateTab = "invite" | "manage";
 
@@ -165,9 +166,10 @@ function mapCollaboratorsToManageUsers(
         collab.name?.trim() ||
         collab.user_id?.trim() ||
         "Collaborator";
+      const userId = collab.user_id?.trim() || name;
       return {
-        id: collab.user_id ?? name,
-        collabId: collab.collab_id?.trim() || undefined,
+        id: userId,
+        collabId: resolveCollaboratorCollabId(collab),
         name,
         email: collab.email ?? "",
         initials: getInitials(name),
@@ -388,6 +390,7 @@ export function CollaborateModal({
         );
         setUserRemovedToast(true);
         setManageUsers((prev) => prev.filter((manageUser) => manageUser.id !== user.id));
+        onInviteSent?.();
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : "Failed to remove collaborator";
@@ -401,6 +404,7 @@ export function CollaborateModal({
       }
     },
     [
+      onInviteSent,
       removingManageUserId,
       revokeStepCollaborator,
       setInviteResponseToast,
@@ -781,7 +785,7 @@ export function CollaborateModal({
 
                 return (
                   <div key={user.id} className="border-b border-gray-100">
-                    <div className="grid grid-cols-[minmax(180px,1.4fr)_auto_118px_24px] items-center gap-3 py-3">
+                    <div className="grid grid-cols-[minmax(180px,1.4fr)_auto_118px_auto_auto] items-center gap-3 py-3">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <div
                           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold text-white ${user.avatarBg}`}
@@ -820,6 +824,26 @@ export function CollaborateModal({
                         />
                       </div>
 
+                      <div className="flex items-center justify-end">
+                        <button
+                          type="button"
+                          className="h-7 rounded-md border border-[#46adb4] px-3 text-[11px] font-medium leading-[14px] text-[#46adb4] hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          aria-label={`Remove ${user.name}`}
+                          disabled={
+                            !user.collabId ||
+                            !stepId ||
+                            removingManageUserId === user.id
+                          }
+                          onClick={() => {
+                            void removeManageUser(user);
+                          }}
+                        >
+                          {removingManageUserId === user.id
+                            ? "Removing..."
+                            : "Remove"}
+                        </button>
+                      </div>
+
                       <button
                         type="button"
                         className="flex h-6 w-6 items-center justify-center text-gray-400 hover:text-gray-600"
@@ -840,33 +864,15 @@ export function CollaborateModal({
 
                     {isExpanded && canExpand ? (
                       <div className="mb-3 rounded-lg bg-slate-50 px-4 py-3">
-                        <div className="mb-3 flex items-center justify-between gap-3">
+                        <div className="mb-3 flex items-center gap-1.5 text-[11px] leading-[14px] text-gray-400">
                           {user.status === "accepted" ? (
-                            <span className="text-[11px] leading-[14px] text-gray-400">
-                              Active collaborator
-                            </span>
+                            <span>Active collaborator</span>
                           ) : (
-                            <div className="flex items-center gap-1.5 text-[11px] leading-[14px] text-gray-400">
+                            <>
                               <FiClock size={12} />
                               <span>Invited {user.invitedAgo ?? "recently"}</span>
-                            </div>
+                            </>
                           )}
-                          <button
-                            type="button"
-                            className="h-7 rounded-md border border-[#46adb4] px-3 text-[11px] font-medium leading-[14px] text-[#46adb4] hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
-                            disabled={
-                              !user.collabId ||
-                              !stepId ||
-                              removingManageUserId === user.id
-                            }
-                            onClick={() => {
-                              void removeManageUser(user);
-                            }}
-                          >
-                            {removingManageUserId === user.id
-                              ? "Removing..."
-                              : "Remove"}
-                          </button>
                         </div>
                         {user.inviteNote ? (
                           <div>
