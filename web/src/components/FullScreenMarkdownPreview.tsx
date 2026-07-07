@@ -1502,16 +1502,32 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const collaborateModalCollaborators = useMemo<CollaborateModalCollaborator[]>(
     () =>
-      stepCollaborators.map((collaborator) => ({
-        collab_id:
-          typeof collaborator.collab_id === "string"
-            ? collaborator.collab_id
-            : undefined,
-        user_id: collaborator.user_id,
-        user_name: collaborator.name,
-        name: collaborator.name,
-        collab_status: collaborator.collab_status,
-      })),
+      stepCollaborators.map((collaborator) => {
+        const displayName =
+          (typeof collaborator.user_name === "string"
+            ? collaborator.user_name
+            : undefined) ??
+          (typeof collaborator.name === "string" ? collaborator.name : undefined);
+
+        return {
+          collab_id:
+            typeof collaborator.collab_id === "string"
+              ? collaborator.collab_id
+              : undefined,
+          user_id: collaborator.user_id,
+          user_name: displayName,
+          name: displayName,
+          email:
+            typeof collaborator.email === "string"
+              ? collaborator.email
+              : undefined,
+          collab_role:
+            typeof collaborator.collab_role === "string"
+              ? collaborator.collab_role
+              : undefined,
+          collab_status: collaborator.collab_status,
+        };
+      }),
     [stepCollaborators],
   );
   const finalSubmitOnSave =

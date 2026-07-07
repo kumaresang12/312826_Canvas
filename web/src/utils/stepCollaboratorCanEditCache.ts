@@ -5,6 +5,7 @@ export type VisualizationEditMode = 'collab' | 'non-collab' | null;
 export type StepCollaborator = {
   collab_id?: string;
   user_id?: string;
+  user_name?: string;
   name?: string;
   collab_status?: string;
   [key: string]: unknown;

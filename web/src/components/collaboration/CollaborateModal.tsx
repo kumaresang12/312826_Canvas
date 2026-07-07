@@ -1,11 +1,11 @@
 import { Dropdown, type DropdownOption } from "@reinvention-ai/canvas-core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { BsCheck } from "react-icons/bs";
 import { FiChevronDown, FiChevronUp, FiClock, FiUser, FiX } from "react-icons/fi";
 import { LuFileText, LuUsers } from "react-icons/lu";
 
-import { useInviteStepCollaborators, useCanEditVisualization, useRevokeStepCollaborator } from "../../api/session-api";
+import { useInviteStepCollaborators, useRevokeStepCollaborator } from "../../api/session-api";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { useNotificationStore } from "../../stores/notificationStore";
 
@@ -144,8 +144,11 @@ function mapCanEditCollaboratorToInviteUser(
   };
 }
 
-function isUninvitedCollaborator(collab: CollaborateModalCollaborator): boolean {
-  return String(collab.collab_status ?? "").trim().toLowerCase() === "uninvited";
+function isInviteEligibleCollaborator(
+  collab: CollaborateModalCollaborator,
+): boolean {
+  const status = String(collab.collab_status ?? "").trim().toLowerCase();
+  return status === "uninvited" || status === "revoked" || status === "left";
 }
 
 function mapCollaboratorsToManageUsers(
@@ -154,11 +157,14 @@ function mapCollaboratorsToManageUsers(
   return collaborators
     .filter((collab) => {
       const status = String(collab.collab_status ?? "").toLowerCase();
-      return status && status !== "uninvited" && status !== "revoked";
+      return status && status !== "uninvited" && status !== "revoked" && status !== "left";
     })
     .map((collab, index) => {
       const name =
-        collab.user_name || collab.name || collab.user_id || "Collaborator";
+        collab.user_name?.trim() ||
+        collab.name?.trim() ||
+        collab.user_id?.trim() ||
+        "Collaborator";
       return {
         id: collab.user_id ?? name,
         collabId: collab.collab_id?.trim() || undefined,
@@ -177,12 +183,12 @@ export function CollaborateModal({
   onClose,
   contentTitle = "Construct",
   stepId,
+  collaborators = [],
   onCopyLink,
   onInviteSent,
 }: CollaborateModalProps) {
   const { user: currentUser } = useAuth();
   const inviteStepCollaborators = useInviteStepCollaborators();
-  const canEditVisualization = useCanEditVisualization();
   const revokeStepCollaborator = useRevokeStepCollaborator();
   const setInviteResponseToast = useNotificationStore(
     (s) => s.setInviteResponseToast,
@@ -191,7 +197,6 @@ export function CollaborateModal({
   const [activeTab, setActiveTab] = useState<CollaborateTab>("invite");
   const [searchQuery, setSearchQuery] = useState("");
   const [availableUsers, setAvailableUsers] = useState<InviteUser[]>([]);
-  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
   const [inviteUserIds, setInviteUserIds] = useState<string[] | null>(null);
   const [rowSettings, setRowSettings] = useState<
     Record<string, InviteRowSettings>
@@ -209,13 +214,12 @@ export function CollaborateModal({
   const [userRemovedMessage, setUserRemovedMessage] = useState(
     "User Removed",
   );
-  const loadedCanEditStepIdRef = useRef<string | null>(null);
 
   const applyCollaboratorsResponse = useCallback(
     (allCollaborators: CollaborateModalCollaborator[]) => {
       const inviteCollaborators = allCollaborators.filter(
         (collab) =>
-          isUninvitedCollaborator(collab) &&
+          isInviteEligibleCollaborator(collab) &&
           collab.user_id?.trim() &&
           collab.user_id !== currentUser?.id,
       );
@@ -233,7 +237,7 @@ export function CollaborateModal({
       );
 
       const manageCollaborators = allCollaborators.filter(
-        (collab) => !isUninvitedCollaborator(collab),
+        (collab) => !isInviteEligibleCollaborator(collab),
       );
       const fromCollaborators =
         mapCollaboratorsToManageUsers(manageCollaborators);
@@ -241,29 +245,6 @@ export function CollaborateModal({
     },
     [currentUser?.id],
   );
-
-  const reloadCollaborators = useCallback(async () => {
-    if (!stepId) {
-      return;
-    }
-
-    setIsLoadingUsers(true);
-    try {
-      const response = await canEditVisualization(stepId);
-      const allCollaborators = Array.isArray(response.collaborators)
-        ? response.collaborators
-        : [];
-      applyCollaboratorsResponse(allCollaborators);
-    } catch (error) {
-      console.error("[CollaborateModal] Failed to load collaborators:", error);
-      setAvailableUsers([]);
-      setInviteUserIds(null);
-      setRowSettings({});
-      setManageUsers([]);
-    } finally {
-      setIsLoadingUsers(false);
-    }
-  }, [applyCollaboratorsResponse, canEditVisualization, stepId]);
 
   const currentUserName = currentUser?.name?.trim() || "You";
   const currentUserEmail = currentUser?.email?.trim() || "";
@@ -293,6 +274,15 @@ export function CollaborateModal({
       });
   }, [inviteUserIds, searchQuery, usersById]);
 
+  const usersToInvite = useMemo(() => {
+    return visibleInviteUsers.filter((user) => {
+      const settings = rowSettings[user.userId] ?? defaultSettings();
+      return settings.shareChat;
+    });
+  }, [rowSettings, visibleInviteUsers]);
+
+  const canSendInvite = usersToInvite.length > 0;
+
   const manageAccessBadgeCount = manageUsers.length;
 
   const resetState = useCallback(() => {
@@ -310,7 +300,6 @@ export function CollaborateModal({
 
   useEffect(() => {
     if (!isOpen) {
-      loadedCanEditStepIdRef.current = null;
       return;
     }
 
@@ -322,51 +311,8 @@ export function CollaborateModal({
       return;
     }
 
-    if (loadedCanEditStepIdRef.current === stepId) {
-      return;
-    }
-
-    loadedCanEditStepIdRef.current = stepId;
-
-    let cancelled = false;
-
-    const loadCollaborators = async () => {
-      setIsLoadingUsers(true);
-      try {
-        const response = await canEditVisualization(stepId);
-        if (cancelled) return;
-
-        const allCollaborators = Array.isArray(response.collaborators)
-          ? response.collaborators
-          : [];
-        applyCollaboratorsResponse(allCollaborators);
-      } catch (error) {
-        console.error("[CollaborateModal] Failed to load collaborators:", error);
-        if (!cancelled) {
-          setAvailableUsers([]);
-          setInviteUserIds(null);
-          setRowSettings({});
-          setManageUsers([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoadingUsers(false);
-        }
-      }
-    };
-
-    void loadCollaborators();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    applyCollaboratorsResponse,
-    canEditVisualization,
-    currentUser?.id,
-    isOpen,
-    stepId,
-  ]);
+    applyCollaboratorsResponse(collaborators);
+  }, [applyCollaboratorsResponse, collaborators, isOpen, stepId]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -441,8 +387,7 @@ export function CollaborateModal({
           response.message?.trim() || "Collaborator access revoked.",
         );
         setUserRemovedToast(true);
-        onInviteSent?.();
-        await reloadCollaborators();
+        setManageUsers((prev) => prev.filter((manageUser) => manageUser.id !== user.id));
       } catch (error) {
         const errorMessage =
           error instanceof Error ? error.message : "Failed to remove collaborator";
@@ -456,8 +401,6 @@ export function CollaborateModal({
       }
     },
     [
-      onInviteSent,
-      reloadCollaborators,
       removingManageUserId,
       revokeStepCollaborator,
       setInviteResponseToast,
@@ -472,7 +415,7 @@ export function CollaborateModal({
   };
 
   const handleSendInvite = async () => {
-    if (visibleInviteUsers.length === 0) return;
+    if (usersToInvite.length === 0) return;
 
     try {
       setIsSending(true);
@@ -480,7 +423,7 @@ export function CollaborateModal({
       if (stepId) {
         const inviteResponse = await inviteStepCollaborators(
           stepId,
-          visibleInviteUsers.map((user) => ({
+          usersToInvite.map((user) => ({
             user_id: user.userId,
             collab_role:
               rowSettings[user.userId]?.accessRole ?? defaultSettings().accessRole,
@@ -494,7 +437,7 @@ export function CollaborateModal({
           ]),
         );
 
-        const invitedUsers: ManageAccessUser[] = visibleInviteUsers.map(
+        const invitedUsers: ManageAccessUser[] = usersToInvite.map(
           (user, index) => ({
             id: user.userId,
             collabId: collabIdByUserId.get(user.userId),
@@ -537,7 +480,7 @@ export function CollaborateModal({
         return;
       }
 
-      const invitedUsers: ManageAccessUser[] = visibleInviteUsers.map(
+      const invitedUsers: ManageAccessUser[] = usersToInvite.map(
         (user, index) => ({
           id: user.userId,
           name: user.name,
@@ -699,7 +642,7 @@ export function CollaborateModal({
               placeholder="Search by name or email address ..."
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              disabled={isLoadingUsers || isSending}
+              disabled={isSending}
             />
 
             <div className="mt-3.5">
@@ -711,11 +654,7 @@ export function CollaborateModal({
                 <span aria-hidden />
               </div>
 
-              {isLoadingUsers ? (
-                <div className="py-6 text-center text-xs text-gray-400">
-                  Loading collaborators...
-                </div>
-              ) : !stepId ? (
+              {!stepId ? (
                 <div className="py-6 text-center text-xs text-gray-400">
                   No step selected for collaboration.
                 </div>
@@ -836,7 +775,9 @@ export function CollaborateModal({
                 const statusMeta = STATUS_META[user.status];
                 const isExpanded = expandedManageUserId === user.id;
                 const canExpand =
-                  user.status === "pending" || user.status === "invited";
+                  user.status === "pending" ||
+                  user.status === "invited" ||
+                  user.status === "accepted";
 
                 return (
                   <div key={user.id} className="border-b border-gray-100">
@@ -900,10 +841,16 @@ export function CollaborateModal({
                     {isExpanded && canExpand ? (
                       <div className="mb-3 rounded-lg bg-slate-50 px-4 py-3">
                         <div className="mb-3 flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-1.5 text-[11px] leading-[14px] text-gray-400">
-                            <FiClock size={12} />
-                            <span>Invited {user.invitedAgo ?? "recently"}</span>
-                          </div>
+                          {user.status === "accepted" ? (
+                            <span className="text-[11px] leading-[14px] text-gray-400">
+                              Active collaborator
+                            </span>
+                          ) : (
+                            <div className="flex items-center gap-1.5 text-[11px] leading-[14px] text-gray-400">
+                              <FiClock size={12} />
+                              <span>Invited {user.invitedAgo ?? "recently"}</span>
+                            </div>
+                          )}
                           <button
                             type="button"
                             className="h-7 rounded-md border border-[#46adb4] px-3 text-[11px] font-medium leading-[14px] text-[#46adb4] hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
@@ -970,9 +917,7 @@ export function CollaborateModal({
               type="button"
               className="justify-self-end rounded-md bg-[#46adb4] px-4 py-2 text-xs font-medium leading-4 text-white hover:bg-[#3f9da4] disabled:opacity-55"
               onClick={() => void handleSendInvite()}
-              disabled={
-                isSending || isLoadingUsers || visibleInviteUsers.length === 0
-              }
+              disabled={isSending || !canSendInvite}
             >
               {isSending ? "Sending..." : "Send Invite"}
             </button>
