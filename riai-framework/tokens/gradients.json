@@ -404,7 +404,7 @@
       },
       "50-white": {
         "$type": "gradient",
-        "$value": "linear-gradient(180deg, var(--color-base-white) 0%, var(--color-slate-50) 100%)"
+        "$value": "linear-gradient(180deg, var(--component-colors-alpha-black-100) 0%, var(--color-slate-50) 100%)"
       },
       "600-500": {
         "$type": "gradient",
@@ -420,7 +420,7 @@
       },
       "white-50": {
         "$type": "gradient",
-        "$value": "linear-gradient(180deg, var(--color-slate-50) 0%, var(--color-base-white) 100%)"
+        "$value": "linear-gradient(180deg, var(--color-slate-50) 0%, var(--component-colors-alpha-black-100) 100%)"
       },
       "200-50": {
         "$type": "gradient",
@@ -432,7 +432,7 @@
       },
       "100-white": {
         "$type": "gradient",
-        "$value": "linear-gradient(180deg, var(--color-base-white) 0%, var(--color-slate-100) 100%)"
+        "$value": "linear-gradient(180deg, var(--component-colors-alpha-black-100) 0%, var(--color-slate-100) 100%)"
       },
       "50-100": {
         "$type": "gradient",
