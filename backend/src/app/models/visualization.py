@@ -25,6 +25,7 @@ class VisualizationListResponse(BaseModel):
 
 
 class CollaboratorInfo(BaseModel):
+    collab_id: Optional[UUID] = None
     user_id: str
     user_name: str
     collab_status: str

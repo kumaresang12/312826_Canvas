@@ -3,6 +3,7 @@ import type { VisualizationEditPermissionResponse } from '../api/session-api';
 export type VisualizationEditMode = 'collab' | 'non-collab' | null;
 
 export type StepCollaborator = {
+  collab_id?: string;
   user_id?: string;
   name?: string;
   collab_status?: string;
