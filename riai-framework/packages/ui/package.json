@@ -27,7 +27,7 @@
     "access": "restricted"
   },
   "scripts": {
-    "build:tokens": "node style-dictionary.config.mjs",
+    "build:tokens": "node style-dictionary.config.mjs && pnpm test:tokens",
     "tokens:parity": "node scripts/verify-token-parity.mjs",
     "tokens:check": "node scripts/verify-token-parity.mjs --check-coverage",
     "tokens:baseline": "node scripts/verify-token-parity.mjs --write-baseline",
@@ -54,7 +54,6 @@
     "@storybook/react-vite": "^8",
     "@tailwindcss/postcss": "^4.3.1",
     "@tailwindcss/typography": "^0.5.20",
-    "@tokens-studio/sd-transforms": "^2.0.3",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.5.0",
