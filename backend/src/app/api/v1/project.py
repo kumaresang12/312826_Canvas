@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.exceptions import AppException, ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
+from app.core.domain_errors import ProjectErrors
 from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
 from app.services.opa_policy_engine import (
     evaluate_project_permission as _opa_evaluate_project_permission,
@@ -868,32 +869,30 @@ async def create(
         return ProjectCreateResponseLegacy(project_id=created_project_id)
 
     except ValidationError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.message,
-        ) from e
+        raise ValidationError(e.message, code=ProjectErrors.VALIDATION_ERROR) from e
     except S3Error as e:
         code = getattr(e, "code", "Unknown")
         if code in {"SignatureDoesNotMatch", "InvalidAccessKeyId"}:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=(
+            raise AppException(
+                code=ProjectErrors.EXTERNAL_SERVICE_ERROR,
+                message=(
                     "Object storage signature validation failed. "
                     "Check MINIO_ENDPOINT/MINIO_SECURE and MINIO_ACCESS_KEY/MINIO_SECRET_KEY configuration."
                 ),
+                status_code=502,
             ) from e
         if code in {"AccessDenied"}:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Object storage access denied. Check bucket policy and credentials.",
+            raise AppException(
+                code=ProjectErrors.EXTERNAL_SERVICE_ERROR,
+                message="Object storage access denied. Check bucket policy and credentials.",
+                status_code=502,
             ) from e
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Object storage upload failed ({code}).",
+        raise AppException(
+            code=ProjectErrors.EXTERNAL_SERVICE_ERROR,
+            message=f"Object storage upload failed ({code}).",
+            status_code=502,
         ) from e
-    except AppException:
-        raise
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in create project: %s", e, exc_info=True)
@@ -911,9 +910,10 @@ async def create(
                 )
             except Exception:
                 logger.debug("Failed to fire project.failed event for /create endpoint", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create project",
+        raise AppException(
+            code=ProjectErrors.CREATE_FAILED,
+            message="Failed to create project",
+            status_code=500,
         ) from e
 
 
@@ -1154,9 +1154,7 @@ async def create_project_handler(
                 e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e))
             ),
         ) from e
-    except AppException:
-        raise
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in create project: %s", e, exc_info=True)
@@ -1174,9 +1172,10 @@ async def create_project_handler(
                 )
             except Exception:
                 logger.debug("Failed to fire project.failed event for / endpoint", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create project",
+        raise AppException(
+            code=ProjectErrors.CREATE_FAILED,
+            message="Failed to create project",
+            status_code=500,
         ) from e
 
 
@@ -1640,13 +1639,14 @@ async def edit_project_handler(
                 e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e))
             ),
         ) from e
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in edit project: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to edit project",
+        raise AppException(
+            code=ProjectErrors.UPDATE_FAILED,
+            message="Failed to edit project",
+            status_code=500,
         ) from e
     
     
@@ -1658,13 +1658,14 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = De
 
         return list_projects_for_tenant(tenant_id)
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list projects: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list projects",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list projects",
+            status_code=500,
         ) from e
 
 
@@ -1683,13 +1684,14 @@ async def get_archived_projects(
             project_id=project_id,
         )
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list archived projects: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list archived projects",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list archived projects",
+            status_code=500,
         ) from e
 
 
@@ -1707,19 +1709,20 @@ async def get_archived_project_by_id(
             project_id=project_id,
         )
         if not projects:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Archived project with id {project_id} not found",
+            raise NotFoundError(
+                f"Archived project with id {project_id} not found",
+                code=ProjectErrors.NOT_FOUND,
             )
         return projects[0]
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in get archived project by id: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to fetch archived project",
+        raise AppException(
+            code=ProjectErrors.FETCH_FAILED,
+            message="Failed to fetch archived project",
+            status_code=500,
         ) from e
 
 
@@ -1792,27 +1795,22 @@ async def restore_project_by_id(
         return {"project_id": str(project_id), "restored": True}
 
     except ForbiddenError as e:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
-        ) from e
+        raise ForbiddenError(e.message, code=ProjectErrors.ACCESS_DENIED) from e
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"error_code": "PROJECT_NOT_FOUND"},
-        ) from e
+        raise NotFoundError(e.message, code=ProjectErrors.NOT_FOUND) from e
     except ValidationError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.message if hasattr(e, "message") else str(e),
+        raise ValidationError(
+            e.message if hasattr(e, "message") else str(e),
+            code=ProjectErrors.VALIDATION_ERROR,
         ) from e
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in restore project: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to restore project",
+        raise AppException(
+            code=ProjectErrors.RESTORE_FAILED,
+            message="Failed to restore project",
+            status_code=500,
         ) from e
 
 
@@ -1825,13 +1823,14 @@ async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | No
 
         return list_projects_for_user_categorized(tenant_id, str(user_id), project_type=project_type)
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list my projects: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list user projects",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list user projects",
+            status_code=500,
         ) from e
 
 @router.get("/clients", response_model=list[ProjectClientDropdownResponse])
@@ -1840,13 +1839,14 @@ async def get_clients(credentials: HTTPAuthorizationCredentials | None = Depends
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
         return [ProjectClientDropdownResponse(**client) for client in CLIENT_DROPDOWN_VALUES]
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list clients: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list clients",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list clients",
+            status_code=500,
         ) from e
 
 
@@ -1856,13 +1856,14 @@ async def get_industries(credentials: HTTPAuthorizationCredentials | None = Depe
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
         return [ProjectIndustryDropdownResponse(**industry) for industry in INDUSTRY_DROPDOWN_VALUES]
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list industries: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list industries",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list industries",
+            status_code=500,
         ) from e
 
 
@@ -1872,13 +1873,14 @@ async def get_project_types(credentials: HTTPAuthorizationCredentials | None = D
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
         return PROJECT_TYPE_DROPDOWN_VALUES
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list project types: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list project types",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list project types",
+            status_code=500,
         ) from e
 
 
@@ -1890,13 +1892,14 @@ async def get_team_members(credentials: HTTPAuthorizationCredentials | None = De
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
         return [ProjectTeamMemberDropdownResponse(**member) for member in TEAM_MEMBERS_DROPDOWN_VALUES]
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list team members: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list team members",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list team members",
+            status_code=500,
         ) from e
 
 
@@ -1906,13 +1909,14 @@ async def get_models(credentials: HTTPAuthorizationCredentials | None = Depends(
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
         return [ProjectModelDropdownResponse(**model) for model in MODELS_DROPDOWN_VALUES]
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list models: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list models",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list models",
+            status_code=500,
         ) from e
 
 
@@ -1927,13 +1931,14 @@ async def get_agent_selection_policies(
             ProjectAgentSelectionPolicyDropdownResponse(**policy)
             for policy in AGENT_SELECTION_POLICY_DROPDOWN_VALUES
         ]
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list agent selection policies: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list agent selection policies",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list agent selection policies",
+            status_code=500,
         ) from e
 
 
@@ -1962,17 +1967,19 @@ async def get_keycloak_users(
         return await run_in_threadpool(list_all_keycloak_users)
     except KeycloakAdminError as e:
         logger.error("Keycloak admin error in list users: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(e),
+        raise AppException(
+            code=ProjectErrors.EXTERNAL_SERVICE_ERROR,
+            message=str(e),
+            status_code=502,
         ) from e
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in list users: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list users",
+        raise AppException(
+            code=ProjectErrors.LIST_FAILED,
+            message="Failed to list users",
+            status_code=500,
         ) from e
 
 
@@ -2230,16 +2237,17 @@ async def get_project_audit_events(
         )
 
     except ForbiddenError as e:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error_code": "ACCESS_TO_PROJECT_DENIED"}) from e
+        raise ForbiddenError(e.message, code=ProjectErrors.ACCESS_DENIED) from e
     except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"error_code": "PROJECT_NOT_FOUND"}) from e
+        raise NotFoundError(e.message, code=ProjectErrors.NOT_FOUND) from e
     except HTTPException:
         raise
     except Exception as e:
         logger.error("Unexpected error fetching project audit events: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to fetch project audit events",
+        raise AppException(
+            code=ProjectErrors.FETCH_FAILED,
+            message="Failed to fetch project audit events",
+            status_code=500,
         ) from e
 
 
@@ -2324,27 +2332,22 @@ async def api_get_project(
 
         return project
     except ForbiddenError as e:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
-        ) from e
+        raise ForbiddenError(e.message, code=ProjectErrors.ACCESS_DENIED) from e
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"error_code": "PROJECT_NOT_FOUND"},
-        ) from e
+        raise NotFoundError(e.message, code=ProjectErrors.NOT_FOUND) from e
     except ValidationError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.details if getattr(e, "details", None) is not None else e.message,
+        raise ValidationError(
+            e.details if getattr(e, "details", None) is not None else e.message,
+            code=ProjectErrors.VALIDATION_ERROR,
         ) from e
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in get project: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to get project",
+        raise AppException(
+            code=ProjectErrors.FETCH_FAILED,
+            message="Failed to get project",
+            status_code=500,
         ) from e
 
 
@@ -2548,34 +2551,24 @@ async def update_project_by_id(
 
         project = get_project(updated_project_id, str(user_id))
         if project.tenant_id != tenant_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Access to project denied"
-            )
+            raise ForbiddenError("Access to project denied", code=ProjectErrors.ACCESS_DENIED)
 
         return project
 
     except ForbiddenError as e:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
-        ) from e
+        raise ForbiddenError(e.message, code=ProjectErrors.ACCESS_DENIED) from e
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"error_code": "PROJECT_NOT_FOUND"},
-        ) from e
+        raise NotFoundError(e.message, code=ProjectErrors.NOT_FOUND) from e
     except ValidationError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.message,
-        ) from e
-    except HTTPException:
+        raise ValidationError(e.message, code=ProjectErrors.VALIDATION_ERROR) from e
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in update project: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to update project",
+        raise AppException(
+            code=ProjectErrors.UPDATE_FAILED,
+            message="Failed to update project",
+            status_code=500,
         ) from e
 
 
@@ -2638,25 +2631,20 @@ async def delete_project_by_id(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     except ForbiddenError as e:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error_code": "ACCESS_TO_PROJECT_DENIED"},
-        ) from e
+        raise ForbiddenError(e.message, code=ProjectErrors.ACCESS_DENIED) from e
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"error_code": "PROJECT_NOT_FOUND"},
-        ) from e
+        raise NotFoundError(e.message, code=ProjectErrors.NOT_FOUND) from e
     except ValidationError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.message if hasattr(e, "message") else str(e),
-        ) from e    
-    except HTTPException:
+        raise ValidationError(
+            e.message if hasattr(e, "message") else str(e),
+            code=ProjectErrors.VALIDATION_ERROR,
+        ) from e
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error("Unexpected error in delete project: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to delete project",
+        raise AppException(
+            code=ProjectErrors.DELETE_FAILED,
+            message="Failed to delete project",
+            status_code=500,
         ) from e

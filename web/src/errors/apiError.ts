@@ -33,12 +33,86 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
   // Auth
   SESSION_EXPIRED: 'Your session has expired. Please sign in again.',
 
-  // Project
+  // Project (PR_)
   PROJECT_NOT_FOUND: 'The project could not be found.',
   ACCESS_TO_PROJECT_DENIED: 'You do not have access to this project.',
+  PR_NOT_FOUND: 'The project could not be found.',
+  PR_ACCESS_DENIED: 'You do not have access to this project.',
+  PR_ALREADY_EXISTS: 'A project with this name already exists.',
+  PR_METADATA_EDIT_DISABLED: 'Metadata editing is disabled for this project.',
+  PR_VALIDATION_ERROR: 'The project data is invalid. Please review your input.',
+  PR_UNAUTHORIZED: 'You are not authorized to perform this project action.',
+  PR_EXTERNAL_SERVICE_ERROR: 'An external service is temporarily unavailable. Please try again.',
+  PR_CREATE_FAILED: 'Failed to create the project. Please try again.',
+  PR_UPDATE_FAILED: 'Failed to update the project. Please try again.',
+  PR_DELETE_FAILED: 'Failed to delete the project. Please try again.',
+  PR_RESTORE_FAILED: 'Failed to restore the project. Please try again.',
+  PR_FETCH_FAILED: 'Failed to load the project. Please try again.',
+  PR_LIST_FAILED: 'Failed to load projects. Please try again.',
 
-  // Chat
+  // Chat (CH_)
   CHAT_SESSION_NOT_FOUND: 'The chat session could not be found.',
+  CH_SESSION_NOT_FOUND: 'The chat session could not be found.',
+  CH_PROJECT_NOT_FOUND: 'The project linked to this chat could not be found.',
+  CH_STREAM_FAILED: 'The chat stream encountered an error. Please try again.',
+  CH_ACCESS_DENIED: 'You do not have access to this chat session.',
+  CH_UNAUTHORIZED: 'You are not authorized to access this chat.',
+  CH_DATABASE_ERROR: 'A database error occurred in the chat service. Please try again.',
+
+  // Artifacts (AR_)
+  AR_UPLOAD_FAILED: 'File upload failed. Please try again.',
+  AR_SESSION_NOT_FOUND: 'The upload session could not be found.',
+  AR_PRESIGNED_URL_FAILED: 'Failed to generate upload URL. Please try again.',
+  AR_MISSING_PARAMS: 'Required upload parameters are missing.',
+  AR_UNAUTHORIZED: 'You are not authorized to upload files.',
+
+  // Agent (AG_)
+  AG_NOT_FOUND: 'The agent could not be found.',
+  AG_NOT_READY: 'The agent is not ready yet. Please wait and try again.',
+  AG_BUILD_FAILED: 'Agent build failed. Please try again.',
+  AG_REBUILD_FAILED: 'Agent rebuild failed. Please try again.',
+  AG_DELETE_FAILED: 'Failed to delete the agent. Please try again.',
+  AG_ALREADY_EXISTS: 'An agent with this configuration already exists.',
+  AG_UNAUTHORIZED: 'You are not authorized to manage agents.',
+
+  // Journey (JR_)
+  JR_NOT_FOUND: 'The journey could not be found.',
+  JR_ACCESS_DENIED: 'You do not have access to this journey.',
+  JR_UNAUTHORIZED: 'You are not authorized to access this journey.',
+  JR_DATABASE_ERROR: 'A database error occurred in the journey service. Please try again.',
+
+  // Worklist (WL_)
+  WL_NOT_FOUND: 'The worklist task could not be found.',
+  WL_INVALID_TASK_TYPE: 'Invalid task type. Allowed values: Review, Approve, Provide Input.',
+  WL_VALIDATION_ERROR: 'The worklist data is invalid. Please review your input.',
+  WL_UNAUTHORIZED: 'You are not authorized to manage worklist tasks.',
+  WL_DATABASE_ERROR: 'A database error occurred in the worklist service. Please try again.',
+
+  // Files (FL_)
+  FL_NOT_FOUND: 'The file could not be found.',
+  FL_ACCESS_DENIED: 'You do not have permission to access this file.',
+  FL_READ_FAILED: 'Failed to read the file. Please try again.',
+  FL_UNAUTHORIZED: 'You are not authorized to access files.',
+  FL_VALIDATION_ERROR: 'Invalid file request. Please check your input.',
+  FL_FETCH_FAILED: 'Failed to load files. Please try again.',
+
+  // Users (US_)
+  US_TOKEN_INVALID: 'Your session token is invalid. Please sign in again.',
+  US_NOT_FOUND: 'The user could not be found.',
+  US_UNAUTHORIZED: 'You are not authorized.',
+  US_FETCH_FAILED: 'Failed to load user data. Please try again.',
+
+  // Tools (TL_)
+  TL_EXECUTION_FAILED: 'Tool execution failed. Please try again.',
+  TL_UNAUTHORIZED: 'You are not authorized to use this tool.',
+  TL_VALIDATION_ERROR: 'Invalid tool request. Please check your input.',
+  TL_FETCH_FAILED: 'Failed to load tool data. Please try again.',
+
+  // Integration Hub (IH_)
+  IH_UNAVAILABLE: 'The integration service is temporarily unavailable. Please try again.',
+  IH_REQUEST_FAILED: 'The integration request failed. Please try again.',
+  IH_UNAUTHORIZED: 'You are not authorized to use the integration service.',
+  IH_FETCH_FAILED: 'Failed to load integration data. Please try again.',
 
   // Infrastructure
   DATABASE_ERROR: 'A database error occurred. Please try again later.',

@@ -31,9 +31,9 @@ class AppException(Exception):
 class ValidationError(AppException):
     """Raised when input validation fails."""
 
-    def __init__(self, message: str, details: Any | None = None):
+    def __init__(self, message: str, details: Any | None = None, code: str = "VALIDATION_ERROR"):
         super().__init__(
-            code="VALIDATION_ERROR",
+            code=code,
             message=message,
             status_code=400,
             details=details,
@@ -43,9 +43,9 @@ class ValidationError(AppException):
 class NotFoundError(AppException):
     """Raised when a resource is not found."""
 
-    def __init__(self, message: str, resource: str | None = None):
+    def __init__(self, message: str, resource: str | None = None, code: str = "NOT_FOUND"):
         super().__init__(
-            code="NOT_FOUND",
+            code=code,
             message=message,
             status_code=404,
             details={"resource": resource},
@@ -55,9 +55,9 @@ class NotFoundError(AppException):
 class UnauthorizedError(AppException):
     """Raised when authentication fails."""
 
-    def __init__(self, message: str = "Unauthorized"):
+    def __init__(self, message: str = "Unauthorized", code: str = "UNAUTHORIZED"):
         super().__init__(
-            code="UNAUTHORIZED",
+            code=code,
             message=message,
             status_code=401,
         )
@@ -66,9 +66,9 @@ class UnauthorizedError(AppException):
 class ForbiddenError(AppException):
     """Raised when authorization fails."""
 
-    def __init__(self, message: str = "Forbidden"):
+    def __init__(self, message: str = "Forbidden", code: str = "FORBIDDEN"):
         super().__init__(
-            code="FORBIDDEN",
+            code=code,
             message=message,
             status_code=403,
         )
@@ -77,9 +77,9 @@ class ForbiddenError(AppException):
 class DatabaseError(AppException):
     """Raised when a database operation fails."""
 
-    def __init__(self, message: str, details: Any | None = None):
+    def __init__(self, message: str, details: Any | None = None, code: str = "DATABASE_ERROR"):
         super().__init__(
-            code="DATABASE_ERROR",
+            code=code,
             message=message,
             status_code=503,
             details=details,
