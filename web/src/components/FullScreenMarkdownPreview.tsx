@@ -613,7 +613,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   chatSessionId,
   projectId: _projectId,
   onOpenPublishedCode,
-  onShareLink,
+  onShareLink: _onShareLink,
   contentTitle,
 }) => {
   const { mode } = useTheme();
