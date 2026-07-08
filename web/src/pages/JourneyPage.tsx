@@ -85,11 +85,19 @@ const JourneyPage: React.FC = () => {
   const currentChatIDRef = useRef<string | null>(null);
   /** Tab-bar selection in flight — blocks stale location.state.sessionId from reverting the session. */
   const pendingTabBarSessionRef = useRef<string | null>(null);
+  /**
+   * The most recently closed active chat ID. Guards the initialization effect
+   * against re-hydrating the closed session via a stale location.state.sessionId
+   * when currentChatID transitions through null after tab close.
+   */
+  const justClosedChatIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     currentChatIDRef.current = currentChatID;
     if (currentChatID) {
       playgroundShellMountedRef.current = true;
+      // Lift the guard once a new session is active.
+      justClosedChatIdRef.current = null;
     }
   }, [currentChatID]);
 
@@ -195,6 +203,9 @@ const JourneyPage: React.FC = () => {
       sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
       pendingTabBarSessionRef.current = null;
       if (currentChatIDRef.current === chatId) {
+        // Record the closed ID so the initialization effect does not re-hydrate
+        // this session from a stale location.state.sessionId.
+        justClosedChatIdRef.current = chatId;
         setCurrentChatID(null);
       }
     },
@@ -276,6 +287,17 @@ const JourneyPage: React.FC = () => {
       amsSessionIdForBootstrap ||
       null;
     const initKey = requestedSessionId || (reloadWithDashboardOnly ? "__dashboard__" : "__create__");
+
+    // Guard: the only resolved session is the one that was just closed.
+    // location.state.sessionId is not cleared when a tab closes (the close path
+    // never navigates), so when currentChatID transitions to null the stale
+    // sessionId would otherwise cause an immediate re-hydration of the closed
+    // session into whatever tab is now active.
+    if (requestedSessionId && requestedSessionId === justClosedChatIdRef.current) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
 
     if (isDashboardOpenIntent) {
       dashboardModeRef.current = true;
