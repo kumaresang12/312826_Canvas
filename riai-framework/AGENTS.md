@@ -201,20 +201,88 @@ These are hard rules — the architectural tests will catch most of them.
 
 ## Styling rules
 
-The shell and `@riai/canvas-ui` style with **inline styles + CSS custom properties**
-(`var(--color-*)`). There is **no Tailwind**, no Material UI (MUI), no
-styled-components, no CSS Modules in the framework itself. When you see MUI
-component names (Box, Paper, etc.) or Tailwind classes in a suggestion — don't use
-them in shell/ui code. (A guest plugin may use any styling approach internally.)
+`@riai/canvas-ui` uses **Tailwind v4 + CSS custom properties** (`var(--color-*)`) internally. No Material UI (MUI), no styled-components, no CSS Modules. When you see MUI component names (Box, Paper, etc.) in a suggestion — don't use them. A guest plugin may use any styling approach internally, but must never import global CSS that affects the whole document.
 
-The RIAI design tokens (`--color-*`, `--font-*`, `--spacing-*`, `--size-*`,
-`--radius-*`) **plus the base reset** are defined in `packages/ui/src/styles.css` and
-imported automatically by the tenant-aware `ThemeProvider` (so any app rendering
-`<ThemeProvider>` gets them; light/dark + tenant themes included). A small set of
-legacy `--riai-*` aliases remain for back-compat. Plugins that want their own design
-language declare overrides in `themeTokens` — never edit `styles.css` for a single
-plugin. **UI-specific rules live in
-[`.github/instructions/ui.instructions.md`](.github/instructions/ui.instructions.md).**
+Design tokens (`--color-*`, `--font-*`, `--spacing-*`, `--radius-*`) are generated from Figma via `pnpm figma:sync` and live in `packages/ui/src/styles/generated/`. They are imported automatically by `ThemeProvider`. Plugins that want their own design language declare overrides in `themeTokens` — never edit the generated CSS for a single plugin.
+
+---
+
+## Building components from Figma
+
+This section applies any time you are asked to implement a component or design from a Figma file or URL.
+
+### One Figma component → one React component with variant props
+
+Multiple Figma design variants (e.g. "Card — compact", "Card — marketplace", "Card — job listing") are **props on a single component**, not separate files. Read the Figma layer structure to identify what varies — those become the prop API.
+
+```tsx
+// Correct: one component, variant props
+<Card variant="marketplace" badge="HR" title="…" actions={<InstallButton />} />
+<Card variant="job" showHeader title="…" location="Melbourne, AU" />
+```
+
+Never create `CardMarketplace.tsx`, `CardJob.tsx`, `CardJobWithHeader.tsx`. Separate files for Figma design variants is always wrong.
+
+### Zero new CSS custom properties
+
+Every colour, spacing, radius, gradient, and typography value in Figma already exists as a CSS variable in `@riai/canvas-ui`. **Do not invent new ones.** If you find yourself writing `--card-border-color: #e5e7eb`, stop — that value is `var(--color-border-primary)`.
+
+The generated files to check first — all in `packages/ui/src/styles/generated/`:
+
+```
+├── semantic-light.css   ← all colour tokens (text, bg, border, fg) — use these, not primitives
+├── gradients.css        ← every gradient — check here before writing linear-gradient(…)
+├── spacing.css          ← spacing scale --spacing-1 … --spacing-24
+├── radius.css           ← --radius-xs … --radius-full
+└── typography.css       ← --text-xs … --text-xl, line-heights, font-weights
+```
+
+### Token translation cheat sheet
+
+| What you see in Figma | CSS var to use |
+|---|---|
+| Card / surface background | `var(--color-bg-primary)` |
+| Card border | `var(--color-border-primary)` |
+| Corner radius | `var(--radius-lg)` or `var(--radius-xl)` |
+| Padding inside card | `var(--spacing-4)` (16px) / `var(--spacing-5)` (20px) |
+| Gap between elements | `var(--spacing-2)` … `var(--spacing-4)` |
+| Primary body text | `var(--color-text-primary)` |
+| Secondary / description text | `var(--color-text-secondary)` |
+| Muted / meta / label text | `var(--color-text-tertiary)` |
+| Brand link or CTA text | `var(--color-text-brand-primary)` |
+| Warning / star rating icon | `var(--color-fg-warning-primary)` |
+| Brand icon colour | `var(--color-fg-brand-primary)` |
+| Font size (body) | `var(--text-sm)` — always pair with `var(--text-sm--line-height)` |
+| Semibold font weight | `var(--font-weight-semibold)` — numeric `600`, not a string |
+
+Use **semantic tokens** (`semantic-light.css`), not primitives like `var(--color-neutral-900)`. Semantic tokens remap on theme/mode switch; primitives don't.
+
+### Gradients
+
+Before writing any `linear-gradient(…)`, open `gradients.css` and find the matching var by comparing hex values.
+
+| Pattern | Example | When to use |
+|---|---|---|
+| `--gradient-linear-NN` | `--gradient-linear-01` (brand teal → gold) | Fixed decorative. 01–91 available. |
+| `--gradient-brand-{a}-{b}` | `--gradient-brand-600-500` | Brand ramp — updates with client theme switching. |
+| `--gradient-neutral-{a}-{b}` | `--gradient-neutral-900-700` | Neutral ramp. |
+
+Gradient borders use the CSS padding-box trick — no new variable needed:
+
+```css
+background:
+  var(--color-bg-primary) padding-box,
+  var(--gradient-linear-01) border-box;
+border: 1px solid transparent;
+border-radius: var(--radius-xl);
+```
+
+### If a style genuinely isn't in the token system
+
+1. Search `semantic-light.css` by concept, not hex. Tokens are named by role (`--color-button-primary-bg`).
+2. Run `pnpm figma:sync` — the token may exist in Figma but not yet pulled.
+3. If truly missing, raise it with the design system owner. The gap belongs in Figma first; `figma:sync` then pulls it in.
+4. Never add a one-off CSS custom property to a component file to paper over a missing token.
 
 ---
 

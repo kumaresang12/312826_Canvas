@@ -1,11 +1,10 @@
-import React, { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import type { Preview } from "@storybook/react";
+// @ts-ignore — storybook/internal/* are Storybook 8's internal barrel exports
+import { useGlobals } from "storybook/internal/preview-api";
 import { ThemeProvider, useTheme } from "../src/theme";
 
-// ─── Brand palette generator ────────────────────────────────────────────────
-// Takes a single hex colour and maps it across the 12-shade UU Pro brand scale.
-// CSS custom properties injected on the canvas wrapper override :root tokens
-// for all children, so the full token cascade (semantic → component) reacts.
+// ─── Brand palette generator ─────────────────────────────────────────────────
 
 function hexToHsl(hex: string): [number, number, number] {
   const r = parseInt(hex.slice(1, 3), 16) / 255;
@@ -34,10 +33,10 @@ function hslToHex(h: number, s: number, l: number): string {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-function generateBrandPalette(hex: string): React.CSSProperties {
+const BRAND_SHADES = ["25","50","100","200","300","400","500","600","700","800","900","950"] as const;
+
+function generateBrandPalette(hex: string): Record<string, string> {
   const [h, s] = hexToHsl(hex);
-  // Lightness steps match the UU Pro brand scale (25 = lightest, 950 = darkest).
-  // The picked colour maps to the 600 shade (the primary CTA level).
   const steps: Array<[string, number]> = [
     ["25", 97], ["50", 95], ["100", 90], ["200", 82],
     ["300", 68], ["400", 55], ["500", 44], ["600", 36],
@@ -45,75 +44,72 @@ function generateBrandPalette(hex: string): React.CSSProperties {
   ];
   return Object.fromEntries(
     steps.map(([key, lightness]) => [`--color-brand-${key}`, hslToHex(h, s, lightness)])
-  ) as React.CSSProperties;
+  );
 }
 
-// ─── Decorator ──────────────────────────────────────────────────────────────
+// ─── Brand injector ───────────────────────────────────────────────────────────
+// Receives brandColor as a plain prop (set by the decorator, which owns the
+// useGlobals call). Writes to document.documentElement — not a React-managed
+// element — so nothing clobbers the vars between renders.
 
-const BRAND_SHADES = ["25","50","100","200","300","400","500","600","700","800","900","950"];
-
-const ThemeWrapper = ({ children, context }: any) => {
-  const storybookTheme = context.globals.theme || "reinvention";
-  const storybookMode = context.globals.mode || "light";
-  const isFullscreen = context.parameters?.layout === "fullscreen";
-  const brandColor = context.globals.brandColor as string | undefined;
-  const canvasRef = useRef<HTMLDivElement>(null);
-
+const BrandInjector = ({ brandColor }: { brandColor: string }) => {
   useEffect(() => {
-    const el = canvasRef.current;
-    if (!el) return;
+    const root = document.documentElement;
     if (brandColor) {
       const vars = generateBrandPalette(brandColor);
-      Object.entries(vars).forEach(([key, value]) => {
-        el.style.setProperty(key, value as string);
-      });
+      for (const [key, val] of Object.entries(vars)) {
+        root.style.setProperty(key, val);
+      }
     } else {
-      BRAND_SHADES.forEach(shade => el.style.removeProperty(`--color-brand-${shade}`));
+      for (const shade of BRAND_SHADES) {
+        root.style.removeProperty(`--color-brand-${shade}`);
+      }
     }
   }, [brandColor]);
-
-  return (
-    <ThemeProvider initialTheme={storybookTheme} initialMode={storybookMode}>
-      <ThemeSynchronizer theme={storybookTheme} mode={storybookMode}>
-        <div
-          ref={canvasRef}
-          style={{
-            padding: isFullscreen ? 0 : "2rem",
-            minHeight: "100vh",
-            background: "var(--color-bg-primary)",
-            color: "var(--color-text-primary)",
-            fontFamily: "var(--font-body)",
-          }}
-        >
-          {children}
-        </div>
-      </ThemeSynchronizer>
-    </ThemeProvider>
-  );
+  return null;
 };
 
-// Inner component that syncs Storybook controls → ThemeProvider
+// ─── Theme synchronizer ───────────────────────────────────────────────────────
+
 const ThemeSynchronizer = ({ children, theme, mode }: any) => {
   const { setTheme, setMode } = useTheme();
-
-  useEffect(() => {
-    setTheme(theme);
-  }, [theme, setTheme]);
-
-  useEffect(() => {
-    setMode(mode);
-  }, [mode, setMode]);
-
+  useEffect(() => { setTheme(theme); }, [theme, setTheme]);
+  useEffect(() => { setMode(mode); }, [mode, setMode]);
   return <>{children}</>;
 };
 
+// ─── Preview config ───────────────────────────────────────────────────────────
+
 const preview: Preview = {
   decorators: [
-    (Story, context) => (
-      <ThemeWrapper context={context}>
-        <Story />
-      </ThemeWrapper>
-    ),
+    // useGlobals is a Storybook hook — valid only at decorator-function level,
+    // NOT inside nested React components (that's what caused the prior error).
+    (Story, context) => {
+      const [globals] = useGlobals();
+      const brandColor = (globals.brandColor as string) || "";
+      const storybookTheme = (globals.theme as string) || "reinvention";
+      const storybookMode = ((globals.mode as string) || "light") as "light" | "dark";
+      const isFullscreen = context.parameters?.layout === "fullscreen";
+
+      return (
+        <ThemeProvider initialTheme={storybookTheme} initialMode={storybookMode}>
+          <ThemeSynchronizer theme={storybookTheme} mode={storybookMode}>
+            <BrandInjector brandColor={brandColor} />
+            <div
+              style={{
+                padding: isFullscreen ? 0 : "2rem",
+                minHeight: "100vh",
+                background: "var(--color-bg-primary)",
+                color: "var(--color-text-primary)",
+                fontFamily: "var(--font-body)",
+              }}
+            >
+              <Story />
+            </div>
+          </ThemeSynchronizer>
+        </ThemeProvider>
+      );
+    },
   ],
   globalTypes: {
     brandColor: {
@@ -163,7 +159,7 @@ const preview: Preview = {
       storySort: {
         order: [
           "Welcome",
-          "Foundation", ["Color Tokens", "Typography", "Icons"],
+          "Foundation", ["Color Tokens", "Typography", "Icons", "Scales", "Gradients", "Custom Themes"],
           "Actions", ["Button"],
           "Inputs", ["Checkbox", "Radio Group", "Text Field", "Toggle"],
           "Display", ["Avatar", "Badge", "Featured Icon"],
