@@ -255,3 +255,8 @@ class TemplateAdminActionResponse(BaseModel):
     status: str
     approved_journey_version_id: Optional[UUID] = None
     pending_journey_version_id: Optional[UUID] = None
+
+
+class TemplateBusinessContextTagResponse(BaseModel):
+    tag: str
+    values: list[str]
