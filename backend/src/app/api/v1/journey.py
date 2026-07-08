@@ -2700,6 +2700,8 @@ async def get_all_business_context(
         with Session(engine) as session:
             rows = session.exec(select(JourneyTemplateMetadata)).all()
         return [TemplateBusinessContextTagResponse(tag=row.tag, values=row.values) for row in rows]
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
     except Exception as e:
