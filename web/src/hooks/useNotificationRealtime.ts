@@ -245,40 +245,58 @@ export function useNotificationRealtime() {
               (a, b) => a.name.localeCompare(b.name)
             );
 
-        const exists = state.notifications.some((n) => n.id === incoming.id);
+        const hasLoadedList = state.allItems.length > 0;
+        const listSource = hasLoadedList ? state.allItems : state.notifications;
+        const exists = listSource.some((notification) => notification.id === incoming.id);
+
         if (exists) {
+          const allItems = hasLoadedList
+            ? state.allItems.map((notification) =>
+                notification.id === incoming.id ? { ...notification, ...incoming } : notification
+              )
+            : state.allItems;
+          const notifications = hasLoadedList
+            ? allItems.slice(0, state.visibleCount)
+            : state.notifications.map((notification) =>
+                notification.id === incoming.id ? { ...notification, ...incoming } : notification
+              );
+
           return {
-            notifications: state.notifications.map((n) =>
-              n.id === incoming.id ? { ...n, ...incoming } : n
-            ),
+            allItems,
+            notifications,
             projectOptions: nextProjectOptions,
             unreadCount:
               incoming.status === 'unread'
                 ? state.unreadCount
                 : Math.max(
                     0,
-                    state.notifications.filter((n) => n.status === 'unread').length - 1
+                    notifications.filter((notification) => notification.status === 'unread').length - 1
                   ),
           };
         }
 
-        const nextNotifications = [incoming, ...state.notifications];
+        const allItems = hasLoadedList
+          ? [incoming, ...state.allItems]
+          : state.allItems;
+        const notifications = hasLoadedList
+          ? allItems.slice(0, state.visibleCount)
+          : [incoming, ...state.notifications];
         const nextUnreadCount =
           incoming.status === 'unread' ? state.unreadCount + 1 : state.unreadCount;
 
         return {
-          notifications: nextNotifications,
+          allItems,
+          notifications,
           projectOptions: nextProjectOptions,
           unreadCount: nextUnreadCount,
         };
       });
     };
 
-    const runBackfill = async () => {
+    const syncUnreadCountOnConnect = async () => {
       if (backfillRef.current) return;
       backfillRef.current = true;
       try {
-        await useNotificationStore.getState().loadNotifications(false);
         await useNotificationStore.getState().refreshUnreadCount();
       } finally {
         backfillRef.current = false;
@@ -313,8 +331,8 @@ export function useNotificationRealtime() {
       ws.onopen = () => {
         reconnectAttemptsRef.current = 0;
         setStatus('open');
-        runBackfill().catch((err) => {
-          console.error('Notification backfill failed after socket open', err);
+        syncUnreadCountOnConnect().catch((err) => {
+          console.error('Notification unread-count sync failed after socket open', err);
         });
       };
 
