@@ -1,0 +1,12 @@
+/**
+ * AUTO-GENERATED — DO NOT EDIT
+ * Source of record: riai-framework/tokens/ — update via: pnpm figma:sync
+ * Regenerate:       pnpm build:tokens
+ * Do not edit directly, this file was auto-generated.
+ */
+
+:root {
+  --container-padding-mobile: 16px;
+  --container-padding-desktop: 32px;
+  --container-max-width-desktop: 1280px;
+}

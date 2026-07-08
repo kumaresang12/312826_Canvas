@@ -178,7 +178,7 @@ export const AllIcons = {
   name: 'All Icons',
   render: () => {
     const [size, setSize] = useState(20);
-    const [color, setColor] = useState('var(--color-fg-secondary)');
+    const [color, setColor] = useState('var(--color-fg-brand-primary)');
 
     return (
       <div>
