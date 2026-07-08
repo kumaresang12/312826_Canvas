@@ -32,6 +32,7 @@ from app.models.journey import (
     TemplatePublishForReviewRequest,
     TemplateAdminActionResponse,
     TemplateRequestRemovalRequest,
+    TemplateBusinessContextTagResponse,
 )
 from app.core.config import settings
 
@@ -95,7 +96,7 @@ from app.helpers.visualization_helpers import (
 from app.db.engine import engine
 from sqlalchemy import desc
 from sqlmodel import Session, select
-from app.db.models import JourneyChatSession, JourneyDraft
+from app.db.models import JourneyChatSession, JourneyDraft, JourneyTemplateMetadata
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -2688,3 +2689,51 @@ async def api_backfill_completed_steps(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to backfill completed steps",
         ) from e      
+
+
+@router.get("/template/business-context/all", response_model=list[TemplateBusinessContextTagResponse])
+async def get_all_business_context(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        with Session(engine) as session:
+            rows = session.exec(select(JourneyTemplateMetadata)).all()
+        return [TemplateBusinessContextTagResponse(tag=row.tag, values=row.values) for row in rows]
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except Exception as e:
+        logger.error("Unexpected error in get_all_business_context: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch business context",
+        ) from e
+
+
+@router.get("/template/business-context/{tag_name}", response_model=TemplateBusinessContextTagResponse)
+async def get_business_context_by_tag(
+    tag_name: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        with Session(engine) as session:
+            row = session.exec(
+                select(JourneyTemplateMetadata).where(JourneyTemplateMetadata.tag == tag_name)
+            ).first()
+        if not row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Tag '{tag_name}' not found",
+            )
+        return TemplateBusinessContextTagResponse(tag=row.tag, values=row.values)
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except Exception as e:
+        logger.error("Unexpected error in get_business_context_by_tag: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch business context",
+        ) from e

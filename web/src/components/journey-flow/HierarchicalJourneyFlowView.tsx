@@ -3389,19 +3389,32 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
 
 type PublishTemplateStep = "description" | "visibility" | "context";
 type PublishTemplateMultiSelectField =
-  | "buyerPersona"
-  | "sellerPersona"
-  | "industry";
+  | "ticket_type"
+  | "tower"
+  | "sub_type"
+  | "tech_cluster"
+  | "compliance"
+  | "environment"
+  | "support_tier"
+  | "criticality"
+  | "geography"
+  | "autonomy_gate";
 
 interface PublishTemplateFormState {
   templateName: string;
   templateDescription: string;
   visibility: "private" | "public";
-  buyerPersona: string[];
-  sellerPersona: string[];
-  industry: string[];
+  ticket_type: string[];
+  tower: string[];
+  sub_type: string[];
+  tech_cluster: string[];
+  compliance: string[];
+  environment: string[];
+  support_tier: string[];
+  criticality: string[];
+  geography: string[];
+  autonomy_gate: string[];
   adminUserId: string;
-  tags: string[];
 }
 
 interface PublishTemplateDialogProps {
@@ -3430,44 +3443,17 @@ interface PublishTemplateSuccessDialogProps {
   onClose: () => void;
 }
 
-const PUBLISH_TEMPLATE_BUYER_PERSONA_OPTIONS = [
-  "All",
-  "Cybersecurity",
-  "Digital Core",
-  "Finance",
-  "Industry and Enterprise",
-  "Song",
-  "Supply Chain and Engineering",
-  "Talent",
-];
-
-const PUBLISH_TEMPLATE_SELLER_PERSONA_OPTIONS = [
-  "All",
-  "CAL",
-  "Sales",
-  "Solution Architect",
-  "Consulting",
-  "Technology",
-  "Operations",
-];
-
-const PUBLISH_TEMPLATE_INDUSTRY_OPTIONS = [
-  "All",
-  "Communications & Media",
-  "Software & Platforms",
-  "Banking",
-  "Capital Markets",
-  "Insurance",
-  "Health",
-  "Public Service",
-  "Aerospace & Defense",
-  "Automotive & Mobility",
-  "Industrial Equipment, Infrastructure & Services",
-  "Consumer Goods & Services",
-  "Retail",
-  "Travel",
-  "Life Sciences",
-];
+// Options will be populated from API — empty until endpoint is implemented
+const PUBLISH_TEMPLATE_TICKET_TYPE_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_TOWER_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_SUB_TYPE_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_TECH_CLUSTER_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_COMPLIANCE_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_ENVIRONMENT_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_SUPPORT_TIER_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_CRITICALITY_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_GEOGRAPHY_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_AUTONOMY_GATE_OPTIONS: string[] = [];
 
 const PUBLISH_TEMPLATE_STEPS: PublishTemplateStep[] = [
   "description",
@@ -3508,14 +3494,17 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           visibility: (
             readOnlyData.visibility ?? "private"
           ).toLowerCase() as PublishTemplateFormState["visibility"],
-          buyerPersona:
-            readOnlyData.buyerPersona?.map((b) =>
-              typeof b === "string" ? b : b.group,
-            ) ?? [],
-          sellerPersona: readOnlyData.role ?? [],
-          industry: readOnlyData.industry ?? [],
+          ticket_type: [],
+          tower: [],
+          sub_type: [],
+          tech_cluster: [],
+          compliance: [],
+          environment: [],
+          support_tier: [],
+          criticality: [],
+          geography: [],
+          autonomy_gate: [],
           adminUserId: "",
-          tags: readOnlyData.tags ?? [],
         }
       : form;
 
@@ -3525,15 +3514,89 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   const [dropdownDraftValues, setDropdownDraftValues] = useState<
     Record<PublishTemplateMultiSelectField, string[]>
   >({
-    buyerPersona: [],
-    sellerPersona: [],
-    industry: [],
+    ticket_type: [],
+    tower: [],
+    sub_type: [],
+    tech_cluster: [],
+    compliance: [],
+    environment: [],
+    support_tier: [],
+    criticality: [],
+    geography: [],
+    autonomy_gate: [],
   });
   const [draftAdminUserId, setDraftAdminUserId] = useState("");
-  const [tagDraft, setTagDraft] = useState("");
+  const [businessContextOptions, setBusinessContextOptions] = useState<
+    Record<PublishTemplateMultiSelectField, string[]>
+  >({
+    ticket_type: [],
+    tower: [],
+    sub_type: [],
+    tech_cluster: [],
+    compliance: [],
+    environment: [],
+    support_tier: [],
+    criticality: [],
+    geography: [],
+    autonomy_gate: [],
+  });
+  const [isLoadingOptions, setIsLoadingOptions] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
+    
+    // Fetch business context options from API
+    const fetchBusinessContextOptions = async () => {
+      try {
+        setIsLoadingOptions(true);
+        console.log("[BusinessContext] Fetching options from:", `${API_BASE_URL}/v1/journeys/template/business-context/all`);
+        
+        const response = await authFetch(`${API_BASE_URL}/v1/journeys/template/business-context/all`);
+        
+        console.log("[BusinessContext] Response status:", response.status);
+        
+        if (response.ok) {
+          const data = await response.json();
+          console.log("[BusinessContext] Received data:", data);
+          
+          const optionsMap: Record<PublishTemplateMultiSelectField, string[]> = {
+            ticket_type: [],
+            tower: [],
+            sub_type: [],
+            tech_cluster: [],
+            compliance: [],
+            environment: [],
+            support_tier: [],
+            criticality: [],
+            geography: [],
+            autonomy_gate: [],
+          };
+          
+          // Map the API response to our options structure
+          if (Array.isArray(data)) {
+            data.forEach((item: { tag: string; values: string[] }) => {
+              console.log("[BusinessContext] Processing item:", item.tag, "values count:", item.values?.length);
+              if (item.tag in optionsMap) {
+                optionsMap[item.tag as PublishTemplateMultiSelectField] = item.values || [];
+              }
+            });
+          }
+          
+          console.log("[BusinessContext] Final options map:", optionsMap);
+          setBusinessContextOptions(optionsMap);
+        } else {
+          const error = await response.text();
+          console.error("[BusinessContext] API error response:", response.status, error);
+        }
+      } catch (error) {
+        console.error("[BusinessContext] Failed to fetch business context options:", error);
+      } finally {
+        setIsLoadingOptions(false);
+      }
+    };
+    
+    fetchBusinessContextOptions();
+    
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -3671,19 +3734,6 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         )}
       </div>
     );
-  };
-
-  const addTag = () => {
-    const normalized = tagDraft.trim();
-    if (!normalized) return;
-    if (!form.tags.includes(normalized)) {
-      onChange({ tags: [...form.tags, normalized] });
-    }
-    setTagDraft("");
-  };
-
-  const removeTag = (value: string) => {
-    onChange({ tags: form.tags.filter((item) => item !== value) });
   };
 
   const renderAdminUserDropdown = () => {
@@ -4015,69 +4065,58 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
             {!duplicateTemplateError && step === "context" && (
               <div className="space-y-4">
                 {renderDropdownMultiSelect(
-                  "buyerPersona",
-                  "Buyer Persona",
-                  PUBLISH_TEMPLATE_BUYER_PERSONA_OPTIONS,
+                  "ticket_type",
+                  "Ticket Type",
+                  businessContextOptions.ticket_type,
                 )}
                 {renderDropdownMultiSelect(
-                  "sellerPersona",
-                  "Roles",
-                  PUBLISH_TEMPLATE_SELLER_PERSONA_OPTIONS,
+                  "tower",
+                  "Tower",
+                  businessContextOptions.tower,
                 )}
                 {renderDropdownMultiSelect(
-                  "industry",
-                  "Industry",
-                  PUBLISH_TEMPLATE_INDUSTRY_OPTIONS,
+                  "sub_type",
+                  "Sub Type",
+                  businessContextOptions.sub_type,
+                )}
+                {renderDropdownMultiSelect(
+                  "tech_cluster",
+                  "Tech Cluster",
+                  businessContextOptions.tech_cluster,
+                )}
+                {renderDropdownMultiSelect(
+                  "compliance",
+                  "Compliance",
+                  businessContextOptions.compliance,
+                )}
+                {renderDropdownMultiSelect(
+                  "environment",
+                  "Environment",
+                  businessContextOptions.environment,
+                )}
+                {renderDropdownMultiSelect(
+                  "support_tier",
+                  "Support Tier",
+                  businessContextOptions.support_tier,
+                )}
+                {renderDropdownMultiSelect(
+                  "criticality",
+                  "Criticality",
+                  businessContextOptions.criticality,
+                )}
+                {renderDropdownMultiSelect(
+                  "geography",
+                  "Geography",
+                  businessContextOptions.geography,
+                )}
+                {renderDropdownMultiSelect(
+                  "autonomy_gate",
+                  "Autonomy Gate",
+                  businessContextOptions.autonomy_gate,
                 )}
                 {displayForm.visibility === "public" &&
                   !readOnly &&
                   renderAdminUserDropdown()}
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
-                    Tags
-                  </label>
-                  <div className="rounded-lg border border-[var(--color-border-default)] p-3">
-                    <div className="mb-2 flex flex-wrap gap-2">
-                      {displayForm.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center rounded-md bg-[var(--color-bg-subtle)] px-2 py-1 text-xs"
-                        >
-                          {tag}
-                          <button
-                            type="button"
-                            className="ml-1 text-[var(--color-text-muted)]"
-                            onClick={() => removeTag(tag)}
-                          >
-                            x
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        className="h-9 flex-1 rounded-md border border-[var(--color-border-default)] px-2 text-sm"
-                        value={tagDraft}
-                        onChange={(event) => setTagDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            addTag();
-                          }
-                        }}
-                        placeholder="Add tag"
-                      />
-                      <button
-                        type="button"
-                        className="rounded-md border border-[var(--color-border-default)] px-3 text-sm"
-                        onClick={addTag}
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </div>
-                </div>
               </div>
             )}
           </div>
@@ -5480,11 +5519,17 @@ const HierarchicalJourneyFlowView: React.FC<
       templateName: "",
       templateDescription: "",
       visibility: "private",
-      buyerPersona: [],
-      sellerPersona: [],
-      industry: [],
+      ticket_type: [],
+      tower: [],
+      sub_type: [],
+      tech_cluster: [],
+      compliance: [],
+      environment: [],
+      support_tier: [],
+      criticality: [],
+      geography: [],
+      autonomy_gate: [],
       adminUserId: "",
-      tags: [],
     });
   const moreOptionsButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -5562,33 +5607,6 @@ const HierarchicalJourneyFlowView: React.FC<
       return;
     }
 
-    if (publishTemplateForm.buyerPersona.length === 0) {
-      onShowNotificationToast?.({
-        title: "Publish failed",
-        message: "Select at least one Buyer Persona.",
-        variant: "error",
-      });
-      return;
-    }
-
-    if (publishTemplateForm.sellerPersona.length === 0) {
-      onShowNotificationToast?.({
-        title: "Publish failed",
-        message: "Select at least one Role.",
-        variant: "error",
-      });
-      return;
-    }
-
-    if (publishTemplateForm.industry.length === 0) {
-      onShowNotificationToast?.({
-        title: "Publish failed",
-        message: "Select at least one Industry.",
-        variant: "error",
-      });
-      return;
-    }
-
     if (
       publishTemplateForm.visibility === "public" &&
       !publishTemplateForm.adminUserId
@@ -5601,14 +5619,6 @@ const HierarchicalJourneyFlowView: React.FC<
       return;
     }
 
-    const buyerPersonaPayload = publishTemplateForm.buyerPersona.map(
-      (group) => ({
-        group,
-        cxo_level: [],
-        vp_level: [],
-      }),
-    );
-
     const approverUser = adminUsers.find(
       (user) => user.user_id === publishTemplateForm.adminUserId,
     );
@@ -5617,10 +5627,10 @@ const HierarchicalJourneyFlowView: React.FC<
       draft_id: draftId,
       template_name: templateName,
       template_description: templateDescription,
-      role: publishTemplateForm.sellerPersona,
-      tags: publishTemplateForm.tags,
-      buyer_persona: buyerPersonaPayload,
-      industry: publishTemplateForm.industry,
+      role: [],
+      tags: [],
+      buyer_persona: [],
+      industry: [],
       visibility: publishTemplateForm.visibility,
       ...(publishTemplateForm.visibility === "public" &&
         publishTemplateForm.adminUserId && {
@@ -5652,14 +5662,10 @@ const HierarchicalJourneyFlowView: React.FC<
               publishTemplateForm.templateName.trim() || journeyTitle?.trim(),
             templateDescription: publishTemplateForm.templateDescription.trim(),
             visibility: publishTemplateForm.visibility,
-            buyerPersona: publishTemplateForm.buyerPersona.map((group) => ({
-              group,
-              cxo_level: [],
-              vp_level: [],
-            })),
-            role: publishTemplateForm.sellerPersona,
-            industry: publishTemplateForm.industry,
-            tags: publishTemplateForm.tags,
+            buyer_persona: [],
+            role: [],
+            industry: [],
+            tags: [],
           },
         }),
       );
@@ -5733,14 +5739,10 @@ const HierarchicalJourneyFlowView: React.FC<
               publishTemplateForm.templateName.trim() || journeyTitle?.trim(),
             templateDescription: publishTemplateForm.templateDescription.trim(),
             visibility: publishTemplateForm.visibility,
-            buyerPersona: publishTemplateForm.buyerPersona.map((group) => ({
-              group,
-              cxo_level: [],
-              vp_level: [],
-            })),
-            role: publishTemplateForm.sellerPersona,
-            industry: publishTemplateForm.industry,
-            tags: publishTemplateForm.tags,
+            buyer_persona: [],
+            role: [],
+            industry: [],
+            tags: [],
           },
         }),
       );
