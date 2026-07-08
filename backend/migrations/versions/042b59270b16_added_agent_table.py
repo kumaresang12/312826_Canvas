@@ -11,6 +11,7 @@ from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+import sqlmodel
 
 revision: str = "042b59270b16"
 down_revision: Union[str, Sequence[str], None] = "46a7c8aab4c9"
