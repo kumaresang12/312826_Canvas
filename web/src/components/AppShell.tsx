@@ -667,6 +667,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       creatingChatSessionRef.current = true;
       setIsCreatingChatSession(true);
       pendingDraftMessageRef.current = { content, model, options };
+      const draftSelectedAgent =
+        useTabUiStore.getState().getSelectedAgent(DRAFT_TAB_ID);
       try {
         const created = await createChatSession();
         const newChatId = created.chat_id;
@@ -676,6 +678,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
         // Transition: swap DRAFT_TAB_ID → real chat_id.
         ensureTabContent(newChatId);
+        if (draftSelectedAgent) {
+          useTabUiStore
+            .getState()
+            .setSelectedAgent(newChatId, draftSelectedAgent);
+        }
+        removeTabUi(DRAFT_TAB_ID);
         setTabSessionSnapshot(newChatId, { journeyId: null, journeyStatus: null });
         setChatHistory(newChatId, []);
         setCanvasDocument(newChatId, null);
@@ -694,7 +702,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         creatingChatSessionRef.current = false;
       }
     },
-    [createChatSession, ensureTabContent, setTabSessionSnapshot, setChatHistory, setCanvasDocument, onCurrentChatCreated],
+    [createChatSession, ensureTabContent, removeTabUi, setTabSessionSnapshot, setChatHistory, setCanvasDocument, onCurrentChatCreated],
   );
 
   const sendMessage = isDraftTab ? handleFirstMessageOnDraftTab : activeWorkerActions?.sendMessage;
@@ -898,6 +906,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     if (creatingChatSessionRef.current) return;
     // Already on the draft tab — nothing to do.
     if (currentChatIDState === DRAFT_TAB_ID) return;
+    // Draft tab reuses a sentinel ID — clear stale mode/input from a prior draft.
+    removeTabUi(DRAFT_TAB_ID);
     setCurrentChatIDState(DRAFT_TAB_ID);
     setKnownChatIds((prev) =>
       prev.includes(DRAFT_TAB_ID) ? prev : [...prev, DRAFT_TAB_ID],
@@ -912,6 +922,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     clearCanvasSession();
     setStrategyFlowDocument(null);
     useStrategyFlowStore.getState().setDocumentFreeze(false);
+    // Draft tab reuses a sentinel ID — reset mode before the tab is created.
+    removeTabUi(DRAFT_TAB_ID);
   };
 
   useEffect(() => {
@@ -996,6 +1008,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       if (chatId === currentChatIDState) setCurrentChatIDState(undefined);
       setKnownChatIds((prev) => prev.filter((id) => id !== DRAFT_TAB_ID));
       pendingDraftMessageRef.current = null;
+      removeTabUi(DRAFT_TAB_ID);
       onChatTabClosed?.(chatId);
       return;
     }
@@ -1517,7 +1530,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onAppendPPTArtifact: appendPPTArtifactMessage,
                       onAddUserMessageOnly: addUserMessageOnly,
                       onAddAssistantMessageOnly: addAssistantMessageOnly,
-                      initialAgent: historyAgentValue,
+                      initialAgent: isDraftTab ? "Agent" : historyAgentValue,
                       initialModel: initialModel,
                       isReadOnly,
                       initialBoundaryMessageId: session?.boundaryMessageId,

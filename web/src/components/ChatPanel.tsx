@@ -792,9 +792,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Agent");
-  // Prevent cross-tab bleed: only persist selected agent after this tab has
-  // resolved its own initial value from history/store.
-  const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -845,7 +842,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const nextAgent = initialAgent?.trim() || "Agent";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
-      selectedAgentHydratedChatIdRef.current = null;
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
@@ -855,18 +851,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const resolvedAgent =
       initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
     setSelectedAgent(resolvedAgent);
-    selectedAgentHydratedChatIdRef.current = chatSessionId;
-  }, [chatSessionId, initialAgent, getTabSelectedAgent]);
-
-  useEffect(() => {
-    if (!chatSessionId) {
-      return;
-    }
-    if (selectedAgentHydratedChatIdRef.current !== chatSessionId) {
-      return;
-    }
-    setTabSelectedAgent(chatSessionId, selectedAgent);
-  }, [chatSessionId, selectedAgent, setTabSelectedAgent]);
+    setTabSelectedAgent(chatSessionId, resolvedAgent);
+  }, [
+    chatSessionId,
+    initialAgent,
+    getTabSelectedAgent,
+    setTabSelectedAgent,
+  ]);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -3218,7 +3209,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <Dropdown
                 options={AGENT_OPTIONS}
                 value={selectedAgent}
-                onChange={(value) => setSelectedAgent(value)}
+                onChange={(value) => {
+                  setSelectedAgent(value);
+                  if (chatSessionId) {
+                    setTabSelectedAgent(chatSessionId, value);
+                  }
+                }}
                 disabled={areChatControlsDisabled}
                 size="sm"
                 dropdownDirection="auto"
