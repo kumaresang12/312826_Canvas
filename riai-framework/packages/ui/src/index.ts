@@ -96,12 +96,14 @@ export * from "./icons";
 export { img, getAssetUrl, getRouteUrl } from "./assets";
 
 // Theme — simplified for Untitled UI foundation
-export { ThemeProvider, useTheme, themes, getTheme } from "./theme";
+export { ThemeProvider, useTheme, themes, getTheme, generateTheme } from "./theme";
 export type {
   ThemeConfig,
   ThemeContextValue,
   ThemeId,
   ThemeMode,
+  GeneratedTheme,
+  GenerateThemeOptions,
 } from "./theme";
 
 /** @deprecated Use ThemeId instead */
