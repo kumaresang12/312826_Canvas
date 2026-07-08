@@ -9,15 +9,16 @@ export const ArchivedSection: React.FC = () => {
   const { restoreProject } = useSidebarActions();
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
 
-  if (!isLoading.archived && archivedProjects.length === 0) return null;
-
   return (
-    <SidebarSection title="Archived" defaultOpen={false}>
+    <SidebarSection title="Archive" defaultOpen={false}>
       {isLoading.archived && (
         <div className="canvas-sidebar-skeleton-row">
           <div className="canvas-sidebar-skeleton-icon" />
           <div className="canvas-sidebar-skeleton-text" style={{ width: '70%' }} />
         </div>
+      )}
+      {!isLoading.archived && archivedProjects.length === 0 && (
+        <p className="canvas-sidebar__empty">No archived projects</p>
       )}
       {archivedProjects.map((project) => {
         const isMenuOpen = menuOpenId === project.project_id;

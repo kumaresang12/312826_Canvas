@@ -7,6 +7,9 @@ interface ChatItemProps {
   chat: ChatEntry;
   isActive?: boolean;
   indent?: boolean;
+  /** Whether this chat is currently in the user's favorites. */
+  isFavorited?: boolean;
+  onAddToFavorites?: (chatId: string, add: boolean) => Promise<void>;
   onRename?: (chatId: string, title: string) => Promise<void>;
   onDelete?: (chatId: string) => Promise<void>;
   onClick?: (chatId: string) => void;
@@ -20,6 +23,8 @@ export const ChatItem: React.FC<ChatItemProps> = ({
   chat,
   isActive,
   indent,
+  isFavorited,
+  onAddToFavorites,
   onRename,
   onDelete,
   onClick,
@@ -50,7 +55,20 @@ export const ChatItem: React.FC<ChatItemProps> = ({
   };
 
   const menuItems = [
+    // Add to Favorites / Remove from Favorites
+    ...(onAddToFavorites
+      ? [
+          {
+            label: isFavorited ? 'Remove from Favorites' : 'Add to Favorites',
+            onClick: () => void onAddToFavorites(chat.chat_id, !isFavorited),
+          },
+        ]
+      : []),
+    // Rename
     ...(onRename ? [{ label: 'Rename', onClick: () => setRenaming(true) }] : []),
+    // Share (always disabled for now — feature not yet implemented)
+    { label: 'Share', onClick: () => {}, disabled: true },
+    // Delete
     ...(onDelete ? [{ label: 'Delete', onClick: () => void onDelete(chat.chat_id), muted: true }] : []),
   ];
 

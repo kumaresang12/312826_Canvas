@@ -19,12 +19,12 @@ interface Props {
 }
 
 export const RecentChatsSection: React.FC<Props> = ({ filter, onChatClick, onChatCreated }) => {
-  const { allChats, isLoading, errors } = useSidebarData();
+  const { allChats, isLoading, errors, favoritedChatIds } = useSidebarData();
   const recentChats = useMemo(
     () => (filter ? filter(allChats) : allChats),
     [allChats, filter],
   );
-  const { createChat, renameChat, deleteChat } = useSidebarActions();
+  const { createChat, renameChat, deleteChat, toggleFavorite } = useSidebarActions();
   const { config } = useSidebarContext();
   const hasAdapter = !!config?.adapter;
 
@@ -65,7 +65,9 @@ export const RecentChatsSection: React.FC<Props> = ({ filter, onChatClick, onCha
         <ChatItem
           key={chat.chat_id}
           chat={chat}
+          isFavorited={favoritedChatIds.has(chat.chat_id)}
           onClick={onChatClick ? (id) => onChatClick(id, chat.title) : undefined}
+          onAddToFavorites={(id, add) => toggleFavorite('chat_session', id, add)}
           onRename={(id, title) => renameChat(id, title)}
           onDelete={(id) => deleteChat(id)}
         />
