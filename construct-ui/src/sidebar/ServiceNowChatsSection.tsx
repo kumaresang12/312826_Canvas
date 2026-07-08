@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SidebarSection } from '@riai/canvas-ui';
-import { useSidebarData, useSidebarActions } from '@riai/canvas-shell/sidebar';
+import { useSidebarData, useSidebarActions } from '@riai/canvas-shell';
 import { ChatItem } from '@riai/canvas-shell';
 import { selectServiceNowChats } from './selectors';
 
