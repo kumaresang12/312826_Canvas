@@ -1,56 +1,80 @@
-import React, { useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
-import { Sidebar } from './Sidebar';
-import { SidebarSection } from './SidebarSection';
-import { SidebarListItem } from './SidebarListItem';
-import './styles.css';
+import React from "react";
+import type { Meta, StoryObj } from "@storybook/react";
+import { Sidebar } from "./Sidebar";
+import { SidebarSection } from "./SidebarSection";
+import { SidebarListItem } from "./SidebarListItem";
+import {
+  Star01,
+  Home01,
+  Grid01,
+  Folder,
+  Users01,
+  Heart,
+  MessageSquare01,
+  FolderCheck,
+  DotsHorizontal,
+  Plus,
+} from "@untitledui/icons";
+import "./styles.css";
 
 // ── Nav item stand-in ─────────────────────────────────────────────────────────
 // Avoids a react-router-dom dep in this package.
 // Real apps use @riai/canvas-shell SidebarNavItem with NavLink.
 const NavItem: React.FC<{
-  icon: string;
+  icon: React.ReactNode;
   label: string;
   active?: boolean;
   onClick?: () => void;
 }> = ({ icon, label, active, onClick }) => (
   <a
     href="#"
-    onClick={(e) => { e.preventDefault(); onClick?.(); }}
-    className={['canvas-sidebar__item', active ? 'canvas-sidebar__item--active' : '']
+    onClick={(e) => {
+      e.preventDefault();
+      onClick?.();
+    }}
+    className={[
+      "canvas-sidebar__item",
+      active ? "canvas-sidebar__item--active" : "",
+    ]
       .filter(Boolean)
-      .join(' ')}
+      .join(" ")}
   >
-    <span className="canvas-sidebar__icon" aria-hidden="true">{icon}</span>
+    <span className="canvas-sidebar__icon" aria-hidden="true">
+      {icon}
+    </span>
     <span className="canvas-sidebar__label">{label}</span>
   </a>
 );
 
 // ── Shared fixtures ───────────────────────────────────────────────────────────
 const mockUser = {
-  name: 'Billy Criddle',
-  email: 'billy.j.criddle@accenture.com',
-  subtitle: 'Client Account Lead',
+  name: "Melinda Hogger",
+  email: "melinda.hogger@accenture.com",
+  subtitle: "Solution Architect",
 };
+
+// Icon color matching Figma design — fg-quaternary (neutral-500 / #64748b)
+const iconClass = "w-5 h-5 text-[var(--color-fg-quaternary)]";
+const iconClassSm = "w-4 h-4 text-[var(--color-fg-quaternary)]";
 
 const defaultNav = (
   <>
-    <NavItem icon="✦" label="New chat" active />
-    <NavItem icon="📊" label="Dashboard" />
-    <NavItem icon="🛒" label="Marketplace" />
-    <NavItem icon="📁" label="Projects" />
-    <NavItem icon="🤖" label="Agents" />
-    <NavItem icon="⭐" label="Favorites" />
+    <NavItem icon={<Star01 className={iconClass} />} label="New chat" active />
+    <NavItem icon={<Home01 className={iconClass} />} label="Dashboard" />
+    <NavItem icon={<Grid01 className={iconClass} />} label="Marketplace" />
+    <NavItem icon={<Folder className={iconClass} />} label="Projects" />
+    <NavItem icon={<Users01 className={iconClass} />} label="Agents" />
+    <NavItem icon={<Heart className={iconClass} />} label="Favorites" />
   </>
 );
 
-const mockProjects = ['Reinvention AI', 'Canvas Framework', 'Agent Studio'];
+const mockProjects = ["Reinvention AI", "Canvas Framework", "Agent Studio"];
 const mockChats = [
-  { id: '1', title: 'Enterprise resilience strategy', active: true },
-  { id: '2', title: 'Cost take-out opportunities' },
-  { id: '3', title: 'Whitespace growth analysis' },
-  { id: '4', title: '' },
-  { id: '5', title: 'Supply chain optimisation' },
+  { id: "1", title: "Enterprise resilience strategy", active: true },
+  { id: "2", title: "Cost take-out opportunities" },
+  { id: "3", title: "Whitespace growth analysis" },
+  { id: "4", title: "" },
+  { id: "5", title: "Supply chain optimisation" },
 ];
 
 const MoreButton: React.FC = () => (
@@ -60,12 +84,14 @@ const MoreButton: React.FC = () => (
     onClick={(e) => e.stopPropagation()}
     aria-label="More options"
   >
-    ⋯
+    <DotsHorizontal className={iconClassSm} />
   </button>
 );
 
 // ── Full RIAI-like scrollable content ─────────────────────────────────────────
-const FullContent: React.FC<{ activeChat?: string }> = ({ activeChat = '1' }) => (
+const FullContent: React.FC<{ activeChat?: string }> = ({
+  activeChat = "1",
+}) => (
   <>
     <SidebarSection
       title="Projects"
@@ -74,16 +100,16 @@ const FullContent: React.FC<{ activeChat?: string }> = ({ activeChat = '1' }) =>
           type="button"
           className="canvas-sidebar-section__add-btn"
           aria-label="New project"
-          onClick={() => alert('New project')}
+          onClick={() => alert("New project")}
         >
-          +
+          <Plus className={iconClassSm} />
         </button>
       }
     >
       {mockProjects.map((name) => (
         <SidebarListItem
           key={name}
-          icon="📁"
+          icon={<FolderCheck className={iconClass} />}
           label={name}
           trailing={<MoreButton />}
           onClick={() => alert(`Open project: ${name}`)}
@@ -95,8 +121,8 @@ const FullContent: React.FC<{ activeChat?: string }> = ({ activeChat = '1' }) =>
       {mockChats.map((chat) => (
         <SidebarListItem
           key={chat.id}
-          icon="💬"
-          label={chat.title || 'Untitled'}
+          icon={<MessageSquare01 className={iconClass} />}
+          label={chat.title || "Untitled"}
           isActive={chat.id === activeChat}
           trailing={<MoreButton />}
           onClick={() => alert(`Open chat: ${chat.id}`)}
@@ -105,28 +131,42 @@ const FullContent: React.FC<{ activeChat?: string }> = ({ activeChat = '1' }) =>
     </SidebarSection>
 
     <SidebarSection title="Archived" defaultOpen={false}>
-      <SidebarListItem icon="📁" label="Old project alpha" muted />
-      <SidebarListItem icon="📁" label="Legacy migration" muted />
+      <SidebarListItem
+        icon={<Folder className={iconClass} />}
+        label="Old project alpha"
+        muted
+      />
+      <SidebarListItem
+        icon={<Folder className={iconClass} />}
+        label="Legacy migration"
+        muted
+      />
     </SidebarSection>
   </>
 );
 
 // ── Meta ──────────────────────────────────────────────────────────────────────
 const meta: Meta<typeof Sidebar> = {
-  title: 'Patterns/Sidebar',
+  title: "Patterns/Sidebar",
   component: Sidebar,
   parameters: {
-    layout: 'fullscreen',
+    layout: "fullscreen",
   },
   decorators: [
     (Story) => (
-      <div style={{ display: 'flex', height: '100vh', background: 'var(--color-bg-canvas)' }}>
+      <div
+        style={{
+          display: "flex",
+          height: "100vh",
+          background: "var(--color-bg-canvas)",
+        }}
+      >
         <Story />
         <div
           style={{
             flex: 1,
             padding: 32,
-            color: 'var(--color-text-secondary)',
+            color: "var(--color-text-secondary)",
             fontSize: 14,
           }}
         >
@@ -138,9 +178,9 @@ const meta: Meta<typeof Sidebar> = {
   args: {
     nav: defaultNav,
     user: mockUser,
-    onSignOut: () => alert('Sign out'),
-    onProfileClick: () => alert('Profile'),
-    storageKey: 'storybook-sidebar-collapsed',
+    onSignOut: () => alert("Sign out"),
+    onProfileClick: () => alert("Profile"),
+    storageKey: "storybook-sidebar-collapsed",
   },
 };
 
@@ -170,18 +210,24 @@ export const ActiveChat: Story = {
 export const Collapsed: Story = {
   decorators: [
     (Story) => (
-      <div style={{ display: 'flex', height: '100vh', background: 'var(--color-bg-canvas)' }}>
+      <div
+        style={{
+          display: "flex",
+          height: "100vh",
+          background: "var(--color-bg-canvas)",
+        }}
+      >
         {/* Force collapsed via localStorage before mount */}
-        {(() => { localStorage.setItem('storybook-sidebar-collapsed-c', 'true'); return null; })()}
+        {(() => {
+          localStorage.setItem("storybook-sidebar-collapsed-c", "true");
+          return null;
+        })()}
         <Story />
-        <div style={{ flex: 1, padding: 32, color: 'var(--color-text-secondary)', fontSize: 14 }}>
-          Page content area
-        </div>
       </div>
     ),
   ],
   args: {
-    storageKey: 'storybook-sidebar-collapsed-c',
+    storageKey: "storybook-sidebar-collapsed-c",
     children: <FullContent />,
   },
 };
@@ -190,9 +236,9 @@ export const Collapsed: Story = {
 export const WithSubtitle: Story = {
   args: {
     user: {
-      name: 'Billy Criddle',
-      email: 'billy.j.criddle@accenture.com',
-      subtitle: 'Client Account Lead',
+      name: "Melinda Hogger",
+      email: "melinda.hogger@accenture.com",
+      subtitle: "Solution Architect",
     },
     children: <FullContent />,
   },
@@ -202,8 +248,8 @@ export const WithSubtitle: Story = {
 export const WithEmailFallback: Story = {
   args: {
     user: {
-      name: 'Billy Criddle',
-      email: 'billy.j.criddle@accenture.com',
+      name: "Melinda Hogger",
+      email: "melinda.hogger@accenture.com",
     },
     children: <FullContent />,
   },
@@ -212,55 +258,129 @@ export const WithEmailFallback: Story = {
 /** SidebarSection component in isolation — collapsed/expanded toggle. */
 export const SectionComponent: Story = {
   render: () => (
-    <div style={{ width: 248, padding: '8px 12px', background: 'var(--color-bg-default)' }}>
+    <div
+      style={{
+        width: 248,
+        padding: "8px 12px",
+        background: "var(--color-bg-default)",
+      }}
+    >
       <SidebarSection
         title="Projects"
         headerAction={
           <button
             type="button"
             className="canvas-sidebar-section__add-btn"
-            onClick={() => alert('New')}
+            onClick={() => alert("New")}
             aria-label="New project"
           >
-            +
+            <Plus className={iconClassSm} />
           </button>
         }
       >
-        <SidebarListItem icon="📁" label="Reinvention AI" trailing={<MoreButton />} />
-        <SidebarListItem icon="📁" label="Canvas Framework" isActive trailing={<MoreButton />} />
-        <SidebarListItem icon="📁" label="Agent Studio" trailing={<MoreButton />} />
+        <SidebarListItem
+          icon={<FolderCheck className={iconClass} />}
+          label="Reinvention AI"
+          trailing={<MoreButton />}
+        />
+        <SidebarListItem
+          icon={<FolderCheck className={iconClass} />}
+          label="Canvas Framework"
+          isActive
+          trailing={<MoreButton />}
+        />
+        <SidebarListItem
+          icon={<FolderCheck className={iconClass} />}
+          label="Agent Studio"
+          trailing={<MoreButton />}
+        />
       </SidebarSection>
 
       <SidebarSection title="Recent Chats">
-        <SidebarListItem icon="💬" label="Enterprise resilience strategy" isActive trailing={<MoreButton />} />
-        <SidebarListItem icon="💬" label="Cost take-out analysis" trailing={<MoreButton />} />
-        <SidebarListItem icon="💬" label="Untitled" trailing={<MoreButton />} />
-        <SidebarListItem icon="💬" label="Supply chain audit" indent trailing={<MoreButton />} />
+        <SidebarListItem
+          icon={<MessageSquare01 className={iconClass} />}
+          label="Enterprise resilience strategy"
+          isActive
+          trailing={<MoreButton />}
+        />
+        <SidebarListItem
+          icon={<MessageSquare01 className={iconClass} />}
+          label="Cost take-out analysis"
+          trailing={<MoreButton />}
+        />
+        <SidebarListItem
+          icon={<MessageSquare01 className={iconClass} />}
+          label="Untitled"
+          trailing={<MoreButton />}
+        />
+        <SidebarListItem
+          icon={<MessageSquare01 className={iconClass} />}
+          label="Supply chain audit"
+          indent
+          trailing={<MoreButton />}
+        />
       </SidebarSection>
 
       <SidebarSection title="Archived" defaultOpen={false}>
-        <SidebarListItem icon="📁" label="Old project alpha" muted />
+        <SidebarListItem
+          icon={<Folder className={iconClass} />}
+          label="Old project alpha"
+          muted
+        />
       </SidebarSection>
     </div>
   ),
-  parameters: { layout: 'centered' },
+  parameters: { layout: "centered" },
   decorators: [],
 };
 
 /** SidebarListItem component in isolation — all variant states. */
 export const ListItemVariants: Story = {
   render: () => (
-    <div style={{ width: 248, padding: 8, background: 'var(--color-bg-default)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <SidebarListItem icon="💬" label="Default item" />
-      <SidebarListItem icon="💬" label="Active item" isActive />
-      <SidebarListItem icon="💬" label="With trailing action" trailing={<MoreButton />} />
-      <SidebarListItem icon="💬" label="Muted / archived" muted />
-      <SidebarListItem icon="💬" label="Indented (child of project)" indent />
-      <SidebarListItem icon="💬" label="Active + indented" isActive indent />
+    <div
+      style={{
+        width: 248,
+        padding: 8,
+        background: "var(--color-bg-default)",
+        display: "flex",
+        flexDirection: "column",
+        gap: 2,
+      }}
+    >
+      <SidebarListItem
+        icon={<MessageSquare01 className={iconClass} />}
+        label="Default item"
+      />
+      <SidebarListItem
+        icon={<MessageSquare01 className={iconClass} />}
+        label="Active item"
+        isActive
+      />
+      <SidebarListItem
+        icon={<MessageSquare01 className={iconClass} />}
+        label="With trailing action"
+        trailing={<MoreButton />}
+      />
+      <SidebarListItem
+        icon={<MessageSquare01 className={iconClass} />}
+        label="Muted / archived"
+        muted
+      />
+      <SidebarListItem
+        icon={<MessageSquare01 className={iconClass} />}
+        label="Indented (child of project)"
+        indent
+      />
+      <SidebarListItem
+        icon={<MessageSquare01 className={iconClass} />}
+        label="Active + indented"
+        isActive
+        indent
+      />
       <SidebarListItem label="No icon" />
     </div>
   ),
-  parameters: { layout: 'centered' },
+  parameters: { layout: "centered" },
   decorators: [],
 };
 
@@ -268,11 +388,14 @@ export const ListItemVariants: Story = {
 export const SkeletonLoading: Story = {
   args: {
     children: (
-      <div style={{ padding: '8px 0' }}>
+      <div style={{ padding: "8px 0" }}>
         {[80, 60, 90, 55, 70, 65].map((w, i) => (
           <div key={i} className="canvas-sidebar-skeleton-row">
             <div className="canvas-sidebar-skeleton-icon" />
-            <div className="canvas-sidebar-skeleton-text" style={{ maxWidth: `${w}%` }} />
+            <div
+              className="canvas-sidebar-skeleton-text"
+              style={{ maxWidth: `${w}%` }}
+            />
           </div>
         ))}
       </div>

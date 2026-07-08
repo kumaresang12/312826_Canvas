@@ -1,9 +1,9 @@
 /* ============================================================
    @riai/canvas-ui — Global Styles Entry Point
-   
+
    Imported by ThemeProvider (theme/index.tsx).
    Wires all layers of the design system in cascade order.
-   
+
    Import order is CRITICAL — later imports override earlier ones
    via CSS specificity. Do not rearrange without updating spec.
    ============================================================ */
@@ -11,12 +11,20 @@
 /* ─── 1. Tailwind v4 base + utility classes ─────────────── */
 @import "tailwindcss";
 
-/* ─── 2. Untitled UI Pro @theme block ────────────────────── 
+/* ─── Source scanning ───────────────────────────────────────
+   Tell Tailwind v4 to scan our component sources for utility classes.
+   Path is relative to THIS FILE (styles/globals.css).
+   Without this, only the host app's files are scanned — canvas-ui
+   components using Tailwind classes (patterns, primitives) would
+   be missed. */
+@source "..";
+
+/* ─── 2. Untitled UI Pro @theme block ──────────────────────
    Typography, spacing, radius, shadows, animations.
    VENDOR FILE — never modify base/untitled-ui.css directly. */
 @import "./base/untitled-ui.css";
 
-/* ─── 3. Universal primitive palettes ────────────────────── 
+/* ─── 3. Universal primitive palettes ──────────────────────
    --color-neutral-*, --color-error-*, --color-warning-*,
    --color-success-*, --color-blue-*
    Same for all client themes. */
