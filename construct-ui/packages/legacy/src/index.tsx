@@ -17,6 +17,12 @@
 import React from 'react';
 import type { PluginModule } from '@riai/canvas-contracts';
 
+// These global stylesheets must be imported eagerly (outside the React.lazy boundary) so they
+// are available on any first-load route — including extracted plugins like /home/dashboard that
+// render web/ components but never trigger the legacy chunk themselves.
+import './styles/legacy.css';
+import '@/styles/index.scss';
+
 const LegacyApp = React.lazy(() =>
   import('./LegacyApp').then((m) => ({ default: m.LegacyApp })),
 );

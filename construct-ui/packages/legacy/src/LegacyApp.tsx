@@ -20,9 +20,7 @@ import { ThemeProvider } from '@/theme';
 
 import { LegacyRoutes } from './LegacyRoutes';
 
-import './styles/legacy.css';
 import '@/monaco-env';
-import '@/styles/index.scss';
 
 // New sidebar is active by default (VITE_NEW_SIDEBAR unset or any value other than 'false').
 // Set VITE_NEW_SIDEBAR=false to roll back to the legacy chrome — e.g. on a visual regression.
