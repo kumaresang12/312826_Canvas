@@ -18,8 +18,8 @@ Figma ──(pnpm figma:sync — PAT-based script)──▶ riai-framework/token
 
 - **Source of truth:** `riai-framework/tokens/` (outside any package). See its
   [README](../tokens/README.md) for the folder layout and sync setup.
-- **Tokens Studio is no longer used.** Sync is handled by `scripts/figma-sync.mjs` calling the Figma REST API directly. Credentials go in `riai-framework/.env.figma` (gitignored).
-- **Transform:** `style-dictionary.config.mjs` → 8 files in `src/styles/generated/`.
+- **Sync:** `pnpm figma:sync` (`scripts/figma-sync.mjs`) calls the Figma REST API directly using a PAT. Credentials go in `riai-framework/.env.figma` (gitignored).
+- **Transform:** `style-dictionary.config.mjs` (Style Dictionary v5 + `@tokens-studio/sd-transforms`) → 9 files in `src/styles/generated/`.
 - **When it rebuilds:** only during `ui` work — `prebuild`/`predev` run `build:tokens`
   (and every published `ui` version regenerates). Token edits do **not** auto-touch
   the `ui` package; there is no CI auto-commit. So committed generated CSS may lag the

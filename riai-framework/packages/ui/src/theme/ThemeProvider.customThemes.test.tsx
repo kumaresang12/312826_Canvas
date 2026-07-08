@@ -31,7 +31,10 @@ function ShowTheme() {
 
 afterEach(() => {
   document.head.querySelectorAll('style[data-riai-theme]').forEach((el) => el.remove());
-  document.documentElement.removeAttribute('data-theme');
+  const root = document.documentElement;
+  root.removeAttribute('data-theme');
+  root.removeAttribute('data-mode');
+  root.classList.remove('dark-mode', 'dark', 'light');
   localStorage.clear();
 });
 

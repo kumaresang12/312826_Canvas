@@ -2,20 +2,18 @@
 /**
  * style-dictionary.config.mjs — the TRANSFORM step of the token pipeline.
  *
- *   Figma ──(Tokens Studio plugin → GitHub PR)──▶ riai-framework/tokens/**  (SOURCE)
- *                                                        │
- *                                        style-dictionary + sd-transforms  (THIS FILE)
- *                                                        │
- *                                                        ▼
- *                                             src/styles/generated/*.css   (CONSUMED by globals.css)
+ *   Figma ──(pnpm figma:sync)──▶ riai-framework/tokens/**  (SOURCE)
+ *                                          │
+ *                          style-dictionary + sd-transforms  (THIS FILE)
+ *                                          │
+ *                                          ▼
+ *                               src/styles/generated/*.css   (CONSUMED by globals.css)
  *
- * The token SOURCE lives at the framework root (riai-framework/tokens/), owned
- * by the Tokens Studio plugin — deliberately OUTSIDE this package so designers
- * update it without touching the UI library. @riai/canvas-ui is the sole
- * consumer: this config reads that source and writes the CSS below, which
- * globals.css imports and ThemeProvider exposes. Designers push variable
- * changes from Figma as PRs into riai-framework/tokens/; CI (or a dev) runs
- * `pnpm build:tokens`, which regenerates the CSS. Nothing else changes.
+ * The token SOURCE lives at the framework root (riai-framework/tokens/), outside
+ * this package. Run `pnpm figma:sync` (scripts/figma-sync.mjs) to pull the
+ * latest from Figma. @riai/canvas-ui is the sole consumer: this config reads
+ * that source and writes the CSS below, which globals.css imports and
+ * ThemeProvider exposes.
  *
  * Run: pnpm build:tokens   (or: node style-dictionary.config.mjs)
  */
@@ -31,9 +29,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TOKENS = join(__dirname, '../../tokens');
 const OUT = 'src/styles/generated/';
 
-// Registers the Tokens Studio preprocessor + `tokens-studio` transformGroup
-// (math evaluation, dimension→px, hex/rgba for CSS, etc.). This is what keeps
-// us robust to whatever real Tokens Studio output the plugin pushes later.
+// Registers the `tokens-studio` preprocessor + transformGroup from the
+// @tokens-studio/sd-transforms package. This handles dimension→px, colour
+// normalisation, math evaluation, and DTCG preprocessing — things Style
+// Dictionary v5's built-in transforms don't fully cover for our token shape.
 register(StyleDictionary);
 
 // ─── Custom name transform ──────────────────────────────────────────────────
@@ -93,7 +92,7 @@ StyleDictionary.registerFileHeader({
   name: 'riai/auto-generated',
   fileHeader: (defaultMessages = []) => [
     'AUTO-GENERATED — DO NOT EDIT',
-    'Source of record: riai-framework/tokens/ (owned by the Tokens Studio Figma plugin)',
+    'Source of record: riai-framework/tokens/ — update via: pnpm figma:sync',
     'Regenerate:       pnpm build:tokens',
     ...defaultMessages,
   ],
