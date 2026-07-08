@@ -194,7 +194,14 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
 
   setExpanded: (expanded) => {
     if (!expanded) {
-      set({ isExpanded: false });
+      set((state) => {
+        const visibleCount = Math.min(NOTIFICATIONS_PAGE_SIZE, state.allItems.length);
+        return {
+          isExpanded: false,
+          visibleCount,
+          ...syncListView(state.allItems, visibleCount, state.serverHasMore),
+        };
+      });
       return;
     }
     set((state) => {
@@ -443,6 +450,13 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
         return;
       }
       if (state.lastListFetchKey === fetchKey && state.allItems.length > 0) {
+        if (!state.isExpanded) {
+          const visibleCount = Math.min(pageSizeForDisplay, state.allItems.length);
+          set({
+            visibleCount,
+            ...syncListView(state.allItems, visibleCount, state.serverHasMore),
+          });
+        }
         return;
       }
       set({ loading: true, ...resetListForRefetch() });
