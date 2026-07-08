@@ -939,71 +939,59 @@ const PromptLibrary: React.FC = () => {
       params.templateType = "prompt";
     }
 
-    // Add selected filters
-    if (
-      debouncedSelectedSellerRoles.length > 0 &&
-      debouncedSelectedSellerRoles.length !== sellerRoles.length
-    ) {
-      params.roles = debouncedSelectedSellerRoles;
-    }
-
-    if (
-      debouncedSelectedIndustries.length > 0 &&
-      debouncedSelectedIndustries.length !== industries.length
-    ) {
-      params.industries = debouncedSelectedIndustries;
-    }
-
-    // Add buyer persona filters
-    if (
-      debouncedSelectedBuyerPersonas.length > 0 &&
-      debouncedSelectedBuyerPersonas.length !== buyerPersonaPartners.length
-    ) {
-      const buyerPersonaGroupNames = new Set<string>(buyerPersonaPartners);
-      const cxoPersonaValues = new Set(
-        buyerPersonaGroups.flatMap((group) => group.levels["CxO Level"]),
-      );
-      const vpPersonaValues = new Set(
-        buyerPersonaGroups.flatMap((group) => group.levels["VP Level"]),
-      );
-
-      const selectedGroups = debouncedSelectedBuyerPersonas.filter((value) =>
-        buyerPersonaGroupNames.has(value),
-      );
-      const selectedPersonas = debouncedSelectedBuyerPersonas.filter(
-        (value) => !buyerPersonaGroupNames.has(value),
-      );
-      const selectedCxoLevels = selectedPersonas.filter((value) =>
-        cxoPersonaValues.has(value),
-      );
-      const selectedVpLevels = selectedPersonas.filter((value) =>
-        vpPersonaValues.has(value),
-      );
-
-      if (selectedGroups.length > 0) {
-        params.buyerPersonaGroups = selectedGroups;
+    // Add selected filters only for Template Library view.
+    if (activeLibraryView !== "my") {
+      if (
+        debouncedSelectedSellerRoles.length > 0 &&
+        debouncedSelectedSellerRoles.length !== sellerRoles.length
+      ) {
+        params.roles = debouncedSelectedSellerRoles;
       }
 
-      if (selectedPersonas.length > 0) {
-        const persona = selectedPersonas[0];
-        // Try to infer if it's CxO or VP level
-        const groupForPersona = buyerPersonaGroups.find((g) =>
-          g.levels["CxO Level"].includes(persona),
+      if (
+        debouncedSelectedIndustries.length > 0 &&
+        debouncedSelectedIndustries.length !== industries.length
+      ) {
+        params.industries = debouncedSelectedIndustries;
+      }
+
+      if (
+        debouncedSelectedBuyerPersonas.length > 0 &&
+        debouncedSelectedBuyerPersonas.length !== buyerPersonaPartners.length
+      ) {
+        const buyerPersonaGroupNames = new Set<string>(buyerPersonaPartners);
+
+        const selectedGroups = debouncedSelectedBuyerPersonas.filter((value) =>
+          buyerPersonaGroupNames.has(value),
         );
-        if (groupForPersona) {
-          params.cxoLevel = persona;
-          params.buyerPersonaGroups = Array.from(
-            new Set([...(params.buyerPersonaGroups ?? []), groupForPersona.partner]),
+        const selectedPersonas = debouncedSelectedBuyerPersonas.filter(
+          (value) => !buyerPersonaGroupNames.has(value),
+        );
+
+        if (selectedGroups.length > 0) {
+          params.buyerPersonaGroups = selectedGroups;
+        }
+
+        if (selectedPersonas.length > 0) {
+          const persona = selectedPersonas[0];
+          const groupForPersona = buyerPersonaGroups.find((g) =>
+            g.levels["CxO Level"].includes(persona),
           );
-        } else {
-          params.vpLevel = persona;
-          const groupForVp = buyerPersonaGroups.find((g) =>
-            g.levels["VP Level"].includes(persona),
-          );
-          if (groupForVp) {
+          if (groupForPersona) {
+            params.cxoLevel = persona;
             params.buyerPersonaGroups = Array.from(
-              new Set([...(params.buyerPersonaGroups ?? []), groupForVp.partner]),
+              new Set([...(params.buyerPersonaGroups ?? []), groupForPersona.partner]),
             );
+          } else {
+            params.vpLevel = persona;
+            const groupForVp = buyerPersonaGroups.find((g) =>
+              g.levels["VP Level"].includes(persona),
+            );
+            if (groupForVp) {
+              params.buyerPersonaGroups = Array.from(
+                new Set([...(params.buyerPersonaGroups ?? []), groupForVp.partner]),
+              );
+            }
           }
         }
       }
@@ -1095,10 +1083,7 @@ const PromptLibrary: React.FC = () => {
 
   const totalSelectedFilters =
     activeLibraryView === "my"
-      ? activeBuyerPersonaFilterCount +
-        activeRoleFilterCount +
-        activeIndustryFilterCount +
-        activeTemplateVisibilityFilterCount +
+      ? activeTemplateVisibilityFilterCount +
         activeTemplateStatusFilterCount
       : activeBuyerPersonaFilterCount +
         activeRoleFilterCount +
@@ -1635,30 +1620,36 @@ const PromptLibrary: React.FC = () => {
                 )}
               </div>
 
-              <div className="prompt-library-filter-group">
-                <BuyerPersonaDropdown
-                  selectedValues={selectedBuyerPersonas}
-                  onApply={setSelectedBuyerPersonas}
-                />
-              </div>
+              {activeLibraryView !== "my" && (
+                <>
+                  <div className="prompt-library-filter-group">
+                    <BuyerPersonaDropdown
+                      selectedValues={selectedBuyerPersonas}
+                      onApply={setSelectedBuyerPersonas}
+                    />
+                  </div>
 
-              <div className="prompt-library-filter-group">
-                <MultiSelectDropdown
-                  label="Roles"
-                  options={sellerRoleOptions}
-                  selectedValues={selectedSellerRoles}
-                  onApply={setSelectedSellerRoles}
-                />
-              </div>
+                  <div className="prompt-library-filter-group">
+                    <MultiSelectDropdown
+                      label="Roles"
+                      options={sellerRoleOptions}
+                      selectedValues={selectedSellerRoles}
+                      onApply={setSelectedSellerRoles}
+                    />
+                  </div>
 
-              <div className="prompt-library-filter-group">
-                <MultiSelectDropdown
-                  label="Industry"
-                  options={industryOptions}
-                  selectedValues={selectedIndustries}
-                  onApply={setSelectedIndustries}
-                />
-              </div>
+                  <div className="prompt-library-filter-group">
+                    <MultiSelectDropdown
+                      label="Industry"
+                      options={industryOptions}
+                      selectedValues={selectedIndustries}
+                      onApply={setSelectedIndustries}
+                    />
+                  </div>
+                </>
+              )}
+
+
 
               {activeLibraryView === "my" && (
                 <div className="prompt-library-template-filters">
@@ -1752,7 +1743,7 @@ const PromptLibrary: React.FC = () => {
                       variant={prompt.variant}
                       title={prompt.promptName}
                       description={prompt.prompt}
-                      chips={getPromptCardChips(prompt)}
+                      chips={[]}
                       visibility={prompt.visibility}
                       status={prompt.status}
                       menuActions={getMyTemplateMenuActions(prompt)}
@@ -1800,7 +1791,7 @@ const PromptLibrary: React.FC = () => {
                     variant={prompt.variant}
                     title={prompt.promptName}
                     description={prompt.prompt}
-                    chips={getPromptCardChips(prompt)}
+                    chips={[]}
                     visibility={undefined}
                     status={undefined}
                     onClick={() => handlePromptClick(prompt)}

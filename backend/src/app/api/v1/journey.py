@@ -32,6 +32,7 @@ from app.models.journey import (
     TemplatePublishForReviewRequest,
     TemplateAdminActionResponse,
     TemplateRequestRemovalRequest,
+    TemplateDuplicateCheckRequest,
 )
 from app.core.config import settings
 
@@ -1136,6 +1137,67 @@ async def api_get_journey_version(
         ) from e
 
 
+@router.post("/template/duplicate-check", response_model=dict)
+async def api_template_duplicate_check(
+    request: TemplateDuplicateCheckRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Check whether a similar template already exists in Enterprise Memory.
+
+    Returns the EM duplicate-check response including a similarity score.
+    Score >= 0.95 means a near-identical template exists (FE should disable publish).
+    Score < 0.95 means a similar template exists (FE should warn but allow publish).
+    If EM is not configured or unavailable, returns {"available": false}.
+    """
+    if not settings.em_api_url:
+        return {"available": False, "reason": "EM not configured"}
+
+    access_token = credentials.credentials
+
+    # OBO token exchange for EM audience
+    em_token: str | None = None
+    if access_token and settings.keycloak_client_secret:
+        try:
+            em_token = await exchange_token_for_access(
+                access_token=access_token,
+                audience=settings.em_audience or "enterprise-memory-backend-core",
+            )
+        except Exception:
+            logger.warning("OBO token exchange failed for duplicate-check; proceeding without auth")
+
+    payload = {
+        "template": {
+            "template_name": request.template.template_name,
+            "template_description": request.template.template_description,
+            "tags": request.template.tags.model_dump(),
+        }
+    }
+
+    headers = {"Content-Type": "application/json"}
+    if em_token:
+        headers["Authorization"] = f"Bearer {em_token}"
+
+    try:
+        import requests as req_lib
+        response = req_lib.post(
+            f"{settings.em_api_url}/api/v1/templates/duplicate-check",
+            json=payload,
+            headers=headers,
+            timeout=15,
+        )
+        if not response.ok:
+            logger.warning(
+                "EM duplicate-check failed: status=%s body=%s",
+                response.status_code,
+                response.text,
+            )
+            return {"available": False, "reason": f"EM error {response.status_code}"}
+        return response.json()
+    except Exception as e:
+        logger.warning("EM duplicate-check unavailable: %s", e)
+        return {"available": False, "reason": str(e)}
+
+
 @router.post("/save/template")
 async def api_save_promptlibrary_template(
     request: JourneyTemplateRequest,
@@ -1146,6 +1208,29 @@ async def api_save_promptlibrary_template(
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         if request.template_type == TemplateType.JOURNEY:
+            mock_itsm_tags = {
+                "ticket_type": ["Incident", "Problem", "Alert"],
+                "tower": ["AMS"],
+                "sub_type": ["incident_general", "batch_job_failure", "major_incident"],
+                "tech_cluster": ["None"],
+                "compliance": ["None"],
+                "environment": ["Production"],
+                "support_tier": ["Full Support", "L2 Support"],
+                "criticality": ["Gold", "Platinum"],
+                "geography": ["Global"],
+                "autonomy_gate": ["agentic_acting", "agentic_advisory"],
+            }
+
+            ticket_type = request.ticket_type or mock_itsm_tags["ticket_type"]
+            tower = request.tower or mock_itsm_tags["tower"]
+            sub_type = request.sub_type or mock_itsm_tags["sub_type"]
+            tech_cluster = request.tech_cluster or mock_itsm_tags["tech_cluster"]
+            compliance = request.compliance or mock_itsm_tags["compliance"]
+            environment = request.environment or mock_itsm_tags["environment"]
+            support_tier = request.support_tier or mock_itsm_tags["support_tier"]
+            criticality = request.criticality or mock_itsm_tags["criticality"]
+            geography = request.geography or mock_itsm_tags["geography"]
+            autonomy_gate = request.autonomy_gate or mock_itsm_tags["autonomy_gate"]
 
             # TODO: re-enable before merging — bypassed for local dev (single user env)
             # if request.approver_id and str(request.approver_id) == str(user_id):
@@ -1159,20 +1244,20 @@ async def api_save_promptlibrary_template(
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
-                role=request.role,
-                buyer_persona=[item.model_dump() for item in request.buyer_persona],
-                industry=request.industry,
+                role=[],
+                buyer_persona=[],
+                industry=[],
                 tags=request.tags,
-                ticket_type=request.ticket_type,
-                tower=request.tower,
-                sub_type=request.sub_type,
-                tech_cluster=request.tech_cluster,
-                compliance=request.compliance,
-                environment=request.environment,
-                support_tier=request.support_tier,
-                criticality=request.criticality,
-                geography=request.geography,
-                autonomy_gate=request.autonomy_gate,
+                ticket_type=ticket_type,
+                tower=tower,
+                sub_type=sub_type,
+                tech_cluster=tech_cluster,
+                compliance=compliance,
+                environment=environment,
+                support_tier=support_tier,
+                criticality=criticality,
+                geography=geography,
+                autonomy_gate=autonomy_gate,
                 template_type=request.template_type.value,
                 visibility=request.visibility.value,
                 status=request.status.value,
@@ -1186,9 +1271,9 @@ async def api_save_promptlibrary_template(
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
-                role=request.role,
-                buyer_persona=[item.model_dump() for item in request.buyer_persona],
-                industry=request.industry,
+                role=[],
+                buyer_persona=[],
+                industry=[],
                 template_type=request.template_type.value,
                 creator_id=str(user_id),
                 creator_name=actor_name,
@@ -1824,9 +1909,6 @@ async def api_get_template_details(
             "visibility": tmpl.visibility,
             "template_type": tmpl.template_type,
             "mode": tmpl.mode,
-            "role": tmpl.role,
-            "buyer_persona": tmpl.buyer_persona,
-            "industry": tmpl.industry,
             "tags": tmpl.tags,
             "creator_id": str(tmpl.creator_id) if tmpl.creator_id else None,
             "creator_name": tmpl.creator_name,

@@ -5,6 +5,7 @@ import logging
 import threading
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urljoin
 from uuid import UUID
 
 import requests
@@ -1774,9 +1775,9 @@ def create_journey_template_for_user(
                 mode=mode,
                 flow_json=_strip_runtime_fields_from_flow_json(draft.flow_json),
                 execution_payload=draft.execution_payload,
-                role=role,
-                buyer_persona=buyer_persona,
-                industry=industry,
+                role=[],
+                buyer_persona=[],
+                industry=[],
                 tags=tags,
                 ticket_type=ticket_type or [],
                 tower=tower or [],
@@ -1846,9 +1847,9 @@ def create_prompt_template_for_user(
                 template_name=template_name,
                 template_description=template_description,
                 mode=mode,
-                role=role,
-                buyer_persona=buyer_persona,
-                industry=industry,
+                role=[],
+                buyer_persona=[],
+                industry=[],
                 template_type=template_type,
                 allow_update_if_exists=False,
                 creator_id=creator_id,
@@ -3447,45 +3448,115 @@ def approve_template(
         # Only publish to EM when transitioning from pending_approval → published.
         # Other transitions that land on "published" (e.g. disabled → published re-enable)
         # should not trigger a new EM publish.
+        if new_status == "published" and prev_status == "pending_approval":
+            if not new_journey_id:
+                logger.warning(
+                    "Skipping EM sync for template=%s: new_journey_id is not set "
+                    "(background task may not have completed yet)",
+                    template_id,
+                )
+            elif not approved_jv_id:
+                logger.warning(
+                    "Skipping EM sync for template=%s: approved_journey_version_id is not set",
+                    template_id,
+                )
         if new_status == "published" and prev_status == "pending_approval" and new_journey_id and approved_jv_id:
             try:
-                if settings.em_api_url and settings.em_api_key:
-                    # Build request payload per EM API schema
+                if settings.em_api_url:
+                    # Obtain an EM-scoped token via OBO (token exchange) using the
+                    # approver's access token. Falls back to unauthenticated if
+                    # Keycloak is not configured.
+                    em_token: str | None = None
+                    if access_token and settings.keycloak_client_secret:
+                        try:
+                            token_endpoint = (
+                                f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                                "/protocol/openid-connect/token"
+                            )
+                            obo_resp = requests.post(
+                                token_endpoint,
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                data={
+                                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                    "client_id": settings.keycloak_client_id,
+                                    "client_secret": settings.keycloak_client_secret,
+                                    "subject_token": access_token,
+                                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                                    "scope": "openid roles",
+                                    "audience": settings.em_audience or "enterprise-memory-backend-core",
+                                },
+                                timeout=15,
+                            )
+                            if obo_resp.ok:
+                                em_token = obo_resp.json().get("access_token")
+                            else:
+                                logger.warning(
+                                    "OBO token exchange for EM failed: %s %s",
+                                    obo_resp.status_code,
+                                    obo_resp.text,
+                                )
+                        except Exception:
+                            logger.exception("OBO token exchange error for EM sync template=%s", template_id)
+
+                    # Build request payload per EM API schema.
+                    # EM expects `tags` as a structured dict (not a list).
+                    # When the ITSM filter fields are available on the template,
+                    # they are nested inside `tags` as per the EM schema.
+                    em_tags: dict = {}
+                    _ITSM_FIELDS = [
+                        "ticket_type", "tower", "sub_type", "tech_cluster",
+                        "compliance", "environment", "support_tier",
+                        "criticality", "geography", "autonomy_gate",
+                    ]
+                    for field in _ITSM_FIELDS:
+                        val = getattr(tmpl, field, None)
+                        em_tags[field] = val if val else ["none"]
+
+                    effective_em_template_id = em_template_id or "None"
+
                     em_payload = {
                         "template": {
                             "template_id": str(template_id),
                             "template_name": tmpl.template_name,
                             "template_description": tmpl.template_description,
                             "execution_payload": tmpl.execution_payload or {},
-                            "role": tmpl.role or [],
-                            "buyer_persona": tmpl.buyer_persona or [],
-                            "industry": tmpl.industry or [],
-                            "tags": tmpl.tags or [],
+                            "tags": em_tags,
                             "visibility": tmpl.visibility,
                             "status": tmpl.status,
                             "version": tmpl.version,
-                            "source_journey_id": str(tmpl.source_journey_id) if tmpl.source_journey_id else "",
-                            "is_archived": tmpl.is_archived,
+                            "source_journey_id": str(tmpl.source_journey_id) if tmpl.source_journey_id else None,
+                            # EM expects lowercase string booleans and string "None" values for these fields.
+                            "is_archived": str(bool(tmpl.is_archived)).lower(),
                             "approved_journey_version_id": str(approved_jv_id) if approved_jv_id else None,
-                            "pending_journey_version_id": None,
-                            "em_template_id": em_template_id or "",
+                            "pending_journey_version_id": "None",
+                            "em_template_id": effective_em_template_id,
                         },
                         "published_by": creator_id,
                         "changelog": "",
                     }
 
-                    # POST to EM API
-                    headers = {
-                        "Authorization": f"Bearer {settings.em_api_key}",
-                        "Content-Type": "application/json",
-                    }
+                    headers = {"Content-Type": "application/json"}
+                    if em_token:
+                        headers["Authorization"] = f"Bearer {em_token}"
 
+                    logger.info(
+                        "EM publish payload for template=%s: %s",
+                        template_id,
+                        em_payload,
+                    )
                     response = requests.post(
                         f"{settings.em_api_url}/api/v1/templates/publish",
                         json=em_payload,
                         headers=headers,
                         timeout=30,
                     )
+                    if not response.ok:
+                        logger.error(
+                            "EM publish failed for template=%s status=%s body=%s",
+                            template_id,
+                            response.status_code,
+                            response.text,
+                        )
                     response.raise_for_status()
 
                     # Extract response data
@@ -3510,15 +3581,26 @@ def approve_template(
 
                     # Stream SSE status in background thread (non-blocking) if stream_url provided
                     if stream_url:
+                        normalized_stream_url = stream_url
+                        if isinstance(stream_url, str) and stream_url.startswith("/"):
+                            normalized_stream_url = urljoin(
+                                f"{settings.em_api_url.rstrip('/')}/",
+                                stream_url.lstrip("/"),
+                            )
+                        logger.info(
+                            "Starting EM indexing stream: template=%s stream_url=%s",
+                            template_id,
+                            normalized_stream_url,
+                        )
                         stream_thread = threading.Thread(
                             target=_stream_em_indexing_status,
-                            args=(stream_url, template_id),
+                            args=(normalized_stream_url, template_id),
                             daemon=True,
                         )
                         stream_thread.start()
                 else:
                     logger.info(
-                        "EM API not configured (em_api_url or em_api_key missing). "
+                        "EM API not configured (em_api_url missing). "
                         "Skipping EM sync for template=%s",
                         template_id,
                     )

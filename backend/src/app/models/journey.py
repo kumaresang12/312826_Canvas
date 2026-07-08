@@ -260,6 +260,30 @@ class TemplatePublishForReviewRequest(BaseModel):
     approver_name: Optional[str] = None
 
 
+class TemplateDuplicateCheckTags(BaseModel):
+    ticket_type: list[str] = Field(default_factory=list)
+    tower: list[str] = Field(default_factory=list)
+    sub_type: list[str] = Field(default_factory=list)
+    tech_cluster: list[str] = Field(default_factory=list)
+    compliance: list[str] = Field(default_factory=list)
+    environment: list[str] = Field(default_factory=list)
+    support_tier: list[str] = Field(default_factory=list)
+    criticality: list[str] = Field(default_factory=list)
+    geography: list[str] = Field(default_factory=list)
+    autonomy_gate: list[str] = Field(default_factory=list)
+
+
+class TemplateDuplicateCheckTemplate(BaseModel):
+    template_name: str
+    template_description: str
+    tags: TemplateDuplicateCheckTags = Field(default_factory=TemplateDuplicateCheckTags)
+
+
+class TemplateDuplicateCheckRequest(BaseModel):
+    """Payload for checking whether a similar template already exists in EM."""
+    template: TemplateDuplicateCheckTemplate
+
+
 class TemplateAdminActionResponse(BaseModel):
     template_id: UUID
     status: str

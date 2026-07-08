@@ -5542,20 +5542,11 @@ export function useCreateSession() {
 // JOURNEY TEMPLATE API
 // ============================================================================
 
-export interface SaveJourneyTemplateBuyerPersona {
-  group: string;
-  cxo_level: string[];
-  vp_level: string[];
-}
-
 export interface SaveJourneyTemplateRequest {
   draft_id: string;
   template_name: string;
   template_description: string;
-  role: string[];
   tags: string[];
-  buyer_persona: SaveJourneyTemplateBuyerPersona[];
-  industry: string[];
   visibility: "private" | "public";
   approver_id?: string;
   approver_name?: string;
@@ -5655,6 +5646,72 @@ export async function saveJourneyTemplate(
   }
 
   return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+export interface TemplateDuplicateCheckTagsPayload {
+  ticket_type: string[];
+  tower: string[];
+  sub_type: string[];
+  tech_cluster: string[];
+  compliance: string[];
+  environment: string[];
+  support_tier: string[];
+  criticality: string[];
+  geography: string[];
+  autonomy_gate: string[];
+}
+
+export interface TemplateDuplicateCheckPayload {
+  template: {
+    template_name: string;
+    template_description: string;
+    tags: TemplateDuplicateCheckTagsPayload;
+  };
+}
+
+export interface TemplateDuplicateCheckResult {
+  em_template_id?: string;
+  template_name?: string;
+  duplicate_found?: boolean;
+  threshold?: number;
+  scoring_mode?: string;
+  candidates?: Array<{
+    rank?: number;
+    similarity_score?: number;
+    version_id?: string;
+    template_id?: string;
+    em_template_id?: string;
+    template_name?: string;
+    version?: number;
+    status?: string;
+    scoring_source?: string;
+  }>;
+  metadata?: {
+    templates_checked?: number;
+    latency_ms?: number;
+  };
+  available?: boolean;
+  reason?: string;
+}
+
+export async function checkTemplateDuplicate(
+  payload: TemplateDuplicateCheckPayload,
+): Promise<TemplateDuplicateCheckResult> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/duplicate-check`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    return { available: false, reason: `HTTP ${response.status}` };
+  }
+  return response.json() as Promise<TemplateDuplicateCheckResult>;
 }
 
 export async function republishJourneyTemplate(
