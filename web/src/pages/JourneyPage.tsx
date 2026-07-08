@@ -9,6 +9,7 @@ import {
   useCanvasSessionStore,
   getChatIdsFromPersistedTabs,
   CANVAS_ACTIVE_CHAT_TAB_KEY,
+  isBrowserPageReload,
   shouldRestoreTabPersistence,
   clearCanvasTabPersistence,
   readPersistedTabsFromStorage,
@@ -16,6 +17,9 @@ import {
   isDashboardOnlyReload,
   stripPlaygroundShellIntents,
 } from "../stores/canvasSessionStore";
+
+const CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY =
+  "canvas-empty-draft-reload-redirect";
 
 /**
  * Strategy Page (Playground)
@@ -33,6 +37,16 @@ const JourneyPage: React.FC = () => {
     chatId: getBootstrapChatIdFromPersistence(),
     dashboardOnly: isDashboardOnlyReload(),
   }));
+  const [shouldGoHomeAfterDraftOnlyRefresh] = useState(() => {
+    try {
+      return (
+        isBrowserPageReload() &&
+        sessionStorage.getItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY) === "1"
+      );
+    } catch {
+      return false;
+    }
+  });
   const isDashboardIntent =
     (
       location.state as {
@@ -146,8 +160,20 @@ const JourneyPage: React.FC = () => {
     navigateRef.current = navigate;
   }, [navigate]);
 
+  useEffect(() => {
+    if (!shouldGoHomeAfterDraftOnlyRefresh) return;
+    try {
+      sessionStorage.removeItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    clearCanvasTabPersistence();
+    navigate(ROUTE_PATHS.HOME, { replace: true });
+  }, [navigate, shouldGoHomeAfterDraftOnlyRefresh]);
+
   // On mount: keep tab persistence only on genuine browser reload (F5).
   useEffect(() => {
+    if (shouldGoHomeAfterDraftOnlyRefresh) return;
     const storedTabs = readPersistedTabsFromStorage();
     const storedChatIds = getChatIdsFromPersistedTabs(storedTabs);
     const activeChatTabKey = sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
@@ -180,7 +206,7 @@ const JourneyPage: React.FC = () => {
     if (!shouldRestoreTabPersistence()) {
       clearCanvasTabPersistence();
     }
-  }, []);
+  }, [shouldGoHomeAfterDraftOnlyRefresh]);
 
   const trackPlaygroundChatSession = useCallback(
     (sessionId: string) => {
@@ -228,6 +254,12 @@ const JourneyPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (shouldGoHomeAfterDraftOnlyRefresh) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
     const state = locationStateRef.current as {
       sessionId?: string;
       conversationTitle?: string;
@@ -517,6 +549,7 @@ const JourneyPage: React.FC = () => {
     location.state,
     isDashboardIntent,
     isAgentCreationIntent,
+    shouldGoHomeAfterDraftOnlyRefresh,
     trackPlaygroundChatSession,
   ]);
 
