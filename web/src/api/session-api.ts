@@ -11,6 +11,7 @@ import { getConfig } from "../config/runtime";
 import { API_BASE_URL, authFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useTabContentStore } from "../stores/useTabContentStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import {
@@ -2652,6 +2653,7 @@ export function useCreateChatSession() {
     }
 
     const data: CreateChatSessionResponse = await response.json();
+    useTabContentStore.getState().triggerSessionListRefresh();
     return data;
   };
 }
