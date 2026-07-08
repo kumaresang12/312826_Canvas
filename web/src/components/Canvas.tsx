@@ -1649,6 +1649,11 @@ const Canvas: React.FC<CanvasProps> = ({
             : tab,
         ),
       );
+      useEntitySyncStore.getState().markChatUpdated({
+        chatId: targetChatSessionId,
+        title: detectedTitle,
+        kind: "renamed",
+      });
     };
 
     window.addEventListener("conversation-title-detected", handler);
@@ -4314,6 +4319,21 @@ const Canvas: React.FC<CanvasProps> = ({
                         <FullScreenMarkdownPreview
                           chatSessionId={activeChatSessionId}
                           projectId={sessionProjectId}
+                          contentTitle={
+                            activeTab?.title?.trim() &&
+                            activeTab.title.toLowerCase() !== "new tab"
+                              ? activeTab.title
+                              : sessionTitle?.trim() || "Construct"
+                          }
+                          onShareLink={() => {
+                            _handleShare();
+                            setAskModeCopyToast({
+                              title: "Link copied",
+                              message:
+                                "A shareable link was copied to your clipboard.",
+                              variant: "success",
+                            });
+                          }}
                           onOpenPublishedCode={openPublishedCodeInPreviewPanel}
                           onClose={() => setPreviewPanelForActiveChat(false)}
                         />

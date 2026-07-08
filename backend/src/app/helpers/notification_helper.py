@@ -917,6 +917,204 @@ def fire_collaboration_invited(
     )
 
 
+async def _notify_collaboration_revoked(
+    *,
+    tenant_id: str,
+    project_id: str,
+    journey_id: str,
+    step_id: str,
+    revoked_user_id: str,
+    revoker_user_id: str,
+    revoker_name: str,
+    project_name: str,
+    step_name: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_params = [f"project_id={project_id}"]
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+
+        if revoker_name and project_name and step_name:
+            detail_body = (
+                f'{revoker_name} has removed your access to step "{step_name}" '
+                f'in project "{project_name}".'
+            )
+        elif revoker_name and project_name:
+            detail_body = (
+                f'{revoker_name} has removed your access to a canvas step '
+                f'in project "{project_name}".'
+            )
+        elif revoker_name:
+            detail_body = f'{revoker_name} has removed your access to a canvas step.'
+        else:
+            detail_body = "Your access to a canvas step has been removed."
+
+        key_details = []
+        if project_name:
+            key_details.append(KeyDetail(label="Project", value=project_name))
+        if step_name:
+            key_details.append(KeyDetail(label="Step", value=step_name))
+        if revoker_name:
+            key_details.append(KeyDetail(label="Removed by", value=revoker_name))
+
+        notif = Notification(
+            title="Access removed",
+            description="Your access to a canvas step has been removed.",
+            priority=Priority.HIGH,
+            type="collaboration_revoked",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=revoked_user_id,
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
+            action_label="Open canvas",
+            detail_body=detail_body,
+            key_details=key_details,
+            actor_name=revoker_name if revoker_name else None,
+            actor_id=revoker_user_id,
+            entity_id=step_id,
+            entity_type="journey_step",
+            tags=["collaboration", "revoke"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building collaboration_revoked notification")
+
+
+def fire_collaboration_revoked(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    step_id: str,
+    step_name: str,
+    revoked_user_id: str,
+    revoker_user_id: str,
+    revoker_name: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a collaboration_revoked notification to the removed collaborator."""
+    if not _is_enabled():
+        return
+    _fire(
+        _notify_collaboration_revoked(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            revoked_user_id=revoked_user_id,
+            revoker_user_id=revoker_user_id,
+            revoker_name=revoker_name,
+            project_name=project_name,
+            step_name=step_name,
+            access_token=access_token,
+        )
+    )
+
+
+async def _notify_collaboration_left(
+    *,
+    tenant_id: str,
+    project_id: str,
+    journey_id: str,
+    step_id: str,
+    leaver_user_id: str,
+    leaver_name: str,
+    owner_user_id: str,
+    project_name: str,
+    step_name: str,
+    access_token: str | None = None,
+) -> None:
+    try:
+        action_params = [f"project_id={project_id}"]
+        if journey_id:
+            action_params.append(f"journey_id={journey_id}")
+        if step_id:
+            action_params.append(f"step_id={step_id}")
+
+        if leaver_name and project_name and step_name:
+            detail_body = (
+                f'{leaver_name} has left the collaboration on step "{step_name}" '
+                f'in project "{project_name}".'
+            )
+        elif leaver_name and project_name:
+            detail_body = (
+                f'{leaver_name} has left the collaboration on a canvas step '
+                f'in project "{project_name}".'
+            )
+        elif leaver_name:
+            detail_body = f'{leaver_name} has left the collaboration on a canvas step.'
+        else:
+            detail_body = "A collaborator has left the canvas step."
+
+        key_details = []
+        if project_name:
+            key_details.append(KeyDetail(label="Project", value=project_name))
+        if step_name:
+            key_details.append(KeyDetail(label="Step", value=step_name))
+        if leaver_name:
+            key_details.append(KeyDetail(label="Left by", value=leaver_name))
+
+        notif = Notification(
+            title="Collaborator left",
+            description="A collaborator has left the canvas step.",
+            priority=Priority.MEDIUM,
+            type="collaboration_left",
+            source_product=SourceProduct.CANVAS,
+            org_id=tenant_id,
+            org_name=tenant_id,
+            recipient_user_id=owner_user_id,
+            action_url=f"/canvas/playground?{'&'.join(action_params)}",
+            action_label="Open canvas",
+            detail_body=detail_body,
+            key_details=key_details,
+            actor_name=leaver_name if leaver_name else None,
+            actor_id=leaver_user_id,
+            entity_id=step_id,
+            entity_type="journey_step",
+            tags=["collaboration", "leave"],
+        )
+        await _publish([notif], access_token=access_token)
+    except Exception:
+        logger.exception("Error building collaboration_left notification")
+
+
+def fire_collaboration_left(
+    *,
+    tenant_id: str,
+    project_id: str,
+    project_name: str,
+    journey_id: str,
+    step_id: str,
+    step_name: str,
+    leaver_user_id: str,
+    leaver_name: str,
+    owner_user_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Schedule a collaboration_left notification to the journey owner."""
+    if not _is_enabled():
+        return
+    _fire(
+        _notify_collaboration_left(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            journey_id=journey_id,
+            step_id=step_id,
+            leaver_user_id=leaver_user_id,
+            leaver_name=leaver_name,
+            owner_user_id=owner_user_id,
+            project_name=project_name,
+            step_name=step_name,
+            access_token=access_token,
+        )
+    )
+
+
 async def _notify_task_assigned(
     *,
     tenant_id: str,

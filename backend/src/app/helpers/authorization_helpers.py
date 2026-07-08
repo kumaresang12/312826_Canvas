@@ -646,6 +646,7 @@ def get_step_collaborators(
 
     return [
         {
+            "collab_id": str(r.id),
             "user_id": str(r.user_id),
             "user_name": user_name_map.get(str(r.user_id), str(r.user_id)),
             "collab_status": r.collab_status,

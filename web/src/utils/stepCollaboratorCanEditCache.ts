@@ -1,9 +1,12 @@
 import type { VisualizationEditPermissionResponse } from '../api/session-api';
+import { resolveCollaboratorCollabId } from './collaboratorIdentity';
 
 export type VisualizationEditMode = 'collab' | 'non-collab' | null;
 
 export type StepCollaborator = {
+  collab_id?: string;
   user_id?: string;
+  user_name?: string;
   name?: string;
   collab_status?: string;
   [key: string]: unknown;
@@ -33,7 +36,23 @@ export function parseCanEditPermissionResponse(
         ? response.edit_mode
         : null,
     collaborators: Array.isArray(response.collaborators)
-      ? (response.collaborators as StepCollaborator[])
+      ? response.collaborators.map((collaborator) => {
+          const raw = collaborator as StepCollaborator & {
+            user_name?: string;
+            collab_id?: string | null;
+            id?: string | null;
+          };
+          const collabId = resolveCollaboratorCollabId(raw);
+          const displayName =
+            (typeof raw.user_name === 'string' ? raw.user_name : undefined) ||
+            (typeof raw.name === 'string' ? raw.name : undefined);
+          return {
+            ...raw,
+            collab_id: collabId,
+            user_name: displayName,
+            name: displayName,
+          };
+        })
       : [],
   };
 }
