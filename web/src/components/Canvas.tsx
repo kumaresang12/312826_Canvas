@@ -180,6 +180,27 @@ function isUiShellDocTab(tab: DocTab | undefined): boolean {
   );
 }
 
+function isDraftDocTab(tab: DocTab | undefined): boolean {
+  if (!tab || tab.chatSessionId) return false;
+  return (
+    !tab.isMcpCanvas &&
+    !tab.isMarketplace &&
+    !tab.isWorklist &&
+    !tab.isFavorites &&
+    !tab.isCollections &&
+    !tab.isProjects &&
+    !tab.isAgents &&
+    !tab.isAgentCreation &&
+    !tab.isDashboard &&
+    !tab.isUserDashboard &&
+    !tab.isAmsDashboard &&
+    !tab.microFrontendId
+  );
+}
+
+const CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY =
+  "canvas-empty-draft-reload-redirect";
+
 type ViewTab = "journey-canvas" | "preview";
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 50;
@@ -943,6 +964,7 @@ const Canvas: React.FC<CanvasProps> = ({
       clearCanvasTabPersistence();
       return;
     }
+    sessionStorage.removeItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY);
     useCanvasSessionStore.getState().setPersistedTabs(entries);
 
     const activeTab = docTabs.find((t) => t.id === activeDocTabId);
@@ -2616,6 +2638,10 @@ const Canvas: React.FC<CanvasProps> = ({
 
           const filtered = tabs.filter((_, i) => i !== removeIndex);
           const willCloseLastTab = filtered.length === 0;
+          const leavesOnlyDraftTabs =
+            closingTab.chatSessionId != null &&
+            filtered.length > 0 &&
+            filtered.every(isDraftDocTab);
           const nextTab =
             isActiveTab && !willCloseLastTab ? filtered[0] : undefined;
 
@@ -2629,6 +2655,9 @@ const Canvas: React.FC<CanvasProps> = ({
           if (willCloseLastTab) {
             clearCanvasTabPersistence();
             clearPlaygroundShellIntentGlobals();
+          } else if (leavesOnlyDraftTabs) {
+            sessionStorage.setItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY, "1");
+            clearCanvasTabPersistence();
           }
 
           setDocTabs(filtered);
@@ -3102,7 +3131,15 @@ const Canvas: React.FC<CanvasProps> = ({
     const closingTab = tabs.find((tab) => tab.id === tabId);
     if (!closingTab) return;
 
+    const filtered = tabs.filter((tab) => tab.id !== tabId);
     const isClosingActiveTab = activeId === tabId;
+    const willCloseLastTab = filtered.length === 0;
+    const leavesOnlyDraftTabs =
+      closingTab.chatSessionId != null &&
+      filtered.length > 0 &&
+      filtered.every(isDraftDocTab);
+    const nextTab =
+      isClosingActiveTab && !willCloseLastTab ? filtered[0] : undefined;
 
     // Clear agent creation session flag when its tab is closed
     if (closingTab.isAgentCreation) {
@@ -3129,7 +3166,38 @@ const Canvas: React.FC<CanvasProps> = ({
     if (isClosingActiveTab && closingTab.chatSessionId) {
       closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
     }
-    if (closingTab?.chatSessionId && !hasSiblingTabForChat) {
+
+    // Select the next tab before tearing down the closed chat worker so
+    // JourneyPage never sees sessionId undefined on /playground.
+    if (nextTab) {
+      setActiveDocTabId(nextTab.id);
+      if (nextTab.chatSessionId) {
+        onSelectChatTabRef.current?.(nextTab.chatSessionId);
+      }
+    }
+
+    if (willCloseLastTab) {
+      clearCanvasTabPersistence();
+      clearPlaygroundShellIntentGlobals();
+    } else if (leavesOnlyDraftTabs) {
+      sessionStorage.setItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY, "1");
+      clearCanvasTabPersistence();
+    }
+
+    if (closingTab.chatSessionId && !hasSiblingTabForChat) {
+      const persistedActiveKey = toPersistedActiveTabKey(closingTab);
+      if (persistedActiveKey) {
+        try {
+          if (
+            sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY) ===
+            persistedActiveKey
+          ) {
+            sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+          }
+        } catch {
+          // ignore quota / private-mode errors
+        }
+      }
       removeTabMetadata(closingTab.chatSessionId);
       onCloseChatTab?.(closingTab.chatSessionId);
       const closedChatSessionId = closingTab.chatSessionId;
@@ -3141,31 +3209,15 @@ const Canvas: React.FC<CanvasProps> = ({
       });
     }
 
-    // Check upfront if this is the last tab, to handle it outside the state updater
-    const isLastTab = docTabs.filter((tab) => tab.id !== tabId).length === 0;
+    setDocTabs(filtered);
 
-    if (isLastTab) {
+    if (willCloseLastTab) {
       // Closing the last tab: clear all persistence and navigate home.
       // clearCanvasTabPersistence prevents the old tab from being restored
       // when Canvas remounts. state:{} prevents old projectId from leaking
       // into a new session via locationState.
       onRequestNewChatTabStart?.(); // calls clearCanvasSession() → projectId → null
-      clearCanvasTabPersistence();
-      navigate("/home", { replace: true, state: {} });
-      return;
-    }
-
-    setDocTabs((prev) => prev.filter((tab) => tab.id !== tabId));
-
-    if (activeDocTabId === tabId) {
-      const remainingTabs = docTabs.filter((tab) => tab.id !== tabId);
-      const nextTab = remainingTabs[0];
-      if (nextTab) {
-        setActiveDocTabId(nextTab.id);
-        if (nextTab.chatSessionId) {
-          onSelectChatTab?.(nextTab.chatSessionId);
-        }
-      }
+      navigate(ROUTE_PATHS.HOME, { replace: true, state: {} });
     }
   };
 
