@@ -700,6 +700,7 @@ export const PHASE_COLORS = [
 ] as const;
 
 const ICON_FILTER_TRANSITION = "filter 0.2s ease-in-out";
+const DUPLICATE_BLOCK_THRESHOLD = 95;
 
 /**
  * Get phase color by index (cycles through 7 colors)
@@ -5328,7 +5329,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onOpenPublishedCode,
   templateStatus,
   currTemplateId,
-  isTemplateOpened,
+  isTemplateOpened = "",
 }) => {
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
