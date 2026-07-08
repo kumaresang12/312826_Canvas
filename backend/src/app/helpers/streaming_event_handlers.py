@@ -3685,16 +3685,26 @@ async def process_ih_sse_lines(
     deferred_chunks = stream_state.get("deferred_post_journey_content") or []
     if deferred_chunks:
         from app.helpers.response_formatter import (  # noqa: PLC0415
+            ensure_ppt_buttons,
             extract_standalone_json_fences,
             transform_json_to_mcp_ui,
         )
 
         full_deferred = "".join(str(c) for c in deferred_chunks)
 
-        # Mirror what chat_service does after stream end: extract JSON fences,
-        # run the MCP UI transform LLM, emit mcp-ui if successful, else fall
-        # back to a plain content event.
-        _text_part, _mcp_src, _ = extract_standalone_json_fences(full_deferred)
+        # Mirror the /stream path in chat_service: extract JSON fences from the
+        # FULL accumulated response (journey steps + deferred PPT offer) so the
+        # LLM has the same rich context and consistently produces the correct
+        # button set (all three: Generate PPT, Generate DOCX, No Thanks).
+        # journey_run_content is already finalised by the time deferred flush runs.
+        journey_content = stream_state.get("journey_run_content") or ""
+        full_context = journey_content + full_deferred
+        _, _mcp_src, _ = extract_standalone_json_fences(full_context)
+
+        # Display text comes from the deferred content only — we must not
+        # re-emit the journey steps that were already streamed to the client.
+        _text_part, _, _ = extract_standalone_json_fences(full_deferred)
+
         _mcp_ui_payload: str | None = None
         if _mcp_src:
             try:
@@ -3708,7 +3718,21 @@ async def process_ih_sse_lines(
         if _text_part:
             yield "data: " + json.dumps({"type": "content", "content": _text_part}) + "\n\n"
         if _mcp_ui_payload:
-            yield "data: " + json.dumps({"type": "mcp-ui", "placement": "chat", "content": _mcp_ui_payload}) + "\n\n"
+            _mcp_ui_payload, _rectified = ensure_ppt_buttons(_mcp_ui_payload)
+            if _rectified:
+                logger.warning(
+                    "Deferred flush: MCP UI was missing PPT buttons — rectified before emit"
+                )
+            yield (
+                "data: "
+                + json.dumps({
+                    "type": "mcp-ui",
+                    "placement": "chat",
+                    "content": _mcp_ui_payload,
+                    "rectified": _rectified,
+                })
+                + "\n\n"
+            )
         elif not _text_part:
             # No transform and no text — emit the raw content as fallback
             yield "data: " + json.dumps({"type": "content", "content": full_deferred}) + "\n\n"
