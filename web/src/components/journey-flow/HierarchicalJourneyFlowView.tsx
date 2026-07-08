@@ -86,7 +86,8 @@ import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
 import "@xyflow/react/dist/style.css";
 import { DiffEditor } from "@monaco-editor/react";
-import { CgComment, CgNotes } from "react-icons/cg";
+import { CgLoadbarDoc } from "react-icons/cg";
+import { HiOutlineDocumentText } from "react-icons/hi";
 
 // Sub-Activity Input UI (matches NewActivityDraftCard design)
 const SubActivityInput: React.FC<{
@@ -3353,7 +3354,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
               onClose();
             }}
           >
-            <CgNotes />
+            <HiOutlineDocumentText />
             <span>Resubmit for Approval</span>
           </button>
           <button
@@ -3362,7 +3363,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
             disabled={true}
           >
-            <CgComment />
+            <CgLoadbarDoc />
             <span>View Comments</span>
           </button>
         </>
@@ -3377,7 +3378,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
             onClose();
           }}
         >
-          <CgNotes />
+          <HiOutlineDocumentText />
           <span>Publish Template</span>
         </button>
       )}
@@ -3388,19 +3389,32 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
 
 type PublishTemplateStep = "description" | "visibility" | "context";
 type PublishTemplateMultiSelectField =
-  | "buyerPersona"
-  | "sellerPersona"
-  | "industry";
+  | "ticket_type"
+  | "tower"
+  | "sub_type"
+  | "tech_cluster"
+  | "compliance"
+  | "environment"
+  | "support_tier"
+  | "criticality"
+  | "geography"
+  | "autonomy_gate";
 
 interface PublishTemplateFormState {
   templateName: string;
   templateDescription: string;
   visibility: "private" | "public";
-  buyerPersona: string[];
-  sellerPersona: string[];
-  industry: string[];
+  ticket_type: string[];
+  tower: string[];
+  sub_type: string[];
+  tech_cluster: string[];
+  compliance: string[];
+  environment: string[];
+  support_tier: string[];
+  criticality: string[];
+  geography: string[];
+  autonomy_gate: string[];
   adminUserId: string;
-  tags: string[];
 }
 
 interface PublishTemplateDialogProps {
@@ -3431,46 +3445,17 @@ interface PublishTemplateSuccessDialogProps {
   onClose: () => void;
 }
 
-const DUPLICATE_BLOCK_THRESHOLD = 95;
-
-const PUBLISH_TEMPLATE_BUYER_PERSONA_OPTIONS = [
-  "All",
-  "Cybersecurity",
-  "Digital Core",
-  "Finance",
-  "Industry and Enterprise",
-  "Song",
-  "Supply Chain and Engineering",
-  "Talent",
-];
-
-const PUBLISH_TEMPLATE_SELLER_PERSONA_OPTIONS = [
-  "All",
-  "CAL",
-  "Sales",
-  "Solution Architect",
-  "Consulting",
-  "Technology",
-  "Operations",
-];
-
-const PUBLISH_TEMPLATE_INDUSTRY_OPTIONS = [
-  "All",
-  "Communications & Media",
-  "Software & Platforms",
-  "Banking",
-  "Capital Markets",
-  "Insurance",
-  "Health",
-  "Public Service",
-  "Aerospace & Defense",
-  "Automotive & Mobility",
-  "Industrial Equipment, Infrastructure & Services",
-  "Consumer Goods & Services",
-  "Retail",
-  "Travel",
-  "Life Sciences",
-];
+// Options will be populated from API — empty until endpoint is implemented
+const PUBLISH_TEMPLATE_TICKET_TYPE_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_TOWER_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_SUB_TYPE_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_TECH_CLUSTER_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_COMPLIANCE_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_ENVIRONMENT_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_SUPPORT_TIER_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_CRITICALITY_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_GEOGRAPHY_OPTIONS: string[] = [];
+const PUBLISH_TEMPLATE_AUTONOMY_GATE_OPTIONS: string[] = [];
 
 const PUBLISH_TEMPLATE_STEPS: PublishTemplateStep[] = [
   "description",
@@ -3513,14 +3498,17 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           visibility: (
             readOnlyData.visibility ?? "private"
           ).toLowerCase() as PublishTemplateFormState["visibility"],
-          buyerPersona:
-            readOnlyData.buyerPersona?.map((b) =>
-              typeof b === "string" ? b : b.group,
-            ) ?? [],
-          sellerPersona: readOnlyData.role ?? [],
-          industry: readOnlyData.industry ?? [],
+          ticket_type: [],
+          tower: [],
+          sub_type: [],
+          tech_cluster: [],
+          compliance: [],
+          environment: [],
+          support_tier: [],
+          criticality: [],
+          geography: [],
+          autonomy_gate: [],
           adminUserId: "",
-          tags: readOnlyData.tags ?? [],
         }
       : form;
 
@@ -3530,15 +3518,89 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   const [dropdownDraftValues, setDropdownDraftValues] = useState<
     Record<PublishTemplateMultiSelectField, string[]>
   >({
-    buyerPersona: [],
-    sellerPersona: [],
-    industry: [],
+    ticket_type: [],
+    tower: [],
+    sub_type: [],
+    tech_cluster: [],
+    compliance: [],
+    environment: [],
+    support_tier: [],
+    criticality: [],
+    geography: [],
+    autonomy_gate: [],
   });
   const [draftAdminUserId, setDraftAdminUserId] = useState("");
-  const [tagDraft, setTagDraft] = useState("");
+  const [businessContextOptions, setBusinessContextOptions] = useState<
+    Record<PublishTemplateMultiSelectField, string[]>
+  >({
+    ticket_type: [],
+    tower: [],
+    sub_type: [],
+    tech_cluster: [],
+    compliance: [],
+    environment: [],
+    support_tier: [],
+    criticality: [],
+    geography: [],
+    autonomy_gate: [],
+  });
+  const [isLoadingOptions, setIsLoadingOptions] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
+    
+    // Fetch business context options from API
+    const fetchBusinessContextOptions = async () => {
+      try {
+        setIsLoadingOptions(true);
+        console.log("[BusinessContext] Fetching options from:", `${API_BASE_URL}/v1/journeys/template/business-context/all`);
+        
+        const response = await authFetch(`${API_BASE_URL}/v1/journeys/template/business-context/all`);
+        
+        console.log("[BusinessContext] Response status:", response.status);
+        
+        if (response.ok) {
+          const data = await response.json();
+          console.log("[BusinessContext] Received data:", data);
+          
+          const optionsMap: Record<PublishTemplateMultiSelectField, string[]> = {
+            ticket_type: [],
+            tower: [],
+            sub_type: [],
+            tech_cluster: [],
+            compliance: [],
+            environment: [],
+            support_tier: [],
+            criticality: [],
+            geography: [],
+            autonomy_gate: [],
+          };
+          
+          // Map the API response to our options structure
+          if (Array.isArray(data)) {
+            data.forEach((item: { tag: string; values: string[] }) => {
+              console.log("[BusinessContext] Processing item:", item.tag, "values count:", item.values?.length);
+              if (item.tag in optionsMap) {
+                optionsMap[item.tag as PublishTemplateMultiSelectField] = item.values || [];
+              }
+            });
+          }
+          
+          console.log("[BusinessContext] Final options map:", optionsMap);
+          setBusinessContextOptions(optionsMap);
+        } else {
+          const error = await response.text();
+          console.error("[BusinessContext] API error response:", response.status, error);
+        }
+      } catch (error) {
+        console.error("[BusinessContext] Failed to fetch business context options:", error);
+      } finally {
+        setIsLoadingOptions(false);
+      }
+    };
+    
+    fetchBusinessContextOptions();
+    
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
@@ -3676,19 +3738,6 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         )}
       </div>
     );
-  };
-
-  const addTag = () => {
-    const normalized = tagDraft.trim();
-    if (!normalized) return;
-    if (!form.tags.includes(normalized)) {
-      onChange({ tags: [...form.tags, normalized] });
-    }
-    setTagDraft("");
-  };
-
-  const removeTag = (value: string) => {
-    onChange({ tags: form.tags.filter((item) => item !== value) });
   };
 
   const renderAdminUserDropdown = () => {
@@ -4020,69 +4069,58 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
             {!duplicateTemplateError && step === "context" && (
               <div className="space-y-4">
                 {renderDropdownMultiSelect(
-                  "buyerPersona",
-                  "Buyer Persona",
-                  PUBLISH_TEMPLATE_BUYER_PERSONA_OPTIONS,
+                  "ticket_type",
+                  "Ticket Type",
+                  businessContextOptions.ticket_type,
                 )}
                 {renderDropdownMultiSelect(
-                  "sellerPersona",
-                  "Roles",
-                  PUBLISH_TEMPLATE_SELLER_PERSONA_OPTIONS,
+                  "tower",
+                  "Tower",
+                  businessContextOptions.tower,
                 )}
                 {renderDropdownMultiSelect(
-                  "industry",
-                  "Industry",
-                  PUBLISH_TEMPLATE_INDUSTRY_OPTIONS,
+                  "sub_type",
+                  "Sub Type",
+                  businessContextOptions.sub_type,
+                )}
+                {renderDropdownMultiSelect(
+                  "tech_cluster",
+                  "Tech Cluster",
+                  businessContextOptions.tech_cluster,
+                )}
+                {renderDropdownMultiSelect(
+                  "compliance",
+                  "Compliance",
+                  businessContextOptions.compliance,
+                )}
+                {renderDropdownMultiSelect(
+                  "environment",
+                  "Environment",
+                  businessContextOptions.environment,
+                )}
+                {renderDropdownMultiSelect(
+                  "support_tier",
+                  "Support Tier",
+                  businessContextOptions.support_tier,
+                )}
+                {renderDropdownMultiSelect(
+                  "criticality",
+                  "Criticality",
+                  businessContextOptions.criticality,
+                )}
+                {renderDropdownMultiSelect(
+                  "geography",
+                  "Geography",
+                  businessContextOptions.geography,
+                )}
+                {renderDropdownMultiSelect(
+                  "autonomy_gate",
+                  "Autonomy Gate",
+                  businessContextOptions.autonomy_gate,
                 )}
                 {displayForm.visibility === "public" &&
                   !readOnly &&
                   renderAdminUserDropdown()}
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
-                    Tags
-                  </label>
-                  <div className="rounded-lg border border-[var(--color-border-default)] p-3">
-                    <div className="mb-2 flex flex-wrap gap-2">
-                      {displayForm.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center rounded-md bg-[var(--color-bg-subtle)] px-2 py-1 text-xs"
-                        >
-                          {tag}
-                          <button
-                            type="button"
-                            className="ml-1 text-[var(--color-text-muted)]"
-                            onClick={() => removeTag(tag)}
-                          >
-                            x
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        className="h-9 flex-1 rounded-md border border-[var(--color-border-default)] px-2 text-sm"
-                        value={tagDraft}
-                        onChange={(event) => setTagDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            addTag();
-                          }
-                        }}
-                        placeholder="Add tag"
-                      />
-                      <button
-                        type="button"
-                        className="rounded-md border border-[var(--color-border-default)] px-3 text-sm"
-                        onClick={addTag}
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </div>
-                </div>
               </div>
             )}
           </div>
@@ -5504,11 +5542,17 @@ const HierarchicalJourneyFlowView: React.FC<
       templateName: "",
       templateDescription: "",
       visibility: "private",
-      buyerPersona: [],
-      sellerPersona: [],
-      industry: [],
+      ticket_type: [],
+      tower: [],
+      sub_type: [],
+      tech_cluster: [],
+      compliance: [],
+      environment: [],
+      support_tier: [],
+      criticality: [],
+      geography: [],
+      autonomy_gate: [],
       adminUserId: "",
-      tags: [],
     });
   const moreOptionsButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -7823,7 +7867,6 @@ const HierarchicalJourneyFlowView: React.FC<
               scrollbarWidth: "thin",
             }}
           >
-            {/* here */}
             <div className="flex flex-col gap-0.5">
               <h1 className="text-lg font-semibold text-[var(--color-text-default)]">
                 {journeyTitle || "Your Journey Plan"}
@@ -8689,192 +8732,6 @@ const HierarchicalJourneyFlowView: React.FC<
             </div>
           )}
         </div>
-
-        {/* Deliverables tab - FullScreenMarkdownPreview */}
-        {activeTab === "Deliverables" && journeyRunStarted && (
-          <div className="flex-1 overflow-hidden relative">
-            <FullScreenMarkdownPreview
-              chatSessionId={chatSessionId}
-              projectId={projectId}
-              onOpenPublishedCode={onOpenPublishedCode}
-              onClose={() => {
-                if (!isCollabChat) {
-                  setActiveTab("Journey");
-                }
-              }}
-            />
-          </div>
-        )}
-
-        {/* Bottom Toolbar - Zoom Controls */}
-        {activeTab === "Journey" && (
-          <>
-            {!isTemplatePreview && (
-              <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
-            )}
-            <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
-              {/* Zoom and Pan Controls Group */}
-              <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-                <AppTooltip content="Zoom Out">
-                  <button
-                    onClick={handleZoomOut}
-                    disabled={zoomLevel <= MIN_ZOOM}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <img
-                      src={img("journey-zoom-out.svg")}
-                      alt="Zoom Out"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <AppTooltip content="Zoom In">
-                  <button
-                    onClick={handleZoomIn}
-                    disabled={zoomLevel >= MAX_ZOOM}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <img
-                      src={img("journey-zoom-in.svg")}
-                      alt="Zoom In"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <AppTooltip content="Fit to View">
-                  <button
-                    onClick={handleFitView}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                  >
-                    <img
-                      src={img("journey-maximise.svg")}
-                      alt="Fit to View"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <AppTooltip content="Pan">
-                  <button
-                    aria-pressed={isPanModeActive}
-                    onClick={() => setIsPanModeActive((prev) => !prev)}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                    style={
-                      isPanModeActive
-                        ? { backgroundColor: "var(--color-bg-subtle)" }
-                        : undefined
-                    }
-                  >
-                    <img
-                      src={img("journey-hand-move.svg")}
-                      alt="Pan"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <div className="w-px h-6 bg-[var(--color-border-default)]" />
-
-                <AppTooltip content="View Options">
-                  <button
-                    ref={viewOptionsButtonRef}
-                    onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
-                    className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
-                  >
-                    <img
-                      src={img("journey-sliders.svg")}
-                      alt="View Options"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-
-                <div className="w-px h-6 bg-[var(--color-border-default)]" />
-
-                <AppTooltip content="Refresh">
-                  <button className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors">
-                    <img
-                      src={img("journey-info-corner.svg")}
-                      alt="Refresh"
-                      className="w-[18px] h-[18px]"
-                    />
-                  </button>
-                </AppTooltip>
-              </div>
-
-              {/* View Options Dropdown */}
-              <ViewOptionsDropdown
-                isOpen={isViewOptionsOpen}
-                onClose={() => setIsViewOptionsOpen(false)}
-                triggerRef={viewOptionsButtonRef}
-                workflowView={workflowView}
-                dependencyView={dependencyView}
-                onWorkflowViewChange={setWorkflowView}
-                onDependencyViewChange={setDependencyView}
-                onSectionClick={() => setIsJourneyModeView(false)}
-                onFlowClick={() => {
-                  if (isCollabChat) return;
-                  setActiveTab("Journey");
-                  setIsJourneyModeView(true);
-                }}
-              />
-            </div>
-          </>
-        )}
-
-        {/* Fallback modal: shown only when BFF MCP UI generation failed and no chat UI is available */}
-        {pendingHitl && !pendingHitl.mcpContent && (
-          <HitlActionModal
-            request={pendingHitl}
-            onDecision={handleHitlDecision}
-          />
-        )}
-
-        <PublishTemplateDialog
-          isOpen={isPublishTemplateDialogOpen}
-          step={publishTemplateStep}
-          form={publishTemplateForm}
-          adminUsers={adminUsers}
-          isLoadingAdminUsers={isLoadingAdminUsers}
-          isPublishing={isPublishingTemplate}
-          isJourneyApproved={isJourneyApproved}
-          existingTemplateNames={existingTemplateNames}
-          sourceType={journeyTiming?.source_type}
-          readOnly={isTemplateDetailsReadOnly}
-          readOnlyData={readOnlyTemplateContext ?? undefined}
-          duplicateTemplateError={duplicateTemplateError}
-          emDuplicateCheck={emDuplicateCheck}
-          isCheckingDuplicate={isCheckingDuplicate}
-          onClose={() => {
-            setIsPublishTemplateDialogOpen(false);
-            setIsTemplateDetailsReadOnly(false);
-            setReadOnlyTemplateContext(null);
-            setDuplicateTemplateError(null);
-          }}
-          onChange={handlePublishTemplateFormChange}
-          onBack={handlePublishTemplateBackStep}
-          onNext={handlePublishTemplateNextStep}
-          onPublish={handlePublishTemplate}
-        />
-
-        <PublishTemplateSuccessDialog
-          isOpen={isPublishTemplateSuccessDialogOpen}
-          templateName={publishedTemplateName}
-          onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
-        />
-
-        {/* Journey Elapsed Timer – hidden in template preview */}
-        {journeyId && !isTemplatePreview && (
-          <div className="absolute bottom-4 right-4 z-30 pointer-events-auto">
-            <JourneyElapsedTimer
-              journeyId={journeyId}
-              journeyTiming={journeyTiming}
-              isExecutionCompleted={isAllStepsCompleted}
-            />
-          </div>
-        )}
       </StepMenuContext.Provider>
     </TemplatePreviewContext.Provider>
   );

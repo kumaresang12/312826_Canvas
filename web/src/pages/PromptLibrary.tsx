@@ -888,9 +888,6 @@ const PromptLibrary: React.FC = () => {
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
       setCurrentPage(1);
-      setAllPrompts([]);
-      setApiResponse(null);
-      setIsInitialLoad(true);
       setDebouncedSearchValue(searchValue);
     }, 500);
 
@@ -899,13 +896,16 @@ const PromptLibrary: React.FC = () => {
     };
   }, [searchValue]);
 
+  // Handle active tab and library view changes immediately (no debounce) to prevent race condition
+  React.useEffect(() => {
+    setCurrentPage(1);
+    setDebouncedActiveTab(activeTab);
+  }, [activeTab, activeLibraryView]);
+
+  // Handle filter changes with debounce
   React.useEffect(() => {
     const timer = window.setTimeout(() => {
       setCurrentPage(1);
-      setAllPrompts([]);
-      setApiResponse(null);
-      setIsInitialLoad(true);
-      setDebouncedActiveTab(activeTab);
       setDebouncedSelectedIndustries(selectedIndustries);
       setDebouncedSelectedBuyerPersonas(selectedBuyerPersonas);
       setDebouncedSelectedSellerRoles(selectedSellerRoles);
@@ -915,7 +915,6 @@ const PromptLibrary: React.FC = () => {
       window.clearTimeout(timer);
     };
   }, [
-    activeTab,
     selectedIndustries,
     selectedBuyerPersonas,
     selectedSellerRoles,
@@ -1332,7 +1331,6 @@ const PromptLibrary: React.FC = () => {
       }
 
       const response = await createChatSession();
-      console.log("response-------------------------------------", response);
       const navState = {
         sessionId: response.chat_id,
         initialMessage: prompt.prompt,
@@ -1747,6 +1745,11 @@ const PromptLibrary: React.FC = () => {
                       visibility={prompt.visibility}
                       status={prompt.status}
                       menuActions={getMyTemplateMenuActions(prompt)}
+                      onViewComments={
+                        prompt.approverComments
+                          ? () => setCommentsDialogTemplate(prompt)
+                          : undefined
+                      }
                       onClick={() => handlePromptClick(prompt)}
                       disabled={!isReady}
                       disabledReason={

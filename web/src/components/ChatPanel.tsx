@@ -792,6 +792,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Agent");
+  // Prevent cross-tab bleed: only persist selected agent after this tab has
+  // resolved its own initial value from history/store.
+  const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -813,6 +816,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     (s) => s.setMetadataFormValues,
   );
   const setBoundaryMessageId = useTabContentStore((s) => s.setBoundaryMessageId);
+  const setBoundaryUiMessageId = useTabContentStore((s) => s.setBoundaryUiMessageId);
+  const getBoundaryUiMessageId = useTabContentStore((s) => s.getBoundaryUiMessageId);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -840,6 +845,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const nextAgent = initialAgent?.trim() || "Agent";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
+      selectedAgentHydratedChatIdRef.current = null;
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
@@ -849,10 +855,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const resolvedAgent =
       initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
     setSelectedAgent(resolvedAgent);
+    selectedAgentHydratedChatIdRef.current = chatSessionId;
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
+      return;
+    }
+    if (selectedAgentHydratedChatIdRef.current !== chatSessionId) {
       return;
     }
     setTabSelectedAgent(chatSessionId, selectedAgent);
@@ -1237,7 +1247,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // };
 
   const isCollabChat = tabChatType === "collab-chat";
-  const isChatMessageSendBlocked = isReadOnly || isCollabChat || tabChatType === "template-noedit";
+  const isChatMessageSendBlocked = isReadOnly || isCollabChat;
   const hasProjectCreated = Boolean(projectId);
   const _hasProjectContextBinding = Boolean(projectId && chatSessionId);
 
@@ -1252,11 +1262,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const applyBoundaryId = (boundaryId: string) => {
       // Always persist to store so reopen-tab path can read it from cache.
       setBoundaryMessageId(chatSessionId, boundaryId);
+      // Prefer persisted per-tab UI selection when available.
+      const persistedUiId = getBoundaryUiMessageId(chatSessionId);
+      if (persistedUiId) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(persistedUiId);
+        boundaryUiIdCacheRef.current[chatSessionId] = persistedUiId;
+        return;
+      }
       // Direct UUID match — history messages always use real UUIDs as ids.
       const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
       if (directMatch) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(boundaryId);
+        setBoundaryUiMessageId(chatSessionId, boundaryId);
         return;
       }
       // Cached UI ID from same-page session (temp frontend IDs path).
@@ -1264,6 +1283,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (cachedUiId) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(cachedUiId);
+        setBoundaryUiMessageId(chatSessionId, cachedUiId);
         return;
       }
       // Messages not yet loaded — defer UUID direct match.
@@ -1283,7 +1303,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!boundaryId) return;
       applyBoundaryId(boundaryId);
     });
-  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory]);
+  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory, getBoundaryUiMessageId, setBoundaryMessageId, setBoundaryUiMessageId]);
 
   // Resolve the pending boundary UI-ID once messages have loaded.
   useEffect(() => {
@@ -1295,8 +1315,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (directMatch) {
       setChatContextBoundaryUiMessageId(pending.boundaryId);
       boundaryUiIdCacheRef.current[pending.chatSessionId] = pending.boundaryId;
+      setBoundaryUiMessageId(pending.chatSessionId, pending.boundaryId);
     }
-  }, [messages, chatSessionId]);
+  }, [messages, chatSessionId, setBoundaryUiMessageId]);
 
   useEffect(() => {
     const handleBoundaryRemoved = (e: Event) => {
@@ -1307,11 +1328,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setChatContextBoundaryUiMessageId(null);
         delete boundaryUiIdCacheRef.current[detail.chatSessionId];
         setBoundaryMessageId(detail.chatSessionId, null);
+        setBoundaryUiMessageId(detail.chatSessionId, null);
       }
     };
     window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
     return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
-  }, [chatSessionId]);
+  }, [chatSessionId, setBoundaryMessageId, setBoundaryUiMessageId]);
 
   const resolvePersistedBoundaryMessageId = useCallback(
     async (assistantMsg: ChatMessage): Promise<string | null> => {
@@ -1548,6 +1570,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           if (chatSessionId) {
             delete boundaryUiIdCacheRef.current[chatSessionId];
             setBoundaryMessageId(chatSessionId, null);
+            setBoundaryUiMessageId(chatSessionId, null);
           }
           window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
           if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
@@ -1615,6 +1638,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) {
           boundaryUiIdCacheRef.current[chatSessionId] = assistantMsg.id;
           setBoundaryMessageId(chatSessionId, response.boundary_message_id);
+          setBoundaryUiMessageId(chatSessionId, assistantMsg.id);
         }
         // Notify the Project Details panel to re-fetch so the new context appears.
         window.dispatchEvent(
@@ -1649,6 +1673,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       resolvePersistedBoundaryMessageId,
       projectId,
       removeChatHistoryProjectContext,
+      setBoundaryMessageId,
+      setBoundaryUiMessageId,
     ],
   );
 
@@ -2006,8 +2032,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
   const isToolLockActive = activeToolLock?.toolName === "generate_ppt";
   const areChatControlsDisabled =
-    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat || tabChatType === "template-noedit";
-  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat || tabChatType === "template-noedit";
+    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat;
+  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat;
 
   /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
@@ -3167,8 +3193,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           )}
           <textarea
             ref={textareaRef}
-            className={`chatTextarea${tabChatType === "template-noedit" ? " cursor-not-allowed" : ""}`}
-            style={tabChatType === "template-noedit" ? { cursor: "not-allowed" } : undefined}
+            className="chatTextarea"
             placeholder={
               isCollabChat ? COLLAB_CHAT_LOCK_PLACEHOLDER : "Ask anything"
             }

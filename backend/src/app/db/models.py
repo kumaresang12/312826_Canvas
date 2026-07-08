@@ -1191,6 +1191,20 @@ class JourneyTemplate(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+
+
+class JourneyTemplateMetadata(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_template_metadata"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    tag: str = Field(sa_column=Column(String(255), nullable=False, unique=True))
+    values: list = Field(
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    )
+
+
 # --------------------
 # Agent
 # --------------------

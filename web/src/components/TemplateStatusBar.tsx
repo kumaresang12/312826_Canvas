@@ -1,4 +1,5 @@
 import React from "react";
+import { CgLoadbarDoc } from "react-icons/cg";
 import { LuCalendar } from "react-icons/lu";
 
 export type TemplateStatusBarStatus =
@@ -40,6 +41,8 @@ interface TemplateStatusBarProps {
   onRejectTemplate?: () => void;
   onApproveRemoval?: () => void;
   onRejectRemoval?: () => void;
+  commentsDisabled?: boolean;
+  onViewComments?: () => void;
 }
 
 const STATUS_CHIP_STYLES: Record<TemplateStatusBarStatus, string> = {
@@ -73,6 +76,8 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   onRejectTemplate,
   onApproveRemoval,
   onRejectRemoval,
+  commentsDisabled,
+  onViewComments,
 }) => {
   const {
     templateName,
@@ -99,7 +104,9 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
       ? { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
         ? { label: "Withdraw Removal", handler: onWithdrawRemoval }
-        : null;
+        : templateStatus === "Rejected"
+          ? { label: "Edit Template", handler: onEditTemplateClick }
+          : null;
 
   return (
     <div className="flex items-center justify-between px-6 py-4 bg-white border-t border-border-subtle shadow-[0_-2px_8px_rgba(0,0,0,0.06)] shrink-0">
@@ -132,9 +139,29 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
               <span className="mx-1">·</span>
             </>
           )}
-          <span className="cursor-pointer underline" onClick={onViewDetails}>
-            View Details »
-          </span>
+          {["Rejected", "Pending Removal", "Disabled"].includes(
+            templateStatus ?? "",
+          ) && (
+            <button
+              type="button"
+              role="menuitem"
+              className="flex items-center rounded-md text-left text-sm text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+              disabled={commentsDisabled}
+              onClick={onViewComments}
+            >
+              <CgLoadbarDoc />
+            </button>
+          )}
+          {["Pending Removal", "Disabled"].includes(templateStatus ?? "") && (
+            <span className="mx-1">·</span>
+          )}
+          {templateStatus === "Rejected" ? (
+            ""
+          ) : (
+            <span className="cursor-pointer underline" onClick={onViewDetails}>
+              View Details »
+            </span>
+          )}
         </div>
       </div>
 

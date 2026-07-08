@@ -19,12 +19,17 @@ from app.helpers.authorization_helpers import (
     is_user_journey_owner,
     is_user_in_project_team,
     resolve_step_context,
+    get_step_name_from_draft,
 )
 from app.helpers.journey_helpers import (
     ensure_owner_registered_as_step_collaborator,
     invite_step_collaborators as invite_journey_step_collaborators,
 )
-from app.helpers.notification_helper import fire_collaboration_invited
+from app.helpers.notification_helper import (
+    fire_collaboration_invited,
+    fire_collaboration_revoked,
+    fire_collaboration_left,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -152,25 +157,66 @@ class VisualizationService:
         invited_user_id: str,
         inviter_user_id: str | None = None,
     ) -> UUID | None:
-        """Ensure an active collab-chat exists for journey/user and return chat_id."""
-        existing_statement = (
+        """Ensure an active collab-chat exists for journey/user and return chat_id.
+
+        Priority order:
+        1. Return existing non-deleted session (fast path).
+        2. Restore the most-recently soft-deleted session so re-invited users
+           get their previous conversation history back.
+        3. Create a brand-new session only when none has ever existed.
+        """
+        from sqlalchemy import update
+
+        # 1. Active session already exists — nothing to do.
+        active_statement = (
             select(ChatSession.chat_id)
             .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
             .where(
                 ChatSession.tenant_id == tenant_id,
                 ChatSession.user_id == invited_user_id,
                 ChatSession.type == "collab-chat",
-                ChatSession.is_deleted == False,
+                ChatSession.is_deleted == False,  # noqa: E712
                 JourneyChatSession.journey_id == journey_id,
                 JourneyChatSession.user_id == invited_user_id,
             )
             .order_by(desc(ChatSession.created_at))
         )
-        existing_chat_id = self.db.exec(existing_statement).first()
+        existing_chat_id = self.db.exec(active_statement).first()
         if existing_chat_id is not None:
             return existing_chat_id
 
-        # Get the inviter's chat title if inviter_user_id is provided
+        # 2. No active session — check for a soft-deleted one to restore.
+        deleted_statement = (
+            select(ChatSession)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == invited_user_id,
+                ChatSession.type == "collab-chat",
+                ChatSession.is_deleted == True,  # noqa: E712
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.user_id == invited_user_id,
+            )
+            .order_by(desc(ChatSession.created_at))
+        )
+        deleted_session = self.db.exec(deleted_statement).first()
+        if deleted_session is not None:
+            now = datetime.now(timezone.utc)
+            # Restore the session itself — history stays soft-deleted so the
+            # re-invited collaborator starts with a clean slate.
+            deleted_session.is_deleted = False
+            deleted_session.deleted_at = None
+            deleted_session.last_activity_at = now
+            self.db.add(deleted_session)
+            logger.info(
+                "_ensure_collab_chat_session: restored soft-deleted session %s for user %s journey %s (history kept soft-deleted)",
+                deleted_session.chat_id,
+                invited_user_id,
+                journey_id,
+            )
+            return deleted_session.chat_id
+
+        # 3. No session has ever existed — create a fresh one.
         chat_title = ""
         if inviter_user_id:
             chat_title = self._get_inviter_chat_title(
@@ -207,6 +253,338 @@ class VisualizationService:
         )
         return chat_session.chat_id
 
+    def _soft_delete_collab_chat_sessions(
+        self,
+        *,
+        journey_id: UUID,
+        user_id: str,
+        tenant_id: str,
+    ) -> int:
+        """Soft-delete all collab-chat sessions for a user+journey and their messages.
+
+        Returns the count of chat sessions soft-deleted.
+        """
+        from sqlalchemy import update
+
+        now = datetime.now(timezone.utc)
+
+        # Find all non-deleted collab-chat sessions for this user+journey
+        chat_ids = self.db.exec(
+            select(ChatSession.chat_id)
+            .join(JourneyChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+            .where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == user_id,
+                ChatSession.type == "collab-chat",
+                ChatSession.is_deleted == False,  # noqa: E712
+                JourneyChatSession.journey_id == journey_id,
+                JourneyChatSession.user_id == user_id,
+            )
+        ).all()
+
+        if not chat_ids:
+            return 0
+
+        chat_id_list = list(chat_ids)
+
+        # Bulk soft-delete all messages in those sessions
+        self.db.exec(
+            update(ConversationHistory)
+            .where(
+                ConversationHistory.chat_id.in_(chat_id_list),  # type: ignore[attr-defined]
+                ConversationHistory.tenant_id == tenant_id,
+                ConversationHistory.is_deleted == False,  # noqa: E712
+            )
+            .values(is_deleted=True, deleted_at=now)
+        )
+
+        # Bulk soft-delete the chat sessions themselves
+        self.db.exec(
+            update(ChatSession)
+            .where(
+                ChatSession.chat_id.in_(chat_id_list),  # type: ignore[attr-defined]
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.is_deleted == False,  # noqa: E712
+            )
+            .values(is_deleted=True, deleted_at=now)
+        )
+
+        return len(chat_id_list)
+
+    def revoke_collab_access(
+        self,
+        *,
+        step_id: UUID,
+        collab_id: UUID,
+        tenant_id: str,
+        revoker_user_id: str,
+        access_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Owner removes a collaborator from a step.
+
+        Sets collab_status='revoked', soft-deletes the collaborator's collab-chat
+        session for the journey, and fires a notification to the removed user.
+
+        Raises:
+            LookupError: collab_id not found within the tenant.
+            PermissionError: caller is not the journey owner.
+            ValueError: attempting to revoke an owner-role record.
+        """
+        statement = (
+            select(JourneyCollaborator)
+            .join(Journey, JourneyCollaborator.journey_id == Journey.journey_id)
+            .where(
+                JourneyCollaborator.id == collab_id,
+                JourneyCollaborator.step_id == step_id,
+                Journey.tenant_id == tenant_id,
+            )
+        )
+        collaborator = self.db.exec(statement).first()
+        if collaborator is None:
+            raise LookupError("Collaborator record not found for the provided step and collab_id.")
+
+        if str(getattr(collaborator, "collab_role", "") or "").strip().lower() == "owner":
+            raise ValueError("Cannot revoke an owner-role record. Use ownership transfer instead.")
+
+        # Verify caller is the journey owner
+        is_owner = is_user_journey_owner(
+            self.db,
+            user_id=revoker_user_id,
+            tenant_id=tenant_id,
+            journey_id=collaborator.journey_id,
+        )
+        if not is_owner:
+            raise PermissionError("Only the journey owner can revoke collaborator access.")
+
+        # Idempotent: already revoked
+        current_status = str(getattr(collaborator, "collab_status", "") or "").strip().lower()
+        if current_status == "revoked":
+            return {
+                "collab_id": collaborator.id,
+                "step_id": collaborator.step_id,
+                "journey_id": collaborator.journey_id,
+                "project_id": collaborator.project_id,
+                "user_id": collaborator.user_id,
+                "collab_status": "revoked",
+                "chat_sessions_removed": 0,
+                "message": "Access was already revoked.",
+            }
+
+        collaborator.collab_status = "revoked"
+        self.db.add(collaborator)
+
+        removed_count = 0
+        if collaborator.journey_id is not None:
+            removed_count = self._soft_delete_collab_chat_sessions(
+                journey_id=collaborator.journey_id,
+                user_id=str(collaborator.user_id),
+                tenant_id=tenant_id,
+            )
+
+        self.db.commit()
+        self.db.refresh(collaborator)
+
+        # Resolve names for the notification
+        revoker_name = ""
+        project_name = ""
+        step_name = ""
+        try:
+            from app.db.models import User, Project, JourneyDraft
+            revoker_user = self.db.exec(
+                select(User).where(
+                    (User.user_id == revoker_user_id) & (User.tenant_id == tenant_id)
+                )
+            ).first()
+            if revoker_user:
+                revoker_name = (
+                    revoker_user.display_name
+                    or revoker_user.name
+                    or revoker_user.preferred_username
+                    or revoker_user.email
+                    or ""
+                )
+            if collaborator.project_id is not None:
+                project = self.db.exec(
+                    select(Project).where(
+                        (Project.project_id == collaborator.project_id)
+                        & (Project.tenant_id == tenant_id)
+                    )
+                ).first()
+                if project:
+                    project_name = project.project_name or ""
+            step_name = get_step_name_from_draft(
+                self.db,
+                step_id=step_id,
+                tenant_id=tenant_id,
+            ) or "" if collaborator.journey_id is not None else ""
+        except Exception:
+            logger.warning("revoke_collab_access: name resolution failed", exc_info=True)
+
+        if collaborator.journey_id is not None and collaborator.project_id is not None:
+            fire_collaboration_revoked(
+                tenant_id=tenant_id,
+                project_id=str(collaborator.project_id),
+                project_name=project_name,
+                journey_id=str(collaborator.journey_id),
+                step_id=str(step_id),
+                step_name=step_name,
+                revoked_user_id=str(collaborator.user_id),
+                revoker_user_id=revoker_user_id,
+                revoker_name=revoker_name,
+                access_token=access_token,
+            )
+
+        return {
+            "collab_id": collaborator.id,
+            "step_id": collaborator.step_id,
+            "journey_id": collaborator.journey_id,
+            "project_id": collaborator.project_id,
+            "user_id": collaborator.user_id,
+            "collab_status": collaborator.collab_status,
+            "chat_sessions_removed": removed_count,
+            "message": "Collaborator access revoked.",
+        }
+
+    def leave_collab(
+        self,
+        *,
+        step_id: UUID,
+        collab_id: UUID,
+        tenant_id: str,
+        leaver_user_id: str,
+        access_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Collaborator voluntarily leaves a step.
+
+        Sets collab_status='left', soft-deletes the leaver's collab-chat session
+        for the journey, and fires a notification to the journey owner.
+
+        Raises:
+            LookupError: collab_id not found within the tenant.
+            PermissionError: caller is not the collaborator, or is the owner.
+        """
+        statement = (
+            select(JourneyCollaborator)
+            .join(Journey, JourneyCollaborator.journey_id == Journey.journey_id)
+            .where(
+                JourneyCollaborator.id == collab_id,
+                JourneyCollaborator.step_id == step_id,
+                Journey.tenant_id == tenant_id,
+            )
+        )
+        collaborator = self.db.exec(statement).first()
+        if collaborator is None:
+            raise LookupError("Collaborator record not found for the provided step and collab_id.")
+
+        if str(collaborator.user_id) != str(leaver_user_id):
+            raise PermissionError("You can only leave your own collaboration record.")
+
+        if str(getattr(collaborator, "collab_role", "") or "").strip().lower() == "owner":
+            raise ValueError("The owner cannot leave using this endpoint. Use ownership transfer instead.")
+
+        # Idempotent: already left
+        current_status = str(getattr(collaborator, "collab_status", "") or "").strip().lower()
+        if current_status == "left":
+            return {
+                "collab_id": collaborator.id,
+                "step_id": collaborator.step_id,
+                "journey_id": collaborator.journey_id,
+                "project_id": collaborator.project_id,
+                "user_id": collaborator.user_id,
+                "collab_status": "left",
+                "chat_sessions_removed": 0,
+                "message": "Already left this collaboration.",
+            }
+
+        collaborator.collab_status = "left"
+        self.db.add(collaborator)
+
+        removed_count = 0
+        if collaborator.journey_id is not None:
+            removed_count = self._soft_delete_collab_chat_sessions(
+                journey_id=collaborator.journey_id,
+                user_id=str(leaver_user_id),
+                tenant_id=tenant_id,
+            )
+
+        self.db.commit()
+        self.db.refresh(collaborator)
+
+        # Find the journey owner to notify
+        owner_user_id = ""
+        leaver_name = ""
+        project_name = ""
+        step_name = ""
+        try:
+            from app.db.models import User, Project, JourneyDraft
+            leaver_user = self.db.exec(
+                select(User).where(
+                    (User.user_id == leaver_user_id) & (User.tenant_id == tenant_id)
+                )
+            ).first()
+            if leaver_user:
+                leaver_name = (
+                    leaver_user.display_name
+                    or leaver_user.name
+                    or leaver_user.preferred_username
+                    or leaver_user.email
+                    or ""
+                )
+            if collaborator.project_id is not None:
+                project = self.db.exec(
+                    select(Project).where(
+                        (Project.project_id == collaborator.project_id)
+                        & (Project.tenant_id == tenant_id)
+                    )
+                ).first()
+                if project:
+                    project_name = project.project_name or ""
+            if collaborator.journey_id is not None:
+                owner_row = self.db.exec(
+                    select(JourneyChatSession.user_id)
+                    .join(ChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+                    .where(
+                        JourneyChatSession.journey_id == collaborator.journey_id,
+                        JourneyChatSession.tenant_id == tenant_id,
+                        ChatSession.type == "standard-chat",
+                        ChatSession.is_deleted == False,  # noqa: E712
+                    )
+                ).first()
+                if owner_row:
+                    owner_user_id = str(owner_row)
+                step_name = get_step_name_from_draft(
+                    self.db,
+                    step_id=step_id,
+                    tenant_id=tenant_id,
+                ) or ""
+        except Exception:
+            logger.warning("leave_collab: name/owner resolution failed", exc_info=True)
+
+        if owner_user_id and collaborator.journey_id is not None and collaborator.project_id is not None:
+            fire_collaboration_left(
+                tenant_id=tenant_id,
+                project_id=str(collaborator.project_id),
+                project_name=project_name,
+                journey_id=str(collaborator.journey_id),
+                step_id=str(step_id),
+                step_name=step_name,
+                leaver_user_id=leaver_user_id,
+                leaver_name=leaver_name,
+                owner_user_id=owner_user_id,
+                access_token=access_token,
+            )
+
+        return {
+            "collab_id": collaborator.id,
+            "step_id": collaborator.step_id,
+            "journey_id": collaborator.journey_id,
+            "project_id": collaborator.project_id,
+            "user_id": collaborator.user_id,
+            "collab_status": collaborator.collab_status,
+            "chat_sessions_removed": removed_count,
+            "message": "Successfully left the collaboration.",
+        }
+
     def respond_to_collab_invite(
         self,
         *,
@@ -235,6 +613,10 @@ class VisualizationService:
 
         if str(collaborator.user_id) != str(user_id):
             raise PermissionError("You can only respond to your own collaboration invite.")
+
+        blocked_statuses = {"revoked", "left"}
+        if str(getattr(collaborator, "collab_status", "") or "").strip().lower() in blocked_statuses:
+            raise PermissionError("This invitation is no longer active and cannot be accepted or declined.")
 
         target_status = "accepted" if normalized == "accept" else "declined"
         collaborator.collab_status = target_status
@@ -708,6 +1090,41 @@ class VisualizationService:
             )
         )
 
+        rows = self.db.exec(statement).all()
+        return [
+            {
+                "visualization": viz,
+                "step_id": viz.step_id,
+                "journey_id": viz.journey_id,
+            }
+            for viz in rows
+        ]
+
+    def get_visualizations_for_step(self, *, step_id: UUID) -> list[dict]:
+        """Return the latest visualization per type for a step, regardless of journey_id.
+
+        Used as a fallback when ``get_visualizations_for_step_and_journey`` returns
+        empty — covers rows written under a different ``journey_id`` (e.g. the user
+        opened a new chat session for the same workflow, receiving a new journey UUID,
+        while the visualization was originally persisted under the previous journey).
+
+        Authorization must be enforced by the caller before invoking this method.
+        ``mcp-ui`` rows are excluded (journey-scoped, served by a separate endpoint).
+        """
+        statement = (
+            select(Visualization)
+            .where(
+                Visualization.step_id == step_id,
+                Visualization.visualization_type != "mcp-ui",
+            )
+            .distinct(Visualization.visualization_type)
+            .order_by(
+                Visualization.visualization_type,
+                desc(Visualization.version),
+                desc(Visualization.created_at),
+                desc(Visualization.visualization_id),
+            )
+        )
         rows = self.db.exec(statement).all()
         return [
             {

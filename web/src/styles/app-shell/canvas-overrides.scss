@@ -210,9 +210,64 @@
   height: 40px;
   border: 1px solid var(--color-border-default, #e5e7eb);
   border-radius: 8px;
-  overflow: hidden;
+  overflow: visible;
   background: var(--color-bg-default, #fff);
   flex-shrink: 0;
+}
+
+.app-canvas__ask-mode-menu-anchor {
+  position: relative;
+}
+
+.app-canvas__ask-mode-menu-trigger {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+}
+
+.app-canvas__ask-mode-menu-dropdown {
+  min-width: 160px;
+}
+
+.app-canvas__ask-mode-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: Inter, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: #71717a;
+  transition:
+    color 0.15s,
+    font-weight 0.15s,
+    line-height 0.15s,
+    background 0.15s;
+
+  &:hover {
+    background: var(--color-bg-hover-light);
+    color: #1d163d;
+    font-weight: 400;
+    line-height: 18px;
+  }
+
+  .app-canvas__menu-item-icon {
+    width: 16px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: inherit;
+  }
 }
 
 .app-canvas__ask-mode-icon-slot {

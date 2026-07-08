@@ -1050,6 +1050,7 @@ def list_template_approver_worklist_tasks(
                     jt.created_at AS created_on,
                     jt.status,
                     jt.approver_comments,
+                    jt.creator_comments,
                     wt.task_type
                 FROM (
                     SELECT DISTINCT ON (COALESCE(wt.template_id::text, wt.task_id::text))
@@ -1091,6 +1092,7 @@ def list_template_approver_worklist_tasks(
                         "created_on": row.get("created_on"),
                         "status": row.get("status"),
                         "approver_comments": row.get("approver_comments"),
+                        "creator_comments": row.get("creator_comments"),
                         "task_type": row.get("task_type"),
                     }
                 )
