@@ -4,7 +4,7 @@
  *
  *   Figma ──(pnpm figma:sync)──▶ riai-framework/tokens/**  (SOURCE)
  *                                          │
- *                          style-dictionary + sd-transforms  (THIS FILE)
+ *                              style-dictionary v5  (THIS FILE)
  *                                          │
  *                                          ▼
  *                               src/styles/generated/*.css   (CONSUMED by globals.css)
@@ -19,7 +19,6 @@
  */
 
 import StyleDictionary from 'style-dictionary';
-import { register } from '@tokens-studio/sd-transforms';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { existsSync } from 'fs';
@@ -28,12 +27,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // Token SOURCE lives at the framework root, outside this package (packages/ui/..)
 const TOKENS = join(__dirname, '../../tokens');
 const OUT = 'src/styles/generated/';
-
-// Registers the `tokens-studio` preprocessor + transformGroup from the
-// @tokens-studio/sd-transforms package. This handles dimension→px, colour
-// normalisation, math evaluation, and DTCG preprocessing — things Style
-// Dictionary v5's built-in transforms don't fully cover for our token shape.
-register(StyleDictionary);
 
 // ─── Custom name transform ──────────────────────────────────────────────────
 // Tailwind v4 convention: `--text-xs` / `--text-xs--line-height`.
@@ -98,6 +91,22 @@ StyleDictionary.registerFileHeader({
   ],
 });
 
+// Minimal transform group — only what our DTCG tokens actually need.
+// Our three custom transforms carry type filters so they are no-ops on
+// non-matching tokens (fontWeight/numeric only runs on font-weight path,
+// gradient/css-vars only runs on gradient type).
+StyleDictionary.registerTransformGroup({
+  name: 'riai/css',
+  transforms: [
+    'name/riai',           // custom: riai CSS var naming convention
+    'size/px',             // built-in: ensure dimension values carry px unit
+    'color/css',           // built-in: colours as hex
+    'fontFamily/css',      // built-in: font families quoted for CSS
+    'fontWeight/numeric',  // custom: "Semibold" → 600
+    'gradient/css-vars',   // custom: {color.brand.400} → var(--color-brand-400)
+  ],
+});
+
 // ─── Build targets (one output CSS file each) ────────────────────────────────
 // `sources` are the token-set files loaded for this build. `only` (optional)
 // restricts which tokens are *written*: the other sets stay loaded purely so
@@ -138,17 +147,11 @@ const TARGETS = [
 
 function configFor(target) {
   const onlyPath = target.only ? join(TOKENS, target.only) : null;
-  const extraTransforms = [
-    ...(target.gradient ? ['gradient/css-vars'] : []),
-    ...(target.typography ? ['fontWeight/numeric'] : []),
-  ];
   return {
     source: target.sources.map((s) => join(TOKENS, s)),
-    preprocessors: ['tokens-studio'],
     platforms: {
       css: {
-        transformGroup: 'tokens-studio',
-        transforms: ['name/riai', ...extraTransforms],
+        transformGroup: 'riai/css',
         buildPath: OUT,
         files: [
           {
