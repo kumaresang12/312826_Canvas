@@ -1209,30 +1209,6 @@ async def api_save_promptlibrary_template(
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         if request.template_type == TemplateType.JOURNEY:
-            mock_itsm_tags = {
-                "ticket_type": ["Incident", "Problem", "Alert"],
-                "tower": ["AMS"],
-                "sub_type": ["incident_general", "batch_job_failure", "major_incident"],
-                "tech_cluster": ["None"],
-                "compliance": ["None"],
-                "environment": ["Production"],
-                "support_tier": ["Full Support", "L2 Support"],
-                "criticality": ["Gold", "Platinum"],
-                "geography": ["Global"],
-                "autonomy_gate": ["agentic_acting", "agentic_advisory"],
-            }
-
-            ticket_type = request.ticket_type or mock_itsm_tags["ticket_type"]
-            tower = request.tower or mock_itsm_tags["tower"]
-            sub_type = request.sub_type or mock_itsm_tags["sub_type"]
-            tech_cluster = request.tech_cluster or mock_itsm_tags["tech_cluster"]
-            compliance = request.compliance or mock_itsm_tags["compliance"]
-            environment = request.environment or mock_itsm_tags["environment"]
-            support_tier = request.support_tier or mock_itsm_tags["support_tier"]
-            criticality = request.criticality or mock_itsm_tags["criticality"]
-            geography = request.geography or mock_itsm_tags["geography"]
-            autonomy_gate = request.autonomy_gate or mock_itsm_tags["autonomy_gate"]
-
             # TODO: re-enable before merging — bypassed for local dev (single user env)
             # if request.approver_id and str(request.approver_id) == str(user_id):
             #     raise HTTPException(
@@ -1249,16 +1225,16 @@ async def api_save_promptlibrary_template(
                 buyer_persona=[],
                 industry=[],
                 tags=request.tags,
-                ticket_type=ticket_type,
-                tower=tower,
-                sub_type=sub_type,
-                tech_cluster=tech_cluster,
-                compliance=compliance,
-                environment=environment,
-                support_tier=support_tier,
-                criticality=criticality,
-                geography=geography,
-                autonomy_gate=autonomy_gate,
+                ticket_type=request.ticket_type,
+                tower=request.tower,
+                sub_type=request.sub_type,
+                tech_cluster=request.tech_cluster,
+                compliance=request.compliance,
+                environment=request.environment,
+                support_tier=request.support_tier,
+                criticality=request.criticality,
+                geography=request.geography,
+                autonomy_gate=request.autonomy_gate,
                 template_type=request.template_type.value,
                 visibility=request.visibility.value,
                 status=request.status.value,

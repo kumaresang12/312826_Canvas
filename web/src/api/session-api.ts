@@ -5660,6 +5660,16 @@ export interface SaveJourneyTemplateRequest {
   template_name: string;
   template_description: string;
   tags: string[];
+  ticket_type?: string[] | null;
+  tower?: string[] | null;
+  sub_type?: string[] | null;
+  tech_cluster?: string[] | null;
+  compliance?: string[] | null;
+  environment?: string[] | null;
+  support_tier?: string[] | null;
+  criticality?: string[] | null;
+  geography?: string[] | null;
+  autonomy_gate?: string[] | null;
   visibility: "private" | "public";
   approver_id?: string;
   approver_name?: string;

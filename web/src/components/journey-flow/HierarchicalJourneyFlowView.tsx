@@ -5658,16 +5658,16 @@ const HierarchicalJourneyFlowView: React.FC<
             template_name: templateName ?? "",
             template_description: templateDescription,
             tags: {
-              ticket_type: ["Incident", "Problem", "Alert"],
-              tower: ["AMS"],
-              sub_type: ["incident_general", "batch_job_failure", "major_incident"],
-              tech_cluster: ["None"],
-              compliance: ["None"],
-              environment: ["Production"],
-              support_tier: ["Full Support", "L2 Support"],
-              criticality: ["Gold", "Platinum"],
-              geography: ["Global"],
-              autonomy_gate: ["agentic_acting", "agentic_advisory"],
+              ticket_type: publishTemplateForm.ticket_type,
+              tower: publishTemplateForm.tower,
+              sub_type: publishTemplateForm.sub_type,
+              tech_cluster: publishTemplateForm.tech_cluster,
+              compliance: publishTemplateForm.compliance,
+              environment: publishTemplateForm.environment,
+              support_tier: publishTemplateForm.support_tier,
+              criticality: publishTemplateForm.criticality,
+              geography: publishTemplateForm.geography,
+              autonomy_gate: publishTemplateForm.autonomy_gate,
             },
           },
         });
@@ -5696,6 +5696,34 @@ const HierarchicalJourneyFlowView: React.FC<
       template_name: templateName,
       template_description: templateDescription,
       tags: publishTemplateForm.tags,
+      ticket_type: publishTemplateForm.ticket_type.length
+        ? publishTemplateForm.ticket_type
+        : null,
+      tower: publishTemplateForm.tower.length ? publishTemplateForm.tower : null,
+      sub_type: publishTemplateForm.sub_type.length
+        ? publishTemplateForm.sub_type
+        : null,
+      tech_cluster: publishTemplateForm.tech_cluster.length
+        ? publishTemplateForm.tech_cluster
+        : null,
+      compliance: publishTemplateForm.compliance.length
+        ? publishTemplateForm.compliance
+        : null,
+      environment: publishTemplateForm.environment.length
+        ? publishTemplateForm.environment
+        : null,
+      support_tier: publishTemplateForm.support_tier.length
+        ? publishTemplateForm.support_tier
+        : null,
+      criticality: publishTemplateForm.criticality.length
+        ? publishTemplateForm.criticality
+        : null,
+      geography: publishTemplateForm.geography.length
+        ? publishTemplateForm.geography
+        : null,
+      autonomy_gate: publishTemplateForm.autonomy_gate.length
+        ? publishTemplateForm.autonomy_gate
+        : null,
       visibility: publishTemplateForm.visibility,
       ...(publishTemplateForm.visibility === "public" &&
         publishTemplateForm.adminUserId && {
