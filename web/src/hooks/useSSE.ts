@@ -50,7 +50,7 @@ export interface UseSSEReturn {
   startStream: (
     userMessage: string,
     model?: string,
-    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; guardrails_message?: string }
   ) => void;
   stopStream: () => void;
 }
@@ -90,7 +90,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
     async (
       userMessage: string,
       model?: string,
-      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; guardrails_message?: string }
     ) => {
       // Close any existing stream
       stopStream();
@@ -126,6 +126,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
               model: typeof model === 'string' && model.trim() ? model.trim() : 'auto',
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
+              ...(options?.guardrails_message !== undefined && { guardrails_message: options.guardrails_message }),
             });
         const response = await fetch(streamUrl, {
           method: 'POST',

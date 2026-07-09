@@ -714,7 +714,7 @@ interface ChatPanelProps {
   onSendMessage?: (
     content: string,
     model?: string,
-    options?: { askMode?: boolean | null },
+    options?: { askMode?: boolean | null; guardrails_message?: string },
   ) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
@@ -3079,7 +3079,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 console.error("Failed to send HITL response:", error);
               }
             }}
-            onConfirmSubmit={async (responseText) => {
+            onConfirmSubmit={async (responseText, opts) => {
               if (isChatMessageSendBlocked) return;
               if (!responseText.trim()) return;
 
@@ -3109,7 +3109,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   await onSendMessage(
                     responseText,
                     selectedModel,
-                    streamOptions,
+                    {
+                      ...streamOptions,
+                      ...(opts?.guardrails_message !== undefined && { guardrails_message: opts.guardrails_message }),
+                    },
                   );
                 } catch (error) {
                   console.error("Failed to send MCP form response:", error);

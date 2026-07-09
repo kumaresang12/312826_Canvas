@@ -173,6 +173,9 @@ export interface SendMessageOptions {
   overrideBody?: Record<string, unknown>;
   /** Override the text shown in the chat bubble (API still receives the `content` argument). */
   displayContent?: string;
+  /** Text to check against guardrails instead of the full message.
+   * "" = system-generated message, skip guardrails. undefined/absent = check full message. */
+  guardrails_message?: string;
 }
 
 interface UseSessionOptions {

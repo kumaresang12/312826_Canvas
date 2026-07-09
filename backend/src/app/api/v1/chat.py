@@ -1104,15 +1104,26 @@ async def stream_chat_handler(
             bool(payload.guardrails_confirmed)
             or bool(payload.share_project_context)
         )
-        rail_decision = await guardrails_check_prompt(
-            message=payload.message,
-            workflow_context=guardrail_workflow_context,
-            uploaded_documents=uploaded_document_names,
-            conversation_history=conversation_history_text,
-            chat_id=str(chat_id),
-            guardrails_confirmed=_skip_context_switch_check,
-            project_context=guardrail_project_context,
+        # guardrails_message="" means system-generated prompt — skip guardrails entirely.
+        # guardrails_message set means check only the user-typed portion.
+        # guardrails_message None (default) means check full message.
+        _guardrails_text = (
+            payload.guardrails_message
+            if payload.guardrails_message is not None
+            else payload.message
         )
+        if payload.guardrails_message == "":
+            rail_decision = RailDecision(allowed=True)
+        else:
+            rail_decision = await guardrails_check_prompt(
+                message=_guardrails_text,
+                workflow_context=guardrail_workflow_context,
+                uploaded_documents=uploaded_document_names,
+                conversation_history=conversation_history_text,
+                chat_id=str(chat_id),
+                guardrails_confirmed=_skip_context_switch_check,
+                project_context=guardrail_project_context,
+            )
         if rail_decision.block:
             return StreamingResponse(
                 _policy_reject_stream(

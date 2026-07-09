@@ -83,6 +83,10 @@ class ChatStreamRequest(BaseModel):
     # chat handler treats this turn as a context reset (prior conversation
     # history is excluded from downstream IH context for the turn).
     reset_context: bool = False
+    # When set, guardrails checks this text instead of `message`.
+    # Empty string "" means the message is system-generated (no user input) — skip guardrails.
+    # None (default) means check `message` as usual.
+    guardrails_message: str | None = None
 
 
 class ChatSnapBackRequest(BaseModel):
