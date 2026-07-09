@@ -74,6 +74,7 @@ export interface RunResumeParams {
   projectId?: string;
   locationState: SessionLocationState | null;
   isOnline: boolean;
+  isPrimarySession?: boolean;
   onSessionExpired: () => Promise<void>;
 }
 
@@ -243,7 +244,12 @@ export async function runResumeSession(
     const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
     const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
     if (flowNameFromHistory) {
-      useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+      useTabContentStore
+        .getState()
+        .setSessionSnapshot(sessionIdParam, { flowName: flowNameFromHistory });
+      if (params.isPrimarySession !== false) {
+        useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+      }
     }
     const flatMessages = rawMsgs
       .filter(
@@ -331,7 +337,7 @@ export async function runResumeSession(
     // the Resume banner appears in PreviewMarkdown on page reload.
     const journeyStatus = sessionResponse?.journey_status;
     const isInterrupted =
-      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed';
+      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed' || journeyStatus === 'execution_paused';
     useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
 
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
@@ -400,12 +406,13 @@ export async function runResumeSession(
       try {
         const parsed = JSON.parse(mcpRaw) as { uiKind?: string; title?: string; data?: { markdown?: string } };
         if (parsed.uiKind === "mdRenderer" && parsed.data?.markdown) {
+          const markdownPayload = { markdown: parsed.data.markdown, title: parsed.title ?? "Details" };
+          useTabContentStore.getState().setAskModeMarkdown(resumedSession.sessionId, markdownPayload);
           window.dispatchEvent(
             new CustomEvent("llm-system-event", {
               detail: {
                 event: "ask_mode_context",
-                markdown: parsed.data.markdown,
-                title: parsed.title ?? "Details",
+                ...markdownPayload,
                 chatSessionId: resumedSession.sessionId,
               },
             }),

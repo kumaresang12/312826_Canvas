@@ -30,13 +30,24 @@ const ICON_ANGLES: [number, number, number] = [
 type PulseRing = { r: number; alpha: number; thick?: number };
 type FloatingDot = { x: number; y: number; alpha: number; size: number; life: number; maxLife: number };
 
-const JourneyFlowEmptyState: React.FC = () => {
+/** Stable fallback — inline `[]` in a Zustand selector creates a new ref every read and loops re-renders. */
+const EMPTY_CHAT_HISTORY: never[] = [];
+
+interface JourneyFlowEmptyStateProps {
+  /** Force the animated orbit loader even when there are no messages yet (e.g. during tab loading) */
+  loading?: boolean;
+}
+
+const JourneyFlowEmptyState: React.FC<JourneyFlowEmptyStateProps> = ({
+  loading = false,
+}) => {
   // Determine if any messages have been sent in the active chat
   const activeChatId = useCanvasRuntimeStore((s) => s.activeChatId);
-  const chatHistory = useTabContentStore((s) =>
-    activeChatId ? (s.contentByChatId[activeChatId]?.chatHistory ?? []) : []
+  const hasMessages = useTabContentStore((s) =>
+    activeChatId
+      ? (s.contentByChatId[activeChatId]?.chatHistory?.length ?? 0) > 0
+      : false
   );
-  const hasMessages = chatHistory.length > 0;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const iconRef0 = useRef<HTMLDivElement>(null);

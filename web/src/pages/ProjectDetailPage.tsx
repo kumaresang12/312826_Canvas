@@ -102,6 +102,42 @@ interface ContextItem {
   };
   /** Attachment metadata with document_ids */
   attachments?: ContextAttachment[];
+  /** Files staged during edit mode; persisted only when Save is clicked */
+  pendingFiles?: File[];
+  /** document_list payload for edit API; set when context files/metadata change in edit mode */
+  pendingDocumentList?: Array<{ filename: string; document_id?: string }>;
+}
+
+function cloneContextItems(items: ContextItem[]): ContextItem[] {
+  return items.map((item) => ({
+    ...item,
+    original: item.original ? { ...item.original } : undefined,
+    attachments: item.attachments
+      ? item.attachments.map((att) => ({ ...att }))
+      : undefined,
+    pendingFiles: item.pendingFiles ? [...item.pendingFiles] : undefined,
+    pendingDocumentList: item.pendingDocumentList
+      ? item.pendingDocumentList.map((doc) => ({ ...doc }))
+      : undefined,
+  }));
+}
+
+function contextItemsHaveChanges(
+  current: ContextItem[],
+  baseline: ContextItem[],
+): boolean {
+  if (current.length !== baseline.length) return true;
+  const baselineById = new Map(baseline.map((item) => [item.id, item]));
+  return current.some((item) => {
+    const base = baselineById.get(item.id);
+    if (!base) return true;
+    return (
+      item.title !== base.title ||
+      item.description !== base.description ||
+      item.attachment !== base.attachment ||
+      (item.pendingFiles?.length ?? 0) > 0
+    );
+  });
 }
 
 function formatFileSize(bytes: number): string {
@@ -903,6 +939,10 @@ export default function ProjectDetailPage() {
   );
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
+  const contextItemsBaselineRef = useRef<ContextItem[] | null>(null);
+  const contextTogglesBaselineRef = useRef<Record<string, boolean> | null>(
+    null,
+  );
   const hasAppliedEditOnLoadRef = useRef(false);
   const isReadOnlyArchive = location.pathname.includes("/archive/");
   const locationState = (
@@ -1165,6 +1205,8 @@ export default function ProjectDetailPage() {
       setEditForm(nextEditForm);
       editFormBaselineRef.current = nextEditForm;
       teamMembersBaselineRef.current = cloneTeamMembers(teamMembers);
+      contextItemsBaselineRef.current = cloneContextItems(contextItems);
+      contextTogglesBaselineRef.current = { ...contextToggles };
       setActiveTab("overview");
       setExpandedSections((prev) => ({
         ...prev,
@@ -1174,7 +1216,7 @@ export default function ProjectDetailPage() {
       }));
       setIsGeneralEditing(true);
     }
-  }, [loading, project, locationState]);
+  }, [loading, project, locationState, contextItems, contextToggles]);
 
   useEffect(() => {
     if (
@@ -1333,7 +1375,6 @@ export default function ProjectDetailPage() {
           return;
         }
 
-        // New files the user wants to upload (add or replace)
         const newFiles =
           addContextForm.files.length > 0
             ? addContextForm.files
@@ -1341,16 +1382,11 @@ export default function ProjectDetailPage() {
               ? [addContextForm.attachment]
               : [];
 
-        // Retained existing docs: those not being replaced by a new file with the same filename
         const newFileNames = new Set(newFiles.map((f) => f.name));
         const retainedExisting = (
           addContextForm.existingAttachments ?? []
         ).filter((att) => !newFileNames.has(att.filename));
 
-        // document_list = retained existing (with document_id) + new files (no document_id)
-        // Scenario 1 (Amend):  retained=[existing] + newFiles=[new]  → both in list
-        // Scenario 2 (Remove): retained=[subset]   + newFiles=[]      → only retained
-        // Scenario 3 (Replace):retained=[]          + newFiles=[same-name] → just new entry
         const documentList: Array<{ filename: string; document_id?: string }> =
           [
             ...retainedExisting.map((att) => ({
@@ -1365,56 +1401,36 @@ export default function ProjectDetailPage() {
           return;
         }
 
-        // Build display string for the tile after save
-        setIsSaving(true);
-        setSaveError(null);
-        try {
-          const projectIdForApi = project?.id ?? projectId ?? "";
+        const attachmentLabels = [
+          ...retainedExisting.map(
+            (att) => att.displayLabel ?? att.filename,
+          ),
+          ...newFiles.map((f) => `${f.name} (${formatFileSize(f.size)})`),
+        ];
+        const attachmentFromList =
+          attachmentLabels.length > 0 ? attachmentLabels.join(", ") : null;
 
-          const originalContext = contextItems.find((c) => c.id === contextId);
-          const titleChanged = originalContext?.original?.title !== title;
-          const descriptionChanged =
-            originalContext?.original?.description !== description;
-
-          const payload: {
-            project_id: string;
-            context_title?: string;
-            context_description?: string;
-            document_list: Array<{ filename: string; document_id?: string }>;
-            files: File[];
-          } = {
-            project_id: projectIdForApi,
-            document_list: documentList,
-            files: newFiles,
-          };
-
-          if (titleChanged) payload.context_title = title;
-          if (descriptionChanged) payload.context_description = description;
-
-          await editProjectContext(rawContextId, payload);
-
-          closeAddContextModal();
-
-          // Refresh from server so item.attachments (document_id list) is always up-to-date
-          if (projectId) {
-            try {
-              const fresh = await getProject(projectId);
-              applyProjectApiToDetailState(fresh);
-            } catch (refreshErr) {
-              console.warn(
-                "[ProjectDetailPage] Failed to refresh project after context edit",
-                refreshErr,
-              );
-            }
-          }
-        } catch (err: unknown) {
-          setSaveError(err instanceof Error ? err.message : String(err));
-          return;
-        } finally {
-          setIsSaving(false);
-        }
+        setContextItems((prev) =>
+          prev.map((item) =>
+            item.id === contextId
+              ? {
+                  ...item,
+                  title,
+                  description,
+                  attachment: attachmentFromList,
+                  attachments: documentList.map((doc) => ({
+                    filename: doc.filename,
+                    document_id: doc.document_id,
+                    displayLabel: doc.filename,
+                  })),
+                  pendingFiles: newFiles.length > 0 ? newFiles : undefined,
+                  pendingDocumentList: documentList,
+                }
+              : item,
+          ),
+        );
+        closeAddContextModal();
       } else {
-        // Create new context: if we have a projectId and files, call POST /v1/projects/context
         const filesToUpload =
           addContextForm.files.length > 0
             ? addContextForm.files
@@ -1422,66 +1438,20 @@ export default function ProjectDetailPage() {
               ? [addContextForm.attachment]
               : [];
 
-        if (projectId && filesToUpload.length > 0) {
-          setIsSaving(true);
-          setSaveError(null);
-          try {
-            const contextsPayload = [
-              {
-                name: title,
-                desc: description,
-                files: filesToUpload.map((_, idx) => String(idx)).join(","),
-              },
-            ];
-
-            await createBatchContexts({
-              project_id: projectId,
-              contexts: contextsPayload,
-              files: filesToUpload,
-            });
-
-            closeAddContextModal();
-
-            // Refresh project data from server and update UI
-            try {
-              const fresh = await getProject(projectId);
-              applyProjectApiToDetailState(fresh);
-            } catch (refreshErr) {
-              console.warn(
-                "[ProjectDetailPage] Failed to refresh project after context create",
-                refreshErr,
-              );
-            }
-          } catch (err: unknown) {
-            setSaveError(err instanceof Error ? err.message : String(err));
-            return;
-          } finally {
-            setIsSaving(false);
-          }
-        } else {
-          const newItem: ContextItem = {
-            id: `context-${Date.now()}`,
-            title,
-            date: dateStr,
-            description,
-            attachment: attachmentFromFile,
-          };
-          setContextItems((prev) => [...prev, newItem]);
-          setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
-          closeAddContextModal();
-        }
+        const newItem: ContextItem = {
+          id: `context-draft-${Date.now()}`,
+          title,
+          date: dateStr,
+          description,
+          attachment: attachmentFromFile,
+          pendingFiles: filesToUpload,
+        };
+        setContextItems((prev) => [...prev, newItem]);
+        setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
+        closeAddContextModal();
       }
     },
-    [
-      addContextForm,
-      contextItems,
-      editProjectContext,
-      createBatchContexts,
-      getProject,
-      applyProjectApiToDetailState,
-      project,
-      projectId,
-    ],
+    [addContextForm, contextItems.length, closeAddContextModal],
   );
 
   const clientDropdownOptions: DropdownOption[] = useMemo(
@@ -1554,6 +1524,8 @@ export default function ProjectDetailPage() {
     setEditForm(nextEditForm);
     editFormBaselineRef.current = nextEditForm;
     teamMembersBaselineRef.current = cloneTeamMembers(teamMembers);
+    contextItemsBaselineRef.current = cloneContextItems(contextItems);
+    contextTogglesBaselineRef.current = { ...contextToggles };
     setActiveTab("overview");
     setExpandedSections((prev) => ({
       ...prev,
@@ -1563,7 +1535,7 @@ export default function ProjectDetailPage() {
     }));
     setIsGeneralEditing(true);
     closeMenu();
-  }, [project, teamMembers, closeMenu]);
+  }, [project, teamMembers, contextItems, contextToggles, closeMenu]);
 
   const handleSaveEdits = useCallback(async () => {
     if (!projectId || !project || isSaving) return;
@@ -1670,11 +1642,20 @@ export default function ProjectDetailPage() {
       }));
     }
 
-    if (Object.keys(payload).length === 0) {
+    const contextBaseline = contextItemsBaselineRef.current ?? [];
+    const hasContextChanges = contextItemsHaveChanges(
+      contextItems,
+      contextBaseline,
+    );
+    const hasProjectFieldChanges = Object.keys(payload).length > 0;
+
+    if (!hasProjectFieldChanges && !hasContextChanges) {
       setSaveError(null);
       setIsGeneralEditing(false);
       editFormBaselineRef.current = null;
       teamMembersBaselineRef.current = [];
+      contextItemsBaselineRef.current = null;
+      contextTogglesBaselineRef.current = null;
       return;
     }
 
@@ -1687,14 +1668,97 @@ export default function ProjectDetailPage() {
           ? cloneTeamMembers(teamMembers)
           : undefined;
 
-      await updateProject(projectId, payload);
-      if (payload.project_name !== undefined) {
-        markProjectUpdated({
-          projectId,
-          project_name: payload.project_name,
-          previous_project_name: previousProjectName || undefined,
-          kind: "renamed",
-        });
+      if (hasContextChanges) {
+        const baselineById = new Map(
+          contextBaseline.map((item) => [item.id, item]),
+        );
+        const newItems = contextItems.filter((item) => !baselineById.has(item.id));
+        if (newItems.length > 0) {
+          const allFiles: File[] = [];
+          const contextsPayload: Array<{
+            name: string;
+            desc: string;
+            files: string;
+          }> = [];
+
+          for (const item of newItems) {
+            const files = item.pendingFiles ?? [];
+            if (files.length === 0) continue;
+            const indices: number[] = [];
+            files.forEach((file) => {
+              indices.push(allFiles.length);
+              allFiles.push(file);
+            });
+            contextsPayload.push({
+              name: item.title,
+              desc: item.description,
+              files: indices.join(","),
+            });
+          }
+
+          if (contextsPayload.length > 0 && allFiles.length > 0) {
+            await createBatchContexts({
+              project_id: projectId,
+              contexts: contextsPayload,
+              files: allFiles,
+            });
+          }
+        }
+
+        for (const item of contextItems) {
+          const baseline = baselineById.get(item.id);
+          if (!baseline || !item.id.startsWith("context-entity-")) continue;
+
+          const titleChanged = baseline.title !== item.title;
+          const descriptionChanged = baseline.description !== item.description;
+          const filesChanged =
+            (item.pendingFiles?.length ?? 0) > 0 ||
+            item.attachment !== baseline.attachment;
+          if (!titleChanged && !descriptionChanged && !filesChanged) continue;
+
+          const rawContextId = item.id.replace(/^context-entity-/, "");
+          const newFiles = item.pendingFiles ?? [];
+          const documentList =
+            item.pendingDocumentList ??
+            (item.attachments ?? []).map((att) => ({
+              filename: att.filename,
+              ...(att.document_id ? { document_id: att.document_id } : {}),
+            }));
+
+          if (documentList.length === 0) {
+            throw new Error(
+              "At least one document is required to update context.",
+            );
+          }
+
+          await editProjectContext(rawContextId, {
+            project_id: projectId,
+            ...(titleChanged ? { context_title: item.title } : {}),
+            ...(descriptionChanged
+              ? { context_description: item.description }
+              : {}),
+            document_list: documentList,
+            files: newFiles,
+          });
+        }
+      }
+
+      if (hasProjectFieldChanges) {
+        await updateProject(projectId, payload);
+        if (payload.project_name !== undefined) {
+          markProjectUpdated({
+            projectId,
+            project_name: payload.project_name,
+            previous_project_name: previousProjectName || undefined,
+            kind: "renamed",
+          });
+        } else {
+          markProjectUpdated({
+            projectId,
+            project_name: (project.title ?? "").trim(),
+            kind: "updated",
+          });
+        }
       } else {
         markProjectUpdated({
           projectId,
@@ -1702,12 +1766,15 @@ export default function ProjectDetailPage() {
           kind: "updated",
         });
       }
+
       const fresh = await getProject(projectId);
       applyProjectApiToDetailState(fresh, optimisticTeamMembers);
       setActivityLogRefreshKey((value) => value + 1);
       setIsGeneralEditing(false);
       editFormBaselineRef.current = null;
       teamMembersBaselineRef.current = [];
+      contextItemsBaselineRef.current = null;
+      contextTogglesBaselineRef.current = null;
       window.dispatchEvent(
         new CustomEvent("project-saved", {
           detail: { projectId, message: "Project saved successfully." },
@@ -1733,10 +1800,14 @@ export default function ProjectDetailPage() {
     project,
     editForm,
     teamMembers,
+    contextItems,
     updateProject,
     markProjectUpdated,
     getProject,
     applyProjectApiToDetailState,
+    createBatchContexts,
+    editProjectContext,
+    isSaving,
   ]);
 
   const handleCancelEdits = useCallback(() => {
@@ -1774,8 +1845,18 @@ export default function ProjectDetailPage() {
         patToken: "",
       });
     }
+    const contextBaseline = contextItemsBaselineRef.current;
+    if (contextBaseline) {
+      setContextItems(cloneContextItems(contextBaseline));
+    }
+    const togglesBaseline = contextTogglesBaselineRef.current;
+    if (togglesBaseline) {
+      setContextToggles({ ...togglesBaseline });
+    }
     editFormBaselineRef.current = null;
     teamMembersBaselineRef.current = [];
+    contextItemsBaselineRef.current = null;
+    contextTogglesBaselineRef.current = null;
     setIsGeneralEditing(false);
   }, [project]);
 
@@ -3122,7 +3203,7 @@ function ChatSessionsList({
 
   const handleOpenChat = useCallback(
     (chatId: string) => {
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           conversationTitle:

@@ -758,6 +758,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
   const [isDocExportThinking, setIsDocExportThinking] = useState(false);
   const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
+  const [isJourneyExecutionPaused, setIsJourneyExecutionPaused] = useState(false);
+  // Stores the last active executing label so it can be restored on resume.
+  const lastExecutingLabelRef = useRef("Executing...");
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
@@ -789,6 +792,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Agent");
+  // Prevent cross-tab bleed: only persist selected agent after this tab has
+  // resolved its own initial value from history/store.
+  const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -810,6 +816,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     (s) => s.setMetadataFormValues,
   );
   const setBoundaryMessageId = useTabContentStore((s) => s.setBoundaryMessageId);
+  const setBoundaryUiMessageId = useTabContentStore((s) => s.setBoundaryUiMessageId);
+  const getBoundaryUiMessageId = useTabContentStore((s) => s.getBoundaryUiMessageId);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -837,6 +845,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const nextAgent = initialAgent?.trim() || "Agent";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
+      selectedAgentHydratedChatIdRef.current = null;
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
@@ -846,10 +855,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const resolvedAgent =
       initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
     setSelectedAgent(resolvedAgent);
+    selectedAgentHydratedChatIdRef.current = chatSessionId;
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
+      return;
+    }
+    if (selectedAgentHydratedChatIdRef.current !== chatSessionId) {
       return;
     }
     setTabSelectedAgent(chatSessionId, selectedAgent);
@@ -1045,13 +1058,45 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       ) {
         return;
       }
+
+      const evName = d.event as string | undefined;
+      const evStatus = d.eventStatus as string | undefined;
+
+      // Journey paused — switch spinner label to "Paused..."
+      if (evName === "journey_run_paused" || evStatus === "journey_run_paused") {
+        setIsJourneyExecutionPaused(true);
+        setThinkingLoaderText("Paused...");
+        return;
+      }
+
+      // Journey resumed — restore the last active executing label
+      if (evName === "journey_run_resumed" || evStatus === "journey_run_resumed") {
+        setIsJourneyExecutionPaused(false);
+        setThinkingLoaderText(lastExecutingLabelRef.current);
+        return;
+      }
+
+      // Journey completed/failed — clear paused state
+      if (
+        evName === "journey_run_completed" || evStatus === "journey_run_completed" ||
+        evName === "journey_run_failed"    || evStatus === "journey_run_failed"
+      ) {
+        setIsJourneyExecutionPaused(false);
+        return;
+      }
+
       if (d.event !== "agent_activity") return;
       if (isDocExportThinking) return;
-      setThinkingLoaderText(formatThinkingLoaderLabel(d.eventStatus));
+      const label = formatThinkingLoaderLabel(d.eventStatus);
+      // Only store executing-style labels (not paused/idle) for resume restore.
+      if (!isJourneyExecutionPaused) {
+        lastExecutingLabelRef.current = label;
+        setThinkingLoaderText(label);
+      }
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
+  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking, isJourneyExecutionPaused]);
 
   // Auto-trigger PPT generation when IH signals a completed generate_ppt task.
   // Reuses the manual "Generate PPT" button path (same /v1/tools/invoke call,
@@ -1147,6 +1192,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     setThinkingLoaderText("Thinking...");
+    setIsJourneyExecutionPaused(false);
+    lastExecutingLabelRef.current = "Executing...";
   }, [chatSessionId]);
 
   // Fix 3: reset version panel when switching tabs
@@ -1215,11 +1262,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const applyBoundaryId = (boundaryId: string) => {
       // Always persist to store so reopen-tab path can read it from cache.
       setBoundaryMessageId(chatSessionId, boundaryId);
+      // Prefer persisted per-tab UI selection when available.
+      const persistedUiId = getBoundaryUiMessageId(chatSessionId);
+      if (persistedUiId) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(persistedUiId);
+        boundaryUiIdCacheRef.current[chatSessionId] = persistedUiId;
+        return;
+      }
       // Direct UUID match — history messages always use real UUIDs as ids.
       const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
       if (directMatch) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(boundaryId);
+        setBoundaryUiMessageId(chatSessionId, boundaryId);
         return;
       }
       // Cached UI ID from same-page session (temp frontend IDs path).
@@ -1227,6 +1283,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (cachedUiId) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(cachedUiId);
+        setBoundaryUiMessageId(chatSessionId, cachedUiId);
         return;
       }
       // Messages not yet loaded — defer UUID direct match.
@@ -1246,7 +1303,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!boundaryId) return;
       applyBoundaryId(boundaryId);
     });
-  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory]);
+  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory, getBoundaryUiMessageId, setBoundaryMessageId, setBoundaryUiMessageId]);
 
   // Resolve the pending boundary UI-ID once messages have loaded.
   useEffect(() => {
@@ -1258,8 +1315,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (directMatch) {
       setChatContextBoundaryUiMessageId(pending.boundaryId);
       boundaryUiIdCacheRef.current[pending.chatSessionId] = pending.boundaryId;
+      setBoundaryUiMessageId(pending.chatSessionId, pending.boundaryId);
     }
-  }, [messages, chatSessionId]);
+  }, [messages, chatSessionId, setBoundaryUiMessageId]);
 
   useEffect(() => {
     const handleBoundaryRemoved = (e: Event) => {
@@ -1270,11 +1328,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setChatContextBoundaryUiMessageId(null);
         delete boundaryUiIdCacheRef.current[detail.chatSessionId];
         setBoundaryMessageId(detail.chatSessionId, null);
+        setBoundaryUiMessageId(detail.chatSessionId, null);
       }
     };
     window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
     return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
-  }, [chatSessionId]);
+  }, [chatSessionId, setBoundaryMessageId, setBoundaryUiMessageId]);
 
   const resolvePersistedBoundaryMessageId = useCallback(
     async (assistantMsg: ChatMessage): Promise<string | null> => {
@@ -1511,6 +1570,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           if (chatSessionId) {
             delete boundaryUiIdCacheRef.current[chatSessionId];
             setBoundaryMessageId(chatSessionId, null);
+            setBoundaryUiMessageId(chatSessionId, null);
           }
           window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
           if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
@@ -1578,6 +1638,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) {
           boundaryUiIdCacheRef.current[chatSessionId] = assistantMsg.id;
           setBoundaryMessageId(chatSessionId, response.boundary_message_id);
+          setBoundaryUiMessageId(chatSessionId, assistantMsg.id);
         }
         // Notify the Project Details panel to re-fetch so the new context appears.
         window.dispatchEvent(
@@ -1612,6 +1673,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       resolvePersistedBoundaryMessageId,
       projectId,
       removeChatHistoryProjectContext,
+      setBoundaryMessageId,
+      setBoundaryUiMessageId,
     ],
   );
 

@@ -501,12 +501,26 @@ export function getLatestHistoryAgentValue(
   for (let i = rawMessages.length - 1; i >= 0; i--) {
     const message = rawMessages[i];
 
+    // Skip non-chat messages (system events, visualizations, etc.) — they don't
+    // carry mode info and shouldn't override the actual chat mode.
+    const msgType = (message.type ?? "").toLowerCase().replace(/_/g, "-");
+    const isNonChatMessage =
+      msgType === "system-generated" ||
+      msgType === "visualization" ||
+      msgType === "conversation-title" ||
+      msgType === "journey-json" ||
+      msgType === "journey-run-content";
+    if (isNonChatMessage) continue;
+
     if (typeof message.ask_mode === "boolean") {
       return message.ask_mode ? "Ask" : "Agent";
     }
 
+    // Skip messages that have no explicit mode fields rather than defaulting to "Agent".
+    // Project save confirmations and other untyped messages land here — skipping them
+    // lets earlier messages (with ask_mode/chatMode set) determine the real mode.
     if (message.ask_mode == null && message.chatMode == null) {
-      return "Agent";
+      continue;
     }
 
     if (typeof message.chatMode !== "string") continue;

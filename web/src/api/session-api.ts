@@ -4692,10 +4692,10 @@ export function useGetJourneyVersion() {
 }
 
 // ============================================================================
-// VISUALIZATION API (step_uuid â†’ GET /v1/visualization/{step_id})
+// VISUALIZATION API (step_uuid → GET /v1/journeys/{journey_id}/visualization/{step_id})
 // ============================================================================
 
-/** Response shape from GET /v1/visualization/{step_id} - single visualization object */
+/** Response shape from GET /v1/journeys/{journey_id}/visualization/{step_id} - single visualization object */
 export interface VisualizationApiResponse {
   visualization_id: string;
   message_id?: string | null;
@@ -4733,133 +4733,32 @@ export interface VisualizationEditPermissionResponse {
   reason?: string | null;
   collaborators?: Array<{
     user_id?: string;
+    user_name?: string;
     name?: string;
+    collab_id?: string;
+    collab_role?: string;
     collab_status?: string;
     [key: string]: unknown;
   }> | null;
 }
 
-/** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
-interface VisualizationListApiResponse {
+/** Wrapper response from GET /v1/journeys/{journey_id}/visualization/{step_id} - list of visualizations (one per type) */
+export interface VisualizationListApiResponse {
   visualizations: VisualizationApiResponse[];
 }
 
 /**
- * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
+ * Fetch the markdown visualization for a step.
+ * GET /v1/journeys/{journey_id}/visualization/{step_id}
  *
- * The backend endpoint returns a wrapper response containing the latest visualization
- * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the requested visualization type from the list.
- *
- * Authorization: The step_id must belong to the authenticated user's tenant
- * (enforced on the backend via ConversationHistory join).
- *
- * Use this when the stream emit contains step_uuid; the returned visualization
- * may include journey_id to load the full journey context if needed.
- *
- */
-function selectVisualizationFromResponse(
-  data: VisualizationApiResponse | VisualizationListApiResponse,
-  preferredType: string,
-): VisualizationApiResponse {
-  const normalizedPreferredType = preferredType
-    .trim()
-    .toLowerCase()
-    .replace(/_/g, "-");
-  if ("visualizations" in data && Array.isArray(data.visualizations)) {
-    const preferred = data.visualizations.find(
-      (item) =>
-        item?.visualization_type?.trim().toLowerCase().replace(/_/g, "-") ===
-        normalizedPreferredType,
-    );
-
-    if (preferred) {
-      return preferred;
-    }
-
-    if (normalizedPreferredType === "source-code") {
-      const fallback = data.visualizations.find((item) => {
-        const type = item?.visualization_type
-          ?.trim()
-          .toLowerCase()
-          .replace(/_/g, "-");
-        return type === "app-url" || type === "markdown" || type === "html";
-      });
-
-      if (fallback) {
-        return fallback;
-      }
-    }
-
-    throw new Error(`No ${preferredType} visualization found in response`);
-  }
-
-  return data as VisualizationApiResponse;
-}
-
-export function useGetVisualizationByStepId(preferredType: string = "html") {
-  const { user } = useAuth();
-
-  return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
-        // BFF auth: backend validates cookie-backed session.
-      }
-
-      const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      const data = (await response.json()) as
-        | VisualizationApiResponse
-        | VisualizationListApiResponse;
-
-      return selectVisualizationFromResponse(data, preferredType);
-    },
-    [preferredType, user],
-  );
-}
-
-/**
- * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
- *
- * The backend endpoint returns a wrapper response containing the latest visualization
- * for each type (html, markdown, etc.) for the given step_id.
- * This hook extracts and returns only the Markdown visualization from the list.
- *
- * Authorization: The step_id must belong to the authenticated user's tenant
- * (enforced on the backend via ConversationHistory join).
- *
- * Use this when the stream emit contains step_uuid; the returned visualization
- * may include journey_id to load the full journey context if needed.
- *
+ * Authorization: enforced on the backend — caller must be the journey owner or an
+ * accepted collaborator for the step.
  */
 export function useGetMarkdownVisualizationByStepId() {
-  const { user } = useAuth();
-
   return useCallback(
-    async (stepId: string): Promise<VisualizationApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationApiResponse> => {
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -4900,21 +4799,23 @@ export function useGetMarkdownVisualizationByStepId() {
       // Fallback for legacy single-object response (backward compatibility)
       return data as VisualizationApiResponse;
     },
-    [user],
+    [],
   );
 }
 
 /**
  * Fetch ALL visualization types for a step in one call.
+ * GET /v1/journeys/{journey_id}/visualization/{step_id}
+ *
  * Returns the raw VisualizationListApiResponse so callers can check which
  * visualization types are present (e.g. both "markdown" and "source-code"
  * for reverse-engineering steps).
  */
 export function useGetAllVisualizationsByStepId() {
   return useCallback(
-    async (stepId: string): Promise<VisualizationListApiResponse> => {
+    async (stepId: string, journeyId: string): Promise<VisualizationListApiResponse> => {
       const response = await authFetch(
-        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/visualization/${encodeURIComponent(stepId)}`,
         {
           method: "GET",
           headers: {
@@ -4986,6 +4887,20 @@ export interface CollabInviteDecisionResponse {
   collab_status: string;
   message: string;
 }
+
+export interface CollabRevokeResponse {
+  collab_id: string;
+  step_id?: string | null;
+  journey_id?: string | null;
+  project_id?: string | null;
+  user_id: string;
+  collab_status: string;
+  chat_sessions_removed: number;
+  message: string;
+}
+
+/** Response from POST /v1/visualization/{step_id}/collab/{collab_id}/leave */
+export type CollabLeaveResponse = CollabRevokeResponse;
 
 /**
  * Invite one or more users as collaborators for a step visualization.
@@ -5083,6 +4998,100 @@ export function useRespondToCollabInvite() {
       }
 
       return (await response.json()) as CollabInviteDecisionResponse;
+    },
+    [],
+  );
+}
+
+/**
+ * Revoke a collaborator's access to a step visualization.
+ * DELETE /v1/visualization/{step_id}/collab/{collab_id}
+ */
+export function useRevokeStepCollaborator() {
+  return useCallback(
+    async (
+      stepId: string,
+      collabId: string,
+    ): Promise<CollabRevokeResponse> => {
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          if (typeof errorData.detail === "string") {
+            errorMessage = errorData.detail;
+          } else if (
+            errorData.detail &&
+            typeof errorData.detail === "object" &&
+            typeof errorData.detail.message === "string"
+          ) {
+            errorMessage = errorData.detail.message;
+          } else if (typeof errorData.message === "string") {
+            errorMessage = errorData.message;
+          }
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabRevokeResponse;
+    },
+    [],
+  );
+}
+
+/**
+ * Voluntarily leave a step collaboration.
+ * POST /v1/visualization/{step_id}/collab/{collab_id}/leave
+ */
+export function useLeaveStepCollaborator() {
+  return useCallback(
+    async (
+      stepId: string,
+      collabId: string,
+    ): Promise<CollabLeaveResponse> => {
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}/leave`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          if (typeof errorData.detail === "string") {
+            errorMessage = errorData.detail;
+          } else if (
+            errorData.detail &&
+            typeof errorData.detail === "object" &&
+            typeof errorData.detail.message === "string"
+          ) {
+            errorMessage = errorData.detail.message;
+          } else if (typeof errorData.message === "string") {
+            errorMessage = errorData.message;
+          }
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabLeaveResponse;
     },
     [],
   );
@@ -5408,45 +5417,6 @@ export function useCreateSession() {
 
     const data: CreateSessionResponse = await response.json();
     return data;
-  };
-}
-
-// ============================================================================
-// AGENT PREVIEW API
-// ============================================================================
-
-/** Agent preview response â€“ same shape as VisualizationApiResponse for GET /v1/visualization/{step_id} */
-export type AgentPreviewResponse = VisualizationApiResponse;
-
-/**
- * Get agent preview HTML using the visualization endpoint GET /v1/visualization/{step_id}.
- * Returns the full response with data.visualization_output or data.html for the Preview component.
- */
-export function useGetAgentPreview() {
-  const getVisualizationByStepId = useGetVisualizationByStepId();
-
-  return async (stepId?: string): Promise<AgentPreviewResponse> => {
-    if (!stepId) {
-      throw new Error("stepId is required to fetch visualization");
-    }
-    return getVisualizationByStepId(stepId);
-  };
-}
-
-/**
- * Get agent preview Markdown using the visualization endpoint GET /v1/visualization/{step_id}.
- * Returns the full response with data.visualization_output or data.markdown for the Preview component.
- */
-export function useGetAgentPreviewInMarkdown() {
-  const getMarkdownVisualizationByStepId =
-    useGetMarkdownVisualizationByStepId();
-
-  return async (stepId?: string): Promise<AgentPreviewResponse> => {
-    // console.log('useGetAgentPreviewInMarkdown called with stepId:', stepId);
-    if (!stepId) {
-      throw new Error("stepId is required to fetch visualization");
-    }
-    return getMarkdownVisualizationByStepId(stepId);
   };
 }
 

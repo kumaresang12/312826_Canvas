@@ -93,6 +93,12 @@ interface ProjectConfigurationTabsProps {
   className?: string;
   onSave?: (projectId?: string) => void;
   onClose?: () => void;
+  /**
+   * Called when the user explicitly cancels (clicks the X button) without saving.
+   * When provided, takes precedence over `onClose` for the X-button click path.
+   * Use this to distinguish a user-initiated cancel from a programmatic close after save.
+   */
+  onCancel?: () => void;
   chatSessionId?: string;
   initialTab?: TabId;
   initialTabVersion?: number;
@@ -558,6 +564,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   className = "",
   onSave,
   onClose,
+  onCancel,
   chatSessionId,
   initialTab,
   initialTabVersion,
@@ -1664,6 +1671,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         }
 
         pendingAttachmentsRef.current = [];
+        setContextData((prev) => ({ ...prev, attachments: [] }));
         refreshProjects();
         onSave?.(res.project_id);
         onClose?.();
@@ -1696,7 +1704,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   };
 
   const handleCloseClick = () => {
-    onClose?.();
+    // Use onCancel if provided (distinguishes user-cancel from programmatic close after save).
+    // Fall back to onClose for backwards compatibility.
+    (onCancel ?? onClose)?.();
     // Only emit the "no changes" chat message if the user actually opened the
     // panel without saving anything (i.e. there is a known baseline and it
     // matches the current state).  If the baseline is absent (new-project

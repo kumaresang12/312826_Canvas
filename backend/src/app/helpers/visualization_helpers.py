@@ -8,13 +8,102 @@ from uuid import UUID
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlparse, urlunparse
 
+import httpx
+
 from sqlmodel import Session, select, desc
 
 from app.db.engine import engine
 from app.db.models import JourneyDraft
 from app.services.visualization_service import VisualizationService
+from app.helpers.conversation_helpers import log_conversation_message as _base_log_conversation_message
 
 logger = logging.getLogger(__name__)
+
+
+async def fetch_presigned_url_content(presigned_url: str, timeout_seconds: int = 30) -> dict | None:
+    """Fetch and parse JSON from a presigned URL."""
+    if not isinstance(presigned_url, str) or not presigned_url.strip():
+        return None
+
+    try:
+        async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            response = await client.get(presigned_url)
+            response.raise_for_status()
+            payload = response.json()
+            if isinstance(payload, dict):
+                return payload
+    except Exception as exc:
+        logger.warning("Failed to fetch presigned result_url: %s", exc)
+
+    return None
+
+
+def _normalize_reverse_payload_to_legacy_shape(payload: dict) -> dict:
+    """Build legacy-compatible fields so existing reverse viz logic can run unchanged."""
+    if not isinstance(payload, dict):
+        return payload
+
+    normalized = copy.deepcopy(payload)
+
+    stage_source = (
+        (((normalized.get("stage_artifacts") or {}).get("ingestion") or {}).get("snapshot") or {}).get("source")
+        or {}
+    )
+    output_results = normalized.get("output_results") or []
+
+    git_pr_indexes = [
+        idx
+        for idx, item in enumerate(output_results)
+        if isinstance(item, dict) and str(item.get("kind") or "").strip().lower() == "git_pr"
+    ]
+    selected_git_pr_idx = git_pr_indexes[1] if len(git_pr_indexes) >= 2 else (git_pr_indexes[0] if git_pr_indexes else None)
+
+    branch_from_git_pr = ""
+    if selected_git_pr_idx is not None:
+        selected = output_results[selected_git_pr_idx]
+        branch_from_git_pr = (selected.get("branch") or "").strip()
+
+        # Keep core extraction logic unchanged by placing selected git_pr first.
+        reordered = [selected] + [
+            item for i, item in enumerate(output_results) if i != selected_git_pr_idx
+        ]
+        normalized["output_results"] = reordered
+
+    repo_url = (stage_source.get("url") or "").rstrip("/")
+    branch = branch_from_git_pr or (stage_source.get("branch") or "")
+    pat_token = stage_source.get("token")
+
+    if repo_url:
+        source_type = "github" if "github.com" in repo_url else "gitlab"
+        normalized["source"] = {
+            "repoUrl": repo_url,
+            "branch": branch,
+            "patToken": pat_token,
+            "type": source_type,
+        }
+        normalized.setdefault("repoUrl", repo_url)
+        normalized.setdefault("branch", branch)
+        if pat_token:
+            normalized["pat_token"] = pat_token
+
+    if normalized.get("run_id") and not normalized.get("runId"):
+        normalized["runId"] = normalized.get("run_id")
+
+    result_obj = normalized.get("result") if isinstance(normalized.get("result"), dict) else {}
+
+    ingestion = ((normalized.get("stage_artifacts") or {}).get("ingestion") or {})
+    if ingestion and not result_obj.get("ingestion"):
+        result_obj["ingestion"] = ingestion
+
+    if not result_obj.get("documentation"):
+        doc_md = ((normalized.get("stage_artifacts") or {}).get("doc_synthesis") or {}).get("markdown")
+        if isinstance(doc_md, str) and doc_md.strip():
+            result_obj["documentation"] = {"documentationMarkdown": doc_md}
+
+    if result_obj:
+        normalized["result"] = result_obj
+
+    return normalized
 
 
 def _truncate_for_log(value, max_len: int = 240) -> str:
@@ -1198,6 +1287,34 @@ async def save_visualization_for_step(
 
                 if uuid_step is not None:
                     _raw_step_output = event_data.get("step_output") or event_data.get("output")
+                    _result_url_wrapper_detected = False
+                    _result_url_fetch_ok = False
+
+                    # New agent wrapper format: {"result_url": "<presigned-url>"}
+                    if isinstance(_raw_step_output, str):
+                        try:
+                            _wrapper = json.loads(_raw_step_output)
+                            if isinstance(_wrapper, dict) and isinstance(_wrapper.get("result_url"), str):
+                                _result_url_wrapper_detected = True
+                                _fetched = await fetch_presigned_url_content(_wrapper.get("result_url"))
+                                if isinstance(_fetched, dict):
+                                    _raw_step_output = _fetched
+                                    _result_url_fetch_ok = True
+                        except Exception:
+                            pass
+                    elif isinstance(_raw_step_output, dict) and isinstance(_raw_step_output.get("result_url"), str):
+                        _result_url_wrapper_detected = True
+                        _fetched = await fetch_presigned_url_content(_raw_step_output.get("result_url"))
+                        if isinstance(_fetched, dict):
+                            _raw_step_output = _fetched
+                            _result_url_fetch_ok = True
+
+                    if _result_url_wrapper_detected and not _result_url_fetch_ok:
+                        logger.warning(
+                            "Skipping visualization persist for step %s because result_url fetch failed",
+                            uuid_step,
+                        )
+                        return visualization_saved, uuid_step
 
                     # --- Reverse-engineering detection (mode=reverse from IH) ---
                     _parsed_step_output = None
@@ -1213,6 +1330,9 @@ async def save_visualization_for_step(
                             pass
                     elif isinstance(_raw_step_output, dict):
                         _parsed_step_output = _raw_step_output
+
+                    if isinstance(_parsed_step_output, dict):
+                        _parsed_step_output = _normalize_reverse_payload_to_legacy_shape(_parsed_step_output)
 
                     logger.debug(
                         "Step output parsing completed | step_uuid=%s parsed=%s parsed_type=%s",
@@ -1447,3 +1567,134 @@ async def save_visualization_for_step(
         raise
 
     return visualization_saved, uuid_step
+
+
+# ---------------------------------------------------------------------------
+# Reconnect-stream idempotency helpers
+# ---------------------------------------------------------------------------
+
+def resolve_reconnect_step_uuid(canvas_journey_id: str, event_step_id: str) -> UUID | None:
+    """Resolve the Canvas step UUID from the latest journey draft for a given IH step_id.
+
+    Matches by exact ``step_id`` string equality first, then falls back to numeric index
+    comparison extracted from *event_step_id* (e.g. ``"step_1"`` → index ``1``).
+    Returns ``None`` when the step cannot be found or an error occurs.
+    """
+    try:
+        j_uuid = UUID(canvas_journey_id)
+        with Session(engine) as _s:
+            draft = _s.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == j_uuid)
+                .order_by(desc(JourneyDraft.updated_at))
+            ).first()
+            if not draft:
+                return None
+            flow = draft.flow_json or {}
+            if isinstance(flow, str):
+                flow = json.loads(flow)
+            _num: int | None = None
+            _m = re.search(r"(\d+)", str(event_step_id))
+            if _m:
+                _num = int(_m.group(1))
+            for _step in (flow.get("steps") or []):
+                if not isinstance(_step, dict):
+                    continue
+                _sid = str(_step.get("step_id") or "")
+                _idx = _step.get("stepIndex") if _step.get("stepIndex") is not None else _step.get("order")
+                if _sid == str(event_step_id) or (
+                    _num is not None and _idx is not None and int(_idx) == _num
+                ):
+                    try:
+                        return UUID(str(_step["id"]))
+                    except Exception:
+                        return None
+    except Exception:
+        logger.debug("[reconnect] resolve_reconnect_step_uuid failed", exc_info=True)
+    return None
+
+
+def reconnect_log_if_missing(canvas_journey_id: str, **kwargs) -> str:
+    """Idempotent ``log_conversation_message`` for the reconnect stream.
+
+    Extracts *step_id* from ``raw_message`` (which is ``json.dumps(event_data)``),
+    resolves the step UUID, and returns the existing ``message_id`` when the
+    corresponding visualization row already carries one.  This prevents duplicate
+    chat-history rows across reconnects while still logging messages for steps that
+    have not yet been recorded.
+    """
+    step_uuid: UUID | None = None
+    try:
+        raw = kwargs.get("raw_message") or ""
+        event_parsed = json.loads(raw)
+        event_step_id = event_parsed.get("step_id")
+        if event_step_id:
+            step_uuid = resolve_reconnect_step_uuid(canvas_journey_id, str(event_step_id))
+    except Exception:
+        pass
+
+    if step_uuid is not None:
+        try:
+            with Session(engine) as _vs:
+                existing = VisualizationService(_vs).get_latest_visualization_by_step_id(step_uuid)
+                if existing is not None:
+                    existing_msg_id = getattr(existing.get("visualization"), "message_id", None)
+                    if existing_msg_id is not None:
+                        logger.debug(
+                            "[reconnect] Conversation message already logged for step_uuid=%s (message_id=%s) — skipping",
+                            step_uuid,
+                            existing_msg_id,
+                        )
+                        return existing_msg_id
+        except Exception:
+            logger.debug("[reconnect] message_id existence check failed; proceeding with log", exc_info=True)
+
+    return _base_log_conversation_message(**kwargs)
+
+
+async def reconnect_save_viz_if_missing(
+    canvas_journey_id: str,
+    message_id: str | None,
+    project_id: object,
+    event_data: dict,
+    chat_id: str | None = None,
+) -> Tuple[bool, UUID | None]:
+    """Idempotent ``save_visualization_for_step`` for the reconnect stream.
+
+    Resolves the step UUID and skips persisting when a visualization row already exists,
+    preventing duplicate rows when replaying an already-completed execution.
+
+    Also ensures ``journey_id`` is present in ``event_data`` so
+    ``save_visualization_for_step`` can always resolve the JourneyDraft — preventing
+    viz rows from being stored with ``journey_id = NULL``.
+    """
+    # Guarantee journey_id is in event_data so the draft lookup inside
+    # save_visualization_for_step finds the journey via the journey_id_in path
+    # even when chat_id and project_id are unavailable.
+    if canvas_journey_id and not event_data.get("journey_id"):
+        event_data = {**event_data, "journey_id": canvas_journey_id}
+
+    step_uuid_to_check: UUID | None = None
+    event_step_id = event_data.get("step_id")
+    if event_step_id:
+        step_uuid_to_check = resolve_reconnect_step_uuid(canvas_journey_id, str(event_step_id))
+
+    if step_uuid_to_check is not None:
+        try:
+            with Session(engine) as _vs:
+                existing = VisualizationService(_vs).get_latest_visualization_by_step_id(step_uuid_to_check)
+                if existing is not None:
+                    logger.debug(
+                        "[reconnect] Visualization already exists for step_uuid=%s — skipping persist",
+                        step_uuid_to_check,
+                    )
+                    return False, step_uuid_to_check
+        except Exception:
+            logger.debug("[reconnect] Existence check failed; proceeding with save", exc_info=True)
+
+    return await save_visualization_for_step(
+        message_id=message_id,
+        project_id=project_id,
+        event_data=event_data,
+        chat_id=chat_id,
+    )

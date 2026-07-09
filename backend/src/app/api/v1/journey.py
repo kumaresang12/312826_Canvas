@@ -1,4 +1,6 @@
 """Journey endpoints."""
+import asyncio
+import functools
 import logging
 import json
 import time
@@ -58,6 +60,8 @@ from app.services.journey_service import (
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
+from app.services.artifact_service import ArtifactService
+from app.helpers.conversation_helpers import get_latest_summary_message
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import process_ih_sse_lines
 from app.helpers import event_helper
@@ -67,9 +71,15 @@ from app.services.ih_service import (
     get_ih_step_output,
 )
 from app.services.visualization_service import VisualizationService
+from app.helpers.visualization_helpers import (
+    resolve_reconnect_step_uuid,
+    reconnect_log_if_missing,
+    reconnect_save_viz_if_missing,
+)
 from app.db.engine import engine
+from sqlalchemy import desc
 from sqlmodel import Session, select
-from app.db.models import JourneyChatSession
+from app.db.models import JourneyChatSession, JourneyDraft
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -1634,7 +1644,41 @@ async def stream_execute_steps(
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
-    payload = {"step_ids": steps}
+    # --- Fetch presigned URLs from all documents associated with this chat ---
+    # Both calls use synchronous DB sessions; run them in a thread pool so the
+    # event loop is not blocked while waiting on I/O.
+    loop = asyncio.get_event_loop()
+    presigned_urls: list[str] = []
+    try:
+        documents = await loop.run_in_executor(
+            None, functools.partial(ArtifactService.get_documents_for_chat, chat_id)
+        )
+        for doc in documents:
+            presigned_urls.extend(doc.get("presigned_urls") or [])
+    except Exception:
+        logger.debug("Failed to fetch presigned_urls for chat_id=%s", chat_id)
+
+    # --- Fetch latest conversation summary string ---
+    conversation_summary_str = ""
+    try:
+        summary_row = await loop.run_in_executor(
+            None,
+            functools.partial(get_latest_summary_message, str(chat_id), tenant_id, user_id),
+        )
+        if summary_row:
+            conversation_summary_str = summary_row.get("content") or ""
+    except Exception:
+        logger.debug("Failed to fetch conversation_summary for chat_id=%s", chat_id)
+
+    payload: dict = {}
+    if steps:
+        payload["step_ids"] = steps
+    if presigned_urls:
+        payload["presigned_urls"] = presigned_urls
+    if conversation_summary_str:
+        payload["conversation_summary"] = conversation_summary_str
+
+    print("Payload for execute >>>", payload)
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
@@ -1812,6 +1856,7 @@ async def stream_reconnect_with_lifecycle(
         )
 
     execution_source = "chatpanel" if reconnect_mode == "chat" else "canvas"
+
     _stream_context: dict = {
         "chat_id": chat_id,
         "tenant_id": tenant_id,
@@ -1819,6 +1864,16 @@ async def stream_reconnect_with_lifecycle(
         "update_journey_execution_status": update_journey_execution_status,
         "update_journey_step_status": update_journey_step_status,
         "execution_source": execution_source,
+        # Log conversation messages idempotently — returns the existing message_id
+        # when the step's visualization already carries one, so no duplicate chat
+        # history entries are created across reconnects.
+        "log_conversation_message": functools.partial(reconnect_log_if_missing, canvas_journey_id),
+        # Persist step outputs identical to the execute path, but only when no
+        # visualization exists yet (prevents duplicate visualization rows).
+        "save_visualization_for_step": functools.partial(reconnect_save_viz_if_missing, canvas_journey_id),
+        # Deferred post-journey content (e.g. the Generate PPT button) is logged
+        # via reconnect_log_if_missing (idempotent) so it is persisted even when
+        # the original execute stream was interrupted before journey_run_completed.
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
@@ -1846,12 +1901,30 @@ async def stream_reconnect_with_lifecycle(
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
     logger.info("Opening IH reconnect stream (with lifecycle) journey=%s mode=%s url=%s", canvas_journey_id, reconnect_mode, endpoint_path)
+    _stream_context["ih_url"] = url
 
     try:
         yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
         _stream_state["stream_started"] = True
     except Exception:
         logger.debug("Failed to yield stream_start for reconnect")
+
+    # Emit a logger event so the frontend (and logs) can confirm which IH endpoint
+    # path this reconnect stream was routed to. The full ih_url (host + path) is
+    # intentionally omitted to avoid leaking internal infrastructure addresses to
+    # the browser; endpoint_path carries sufficient routing context.
+    try:
+        yield "data: " + json.dumps({
+            "type": "logger",
+            "metadata": {
+                "event": "reconnect_routed",
+                "endpoint_path": endpoint_path,
+                "reconnect_mode": reconnect_mode,
+                "workflow_id": workflow_id,
+            },
+        }) + "\n\n"
+    except Exception:
+        logger.debug("Failed to yield reconnect_routed logger event")
 
     try:
         timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)
