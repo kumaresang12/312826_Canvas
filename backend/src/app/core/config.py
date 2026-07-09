@@ -345,11 +345,11 @@ class Settings(BaseSettings):
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
 
-    guardrail_enabled: bool = Field(default=True, description="Enable guardrail content check for all generated agents")
-    guardrail_url: str = Field(default="", description="Guardrail API endpoint URL (e.g. https://.../v1/check/prompt)")
-    guardrail_token_url: str = Field(default="", description="Keycloak token URL for guardrail service-account client_credentials grant")
-    guardrail_client_id: str = Field(default="", description="Client ID for the guardrail service account")
-    guardrail_client_secret: str = Field(default="", description="Client secret for the guardrail service account")
+    guardrail_enabled: bool = Field(default=False, description="Enable guardrail content check for all generated agents")
+    guardrail_url: str = Field(default="", description="Override guardrail check URL (derived from KEYCLOAK_URL if blank)")
+    guardrail_token_url: str = Field(default="", description="Override guardrail token URL (derived from KEYCLOAK_URL+REALM if blank)")
+    guardrail_client_id: str = Field(default="", description="Override client ID for guardrail auth (uses KEYCLOAK_CLIENT_ID if blank)")
+    guardrail_client_secret: str = Field(default="", description="Override client secret for guardrail auth (uses KEYCLOAK_CLIENT_SECRET if blank)")
 
     keep_build_dir: bool = Field(default=False, description="Preserve agent build directory on disk after deploy (local dev only)")
 

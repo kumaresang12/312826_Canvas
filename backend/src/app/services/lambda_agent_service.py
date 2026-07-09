@@ -696,10 +696,6 @@ async def deploy_http_agent_to_lambda(
         "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
         "AGENT_AUTH_AUDIENCES": ",".join(auth_audiences),
         "GUARDRAIL_ENABLED": "true" if settings.guardrail_enabled else "false",
-        "GUARDRAIL_URL": settings.guardrail_url or "",
-        "GUARDRAIL_TOKEN_URL": settings.guardrail_token_url or "",
-        "GUARDRAIL_CLIENT_ID": settings.guardrail_client_id or "",
-        "GUARDRAIL_CLIENT_SECRET": settings.guardrail_client_secret or "",
     }
 
     # Web search — the web_search tool is bundled into every generated agent.
