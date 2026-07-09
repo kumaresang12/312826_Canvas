@@ -28,7 +28,7 @@ const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
 export function App() {
   console.log('[App] routerBasename:', routerBasename, 'showDevPanel:', showDevPanel);
   return (
-    <ThemeProvider initialTenant="default" initialMode="light">
+    <ThemeProvider initialTheme="reinvention" initialMode="light">
       {/* auth: don't auto-bounce to SSO — let the legacy app show its own "Login with SSO"
           landing (like-for-like with the old web app). Public routes render unauthenticated;
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still

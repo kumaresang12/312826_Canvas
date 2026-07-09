@@ -9,7 +9,6 @@ on:
       - 'v*'
     paths:
       - 'construct-ui/**'
-      - 'riai-framework/**'
       - '!**.md'
       - '!docs/**'
 
@@ -19,7 +18,6 @@ on:
       - dev
     paths:
       - 'construct-ui/**'
-      - 'riai-framework/**'
       - '!**.md'
       - '!docs/**'
 

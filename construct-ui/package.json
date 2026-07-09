@@ -12,13 +12,16 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "canvas": "tsx ../riai-framework/packages/cli/src/index.ts",
     "predev": "node scripts/sync-public-assets.mjs",
     "prebuild": "node scripts/sync-public-assets.mjs"
   },
-  "comment": "@riai/canvas-* are NOT npm/workspace deps here — construct-ui resolves them from the sibling riai-framework source via Vite aliases (vite.config.ts) + tsconfig paths. This is the in-repo product/framework split (spec/canvas-riai-separation-plan.md §4). All non-@riai/canvas-* runtime deps of those source-aliased packages must be listed here too — the Docker build only installs from this package.json, so transitive deps from riai-framework/packages/*/package.json won't be present unless mirrored. @module-federation/runtime = shell dep; @untitledui/icons + react-aria-components + recharts + tailwind-merge = canvas-ui deps.",
+  "comment": "@riai/canvas-* are installed from AWS CodeArtifact (see .npmrc). The extra runtime deps below (@module-federation/runtime, @untitledui/icons, react-aria-components, recharts, tailwind-merge) are transitive deps of the canvas packages, kept explicit for the Docker build; prune any that resolve transitively once verified.",
   "dependencies": {
     "@module-federation/runtime": "^2.5.1",
+    "@riai/canvas-contracts": "^0.0.1",
+    "@riai/canvas-federation": "^0.0.1",
+    "@riai/canvas-shell": "^0.0.1",
+    "@riai/canvas-ui": "^0.0.1",
     "@untitledui/icons": "^0.0.22",
     "react": "^18.3.1",
     "react-aria-components": "^1.19.0",

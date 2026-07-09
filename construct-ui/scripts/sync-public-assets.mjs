@@ -4,8 +4,9 @@
 // app from SOURCE, so it mirrors their public assets the same way.
 //
 // Sources (merged into construct-ui/public, later wins on a name clash):
-//   1. riai-framework/packages/shell/public  → images/, fonts/   (shell chrome assets)
-//   2. web/public                            → whole tree         (live legacy app assets, source of truth)
+//   1. node_modules/@riai/canvas-shell/public → images/, fonts/  (shell chrome assets, from the
+//      installed package — skipped gracefully until the package ships public/ in `files`, >= 0.0.2)
+//   2. web/public                             → whole tree        (live legacy app assets, source of truth)
 //
 // NON-DESTRUCTIVE: assets are merged into construct-ui/public; same-named files are
 // overwritten, everything else is preserved (e.g. construct-ui's own /images/reinventLogo.svg
@@ -23,7 +24,7 @@ mkdirSync(target, { recursive: true });
 
 /** [sourceDir, subpaths] — subpaths === null copies the whole directory's contents. */
 const sources = [
-  [resolve(here, '../../riai-framework/packages/shell/public'), ['images', 'fonts']],
+  [resolve(here, '../node_modules/@riai/canvas-shell/public'), ['images', 'fonts']],
   [resolve(here, '../../web/public'), null],
 ];
 
