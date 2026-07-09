@@ -155,6 +155,23 @@ data:
   GIT_PAT_TOKEN: "${GIT_PAT_TOKEN}"
 
   # ==========================================================================
+  # ECS Agent Deployment via GitHub Actions
+  # Default is ecs. Set AGENT_DEPLOYMENT_TARGET=lambda to use Lambda instead.
+  # Uses GIT_PAT_TOKEN for GitHub Actions workflow dispatch.
+  # ==========================================================================
+  AGENT_DEPLOYMENT_TARGET: "${AGENT_DEPLOYMENT_TARGET}"
+  GITHUB_OWNER: "Accenture-NEU"
+  GITHUB_CICD_REPO: "312826_ci-cd"
+  GITHUB_CICD_REF: "${GITHUB_CICD_REF}"
+  GITHUB_SSL_VERIFY: "${GITHUB_SSL_VERIFY}"
+  ECS_BASE_DOMAIN: "devops18-codegen-apps.riai-le.accenture.com"
+  ECS_ENVIRONMENT: "devops18"
+  ECS_CONTAINER_PORT: "${ECS_CONTAINER_PORT}"
+  ECS_CPU: "${ECS_CPU}"
+  ECS_MEMORY: "${ECS_MEMORY}"
+  ECS_DESIRED_COUNT: "${ECS_DESIRED_COUNT}"
+
+  # ==========================================================================
   # Help & Support asset storage (uses MinIO for S3-compatible storage)
   # ==========================================================================
   HELP_S3_ENDPOINT_URL: "${MINIO_ENDPOINT}"
