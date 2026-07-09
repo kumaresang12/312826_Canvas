@@ -275,6 +275,7 @@ const JourneyPage: React.FC = () => {
       openAmsRemediateChat?: boolean;
       amsChatSessionId?: string;
       openDashboard?: boolean;
+      openDraftChatTab?: boolean;
     } | null;
     const stateSessionId = state?.sessionId;
     const isAmsRemediateIntent =
@@ -333,6 +334,13 @@ const JourneyPage: React.FC = () => {
 
     if (isDashboardOpenIntent) {
       dashboardModeRef.current = true;
+      playgroundShellMountedRef.current = true;
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (state?.openDraftChatTab === true && !requestedSessionId) {
       playgroundShellMountedRef.current = true;
       setIsPageLoading(false);
       setError(null);
@@ -481,6 +489,7 @@ const JourneyPage: React.FC = () => {
           openAmsRemediateChat?: boolean;
           amsChatSessionId?: string;
           openDashboard?: boolean;
+          openDraftChatTab?: boolean;
         } | null;
 
         const chatInitiator = latestState?.chatInitiator
@@ -537,6 +546,7 @@ const JourneyPage: React.FC = () => {
             openAmsRemediateChat: latestState?.openAmsRemediateChat,
             amsChatSessionId: latestState?.amsChatSessionId,
             openDashboard: latestState?.openDashboard,
+            openDraftChatTab: latestState?.openDraftChatTab,
             templateId: (
               locationStateRef.current as { templateId?: string } | null
             )?.templateId,

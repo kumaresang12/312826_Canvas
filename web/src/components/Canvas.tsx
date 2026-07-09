@@ -127,7 +127,7 @@ interface CanvasProps {
   /** All open chat session IDs — used to restore tabs on refresh */
   allChatSessionIds?: string[];
   onRequestNewChatTabStart?: () => void;
-  onRequestNewChatTab?: () => void;
+  onRequestNewChatTab?: (projectId?: string) => void;
   onSelectChatTab?: (chatSessionId: string) => void;
   onCloseChatTab?: (chatSessionId: string) => void;
   /** Journey status from session API (journey_started, journey_completed, etc.) */
@@ -148,6 +148,7 @@ type DocTab = {
   id: string;
   title: string;
   chatSessionId?: string;
+  projectId?: string;
   isMcpCanvas?: boolean;
   isMarketplace?: boolean;
   isWorklist?: boolean;
@@ -358,6 +359,14 @@ const Canvas: React.FC<CanvasProps> = ({
         isQueryAmsRemediateIntent) &&
       bootstrapAmsChatSessionId.length > 0;
     const isAgentCreation = routeState?.openAgentCreation === true;
+    const draftProjectId =
+      routeState?.openDraftChatTab === true
+        ? typeof routeState?.projectId === "string"
+          ? routeState.projectId
+          : typeof routeState?.project_id === "string"
+            ? routeState.project_id
+            : undefined
+        : undefined;
 
     if (isAgentCreation) {
       return {
@@ -403,6 +412,7 @@ const Canvas: React.FC<CanvasProps> = ({
           id: "default",
           title: defaultTitle,
           chatSessionId: activeChatSessionId,
+          projectId: draftProjectId,
         },
       ] as DocTab[],
       activeDocTabId: "default",
@@ -961,6 +971,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
     if (entries.length === 0) {
       if (pendingChatBindingTabRef.current) return;
+      if (docTabs.length > 0) return;
       clearCanvasTabPersistence();
       return;
     }
@@ -1502,6 +1513,21 @@ const Canvas: React.FC<CanvasProps> = ({
       requestedSidebarChatId &&
       requestedSidebarChatId !== activeChatSessionId
     ) {
+      return;
+    }
+
+    // A draft chat tab (created from project "Create New Chat", sidebar, or +)
+    // should be converted in place once the first message creates the real
+    // chat session. If we miss this, the fallback below appends a duplicate tab.
+    if (isDraftDocTab(currentActiveTab)) {
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === currentActiveTab.id
+            ? { ...tab, chatSessionId: activeChatSessionId }
+            : tab,
+        ),
+      );
+      pendingChatBindingTabRef.current = null;
       return;
     }
 
@@ -3105,12 +3131,19 @@ const Canvas: React.FC<CanvasProps> = ({
   };
   void _handleFullscreenToggle;
 
-  const handleNewDocTab = () => {
+  const handleNewDocTab = (projectId?: string) => {
+    const normalizedProjectId =
+      typeof projectId === "string" && projectId.trim().length > 0
+        ? projectId
+        : undefined;
     const id = `tab-${Date.now()}`;
     pendingChatBindingTabRef.current = id;
-    setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
+    setDocTabs((prev) => [
+      ...prev,
+      { id, title: "New tab", projectId: normalizedProjectId },
+    ]);
     setActiveDocTabId(id);
-    onRequestNewChatTab?.();
+    onRequestNewChatTab?.(normalizedProjectId);
   };
 
   // Sidebar "Start new chat" while on playground — behaves identically to the + button.
@@ -3119,7 +3152,14 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleNewDocTabRef = useRef(handleNewDocTab);
   handleNewDocTabRef.current = handleNewDocTab;
   useEffect(() => {
-    const handler = () => handleNewDocTabRef.current();
+    const handler = (event: Event) => {
+      const projectId = (
+        event as CustomEvent<{ projectId?: string; project_id?: string }>
+      ).detail?.projectId ?? (
+        event as CustomEvent<{ projectId?: string; project_id?: string }>
+      ).detail?.project_id;
+      handleNewDocTabRef.current(projectId);
+    };
     window.addEventListener("new-draft-chat-tab", handler);
     return () => window.removeEventListener("new-draft-chat-tab", handler);
   }, []); // empty — stable listener; latest logic is always in the ref
@@ -3263,7 +3303,7 @@ const Canvas: React.FC<CanvasProps> = ({
       // Pending/draft chat tab (no session yet) — re-register binding and reset
       // AppShell to draft mode so the chat panel shows a blank composer.
       pendingChatBindingTabRef.current = selectedTab.id;
-      onRequestNewChatTab?.();
+      onRequestNewChatTab?.(selectedTab.projectId);
     }
   };
 
@@ -3624,24 +3664,9 @@ const Canvas: React.FC<CanvasProps> = ({
       activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
     // A tab is a journey tab (shows the chat right-panel) if:
     //   a) it has a real chatSessionId and is not a special UI tab, OR
-    //   b) it is a pending/draft chat tab (no chatSessionId yet, created by
-    //      the "+" button) — identified by the pending-binding ref.
-    const isPendingDraftTab =
-      activeTab !== undefined &&
-      !activeTab.chatSessionId &&
-      !activeTab.isAmsDashboard &&
-      !activeTab.isAgentCreation &&
-      !activeTab.isMarketplace &&
-      !activeTab.isMcpCanvas &&
-      !activeTab.isDashboard &&
-      !activeTab.isUserDashboard &&
-      !activeTab.microFrontendId &&
-      !activeTab.isAgents &&
-      !activeTab.isWorklist &&
-      !activeTab.isCollections &&
-      !activeTab.isProjects &&
-      !activeTab.isFavorites &&
-      pendingChatBindingTabRef.current === activeTab.id;
+    //   b) it is a pending/draft chat tab (no chatSessionId yet) from the
+    //      canvas + button, sidebar, or route bootstrap.
+    const isPendingDraftTab = isDraftDocTab(activeTab);
     const isJourneyTab =
       (!!activeTab?.chatSessionId &&
         activeTab?.isAmsDashboard !== true &&
@@ -3745,7 +3770,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   className="app-canvas__doc-tab-new"
                   aria-label="New tab"
                   onPointerDown={() => onRequestNewChatTabStart?.()}
-                  onClick={handleNewDocTab}
+                  onClick={() => handleNewDocTab()}
                 >
                   <MdAdd aria-hidden />
                 </button>

@@ -1465,8 +1465,29 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     const { projectId } = sidebarContextMenu;
     setSidebarContextMenu(null);
-    void handleOpenProjectPanel(projectId);
-  }, [handleOpenProjectPanel, isCreatingProjectSession, sidebarContextMenu]);
+    if (isCanvasShellRoute) {
+      window.dispatchEvent(
+        new CustomEvent("new-draft-chat-tab", {
+          detail: { projectId, project_id: projectId },
+        }),
+      );
+      return;
+    }
+
+    navigate(ROUTE_PATHS.PLAYGROUND, {
+      state: {
+        openDraftChatTab: true,
+        projectId,
+        project_id: projectId,
+        chatInitiator: "journey-page",
+      },
+    });
+  }, [
+    isCanvasShellRoute,
+    isCreatingProjectSession,
+    navigate,
+    sidebarContextMenu,
+  ]);
 
   const toggleProjectExpanded = (projectId: string) => {
     setExpandedProjectIds((prev) => ({
