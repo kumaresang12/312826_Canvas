@@ -61,7 +61,7 @@ from app.services.journey_service import (
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.services.artifact_service import ArtifactService
-from app.helpers.conversation_helpers import get_latest_summary_message
+from app.helpers.conversation_helpers import get_latest_summary_message, generate_and_store_version_seed_summary
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import process_ih_sse_lines
 from app.helpers import event_helper
@@ -972,6 +972,21 @@ async def api_create_journey_version(
             user_id=user_id,
             draft_id=str(draft_id) if draft_id else None,
         )
+
+        # Fire seed summary generation as a background task — non-blocking
+        version_id_for_task = version.get("journey_version_id") if isinstance(version, dict) else None
+        chat_id_for_task = version.get("chat_id") if isinstance(version, dict) else None
+        anchor_seq_for_task = version.get("anchor_sequence") if isinstance(version, dict) else None
+        if version_id_for_task and chat_id_for_task and anchor_seq_for_task is not None:
+            asyncio.create_task(
+                generate_and_store_version_seed_summary(
+                    version_id=str(version_id_for_task),
+                    chat_id=chat_id_for_task,
+                    anchor_sequence=anchor_seq_for_task,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                )
+            )
 
         version_id = version.get("version_id") if isinstance(version, dict) else None
         if version_id is not None:

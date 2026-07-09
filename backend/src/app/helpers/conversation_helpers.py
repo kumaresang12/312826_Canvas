@@ -883,3 +883,101 @@ async def build_ih_payload_context_with_summary(
         "messages": messages,
         "conversation_summary": conversation_summary,
     }
+
+
+async def generate_and_store_version_seed_summary(
+    version_id: str,
+    chat_id: str,
+    anchor_sequence: int,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Generate a seed summary for a newly created journey version.
+
+    Fetches OC messages up to the version's anchor sequence number, summarises
+    them, and stores the result as a ``conversation_summary`` row tagged with
+    ``restored_from_version_id=version_id``.  This gives the version context a
+    starting summary so the first resume prompt does not have to re-summarise
+    the entire history from scratch.
+
+    Called as a fire-and-forget ``asyncio.create_task`` from the version-create
+    API handler — failures are logged and swallowed so the main request is not
+    affected.
+    """
+    try:
+        from app.helpers.summarization_helpers import summarize_conversation_exchanges
+
+        version_uuid = UUID(version_id)
+        chat_uuid = UUID(chat_id)
+
+        # Fetch OC messages (restored_from_version_id IS NULL) up to anchor
+        with Session(engine) as session:
+            stmt = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == chat_uuid)
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .where(ConversationHistory.restored_from_version_id == None)  # noqa: E711
+                .where(ConversationHistory.sequence_number <= anchor_sequence)
+                .order_by(ConversationHistory.sequence_number)
+            )
+            rows = session.exec(stmt).all()
+
+        if not rows:
+            logger.debug(
+                "generate_and_store_version_seed_summary: no messages found for version %s anchor=%d",
+                version_id, anchor_sequence,
+            )
+            return
+
+        records = [r.model_dump(mode="json") for r in rows]
+        replay_eligible = [r for r in records if should_include_in_ih_replay(r)]
+
+        if not replay_eligible:
+            logger.debug(
+                "generate_and_store_version_seed_summary: no replay-eligible messages for version %s",
+                version_id,
+            )
+            return
+
+        exchanges = strip_ih_comments_from_messages([
+            {
+                "role": (m.get("role") or "").lower(),
+                "content": m.get("raw_content") or m.get("content") or "",
+            }
+            for m in replay_eligible
+        ])
+        exchanges = [e for e in exchanges if (e.get("content") or "").strip()]
+
+        seed_summary = await summarize_conversation_exchanges(exchanges, existing_summary=None)
+
+        if not seed_summary or not seed_summary.strip():
+            logger.debug(
+                "generate_and_store_version_seed_summary: empty summary returned for version %s",
+                version_id,
+            )
+            return
+
+        log_conversation_message(
+            chat_id=chat_uuid,
+            project_id=None,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=seed_summary,
+            raw_message=seed_summary,
+            role="system",
+            message_type="conversation_summary",
+            restored_from_version_id=version_uuid,
+        )
+
+        logger.info(
+            "generate_and_store_version_seed_summary: stored seed summary for version %s "
+            "(anchor_sequence=%d, %d exchanges summarised)",
+            version_id, anchor_sequence, len(exchanges),
+        )
+
+    except Exception as exc:
+        logger.error(
+            "generate_and_store_version_seed_summary failed for version %s: %s",
+            version_id, exc, exc_info=True,
+        )

@@ -20,6 +20,7 @@ from app.db.models import (
     JourneyStepExecution,
     JourneyTemplate,
     JourneyVersion,
+    ConversationHistory,
     User,
 )
 from app.helpers.authorization_helpers import (
@@ -1152,7 +1153,8 @@ def update_journey_draft_for_user(
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
-            )            result = session.exec(statement)
+            )
+            result = session.exec(statement)
             draft = result.first()
 
             if not draft:
@@ -1285,7 +1287,8 @@ def create_journey_version_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            journey_link, chat_session = _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            chat_id = chat_session.chat_id
 
             journey_statement = (
                 select(Journey)
@@ -1345,11 +1348,25 @@ def create_journey_version_for_user(
             except Exception:
                 created_by = None
 
+            # Resolve anchor: MAX(sequence_number) in the chat at publish time
+            anchor_row = session.exec(
+                select(ConversationHistory.message_id, ConversationHistory.sequence_number)
+                .where(ConversationHistory.chat_id == chat_id)
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .order_by(desc(ConversationHistory.sequence_number))
+                .limit(1)
+            ).first()
+            anchor_sequence = anchor_row.sequence_number if anchor_row else 0
+            anchor_message_id = anchor_row.message_id if anchor_row else None
+
             journey_version = JourneyVersion(
                 journey_id=journey_uuid,
-                draft_id=UUID(draft_id),
+                draft_id=UUID(draft_id) if draft_id else draft.draft_id,
                 version_number=next_version_number,
                 snapshot_json=draft.flow_json,
+                execution_payload=draft.execution_payload or {},
+                anchor_sequence=anchor_sequence,
+                anchor_message_id=anchor_message_id,
                 parent_version_id=parent_version_id,
                 created_by=created_by,
             )
@@ -1360,7 +1377,8 @@ def create_journey_version_for_user(
 
             return {
                 **journey_version.model_dump(mode="json"),
-                "execution_payload": draft.execution_payload or {},
+                "execution_payload": journey_version.execution_payload or {},
+                "chat_id": str(chat_id),
             }
 
     except NotFoundError:
@@ -1407,9 +1425,11 @@ def list_journey_versions_for_user(
             return [
                 {
                     **version.model_dump(mode="json"),
-                    "execution_payload": execution_payload or {},
+                    "execution_payload": version.execution_payload
+                                         or execution_payload_from_draft
+                                         or {},
                 }
-                for version, execution_payload in versions
+                for version, execution_payload_from_draft in versions
             ]
 
     except NotFoundError:
@@ -1461,11 +1481,13 @@ def get_journey_version_for_user(
                     resource="journey_version",
                 )
 
-            version, execution_payload = version_row
+            version, execution_payload_from_draft = version_row
 
             return {
                 **version.model_dump(mode="json"),
-                "execution_payload": execution_payload or {},
+                "execution_payload": version.execution_payload
+                                     or execution_payload_from_draft
+                                     or {},
             }
     except NotFoundError:
         raise
