@@ -1877,6 +1877,20 @@ async def stream_and_log_chat_completion(
     _stream_start_time = time.monotonic()
     _title_task: asyncio.Task | None = None  # concurrent title generation task
 
+    # Resolve the active version context for this journey early so it can be
+    # used both for IH payload scoping and for message tagging later.
+    _stream_journey_id: UUID | None = None
+    _restored_from_version_id: UUID | None = None
+    try:
+        _ctx_journey_id_early = (draft_update_context or {}).get("journey_id")
+        if _ctx_journey_id_early:
+            _stream_journey_id = UUID(str(_ctx_journey_id_early))
+            _active_ver_early = get_active_version_for_journey(_stream_journey_id)
+            if _active_ver_early is not None:
+                _restored_from_version_id = _active_ver_early.version_id
+    except Exception:
+        logger.debug("Failed to resolve active version context early in stream", exc_info=True)
+
     # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
     messages = []
@@ -1891,6 +1905,7 @@ async def stream_and_log_chat_completion(
             chat_id,
             tenant_id,
             user_id,
+            journey_id=_stream_journey_id,
         )
         messages = payload_context.get("messages") or []
         candidate_summary = payload_context.get("conversation_summary")
@@ -2134,19 +2149,8 @@ async def stream_and_log_chat_completion(
             return
 
     # context with callbacks and dynamic values for handlers
-    # Resolve the active version context for this journey (if any) once per stream
-    # so all log_conversation_message calls can be tagged consistently.
-    _stream_journey_id: UUID | None = None
-    _restored_from_version_id: UUID | None = None
-    try:
-        _ctx_journey_id = (draft_update_context or {}).get("journey_id")
-        if _ctx_journey_id:
-            _stream_journey_id = UUID(str(_ctx_journey_id))
-            _active_ver = get_active_version_for_journey(_stream_journey_id)
-            if _active_ver is not None:
-                _restored_from_version_id = _active_ver.version_id
-    except Exception:
-        logger.debug("Failed to resolve active version context for stream", exc_info=True)
+    # (_stream_journey_id and _restored_from_version_id already resolved above
+    #  before the IH payload builder call so version context is consistent.)
 
     _stream_context: dict = {
         "chat_id": chat_id,

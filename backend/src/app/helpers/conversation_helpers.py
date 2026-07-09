@@ -3,13 +3,13 @@ import re
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.db.engine import engine
-from app.db.models import ConversationHistory, JourneyActiveVersion, Tenant, User
+from app.db.models import ConversationHistory, JourneyActiveVersion, JourneyVersion, Tenant, User
 
 # ---------------------------------------------------------------------------
 # Regex helpers for IH HTML-comment stripping
@@ -311,6 +311,7 @@ def get_conversation_history_with_raw_content(
     tenant_id: str,
     user_id: str | None = None,
     since: datetime | None = None,
+    version_filter: dict | None = None,
 ) -> list[dict]:
     try:
         with Session(engine) as session:
@@ -326,6 +327,22 @@ def get_conversation_history_with_raw_content(
 
             if since is not None:
                 statement = statement.where(ConversationHistory.created_at > since)
+
+            # Version-aware scoping: if a version_filter is provided, include the
+            # original chat window (up to anchor) PLUS messages tagged to that
+            # version.  When no filter is given (OC mode) exclude any rows that
+            # were written inside a version restore context.
+            if version_filter:
+                statement = statement.where(
+                    or_(
+                        ConversationHistory.sequence_number <= version_filter["anchor_sequence"],
+                        ConversationHistory.restored_from_version_id == UUID(version_filter["restored_from_version_id"]),
+                    )
+                )
+            else:
+                statement = statement.where(
+                    ConversationHistory.restored_from_version_id == None  
+                )
 
             statement = statement.order_by(getattr(ConversationHistory, "created_at"))
 
@@ -483,7 +500,12 @@ def strip_ih_comments_from_messages(messages: list[dict]) -> list[dict]:
 # Dialogue-count helpers
 # ---------------------------------------------------------------------------
 
-def _get_summary_trigger_message_count(chat_id: str, tenant_id: str, user_id: str) -> int:
+def _get_summary_trigger_message_count(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str,
+    version_filter: dict | None = None,
+) -> int:
     """Count user/assistant ``chat_message`` rows for this chat session.
 
     Summarization is triggered every 5 qualifying messages (role in
@@ -500,6 +522,17 @@ def _get_summary_trigger_message_count(chat_id: str, tenant_id: str, user_id: st
                 .where(ConversationHistory.type == "chat_message")
                 .where(ConversationHistory.is_deleted == False)  # noqa: E712
             )
+            if version_filter:
+                stmt = stmt.where(
+                    or_(
+                        ConversationHistory.sequence_number <= version_filter["anchor_sequence"],
+                        ConversationHistory.restored_from_version_id == UUID(version_filter["restored_from_version_id"]),
+                    )
+                )
+            else:
+                stmt = stmt.where(
+                    ConversationHistory.restored_from_version_id == None  # noqa: E711
+                )
             return int(session.exec(stmt).one() or 0)
     except Exception as exc:
         logger.error(
@@ -516,15 +549,25 @@ def _get_summary_trigger_message_count(chat_id: str, tenant_id: str, user_id: st
 # ---------------------------------------------------------------------------
 
 def get_latest_summary_message(
-    chat_id: str, tenant_id: str, user_id: str
+    chat_id: str,
+    tenant_id: str,
+    user_id: str,
+    version_id: UUID | None = None,
 ) -> dict | None:
-    """Return the most recent ``conversation_summary`` row, or ``None``."""
+    """Return the most recent ``conversation_summary`` row, or ``None``.
+
+    When ``version_id`` is ``None`` (OC mode), returns only the summary row
+    that has no version tag (``restored_from_version_id IS NULL``).  When a
+    ``version_id`` is provided, returns the most recent summary tagged to that
+    version (the seed summary or any subsequent in-version summary).
+    """
     try:
         logger.info(
-            "[CHAT_SUMMARY_FETCH] chat_id=%s tenant_id=%s user_id=%s",
+            "[CHAT_SUMMARY_FETCH] chat_id=%s tenant_id=%s user_id=%s version_id=%s",
             chat_id,
             tenant_id,
             user_id,
+            version_id,
         )
         with Session(engine) as session:
             stmt = (
@@ -534,9 +577,16 @@ def get_latest_summary_message(
                 .where(ConversationHistory.user_id == user_id)
                 .where(ConversationHistory.type == "conversation_summary")
                 .where(ConversationHistory.is_deleted == False)  # noqa: E712
-                .order_by(desc(ConversationHistory.created_at))
-                .limit(1)
             )
+            if version_id is None:
+                stmt = stmt.where(
+                    ConversationHistory.restored_from_version_id == None  # noqa: E711
+                )
+            else:
+                stmt = stmt.where(
+                    ConversationHistory.restored_from_version_id == version_id
+                )
+            stmt = stmt.order_by(desc(ConversationHistory.created_at)).limit(1)
             row = session.exec(stmt).first()
             return row.model_dump(mode="json") if row else None
     except Exception as exc:
@@ -547,16 +597,24 @@ def get_latest_summary_message(
 
 
 def get_messages_since_latest_summary(
-    chat_id: str, tenant_id: str, user_id: str
+    chat_id: str,
+    tenant_id: str,
+    user_id: str,
+    version_id: UUID | None = None,
+    version_filter: dict | None = None,
 ) -> list[dict]:
     """Return all conversation rows created *after* the latest summary row.
 
     If no summary exists yet, returns the full history (respecting
     ``should_include_in_ih_replay`` filtering).  The returned list is ordered
     oldest-first and includes ``raw_content``.
+
+    ``version_id`` scopes the summary lookup to a specific version context.
+    ``version_filter`` is forwarded to ``get_conversation_history_with_raw_content``
+    so the post-summary window only contains messages visible in that context.
     """
     try:
-        latest_summary = get_latest_summary_message(chat_id, tenant_id, user_id)
+        latest_summary = get_latest_summary_message(chat_id, tenant_id, user_id, version_id=version_id)
         since_dt: datetime | None = None
         if latest_summary:
             since_dt = latest_summary.get("created_at")
@@ -572,6 +630,7 @@ def get_messages_since_latest_summary(
             tenant_id,
             user_id=user_id,
             since=since_dt,
+            version_filter=version_filter,
         )
         return [msg for msg in history if should_include_in_ih_replay(msg)]
     except Exception as exc:
@@ -666,6 +725,7 @@ async def build_ih_messages_with_summary(
     chat_id: UUID,
     tenant_id: str,
     user_id: str,
+    journey_id: UUID | None = None,
 ) -> list[dict]:
     """Build only the IH ``messages`` array using summary-aware payload context."""
     payload_context = await build_ih_payload_context_with_summary(
@@ -673,6 +733,7 @@ async def build_ih_messages_with_summary(
         chat_id,
         tenant_id,
         user_id,
+        journey_id=journey_id,
     )
     return payload_context["messages"]
 
@@ -682,6 +743,7 @@ async def build_ih_payload_context_with_summary(
     chat_id: UUID,
     tenant_id: str,
     user_id: str,
+    journey_id: UUID | None = None,
 ) -> dict:
     """Build the IH ``messages`` array with a rolling summary plus full history.
 
@@ -700,6 +762,10 @@ async def build_ih_payload_context_with_summary(
     Summarization is triggered automatically when the number of completed
     user/assistant chat messages is a non-zero multiple of 5.
     Summaries are cumulative: each new summary incorporates the previous one.
+
+    When ``journey_id`` is provided and an active version context exists for
+    that journey, all history lookups are scoped to that version window and
+    summary rows are tagged with ``restored_from_version_id``.
     """
     # Deferred import to avoid circular dependency
     from app.helpers.summarization_helpers import summarize_conversation_exchanges
@@ -707,17 +773,48 @@ async def build_ih_payload_context_with_summary(
     chat_id_str = str(chat_id)
 
     # ------------------------------------------------------------------
+    # 0. Resolve version context (Phase 8a)
+    # ------------------------------------------------------------------
+    version_filter: dict | None = None
+    active_version_id: UUID | None = None
+    active_execution_payload: dict | None = None
+
+    if journey_id is not None:
+        try:
+            active = get_active_version_for_journey(journey_id)
+            if active is not None:
+                active_version_id = active.version_id
+                version_filter = {
+                    "anchor_sequence": active.anchor_sequence,
+                    "restored_from_version_id": str(active.version_id),
+                }
+                # Fetch version's own execution_payload for Phase 8c override
+                with Session(engine) as _vs:
+                    _ver = _vs.get(JourneyVersion, active.version_id)
+                    if _ver is not None:
+                        active_execution_payload = _ver.execution_payload or None
+        except Exception as _ve:
+            logger.warning(
+                "build_ih_payload_context_with_summary: failed to resolve version context "
+                "for journey %s: %s", journey_id, _ve,
+            )
+
+    # ------------------------------------------------------------------
     # 1. Trigger summarization if we just completed a 5th / 10th / … message
     # ------------------------------------------------------------------
     trigger_message_count = _get_summary_trigger_message_count(
-        chat_id_str, tenant_id, user_id
+        chat_id_str, tenant_id, user_id, version_filter=version_filter
     )
 
     if trigger_message_count > 0 and trigger_message_count % 5 == 0:
         try:
-            latest_summary = get_latest_summary_message(chat_id_str, tenant_id, user_id)
+            latest_summary = get_latest_summary_message(
+                chat_id_str, tenant_id, user_id, version_id=active_version_id
+            )
             messages_to_summarize = get_messages_since_latest_summary(
-                chat_id_str, tenant_id, user_id
+                chat_id_str, tenant_id, user_id,
+                version_id=active_version_id,
+                version_filter=version_filter,
             )
 
             # Count qualifying user/assistant chat_message rows in this window
@@ -756,11 +853,14 @@ async def build_ih_payload_context_with_summary(
                         raw_message=new_summary_text,
                         role="system",
                         message_type="conversation_summary",
+                        restored_from_version_id=active_version_id,  # Phase 9d tag
                     )
                     logger.info(
-                        "Stored conversation_summary for chat %s after %d user/assistant messages",
+                        "Stored conversation_summary for chat %s after %d user/assistant messages "
+                        "(version_id=%s)",
                         chat_id_str,
                         trigger_message_count,
+                        active_version_id,
                     )
         except Exception as exc:
             logger.error(
@@ -771,7 +871,9 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     # 2. Fetch latest summary + unsummarized recent messages
     # ------------------------------------------------------------------
-    summary_row = get_latest_summary_message(chat_id_str, tenant_id, user_id)
+    summary_row = get_latest_summary_message(
+        chat_id_str, tenant_id, user_id, version_id=active_version_id
+    )
 
     def _records_to_replay_messages(records: list[dict]) -> list[dict]:
         mapped = strip_ih_comments_from_messages([
@@ -791,7 +893,9 @@ async def build_ih_payload_context_with_summary(
     try:
         full_records = [
             m
-            for m in get_conversation_history_with_raw_content(chat_id_str, tenant_id, user_id=user_id)
+            for m in get_conversation_history_with_raw_content(
+                chat_id_str, tenant_id, user_id=user_id, version_filter=version_filter
+            )
             if should_include_in_ih_replay(m)
         ]
     except Exception as exc:
@@ -802,13 +906,33 @@ async def build_ih_payload_context_with_summary(
         full_records = []
     replay_messages = _records_to_replay_messages(full_records)
 
-    recent_records = get_messages_since_latest_summary(chat_id_str, tenant_id, user_id)
+    recent_records = get_messages_since_latest_summary(
+        chat_id_str, tenant_id, user_id,
+        version_id=active_version_id,
+        version_filter=version_filter,
+    )
     recent_messages = _records_to_replay_messages(recent_records)
 
     # ------------------------------------------------------------------
     # 3. Fetch latest workflow_id + execution_payload (raw IH comment strings)
     # ------------------------------------------------------------------
     ih_state = get_latest_ih_state(chat_id_str, tenant_id, user_id)
+
+    # Phase 8c: in version context, override execution_payload with the version's
+    # own payload so IH receives the correct step configuration.
+    if active_execution_payload:
+        import json as _json
+        try:
+            payload_str = _json.dumps(active_execution_payload, separators=(",", ":"))
+            ih_state = dict(ih_state)
+            ih_state["execution_payload_raw"] = (
+                f"<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+            )
+        except Exception as _pe:
+            logger.warning(
+                "build_ih_payload_context_with_summary: failed to format version "
+                "execution_payload for chat %s: %s", chat_id_str, _pe,
+            )
 
     # ------------------------------------------------------------------
     # 4. Assemble final messages array
