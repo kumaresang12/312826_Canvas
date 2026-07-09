@@ -2,7 +2,10 @@ name: Build Canvas Web
 
 on:
   push:
-    branches: [main, dev]
+    branches:
+      - main
+      - dev
+      - 'feat/RIAI-9999-Sprint14-BODM-clone' # TEMP - for BODM testing
     tags: ['v*']
     paths:
       - 'web/**'
