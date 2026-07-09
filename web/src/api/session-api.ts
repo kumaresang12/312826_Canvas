@@ -19,7 +19,7 @@ import {
   journeyDetailsApiResponseToStrategyFlowDocument,
 } from "../utils/journeyFlowFromApi";
 import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
-import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
+import { isUuid, normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
 import {
   buildPublishedCodeTree,
   normalizePublishedCodePath,
@@ -2901,6 +2901,10 @@ export function useGetChatSessionHistory() {
 
   return useCallback(
     async (chatId: string): Promise<ChatSessionHistoryResponse> => {
+      if (!isUuid(chatId)) {
+        return { messages: [], boundary_message_id: null };
+      }
+
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
@@ -3898,6 +3902,10 @@ export function useGetChatHistory() {
 
   return useCallback(
     async (chatId: string): Promise<ConversationHistoryResponse> => {
+      if (!isUuid(chatId)) {
+        return { messages: [] };
+      }
+
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
