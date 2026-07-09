@@ -740,6 +740,27 @@ export function mergeHistoryChainOfThought(
 }
 
 /**
+ * Extract guardrails snap-back selection entries from history so ChatPanel can
+ * restore `contextSelectionHistory` after a tab switch or login.
+ */
+export function extractSnapBackSelectionsFromHistory(
+  msgs: ChatSessionHistoryMessage[],
+): Array<{ id: string; label: string; timestamp: number }> {
+  return msgs
+    .filter((m) => m.type === "context_switch_snap_back")
+    .map((m) => {
+      const action = m.system_event?.action as string | undefined;
+      const label =
+        action === "new_project" ? "Selected: Create new project" : "Selected: Snap back";
+      return {
+        id: `sel-hist-${m.message_id}`,
+        label,
+        timestamp: new Date(m.created_at).getTime(),
+      };
+    });
+}
+
+/**
  * Scan raw history messages for `system_event` rows that carry `journey_created`
  * and attach `canvasData` (kind: 'journey') on the last assistant ChatMessage
  * that precedes each such event in history order.

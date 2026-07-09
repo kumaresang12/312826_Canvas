@@ -926,6 +926,7 @@ async def snap_back_handler(
                 "rule": payload.rule or "",
                 "reason": (payload.reason or "")[:500],
                 "discarded_message": discarded[:2000],
+                "action": payload.action or "snap_back",
             },
         )
 

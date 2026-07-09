@@ -103,6 +103,7 @@ class ChatSnapBackRequest(BaseModel):
     discarded_message: str = Field(..., description="The user message that triggered the context-switch warning.")
     rule: str | None = Field(default=None, description="Guardrails rule that fired (e.g. 'prompt_context_switch').")
     reason: str | None = Field(default=None, description="LLM-generated reason shown in the original confirmation card.")
+    action: str | None = Field(default=None, description="Action taken: 'snap_back' (default) or 'new_project'.")
 
 
 class ChatStreamEvent(BaseModel):

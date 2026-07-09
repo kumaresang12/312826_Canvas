@@ -1316,6 +1316,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return () => window.removeEventListener("llm-system-event", handler);
   }, [chatSessionId, inputText, resolveInputForSend]);
 
+  // Restore snap-back selection labels from history (persist across tab switches + login).
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ev = e as CustomEvent<{
+        chatSessionId?: string;
+        selections: Array<{ id: string; label: string; timestamp: number }>;
+      }>;
+      const d = ev.detail;
+      if (d.chatSessionId !== chatSessionId) return;
+      if (d.selections.length > 0) {
+        setContextSelectionHistory((prev) => [...prev, ...d.selections]);
+      }
+    };
+    window.addEventListener("context-switch-selections-restored", handler);
+    return () => window.removeEventListener("context-switch-selections-restored", handler);
+  }, [chatSessionId]);
+
   // Auto-trigger PPT generation when IH signals a completed generate_ppt task.
   // Reuses the manual "Generate PPT" button path (same /v1/tools/invoke call,
   // loading indicator, artifact tile and error toast) — no user click required.
@@ -2387,6 +2404,28 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           setChatInputDraft(newChatId, seedMessage);
         }
 
+        // Record the "Create new project" action in the original chat's history
+        // so the "Selected: Create new project" label can be restored after login.
+        if (chatSessionId) {
+          try {
+            await authFetch(
+              `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/snap-back`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  discarded_message: seedMessage,
+                  rule: effectiveWarning.rule,
+                  reason: effectiveWarning.reason,
+                  action: "new_project",
+                }),
+              },
+            );
+          } catch (err) {
+            console.error("snap-back record failed for new-project action", err);
+          }
+        }
+
         navigate(ROUTE_PATHS.PLAYGROUND, {
           state: {
             sessionId: newChatId,
@@ -2404,6 +2443,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       }
     },
     [
+      chatSessionId,
       clearUploadStreaming,
       createChatSession,
       createProject,

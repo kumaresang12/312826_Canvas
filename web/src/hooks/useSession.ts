@@ -40,6 +40,7 @@ import {
   buildHitlSubmissionMap,
   extractFlowNameFromHistory,
   extractMarkdownTitle,
+  extractSnapBackSelectionsFromHistory,
   getConversationTitleFromSessionMessages,
   getLatestHistoryAgentValue,
   historyApiMessageToChatMessages,
@@ -828,6 +829,17 @@ export const useSession = (
             });
           }
         });
+
+        const snapBackSelections = extractSnapBackSelectionsFromHistory(
+          historyResponse.messages ?? [],
+        );
+        if (snapBackSelections.length > 0) {
+          window.dispatchEvent(
+            new CustomEvent("context-switch-selections-restored", {
+              detail: { chatSessionId: resumedSession.sessionId, selections: snapBackSelections },
+            }),
+          );
+        }
 
         storeActiveSession({
           sessionId: resumedSession.sessionId,
