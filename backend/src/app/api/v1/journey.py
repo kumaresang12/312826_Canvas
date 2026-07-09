@@ -918,7 +918,7 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
-            draft_update_context={"requested_flow": request.flow_json},
+            draft_update_context={"requested_flow": request.flow_json, "journey_id": str(journey_id)},
             model=request.model if request.model is not None else None,
         )
 

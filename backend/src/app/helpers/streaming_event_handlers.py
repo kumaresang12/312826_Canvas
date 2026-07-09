@@ -3763,6 +3763,7 @@ async def process_ih_sse_lines(
                     role="assistant",
                     message_type="chat_message",
                     mcp_ui=_mcp_ui_payload,
+                    restored_from_version_id=stream_context.get("restored_from_version_id"),
                 )
                 try:
                     if callable(_log_fn):

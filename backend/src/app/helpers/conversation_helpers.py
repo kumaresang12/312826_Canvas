@@ -9,7 +9,7 @@ from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.db.engine import engine
-from app.db.models import ConversationHistory, Tenant, User
+from app.db.models import ConversationHistory, JourneyActiveVersion, Tenant, User
 
 # ---------------------------------------------------------------------------
 # Regex helpers for IH HTML-comment stripping
@@ -24,6 +24,25 @@ _WORKFLOW_ID_COMMENT_RE = re.compile(
 _NON_REPLAY_TYPES = {"workflow_id", "execution_payload", "conversation_summary"}
 
 logger = logging.getLogger(__name__)
+
+
+def _next_sequence_number(chat_id: UUID, session: Session) -> int:
+    """Return MAX(sequence_number)+1 for this chat, or 1 if no rows exist."""
+    result = session.exec(
+        select(func.max(ConversationHistory.sequence_number))
+        .where(ConversationHistory.chat_id == chat_id)
+    ).one()
+    return (result or 0) + 1
+
+
+def get_active_version_for_journey(journey_id: UUID) -> "JourneyActiveVersion | None":
+    """Return the active JourneyActiveVersion row for a journey, or None if in OC mode."""
+    try:
+        with Session(engine) as session:
+            return session.get(JourneyActiveVersion, journey_id)
+    except Exception as e:
+        logger.warning("get_active_version_for_journey failed for journey %s: %s", journey_id, e)
+        return None
 
 
 def ensure_tenant_and_user(session: Session, tenant_id: str, user_id: str) -> None:
@@ -109,6 +128,7 @@ def log_conversation_message(
     time_taken_ms: int | None = None,
     mode: str | None = None,
     ask_mode: bool | None = None,
+    restored_from_version_id: UUID | None = None,
 ) -> str:
     # Ensure tenant exists
     if not tenant_exists(tenant_id):
@@ -128,6 +148,8 @@ def log_conversation_message(
             # Keep DB schema stable: persist boolean ask_mode into existing string mode column.
             resolved_mode = "ask" if ask_mode is True else mode
 
+            seq = _next_sequence_number(chat_id, session)
+
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
                 project_id=project_id,
@@ -146,6 +168,8 @@ def log_conversation_message(
                 source=source,
                 mode=resolved_mode,
                 created_at=datetime.now(timezone.utc),
+                sequence_number=seq,
+                restored_from_version_id=restored_from_version_id,
             )
 
             session.add(conversation_message)
