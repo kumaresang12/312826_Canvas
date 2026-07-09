@@ -675,6 +675,7 @@ def get_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1147,11 +1148,11 @@ def update_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
-            )
-            result = session.exec(statement)
+            )            result = session.exec(statement)
             draft = result.first()
 
             if not draft:
@@ -1181,6 +1182,7 @@ def update_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1240,6 +1242,7 @@ def get_journey_draft_context_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1307,6 +1310,7 @@ def create_journey_version_for_user(
                     select(JourneyDraft)
                     .where(JourneyDraft.journey_id == journey_uuid)
                     .order_by(
+                        desc(JourneyDraft.is_latest),
                         desc(getattr(JourneyDraft, "updated_at")),
                         desc(JourneyDraft.draft_id),
                     )

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import re
 
 from sqlmodel import Session, select, desc
+from sqlalchemy import func
 
 from app.db.engine import engine
 from app.db.models import JourneyDraft, JourneyCollaborator
@@ -1509,12 +1510,34 @@ def patch_draft_top_level_fields(journey_id: UUID, fields: dict) -> bool:
                 if v is not None:
                     updated_flow[k] = v
 
+            prev_latest = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == _jid)
+                .where(JourneyDraft.is_latest == True)
+                .with_for_update()
+            ).first()
+            if prev_latest:
+                prev_latest.is_latest = False
+                session.add(prev_latest)
+
+            try:
+                next_draft_number = (
+                    session.exec(
+                        select(func.max(JourneyDraft.draft_number))
+                        .where(JourneyDraft.journey_id == _jid)
+                    ).one() or 0
+                ) + 1
+            except Exception:
+                next_draft_number = 1
+
             new_draft = JourneyDraft(
                 journey_id=_jid,
                 project_id=draft.project_id,
                 flow_json=updated_flow,
                 execution_payload=draft.execution_payload,
                 flow_metadata=draft.flow_metadata or {},
+                draft_number=next_draft_number,
+                is_latest=True,
                 version=1,
                 status="ACTIVE",
                 is_auto_save=True,
@@ -1572,12 +1595,34 @@ def patch_draft_flow_metadata(journey_id: UUID, fields: dict) -> bool:
             if updated_meta == existing_meta:
                 return True
 
+            prev_latest = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == _jid)
+                .where(JourneyDraft.is_latest == True)
+                .with_for_update()
+            ).first()
+            if prev_latest:
+                prev_latest.is_latest = False
+                session.add(prev_latest)
+
+            try:
+                next_draft_number = (
+                    session.exec(
+                        select(func.max(JourneyDraft.draft_number))
+                        .where(JourneyDraft.journey_id == _jid)
+                    ).one() or 0
+                ) + 1
+            except Exception:
+                next_draft_number = 1
+
             new_draft = JourneyDraft(
                 journey_id=_jid,
                 project_id=draft.project_id,
                 flow_json=draft.flow_json or {},
                 execution_payload=draft.execution_payload,
                 flow_metadata=updated_meta,
+                draft_number=next_draft_number,
+                is_latest=True,
                 version=1,
                 status="ACTIVE",
                 is_auto_save=True,
@@ -1669,12 +1714,39 @@ def persist_flow_json_and_emit_event(
                     except Exception:
                         _dump = "<unserializable>"
                 logger.debug("Persisting new draft for existing journey %s: %s", existing_journey_id, _dump)
+
+                _ej_id = UUID(str(existing_journey_id))
+                try:
+                    prev_latest = session.exec(
+                        select(JourneyDraft)
+                        .where(JourneyDraft.journey_id == _ej_id)
+                        .where(JourneyDraft.is_latest == True)
+                        .with_for_update()
+                    ).first()
+                    if prev_latest:
+                        prev_latest.is_latest = False
+                        session.add(prev_latest)
+                except Exception:
+                    logger.debug("Failed to demote previous latest draft", exc_info=True)
+
+                try:
+                    next_draft_number = (
+                        session.exec(
+                            select(func.max(JourneyDraft.draft_number))
+                            .where(JourneyDraft.journey_id == _ej_id)
+                        ).one() or 0
+                    ) + 1
+                except Exception:
+                    next_draft_number = 1
+
                 new_draft = JourneyDraft(
-                    journey_id=UUID(str(existing_journey_id)),
+                    journey_id=_ej_id,
                     project_id=project_id,
                     flow_json=flow_to_store,
                     flow_metadata={},
                     execution_payload=execution_payload,
+                    draft_number=next_draft_number,
+                    is_latest=True,
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
@@ -2170,11 +2242,37 @@ def append_or_create_draft(
                 except Exception:
                     merged_to_store = merged_flow
 
+                # Demote current latest draft and compute next draft_number
+                try:
+                    prev_latest = session.exec(
+                        select(JourneyDraft)
+                        .where(JourneyDraft.journey_id == journey_id)
+                        .where(JourneyDraft.is_latest == True)
+                        .with_for_update()
+                    ).first()
+                    if prev_latest:
+                        prev_latest.is_latest = False
+                        session.add(prev_latest)
+                except Exception:
+                    logger.debug("Failed to demote previous latest draft", exc_info=True)
+
+                try:
+                    next_draft_number = (
+                        session.exec(
+                            select(func.max(JourneyDraft.draft_number))
+                            .where(JourneyDraft.journey_id == journey_id)
+                        ).one() or 0
+                    ) + 1
+                except Exception:
+                    next_draft_number = 1
+
                 new_draft = JourneyDraft(
                     journey_id=journey_id,
                     project_id=project_id,
                     flow_json=merged_to_store,
                     flow_metadata=flow_metadata if flow_metadata is not None else {},
+                    draft_number=next_draft_number,
+                    is_latest=True,
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
@@ -2380,11 +2478,36 @@ def append_or_create_draft(
                 except Exception:
                     flow_out_to_store = flow_out
 
+                try:
+                    prev_latest = session.exec(
+                        select(JourneyDraft)
+                        .where(JourneyDraft.journey_id == _jid)
+                        .where(JourneyDraft.is_latest == True)
+                        .with_for_update()
+                    ).first()
+                    if prev_latest:
+                        prev_latest.is_latest = False
+                        session.add(prev_latest)
+                except Exception:
+                    logger.debug("Failed to demote previous latest draft", exc_info=True)
+
+                try:
+                    next_draft_number = (
+                        session.exec(
+                            select(func.max(JourneyDraft.draft_number))
+                            .where(JourneyDraft.journey_id == _jid)
+                        ).one() or 0
+                    ) + 1
+                except Exception:
+                    next_draft_number = 1
+
                 new_draft = JourneyDraft(
                     journey_id=UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id,
                     project_id=project_id,
                     flow_json=flow_out_to_store,
                     flow_metadata=flow_metadata if flow_metadata is not None else {},
+                    draft_number=next_draft_number,
+                    is_latest=True,
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
@@ -2472,6 +2595,8 @@ def append_or_create_draft(
                 project_id=project_id,
                 flow_json=new_flow_to_store,
                 flow_metadata=flow_metadata if flow_metadata is not None else {},
+                draft_number=1,
+                is_latest=True,
                 version=1,
                 status="ACTIVE",
                 is_auto_save=True,

@@ -648,6 +648,22 @@ class JourneyDraft(SQLModel, table=True):
             server_default=text("now()")
         )
     )
+    draft_number: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
+    is_latest: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    created_by: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    created_at: Optional[datetime] = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True, server_default=text("now()")),
+    )
 
     journey: Optional["Journey"] = Relationship(back_populates="drafts")
 
@@ -671,9 +687,10 @@ class JourneyVersion(SQLModel, table=True):
             nullable=False
         )
     )
-    draft_id: uuid.UUID = Field(
+    draft_id: Optional[uuid.UUID] = Field(
+        default=None,
         sa_column=Column(
-            ForeignKey("journey_draft.draft_id", ondelete="CASCADE"),
+            ForeignKey("journey_draft.draft_id", ondelete="RESTRICT"),
             nullable=True
         )
     )    
@@ -700,6 +717,28 @@ class JourneyVersion(SQLModel, table=True):
             TIMESTAMP,
             server_default=text("now()")
         )
+    )
+    label: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    execution_payload: dict = Field(
+        sa_column=Column(
+            JSONB,
+            nullable=False,
+            server_default=text("'{}'::jsonb"),
+        )
+    )
+    anchor_sequence: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
+    anchor_message_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("conversation_history.message_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
     )
     journey: Optional["Journey"] = Relationship(back_populates="versions")
 
@@ -732,6 +771,33 @@ class JourneyStepExecution(SQLModel, table=True):
     step_metadata: Optional[dict] = Field(
         default=None,
         sa_column=Column("metadata", JSONB, nullable=True),
+    )
+
+
+class JourneyActiveVersion(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_active_version"
+
+    journey_id: uuid.UUID = Field(
+        sa_column=Column(
+            ForeignKey("journey.journey_id", ondelete="CASCADE"),
+            primary_key=True,
+            nullable=False,
+        )
+    )
+    version_id: uuid.UUID = Field(
+        sa_column=Column(
+            ForeignKey("journey_version.journey_version_id"),
+            nullable=False,
+        )
+    )
+    anchor_sequence: int = Field(
+        sa_column=Column(Integer, nullable=False)
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
     )
 
 
@@ -872,7 +938,18 @@ class ConversationHistory(SQLModel, table=True):
     deleted_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True))
-    )    
+    )
+    sequence_number: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
+    restored_from_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
 
     chat: Optional["ChatSession"] = Relationship(back_populates="messages")
     visualizations: List["Visualization"] = Relationship(back_populates="message")
