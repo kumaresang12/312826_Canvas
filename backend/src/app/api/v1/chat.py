@@ -26,6 +26,7 @@ from app.services.chat_service import (
     get_chat_session_by_id,
     get_archived_chat_session_by_id,
     get_conversation_history,
+    get_journey_for_chat,
     reorder_user_document_then_chat_message,
     list_chat_sessions_for_user,
     list_archived_chat_sessions_for_user,
@@ -38,7 +39,10 @@ from app.services.chat_service import (
     _log_project_context_message,
     _format_message_with_project_context,
 )
-from app.helpers.conversation_helpers import get_conversation_history_with_raw_content
+from app.helpers.conversation_helpers import (
+    get_active_version_for_journey,
+    get_conversation_history_with_raw_content,
+)
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.project_context_service import get_chat_history_boundary
 from app.services.project_authorization_service import (
@@ -870,6 +874,20 @@ async def stream_chat_handler(
                 else f"Here is the document for reference. {doc_context_block}"
             )
 
+        # Resolve active version context so user message and assistant messages
+        # are tagged with restored_from_version_id (enables version-scoped history).
+        _chat_version_id: UUID | None = None
+        _chat_journey_id: UUID | None = None
+        try:
+            _jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
+            if _jid is not None:
+                _chat_journey_id = _jid
+                _active_ver = get_active_version_for_journey(_jid)
+                if _active_ver is not None:
+                    _chat_version_id = _active_ver.version_id
+        except Exception:
+            logger.debug("Failed to resolve version context for chat %s", chat_id, exc_info=True)
+
         # Log user message to conversation history
         user_message_id = log_conversation_message(
             chat_id=chat_id,
@@ -881,9 +899,11 @@ async def stream_chat_handler(
             role="User",
             message_type="chat_message",
             ask_mode=ask_mode,
+            restored_from_version_id=_chat_version_id,
         )
 
         # Stream from Integration Hub and log assistant response
+        _draft_update_context = {"journey_id": str(_chat_journey_id)} if _chat_journey_id else None
         return StreamingResponse(
             stream_and_log_chat_completion(
                 message=message_to_send,
@@ -897,6 +917,7 @@ async def stream_chat_handler(
                 user_message_id=user_message_id,
                 documents=chat_documents or None,
                 generate_title=generate_title,
+                draft_update_context=_draft_update_context,
             ),
             media_type="text/event-stream",
         )
