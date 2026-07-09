@@ -970,12 +970,14 @@ async def api_create_journey_version(
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         draft_id = request.draft_id if request else None
+        label = request.label if request else None
 
         version = create_journey_version_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
             draft_id=str(draft_id) if draft_id else None,
+            label=label,
         )
 
         # Fire seed summary generation as a background task — non-blocking

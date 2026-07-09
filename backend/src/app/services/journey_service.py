@@ -1283,6 +1283,7 @@ def create_journey_version_for_user(
     tenant_id: str,
     user_id: str,
     draft_id: str | None = None,
+    label: str | None = None,
 ) -> dict:
     """Create a JourneyVersion from a draft snapshot."""
     try:
@@ -1370,6 +1371,7 @@ def create_journey_version_for_user(
                 anchor_message_id=anchor_message_id,
                 parent_version_id=parent_version_id,
                 created_by=created_by,
+                label=label,
             )
 
             session.add(journey_version)
