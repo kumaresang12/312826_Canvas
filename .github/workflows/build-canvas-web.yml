@@ -7,19 +7,15 @@ on:
       - dev
       - 'feat/RIAI-9999-Sprint14-BODM-clone' # TEMP - for BODM testing
     tags: ['v*']
-    paths:
-      - 'web/**'
-      - 'web/library/**'
-      - '!**.md'
-      - '!docs/**'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
   pull_request:
     branches: [main, dev]
-    paths:
-      - 'web/**'
-      - 'web/library/**'
-      - '!**.md'
-      - '!docs/**'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
   workflow_dispatch:
     inputs:
