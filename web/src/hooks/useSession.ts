@@ -3390,6 +3390,8 @@ export const useSession = (
   // Inject welcome message for template sessions on every open.
   // locationState carries it on first open; sessionStorage carries it on reopen.
   // _welcomeShownThisLoad prevents double-fire within a single mount; cleared on unmount so reopen shows it again.
+  // NOTE: Removed session?.messages from dependency array to prevent re-running when new messages arrive.
+  // The Set check alone is sufficient to prevent duplicates within a single mount.
   useEffect(() => {
     const chatId = session?.sessionId;
     if (status !== "ready" || !chatId) return;
@@ -3402,15 +3404,11 @@ export const useSession = (
     }
     if (!welcomeMessage) return;
 
-    // Don't re-add if the welcome message is already the last message in the chat.
-    const lastMsg = session?.messages?.at(-1);
-    if (lastMsg?.role === "assistant" && lastMsg?.content?.trim() === welcomeMessage.trim()) return;
-
     try { sessionStorage.setItem(`welcome_msg_${chatId}`, welcomeMessage); } catch {}
     _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
     return () => { _welcomeShownThisLoad.delete(chatId); };
-  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, session?.messages, addAssistantMessageOnly]);
+  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, addAssistantMessageOnly]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {

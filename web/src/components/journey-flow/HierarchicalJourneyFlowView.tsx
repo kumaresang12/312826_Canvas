@@ -3600,13 +3600,22 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
       }
     };
     
-    fetchBusinessContextOptions();
-    
+    // Only fetch if modal is open and we don't already have data
+    if (isOpen && (!businessContextOptions || Object.values(businessContextOptions).every(arr => arr.length === 0))) {
+      fetchBusinessContextOptions();
+    }
+  }, [isOpen, businessContextOptions]);
+
+  // Separate effect for escape handler to avoid re-running fetch
+  useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
+    
+    if (isOpen) {
+      window.addEventListener("keydown", onEscape);
+      return () => window.removeEventListener("keydown", onEscape);
+    }
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
