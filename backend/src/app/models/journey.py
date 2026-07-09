@@ -50,6 +50,8 @@ class JourneyDraftResponse(BaseModel):
     locked_by: str | None = None
     lock_expires_at: datetime | None = None
     updated_at: datetime
+    draft_number: int | None = None
+    is_latest: bool = False
 
 class JourneyUpdateDraftRequest(BaseModel):
     flow_json: dict[str, Any] | None = None
@@ -92,7 +94,7 @@ class JourneyVersionCreateRequest(BaseModel):
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
-    draft_id: UUID
+    draft_id: UUID | None = None
     version_number: int
     execution_payload: dict[str, Any]
     snapshot_json: dict[str, Any]
