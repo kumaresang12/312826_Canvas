@@ -36,7 +36,7 @@ spec:
     - http:
         paths:
           - path: /riai/canvas-web(/|$)(.*)
-            pathType: Prefix
+            pathType: ImplementationSpecific
             backend:
               service:
                 name: canvas-web
