@@ -648,16 +648,39 @@ import asyncio
 import logging
 import os
 import time
+from urllib.parse import urlparse
 
 import httpx
 
 logger = logging.getLogger(__name__)
 
 _GUARDRAIL_ENABLED = os.environ.get("GUARDRAIL_ENABLED", "false").lower() == "true"
-_GUARDRAIL_URL = os.environ.get("GUARDRAIL_URL", "")
-_GUARDRAIL_TOKEN_URL = os.environ.get("GUARDRAIL_TOKEN_URL", "")
-_GUARDRAIL_CLIENT_ID = os.environ.get("GUARDRAIL_CLIENT_ID", "")
-_GUARDRAIL_CLIENT_SECRET = os.environ.get("GUARDRAIL_CLIENT_SECRET", "")
+
+# Keycloak base vars — used as fallback when GUARDRAIL_* overrides are not set.
+_KEYCLOAK_URL = os.environ.get("KEYCLOAK_URL", "").rstrip("/")
+_KEYCLOAK_REALM = os.environ.get("KEYCLOAK_REALM", "")
+_KEYCLOAK_CLIENT_ID = os.environ.get("KEYCLOAK_CLIENT_ID", "")
+_KEYCLOAK_CLIENT_SECRET = os.environ.get("KEYCLOAK_CLIENT_SECRET", "")
+
+# Guardrail auth: explicit override vars take priority over Keycloak defaults.
+_GUARDRAIL_CLIENT_ID = os.environ.get("GUARDRAIL_CLIENT_ID") or _KEYCLOAK_CLIENT_ID
+_GUARDRAIL_CLIENT_SECRET = os.environ.get("GUARDRAIL_CLIENT_SECRET") or _KEYCLOAK_CLIENT_SECRET
+
+# Token URL: GUARDRAIL_TOKEN_URL override wins; derived from Keycloak vars as fallback.
+_derived_token_url = (
+    f"{_KEYCLOAK_URL}/realms/{_KEYCLOAK_REALM}/protocol/openid-connect/token"
+    if _KEYCLOAK_URL and _KEYCLOAK_REALM else ""
+)
+_GUARDRAIL_TOKEN_URL = os.environ.get("GUARDRAIL_TOKEN_URL") or _derived_token_url
+
+# Guardrail URL: GUARDRAIL_URL override wins; derived by stripping the path from KEYCLOAK_URL
+# (e.g. /keycloak) and appending /riai/guardrails/v1/check/prompt.
+_parsed_kc = urlparse(_KEYCLOAK_URL)
+_derived_guardrail_url = (
+    f"{_parsed_kc.scheme}://{_parsed_kc.netloc}/riai/guardrails/v1/check/prompt"
+    if _parsed_kc.netloc else ""
+)
+_GUARDRAIL_URL = os.environ.get("GUARDRAIL_URL") or _derived_guardrail_url
 
 _TOKEN_CACHE: dict = {"token": None, "expires_at": 0.0}
 _TOKEN_LOCK = asyncio.Lock()
@@ -1319,11 +1342,19 @@ agent_graph = build_graph()'''
 
     guardrail_env = (
         f"GUARDRAIL_ENABLED={'true' if settings.guardrail_enabled else 'false'}\n"
-        f"GUARDRAIL_URL={settings.guardrail_url or ''}\n"
-        f"GUARDRAIL_TOKEN_URL={settings.guardrail_token_url or ''}\n"
-        f"GUARDRAIL_CLIENT_ID={settings.guardrail_client_id or ''}\n"
-        f"GUARDRAIL_CLIENT_SECRET={settings.guardrail_client_secret or ''}\n"
+        f"KEYCLOAK_URL={settings.keycloak_url or ''}\n"
+        f"KEYCLOAK_REALM={settings.keycloak_realm or ''}\n"
+        f"KEYCLOAK_CLIENT_ID={settings.keycloak_client_id or ''}\n"
+        f"KEYCLOAK_CLIENT_SECRET={settings.keycloak_client_secret or ''}\n"
     )
+    if settings.guardrail_url:
+        guardrail_env += f"GUARDRAIL_URL={settings.guardrail_url}\n"
+    if settings.guardrail_token_url:
+        guardrail_env += f"GUARDRAIL_TOKEN_URL={settings.guardrail_token_url}\n"
+    if settings.guardrail_client_id:
+        guardrail_env += f"GUARDRAIL_CLIENT_ID={settings.guardrail_client_id}\n"
+    if settings.guardrail_client_secret:
+        guardrail_env += f"GUARDRAIL_CLIENT_SECRET={settings.guardrail_client_secret}\n"
     env_content = (
         "# LiteLLM Configuration\n"
         f"LLM_PROXY_URL={settings.llm_proxy_url or ''}\n"
@@ -1677,11 +1708,19 @@ agent_graph = build_graph()'''
 
     guardrail_env = (
         f"GUARDRAIL_ENABLED={'true' if settings.guardrail_enabled else 'false'}\n"
-        f"GUARDRAIL_URL={settings.guardrail_url or ''}\n"
-        f"GUARDRAIL_TOKEN_URL={settings.guardrail_token_url or ''}\n"
-        f"GUARDRAIL_CLIENT_ID={settings.guardrail_client_id or ''}\n"
-        f"GUARDRAIL_CLIENT_SECRET={settings.guardrail_client_secret or ''}\n"
+        f"KEYCLOAK_URL={settings.keycloak_url or ''}\n"
+        f"KEYCLOAK_REALM={settings.keycloak_realm or ''}\n"
+        f"KEYCLOAK_CLIENT_ID={settings.keycloak_client_id or ''}\n"
+        f"KEYCLOAK_CLIENT_SECRET={settings.keycloak_client_secret or ''}\n"
     )
+    if settings.guardrail_url:
+        guardrail_env += f"GUARDRAIL_URL={settings.guardrail_url}\n"
+    if settings.guardrail_token_url:
+        guardrail_env += f"GUARDRAIL_TOKEN_URL={settings.guardrail_token_url}\n"
+    if settings.guardrail_client_id:
+        guardrail_env += f"GUARDRAIL_CLIENT_ID={settings.guardrail_client_id}\n"
+    if settings.guardrail_client_secret:
+        guardrail_env += f"GUARDRAIL_CLIENT_SECRET={settings.guardrail_client_secret}\n"
     env_content = (
         f"LLM_PROXY_URL={settings.llm_proxy_url or 'http://localhost:4000'}\n"
         f"LLM_PROXY_API_KEY={settings.llm_proxy_api_key or ''}\n"
