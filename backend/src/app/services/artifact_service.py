@@ -495,12 +495,16 @@ class ArtifactService:
                 ).first()
                 if not chat or not chat.project_id:
                     return []
-                contexts = session.exec(
-                    select(ProjectContext).where(ProjectContext.project_id == chat.project_id)
+                # Select only the presigned_urls column to avoid loading large JSONB
+                # attachments/metadata fields that are not needed here.
+                presigned_url_rows = session.exec(
+                    select(ProjectContext.presigned_urls).where(
+                        ProjectContext.project_id == chat.project_id
+                    )
                 ).all()
             urls: list[str] = []
-            for ctx in contexts:
-                urls.extend(ctx.presigned_urls or [])
+            for row_urls in presigned_url_rows:
+                urls.extend(row_urls or [])
             return urls
         except Exception:
             logger.exception(
