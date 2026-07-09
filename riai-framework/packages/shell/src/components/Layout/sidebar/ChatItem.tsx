@@ -69,7 +69,7 @@ export const ChatItem: React.FC<ChatItemProps> = ({
     // Share (always disabled for now — feature not yet implemented)
     { label: 'Share', onClick: () => {}, disabled: true },
     // Delete
-    ...(onDelete ? [{ label: 'Delete', onClick: () => void onDelete(chat.chat_id), muted: true }] : []),
+    ...(onDelete ? [{ label: 'Delete', onClick: () => void onDelete(chat.chat_id) }] : []),
   ];
 
   const label = renaming ? (

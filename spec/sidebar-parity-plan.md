@@ -39,9 +39,9 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 | Remove from Favorites | ✅ | ✅ (toggles label) | ✅ Done |
 | Rename chat (inline) | ✅ | ✅ `ChatItem` | ✅ Done |
 | Share (disabled) | ✅ Shown disabled | ✅ Shown disabled | ✅ Done |
-| Delete chat | ✅ | ✅ (muted style) | ✅ Done |
+| Delete chat | ✅ | ✅ | ✅ Done |
 | Context menu (⋯ button) | ✅ | ✅ | ✅ Done |
-| Active state highlight | ✅ | ⏳ Need to verify | ⏳ TODO |
+| Active state highlight | ❌ Not in old web | N/A | N/A |
 | Navigate to chat | ✅ | ✅ | ✅ Done |
 
 ### Project Item Features
@@ -51,8 +51,8 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 | Expand/collapse nested chats | ✅ | ✅ `ProjectsSection` | ✅ Done |
 | Rename project | ✅ | ✅ | ✅ Done |
 | Archive project | ✅ | ✅ | ✅ Done |
-| Add to favorites | ✅ | ⏳ Need to verify | ⏳ TODO |
-| Create new chat in project | ✅ | ⏳ Need to verify | ⏳ TODO |
+| Add to favorites | ✅ | ✅ | ✅ Done |
+| Create new chat in project | ✅ | ✅ | ✅ Done |
 
 ### Archived Section Features
 
@@ -68,7 +68,7 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 |---------|-------------|-------------|--------|
 | Collapse/expand sidebar | ✅ | ✅ | ✅ Done |
 | Persist collapsed state | ✅ localStorage | ✅ `storageKey` prop | ✅ Done |
-| Scroll fades (top/bottom) | ✅ | ⏳ Need to verify | ⏳ TODO |
+| Scroll fades (top/bottom) | ✅ | ⏳ | ⏳ DEFERRED — needs design approval |
 | Loading skeletons | ✅ | ✅ | ✅ Done |
 | Error states | ✅ | ✅ "Failed to fetch" | ✅ Done |
 | Tab label updates on rename | ✅ | ❌ Disconnected | ⏳ DEFERRED |
