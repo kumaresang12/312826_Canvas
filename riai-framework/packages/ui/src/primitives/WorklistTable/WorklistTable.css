@@ -1,0 +1,350 @@
+/* WorklistTable — Figma node 18428:269218 (AI-Reinvention-UIUX)
+ *
+ * Tokens from Figma:
+ *   --wt-border:        #dfe7e8
+ *   --wt-text-heading:  #1b203c
+ *   --wt-text-body:     #1d163d
+ *   --wt-text-muted:    #75787a
+ *   --wt-row-active-bg: rgba(245, 248, 248, 0.60)
+ *
+ * Table column widths (Figma): Client 240 / Project 324 / Steps 280 /
+ *   Task 159 / Status 163 / Actions 116  (total 1282px)
+ */
+
+/* ── Root ────────────────────────────────────────────────────────────────── */
+
+.worklist-table {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 64px;
+  width: 100%;
+  font-family: Inter, sans-serif;
+  box-sizing: border-box;
+}
+
+/* ── Header (title + subtitle) ───────────────────────────────────────────── */
+
+.worklist-table__header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.worklist-table__title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 32px;
+  color: #1b203c;
+}
+
+.worklist-table__subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #75787a;
+}
+
+/* ── Filter toolbar ──────────────────────────────────────────────────────── */
+
+.wt-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 44px;
+}
+
+.wt-toolbar__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  height: 44px;
+  padding: 0 13px;
+  background: #fff;
+  border: 1px solid #dfe7e8;
+  border-radius: 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.wt-toolbar__search-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: #75787a;
+}
+
+.wt-toolbar__search-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  color: #1b203c;
+  background: transparent;
+}
+
+.wt-toolbar__search-input::placeholder {
+  color: #75787a;
+  opacity: 0.5;
+}
+
+/* remove native search-cancel button */
+.wt-toolbar__search-input::-webkit-search-cancel-button { display: none; }
+
+.wt-toolbar__buttons {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.wt-toolbar__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #dfe7e8;
+  border-radius: 6px;
+  color: #1b203c;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.wt-toolbar__btn:hover {
+  background-color: rgba(70, 175, 184, 0.06);
+  border-color: #46afb8;
+}
+
+.wt-toolbar__btn:focus-visible {
+  outline: 2px solid #46afb8;
+  outline-offset: 2px;
+}
+
+/* ── Table scroll wrapper ────────────────────────────────────────────────── */
+
+.worklist-table__scroll {
+  width: 100%;
+  overflow-x: auto;
+  background: #fff;
+}
+
+/* ── Table ───────────────────────────────────────────────────────────────── */
+
+.worklist-table__table {
+  width: 100%;
+  min-width: 1282px;
+  border-collapse: collapse;
+  border: 1px solid #dfe7e8;
+  border-radius: 8px;
+  overflow: hidden;
+  table-layout: fixed;
+}
+
+/* Column widths — matches Figma layout */
+.worklist-table__table colgroup col:nth-child(1) { width: 240px; }
+.worklist-table__table colgroup col:nth-child(2) { width: 324px; }
+.worklist-table__table colgroup col:nth-child(3) { width: 280px; }
+.worklist-table__table colgroup col:nth-child(4) { width: 159px; }
+.worklist-table__table colgroup col:nth-child(5) { width: 163px; }
+.worklist-table__table colgroup col:nth-child(6) { width: 116px; }
+
+/* ── Header cells ────────────────────────────────────────────────────────── */
+
+.worklist-table__th {
+  height: 56px;
+  padding: 16px 20px;
+  background: #fff;
+  border-bottom: 1px solid #dfe7e8;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1b203c;
+  text-align: left;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.worklist-table__th:first-child { border-radius: 8px 0 0 0; }
+.worklist-table__th:last-child  { border-radius: 0 8px 0 0; }
+
+/* Sort icon sits inline with the heading text */
+.worklist-table__th > span:first-child {
+  margin-right: 12px;
+}
+
+.worklist-table__sort-icon {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+/* ── Body rows ───────────────────────────────────────────────────────────── */
+
+.worklist-table__tr {
+  background: #fff;
+}
+
+/* Every other data row — first data row is the "active" one in Figma */
+.worklist-table__tr--active {
+  background: rgba(245, 248, 248, 0.60);
+}
+
+/* Bottom-left / bottom-right radius on last row */
+.worklist-table__tr:last-child .worklist-table__td:first-child { border-radius: 0 0 0 8px; }
+.worklist-table__tr:last-child .worklist-table__td:last-child  { border-radius: 0 0 8px 0; }
+
+/* ── Body cells ──────────────────────────────────────────────────────────── */
+
+.worklist-table__td {
+  height: 56px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #dfe7e8;
+  font-size: 14px;
+  font-weight: 400;
+  color: #1d163d;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
+.worklist-table__tr:last-child .worklist-table__td {
+  border-bottom: none;
+}
+
+.worklist-table__td--bold {
+  font-weight: 500;
+  color: #1d163d;
+}
+
+.worklist-table__td--muted {
+  color: #75787a;
+}
+
+/* ── Task cell (dot + label) ─────────────────────────────────────────────── */
+
+.worklist-table__task {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.worklist-table__dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+/* ── Status badges ───────────────────────────────────────────────────────── */
+
+.wt-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+/* Awaiting Input — amber */
+.wt-badge--awaiting {
+  background: #f8f1e3;
+  color: #b28121;
+}
+
+/* Completed — teal */
+.wt-badge--completed {
+  background: rgba(70, 175, 184, 0.10);
+  color: #46afb8;
+}
+
+/* Mark as Completed — outlined */
+.wt-badge--action {
+  border: 1px solid #dfe7e8;
+  background: transparent;
+  color: #75787a;
+}
+
+/* ── Actions cell ────────────────────────────────────────────────────────── */
+
+.worklist-table__td--actions {
+  padding: 12px 20px;
+}
+
+.worklist-table__td--actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Dots-menu button */
+.worklist-table__icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid #dfe7e8;
+  border-radius: 6px;
+  color: #75787a;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 150ms ease, border-color 150ms ease;
+  flex-shrink: 0;
+}
+
+.worklist-table__icon-btn:hover {
+  background-color: rgba(70, 175, 184, 0.06);
+  border-color: #46afb8;
+}
+
+.worklist-table__icon-btn:focus-visible {
+  outline: 2px solid #46afb8;
+  outline-offset: 2px;
+}
+
+/* Gradient navigate button (active row only) — Figma gradient */
+.worklist-table__nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 8px;
+  background-image: linear-gradient(
+    160deg,
+    rgb(100, 196, 188) 0%,
+    rgb(100, 180, 147) 35%,
+    rgb(204, 179, 102) 75%,
+    rgb(192, 149, 89)  100%
+  );
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: opacity 150ms ease;
+  flex-shrink: 0;
+}
+
+.worklist-table__nav-btn:hover  { opacity: 0.88; }
+.worklist-table__nav-btn:focus-visible {
+  outline: 2px solid #46afb8;
+  outline-offset: 2px;
+}

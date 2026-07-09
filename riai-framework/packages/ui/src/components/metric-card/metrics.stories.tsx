@@ -100,10 +100,9 @@ export const Grid: Story = {
         change="100%"
       />
       <PromptCard
-        showHeader
-        headerLabel="CALs / Sales"
         titlePrefix="Identifies stalled accounts and "
         titleEmphasis="recommends growth plays"
+        titleSuffix=" for your key accounts"
       />
     </div>
   ),
@@ -113,10 +112,9 @@ export const PromptCardMenu: Story = {
   name: "Prompt Card",
   render: () => (
     <PromptCard
-      showHeader
-      headerLabel=""
-      titlePrefix="Summarizes campaign performance and "
-      titleEmphasis="suggests next best actions"
+      titlePrefix="Identify the "
+      titleEmphasis="next best move"
+      titleSuffix=" for your client and account"
     />
   ),
 };
