@@ -72,6 +72,97 @@ A consumer PR raised before its Canvas dependency is merged cannot be meaningful
 
 ---
 
+## Building Components from Figma
+
+Read this before translating any Figma design into code. The design token system is complete — your job is to map Figma values to existing CSS variables, not invent new ones.
+
+### One Figma component → one React component with variant props
+
+Multiple Figma design variants (e.g. "Card — compact", "Card — marketplace", "Card — job listing") are **props on a single component**, not separate files. Before writing any code, read the Figma layer structure to identify what varies between the designs — those become the component's prop API.
+
+**Do this:**
+```tsx
+<Card variant="marketplace" badge="HR" title="…" actions={<InstallButton />} />
+<Card variant="job" showHeader title="…" location="Melbourne, AU" />
+```
+
+**Not this:** `CardMarketplace.tsx`, `CardJob.tsx`, `CardJobWithHeader.tsx` — separate files for design variants is always wrong.
+
+---
+
+### Check the generated CSS before writing any style
+
+Every colour, spacing, radius, gradient, and typography value you see in Figma is already a CSS custom property in `@riai/canvas-ui`. The files live in:
+
+```
+riai-framework/packages/ui/src/styles/generated/
+├── semantic-light.css   ← all colour tokens (text, bg, border, fg)
+├── gradients.css        ← every gradient — check here before writing linear-gradient(…)
+├── spacing.css          ← spacing scale --spacing-1 … --spacing-24
+├── radius.css           ← --radius-xs … --radius-full
+└── typography.css       ← --text-xs … --text-xl, line-heights, font-weights
+```
+
+**The rule: zero new CSS custom properties in a component file.** If you find yourself writing `--card-border-color: #e5e7eb`, stop. That value is `var(--color-border-primary)`.
+
+---
+
+### Token translation
+
+| What you see in Figma | Use this CSS var |
+|---|---|
+| Card / surface background | `var(--color-bg-primary)` |
+| Card border | `var(--color-border-primary)` |
+| Corner radius | `var(--radius-lg)` or `var(--radius-xl)` (check `radius.css`) |
+| Padding inside card | `var(--spacing-4)` (16px) / `var(--spacing-5)` (20px) |
+| Gap between elements | `var(--spacing-2)` … `var(--spacing-4)` |
+| Primary body text | `var(--color-text-primary)` |
+| Secondary / description text | `var(--color-text-secondary)` |
+| Muted / meta / label text | `var(--color-text-tertiary)` |
+| Brand link or CTA text | `var(--color-text-brand-primary)` |
+| Warning / star rating icon | `var(--color-fg-warning-primary)` |
+| Brand icon colour | `var(--color-fg-brand-primary)` |
+| Font size | `var(--text-sm)` etc. — Tailwind v4: always pair with `var(--text-sm--line-height)` |
+| Semibold font weight | `var(--font-weight-semibold)` — this is numeric `600`, not a string |
+
+Use **semantic tokens** (from `semantic-light.css`), not primitives like `var(--color-neutral-900)`. Semantics remap automatically on theme/mode switch; primitives don't.
+
+---
+
+### Gradients
+
+Gradient names follow three patterns — look up the right one visually in `gradients.css`:
+
+| Pattern | Example | When to use |
+|---|---|---|
+| `--gradient-linear-NN` | `--gradient-linear-01` (teal → gold) | Fixed decorative gradients. 01–91 available. |
+| `--gradient-brand-{a}-{b}` | `--gradient-brand-600-500` | Brand ramps — respond to client theme switching. |
+| `--gradient-neutral-{a}-{b}` | `--gradient-neutral-900-700` | Neutral ramps. |
+
+**Gradient borders** use the CSS padding-box trick — no custom variable needed:
+
+```css
+/* applies a gradient stroke without a box-shadow hack */
+background:
+  var(--color-bg-primary) padding-box,
+  var(--gradient-linear-01) border-box;
+border: 1px solid transparent;
+border-radius: var(--radius-xl);
+```
+
+**Gradient icon fills** use `background-clip: text` or an SVG `<defs>` gradient referencing the CSS var via a fill style — don't inline hex values.
+
+---
+
+### If a style genuinely isn't in the token system
+
+1. Search `semantic-light.css` for the concept, not the hex. Semantic tokens are named after their role (`--color-button-primary-bg`), not their colour.
+2. Run `pnpm figma:sync` — the token may exist in Figma but not yet pulled.
+3. If it's truly missing, raise it with the design system owner before adding anything. The gap belongs in Figma first; `figma:sync` then pulls it into the generated CSS.
+4. Never add a one-off CSS custom property to a component file to paper over a missing token.
+
+---
+
 ## Detailed Docs
 
 | Topic | Document |

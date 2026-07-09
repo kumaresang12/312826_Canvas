@@ -2221,6 +2221,18 @@ async def stream_execute_steps(
     except Exception:
         logger.debug("Failed to fetch presigned_urls for chat_id=%s", chat_id)
 
+    try:
+        project_context_urls = await loop.run_in_executor(
+            None,
+            functools.partial(ArtifactService.get_project_context_presigned_urls_for_chat, chat_id),
+        )
+        presigned_urls.extend(project_context_urls)
+    except Exception:
+        logger.debug("Failed to fetch project_context presigned_urls for chat_id=%s", chat_id)
+
+    # Preserve order while removing duplicates to keep payload size bounded.
+    presigned_urls = list(dict.fromkeys(presigned_urls))
+
     # --- Fetch latest conversation summary string ---
     conversation_summary_str = ""
     try:
