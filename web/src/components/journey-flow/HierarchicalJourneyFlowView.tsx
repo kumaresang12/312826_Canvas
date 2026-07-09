@@ -69,6 +69,7 @@ import {
   postHitlResponse,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
+import { emitAssistantThinkingStart, emitAssistantThinkingStop } from "../../events/chatEvents";
 
 import JourneyElapsedTimer from "./JourneyElapsedTimer";
 import JourneyFlowEmptyState from "./JourneyFlowEmptyState";
@@ -4198,10 +4199,20 @@ const HierarchicalJourneyFlowView: React.FC<
   // completes, so it can't distinguish "running" from "finished".
   const [liveExecutionState, setLiveExecutionState] = useState<
     "idle" | "running" | "done"
-  >("idle");
+  >(
+    typeof journeyStatus === "string" && (
+      journeyStatus.trim() === "execution_started" ||
+      journeyStatus.trim() === "execution_paused"
+    ) ? "running" : "idle"
+  );
   // Track if Plan Approved event is received in this session
   const [isPlanApprovedInSession, setIsPlanApprovedInSession] = useState(false);
-  const [isExecutingRun, setIsExecutingRun] = useState(false);
+  const [isExecutingRun, setIsExecutingRun] = useState(
+    typeof journeyStatus === "string" && (
+      journeyStatus.trim() === "execution_started" ||
+      journeyStatus.trim() === "execution_paused"
+    ),
+  );
   // True when journey is paused (journey_run_paused received). Cleared on journey_run_resumed or new run.
   // Initialized from journeyStatus prop so the "Resume" button shows immediately on hydration
   // without waiting for the async reconnect hook to dispatch synthetic events.
@@ -5358,6 +5369,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
     try {
       setIsExecutingRun(true);
+      emitAssistantThinkingStart(chatSessionId, { toolName: "run-journey" });
 
       // Enable the Deliverables tab the moment Run is clicked. Canvas.tsx
       // listens for `llm-system-event` and flips `journeyRunStarted` to
@@ -5495,6 +5507,7 @@ const HierarchicalJourneyFlowView: React.FC<
         variant: "error",
       });
     } finally {
+      emitAssistantThinkingStop(chatSessionId, { toolName: "run-journey" });
       setIsExecutingRun(false);
       setIsExecutionPaused(false);
       setIsPausePending(false);
@@ -5636,6 +5649,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
       try {
         setIsExecutingRun(true);
+        emitAssistantThinkingStart(chatSessionId, { toolName: "run-journey" });
         const response = await authFetch(
           `${API_BASE_URL}/v1/journeys/execute/step`,
           {
@@ -5742,6 +5756,7 @@ const HierarchicalJourneyFlowView: React.FC<
           variant: "error",
         });
       } finally {
+        emitAssistantThinkingStop(chatSessionId, { toolName: "run-journey" });
         setIsExecutingRun(false);
         setIsExecutionPaused(false);
         setIsPausePending(false);

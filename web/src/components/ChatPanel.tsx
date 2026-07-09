@@ -992,10 +992,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
   }, [handleConversationTitleDetected, chatSessionId]);
 
+  // Track which chatSessionIds currently have an active thinking operation.
+  // Keyed outside React state so tab-switches don't wipe it — lets us restore
+  // the loader when the user navigates back to a tab whose run is still in flight.
+  const activeThinkingChatIdsRef = useRef<Set<string>>(new Set());
+
   // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
     const start = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
+      // Always track the session, even if it's not the currently active tab.
+      if (detail?.chatSessionId) {
+        activeThinkingChatIdsRef.current.add(detail.chatSessionId);
+      }
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
       const docExportTool = resolveDocExportTool(detail?.toolName);
       setIsThinkingFromTools(true);
@@ -1006,6 +1015,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
     const stop = (event: Event) => {
       const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
+      // Always clear the session, even if it's not the currently active tab.
+      if (detail?.chatSessionId) {
+        activeThinkingChatIdsRef.current.delete(detail.chatSessionId);
+      }
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
       setIsThinkingFromTools(false);
       setIsDocExportThinking(false);
@@ -1061,6 +1074,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       const evName = d.event as string | undefined;
       const evStatus = d.eventStatus as string | undefined;
+
+      // Journey started — switch spinner label to "Executing..."
+      if (evName === "journey_run_started" || evStatus === "journey_run_started") {
+        lastExecutingLabelRef.current = "Executing...";
+        setThinkingLoaderText("Executing...");
+        return;
+      }
 
       // Journey paused — switch spinner label to "Paused..."
       if (evName === "journey_run_paused" || evStatus === "journey_run_paused") {
@@ -1177,12 +1197,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (
       prevActiveStreamsRef.current === 0 &&
       activeStreamsProp > 0 &&
-      !isDocExportThinking
+      !isDocExportThinking &&
+      !isThinkingFromTools
     ) {
       setThinkingLoaderText("Thinking...");
     }
     prevActiveStreamsRef.current = activeStreamsProp;
-  }, [activeStreamsProp, isDocExportThinking]);
+  }, [activeStreamsProp, isDocExportThinking, isThinkingFromTools]);
 
   useEffect(() => {
     if (activeStreamsProp === 0 && !isThinkingFromTools) {
@@ -1191,9 +1212,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [activeStreamsProp, isThinkingFromTools]);
 
   useEffect(() => {
-    setThinkingLoaderText("Thinking...");
+    // Restore the thinking loader if this session's run is still in flight
+    // (user switched away and back while execution was ongoing).
+    const isStillThinking =
+      !!chatSessionId && activeThinkingChatIdsRef.current.has(chatSessionId);
+    setIsThinkingFromTools(isStillThinking);
+    setIsDocExportThinking(false);
     setIsJourneyExecutionPaused(false);
-    lastExecutingLabelRef.current = "Executing...";
+    if (isStillThinking) {
+      setThinkingLoaderText("Executing...");
+    } else {
+      setThinkingLoaderText("Thinking...");
+      lastExecutingLabelRef.current = "Executing...";
+    }
   }, [chatSessionId]);
 
   // Fix 3: reset version panel when switching tabs
