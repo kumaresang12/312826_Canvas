@@ -996,6 +996,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // Keyed outside React state so tab-switches don't wipe it — lets us restore
   // the loader when the user navigates back to a tab whose run is still in flight.
   const activeThinkingChatIdsRef = useRef<Set<string>>(new Set());
+  // Persist tool metadata per chatSessionId so tab-switch restoration can recover
+  // the right loader label (doc export vs journey execution vs generic tool).
+  const activeThinkingChatMetaRef = useRef<Map<string, { toolName?: string }>>(new Map());
 
   // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
@@ -1004,6 +1007,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       // Always track the session, even if it's not the currently active tab.
       if (detail?.chatSessionId) {
         activeThinkingChatIdsRef.current.add(detail.chatSessionId);
+        // Store tool metadata for accurate label restoration on tab switch.
+        activeThinkingChatMetaRef.current.set(detail.chatSessionId, { toolName: detail?.toolName });
       }
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
       const docExportTool = resolveDocExportTool(detail?.toolName);
@@ -1018,6 +1023,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       // Always clear the session, even if it's not the currently active tab.
       if (detail?.chatSessionId) {
         activeThinkingChatIdsRef.current.delete(detail.chatSessionId);
+        // Clear stored tool metadata so stale data doesn't affect future tab-switch restores.
+        activeThinkingChatMetaRef.current.delete(detail.chatSessionId);
       }
       if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
       setIsThinkingFromTools(false);
@@ -1217,11 +1224,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const isStillThinking =
       !!chatSessionId && activeThinkingChatIdsRef.current.has(chatSessionId);
     setIsThinkingFromTools(isStillThinking);
-    setIsDocExportThinking(false);
     setIsJourneyExecutionPaused(false);
     if (isStillThinking) {
-      setThinkingLoaderText("Executing...");
+      // Restore tool-specific label/state from persisted metadata instead of guessing.
+      const meta = chatSessionId
+        ? activeThinkingChatMetaRef.current.get(chatSessionId)
+        : undefined;
+      const docExportTool = resolveDocExportTool(meta?.toolName);
+      setIsDocExportThinking(docExportTool != null);
+      if (docExportTool) {
+        setThinkingLoaderText(getDocExportThinkingText(meta?.toolName));
+      } else {
+        setThinkingLoaderText("Executing...");
+      }
     } else {
+      setIsDocExportThinking(false);
       setThinkingLoaderText("Thinking...");
       lastExecutingLabelRef.current = "Executing...";
     }

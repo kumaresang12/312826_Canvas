@@ -69,6 +69,9 @@ import {
   postHitlResponse,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
+// TODO: migrate to construct-ui/packages/legacy/ — web/ is frozen for new behaviour.
+// These assistant-thinking imports introduce execution-label logic that should live in the
+// supported codepath once HierarchicalJourneyFlowView is ported to construct-ui.
 import { emitAssistantThinkingStart, emitAssistantThinkingStop } from "../../events/chatEvents";
 
 import JourneyElapsedTimer from "./JourneyElapsedTimer";
