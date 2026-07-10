@@ -1,15 +1,23 @@
+import json
 import logging
 import re
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.db.engine import engine
-from app.db.models import ConversationHistory, Tenant, User
+from app.db.models import (
+    ChatSession,
+    ConversationHistory,
+    JourneyChatSession,
+    JourneyTemplate,
+    Tenant,
+    User,
+)
 
 # ---------------------------------------------------------------------------
 # Regex helpers for IH HTML-comment stripping
@@ -24,6 +32,25 @@ _WORKFLOW_ID_COMMENT_RE = re.compile(
 _NON_REPLAY_TYPES = {"workflow_id", "execution_payload", "conversation_summary"}
 
 logger = logging.getLogger(__name__)
+
+
+def _format_workflow_id_comment(value: str) -> str:
+    workflow_id = value.strip()
+    return f"<!-- workflow_id: `{workflow_id}` -->" if workflow_id else ""
+
+
+def _format_execution_payload_comment(value: str) -> str:
+    payload = value.strip()
+    if not payload:
+        return ""
+
+    try:
+        parsed_payload = json.loads(payload)
+        payload = json.dumps(parsed_payload, ensure_ascii=False)
+    except Exception:
+        pass
+
+    return f"<!-- EXECUTION_PAYLOAD ```json\n{payload}\n``` -->"
 
 
 def ensure_tenant_and_user(session: Session, tenant_id: str, user_id: str) -> None:
@@ -457,6 +484,57 @@ def strip_ih_comments_from_messages(messages: list[dict]) -> list[dict]:
     return result
 
 
+def _is_template_chat(chat_id: str, tenant_id: str) -> bool:
+    try:
+        chat_uuid = UUID(chat_id)
+    except Exception:
+        return False
+
+    try:
+        with Session(engine) as session:
+            chat_type = session.exec(
+                select(ChatSession.type)
+                .where(ChatSession.chat_id == chat_uuid)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.is_deleted == False)
+                .limit(1)
+            ).first()
+
+            if str(chat_type or "").strip().lower() == "template-noedit":
+                return True
+
+            journey_id = session.exec(
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_uuid)
+                .limit(1)
+            ).first()
+
+            if journey_id is None:
+                return False
+
+            template_match = session.exec(
+                select(JourneyTemplate.template_id)
+                .where(
+                    or_(
+                        JourneyTemplate.new_journey_id == journey_id,
+                        JourneyTemplate.source_journey_id == journey_id,
+                    )
+                )
+                .where(JourneyTemplate.is_archived == False)
+                .limit(1)
+            ).first()
+
+            return template_match is not None
+    except Exception:
+        logger.debug(
+            "Could not determine template chat state for chat=%s tenant=%s",
+            chat_id,
+            tenant_id,
+            exc_info=True,
+        )
+        return False
+
+
 # ---------------------------------------------------------------------------
 # Dialogue-count helpers
 # ---------------------------------------------------------------------------
@@ -601,7 +679,11 @@ def _get_last_assistant_content(chat_id: str, tenant_id: str, user_id: str) -> s
 # IH state (workflow_id / execution_payload) helpers
 # ---------------------------------------------------------------------------
 
-def get_latest_ih_state(chat_id: str, tenant_id: str, user_id: str) -> dict:
+def get_latest_ih_state(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
     """Fetch the latest ``workflow_id`` and ``execution_payload`` rows from DB.
 
     Returns a dict with keys:
@@ -627,12 +709,61 @@ def get_latest_ih_state(chat_id: str, tenant_id: str, user_id: str) -> dict:
                 )
                 row = session.exec(stmt).first()
                 if row:
-                    result[result_key] = row.raw_content or row.content
+                    raw_or_content = (row.raw_content or row.content or "").strip()
+                    if not raw_or_content:
+                        continue
+
+                    if type_val == "workflow_id":
+                        if "<!--" in raw_or_content and "workflow_id" in raw_or_content.lower():
+                            result[result_key] = raw_or_content
+                        else:
+                            result[result_key] = _format_workflow_id_comment(raw_or_content)
+                    elif type_val == "execution_payload":
+                        if "<!--" in raw_or_content and "execution_payload" in raw_or_content.lower():
+                            result[result_key] = raw_or_content
+                        else:
+                            result[result_key] = raw_or_content
+                    else:
+                        result[result_key] = raw_or_content
     except Exception as exc:
         logger.error(
             "Error fetching latest IH state for chat %s: %s", chat_id, exc, exc_info=True
         )
     return result
+
+
+def _get_latest_journey_json_content(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> str | None:
+    try:
+        with Session(engine) as session:
+            stmt = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.user_id == user_id)
+                .where(ConversationHistory.type == "journey_json")
+                .where(ConversationHistory.role == "assistant")
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .order_by(desc(ConversationHistory.created_at))
+                .limit(1)
+            )
+            row = session.exec(stmt).first()
+            if not row:
+                return None
+
+            content = (row.content or "").strip()
+            return content or None
+    except Exception as exc:
+        logger.error(
+            "Error fetching latest journey_json content for chat %s: %s",
+            chat_id,
+            exc,
+            exc_info=True,
+        )
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -751,6 +882,8 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     summary_row = get_latest_summary_message(chat_id_str, tenant_id, user_id)
 
+    is_template_chat = _is_template_chat(chat_id_str, tenant_id)
+
     def _records_to_replay_messages(records: list[dict]) -> list[dict]:
         mapped = strip_ih_comments_from_messages([
             {
@@ -762,6 +895,9 @@ async def build_ih_payload_context_with_summary(
                 ),
             }
             for m in records
+            if not (
+                is_template_chat and (m.get("type") or "").lower() == "journey_json"
+            )
         ])
         mapped = [m for m in mapped if (m.get("content") or "").strip()]
         return prune_latest_project_context_replay(mapped, message)
@@ -786,7 +922,11 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     # 3. Fetch latest workflow_id + execution_payload (raw IH comment strings)
     # ------------------------------------------------------------------
-    ih_state = get_latest_ih_state(chat_id_str, tenant_id, user_id)
+    ih_state = get_latest_ih_state(
+        chat_id_str,
+        tenant_id,
+        user_id,
+    )
 
     # ------------------------------------------------------------------
     # 4. Assemble final messages array
@@ -810,6 +950,14 @@ async def build_ih_payload_context_with_summary(
         ih_comment_parts.append(ih_state["workflow_id_raw"])
     if ih_state.get("execution_payload_raw"):
         ih_comment_parts.append(ih_state["execution_payload_raw"])
+    if is_template_chat:
+        journey_json_content = _get_latest_journey_json_content(
+            chat_id_str,
+            tenant_id,
+            user_id,
+        )
+        if journey_json_content:
+            ih_comment_parts.append(journey_json_content)
     if ih_comment_parts:
         messages.append({"role": "assistant", "content": "\n\n".join(ih_comment_parts)})
 

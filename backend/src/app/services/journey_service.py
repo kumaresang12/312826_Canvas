@@ -2607,6 +2607,7 @@ def get_journey_template_for_user(
     vp_level: list[str] | None = None,
     description: str | None = None,
     creator_id: str | None = None,
+    requester_user_id: str | None = None,
 ) -> dict:
     """Retrieve paginated JourneyTemplates with optional filtering.
 
@@ -2620,6 +2621,7 @@ def get_journey_template_for_user(
         cxo_level: Buyer persona cxo_level filter (OR within the category)
         vp_level: Buyer persona vp_level filter (OR within the category)
         description: Case-insensitive substring search on template_description
+        requester_user_id: Authenticated JWT user id used to resolve role-specific chat_id
 
     Returns:
         Paginated response dict with items, pagination metadata, and applied filters.
@@ -2754,24 +2756,61 @@ def get_journey_template_for_user(
             template_result = session.exec(template_statement)
             templates = template_result.all()
 
-            # Resolve chat_id via: new_journey_id → JourneyChatSession → chat_id
-            # Also resolve source_chat_id via: source_journey_id → JourneyChatSession → chat_id
+            # Resolve chat by role-aware user mapping from JWT user id:
+            # if requester matches approver_id -> approver chat, else if matches creator_id -> creator chat.
             new_journey_ids = [
                 t.new_journey_id for t in templates if t.new_journey_id is not None
             ]
             source_journey_ids = [
                 t.source_journey_id for t in templates if t.source_journey_id is not None
             ]
-            all_journey_ids = list(set(
-                [str(j) for j in new_journey_ids] + [str(j) for j in source_journey_ids]
-            ))
-            journey_chat_map: dict = {}
-            if all_journey_ids:
+            all_journey_ids = list(
+                set([str(j) for j in new_journey_ids] + [str(j) for j in source_journey_ids])
+            )
+
+            requester_user = str(requester_user_id) if requester_user_id else None
+
+            requested_role_user_ids: set[str] = set()
+            selected_user_by_template_id: dict[str, str] = {}
+            for template in templates:
+                selected_user: str | None = None
+                approver_user = (
+                    str(template.approver_id).strip()
+                    if template.approver_id is not None
+                    else None
+                )
+                creator_user = (
+                    str(template.creator_id).strip()
+                    if template.creator_id is not None
+                    else None
+                )
+
+                if requester_user and approver_user and requester_user == approver_user:
+                    selected_user = approver_user
+                elif requester_user and creator_user and requester_user == creator_user:
+                    selected_user = creator_user
+
+                if selected_user:
+                    selected_user_by_template_id[str(template.template_id)] = selected_user
+                    requested_role_user_ids.add(selected_user)
+
+            journey_user_chat_map: dict[tuple[str, str], str] = {}
+            if all_journey_ids and requested_role_user_ids:
                 chat_rows = session.exec(
-                    select(JourneyChatSession.journey_id, JourneyChatSession.chat_id)
+                    select(
+                        JourneyChatSession.journey_id,
+                        JourneyChatSession.user_id,
+                        JourneyChatSession.chat_id,
+                    )
                     .where(JourneyChatSession.journey_id.in_(all_journey_ids))
+                    .where(JourneyChatSession.user_id.in_(list(requested_role_user_ids)))
+                    .order_by(desc(JourneyChatSession.created_at))
                 ).all()
-                journey_chat_map = {str(row[0]): str(row[1]) for row in chat_rows}
+
+                for row in chat_rows:
+                    key = (str(row[0]), str(row[1]))
+                    if key not in journey_user_chat_map:
+                        journey_user_chat_map[key] = str(row[2])
 
             items = [
                 {
@@ -2796,12 +2835,28 @@ def get_journey_template_for_user(
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
                     "em_template_id": template.em_template_id,
-                    "chat_id": journey_chat_map.get(str(template.new_journey_id))
-                    if template.new_journey_id
-                    else None,
-                    "source_chat_id": journey_chat_map.get(str(template.source_journey_id))
-                    if template.source_journey_id
-                    else None,
+                    "chat_id": (
+                        journey_user_chat_map.get(
+                            (
+                                str(template.new_journey_id),
+                                selected_user_by_template_id.get(str(template.template_id), ""),
+                            )
+                        )
+                        if template.new_journey_id
+                        and selected_user_by_template_id.get(str(template.template_id))
+                        else None
+                    ),
+                    "source_chat_id": (
+                        journey_user_chat_map.get(
+                            (
+                                str(template.source_journey_id),
+                                selected_user_by_template_id.get(str(template.template_id), ""),
+                            )
+                        )
+                        if template.source_journey_id
+                        and selected_user_by_template_id.get(str(template.template_id))
+                        else None
+                    ),
                 }
                 for template in templates
             ]
