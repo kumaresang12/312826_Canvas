@@ -60,6 +60,42 @@ function legacyAuthShim() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// legacy-navigation-shim — favorites navigation fix
+//
+// The legacy FavoritesPage uses useOpenFavoriteNavigation which navigates to
+// `/playground` with state: { sessionId }. The new shell tab system expects
+// `/playground/${chatId}` with state: { tabLabel }. This shim translates the
+// navigation pattern so favorites work correctly with the new tab bar.
+// ─────────────────────────────────────────────────────────────────────────────
+function legacyNavigationShim() {
+  const webSrc = resolve(repoRoot, "web/src").replace(/\\/g, "/");
+  const shimDir = resolve(__dirname, "packages/legacy/src/shims/navigation");
+  const targets: Array<[string, string]> = [
+    [
+      `${webSrc}/hooks/useOpenFavoriteNavigation`,
+      resolve(shimDir, "useOpenFavoriteNavigation.ts"),
+    ],
+  ];
+  return {
+    name: "legacy-navigation-shim",
+    enforce: "pre" as const,
+    resolveId(source: string, importer: string | undefined) {
+      if (!importer || !/useOpenFavoriteNavigation/.test(source)) return null;
+      let abs: string;
+      if (source.startsWith("@/")) abs = join(webSrc, source.slice(2));
+      else if (source.startsWith(".")) abs = resolve(dirname(importer), source);
+      else if (isAbsolute(source)) abs = source;
+      else return null;
+      const norm = abs.replace(/\\/g, "/").replace(/\.(t|j)sx?$/, "");
+      for (const [needle, shim] of targets) {
+        if (norm === needle) return shim;
+      }
+      return null;
+    },
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Module Federation (MF v1) — temporary bridge for Enterprise Memory
 //
 // Enterprise Memory is deployed independently at /riai/canvas-em-web/ and
@@ -175,6 +211,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       federationPlugin,
       legacyAuthShim(),
+      legacyNavigationShim(),
       react(),
       bundleBuckets(),
     ],

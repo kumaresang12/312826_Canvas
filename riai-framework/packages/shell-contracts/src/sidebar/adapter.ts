@@ -45,4 +45,17 @@ export interface SidebarDataAdapter {
     id: string,
     flag: boolean,
   ): Promise<void>;
+
+  // ── Lifecycle callbacks (optional) ─────────────────────────────────────────
+  /**
+   * Called after a chat is successfully renamed via useSidebarActions.
+   * Products can use this to sync external state (e.g. update tab labels).
+   */
+  onChatRenamed?: (chatId: string, title: string) => void;
+
+  /**
+   * Called after a chat is successfully deleted via useSidebarActions.
+   * Products can use this to sync external state (e.g. close corresponding tab).
+   */
+  onChatDeleted?: (chatId: string) => void;
 }

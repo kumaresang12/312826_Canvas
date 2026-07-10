@@ -117,6 +117,17 @@ export function useTabManager(options: UseTabManagerOptions = {}): UseTabManager
       if (navigationType === 'REPLACE' && prev.activeTabId) {
         const activeTab = prev.tabs.find((t) => t.id === prev.activeTabId);
         if (activeTab && activeTab.path !== path) {
+          // Don't downgrade from a specific path to a generic parent path.
+          // e.g., if tab has /playground/abc123 and REPLACE navigates to /playground,
+          // keep the more specific /playground/abc123 path to preserve tab identity.
+          // JourneyPage does this when it loads — it REPLACEs to /playground while
+          // storing the chat ID in location.state, but we need the ID in the path
+          // for tab matching to work.
+          const isDowngrade = activeTab.path.startsWith(path + '/');
+          if (isDowngrade) {
+            return prev; // Keep existing path, don't update
+          }
+
           const label =
             (location.state as { tabLabel?: string } | null)?.tabLabel ?? pathToLabel(path);
           return {

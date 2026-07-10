@@ -26,6 +26,19 @@ export type { BadgeProps } from "./primitives/badge/badge";
 export { Alert } from "./primitives/alert/alert";
 export type { AlertProps } from "./primitives/alert/alert";
 
+export {
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalTrigger,
+  ConfirmModal,
+} from "./primitives/modal/modal";
+export type {
+  ModalProps,
+  ModalContentProps,
+  ConfirmModalProps,
+} from "./primitives/modal/modal";
+
 // ─── Components — composed building blocks ────────────────────────────────────
 
 export { Avatar } from "./primitives/avatar/avatar";
