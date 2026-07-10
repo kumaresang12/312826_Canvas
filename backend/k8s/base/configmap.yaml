@@ -77,17 +77,17 @@ data:
   # ==========================================================================
   # Integration Hub
   # ==========================================================================
-  IH_URL: "${IH_URL}"
+  IH_URL: "https://dev01.riai-le.accenture.com/riai/integration-hub"
   IH_TENANT_ID: "ihtenant1"
   IH_API_KEY: ""
-  IH_AUDIENCE: "${IH_AUDIENCE}"
+  IH_AUDIENCE: "integration-hub-backend-core"
   # ==========================================================================
   # Enterprise Memory
   # ==========================================================================
   EM_API_URL: "https://k4l8307v-8095.inc1.devtunnels.ms"
   EM_TENANT_ID: "emtenant1"
   EM_API_KEY: ""
-  EM_AUDIENCE: "${EM_AUDIENCE}"
+  EM_AUDIENCE: "enterprise-memory-backend-core"
 
   # ==========================================================================
   # Open Policy Agent (OPA) / security-api BFF
