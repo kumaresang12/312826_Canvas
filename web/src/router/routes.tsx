@@ -17,7 +17,6 @@ const ReviewAndPublish = lazy(() =>
     default: module.ReviewAndPublish,
   }))
 );
-const LoginPage = lazy(() => import('../pages/LoginPage'));
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
 
@@ -102,8 +101,6 @@ export { ROUTE_PATHS };
 export type { RoutePath };
 
 export const routes: RouteObject[] = [
-  { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
-  { path: '/login', element: <LoginPage /> },
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
   { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
@@ -158,17 +155,6 @@ export const routes: RouteObject[] = [
   },
   {
     path: ROUTE_PATHS.PLAYGROUND,
-    element: (
-      <ProtectedRoute>
-        <JourneyPage />
-      </ProtectedRoute>
-    ),
-    handle: {
-      bypassLayout: true,
-    },
-  },
-  {
-    path: `${ROUTE_PATHS.PLAYGROUND}/:chatSessionId`,
     element: (
       <ProtectedRoute>
         <JourneyPage />

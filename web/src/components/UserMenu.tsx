@@ -3,6 +3,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { AiOutlineLogout, AiOutlineSetting } from 'react-icons/ai';
+import reinventionAiIcon from '../icons/reinvention_ai.svg';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { img } from '../utils/assets';
@@ -17,6 +18,7 @@ interface UserMenuProps {
   onClose: () => void;
   onLogout: () => void;
   onSettings: () => void;
+  onAboutReinvention: () => void;
 }
 
 const VIEWPORT_PADDING = 12;
@@ -34,6 +36,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
   onClose,
   onLogout,
   onSettings,
+  onAboutReinvention,
 }) => {
   const { t } = useTranslation('navigation');
   const { user } = useAuth();
@@ -98,11 +101,25 @@ const UserMenu: React.FC<UserMenuProps> = ({
 
   const menuItems = [
     {
+      id: 'about-reinvention',
+      label: 'About Reinvention',
+      icon: (
+        <img
+          src={reinventionAiIcon}
+          alt=""
+          aria-hidden
+          className="h-[var(--font-size-body-lg)] w-[var(--font-size-body-lg)] flex-shrink-0 object-contain"
+        />
+      ),
+      onClick: onAboutReinvention,
+      hasDivider: false,
+    },
+    {
       id: 'settings',
       label: t('userMenu?.settings'),
       icon: <AiOutlineSetting className="text-[var(--font-size-body-lg)] flex-shrink-0" />,
       onClick: onSettings,
-      hasDivider: true,
+      hasDivider: false,
     },
     {
       id: 'logout',

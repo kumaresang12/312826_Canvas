@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import {
   MICRO_FRONTEND_LOADERS,
   getMicroFrontendApp,
-  getMicroFrontendDevRemoteEntryUrl,
 } from './registry';
 import type { MicroFrontendId } from './registry';
 
@@ -62,7 +61,6 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
   const { t } = useTranslation('navigation');
   const app = getMicroFrontendApp(appId);
   const tabTitle = t(app.tabTitleKey);
-  const remoteEntryUrl = getMicroFrontendDevRemoteEntryUrl(app);
   const [retryKey, setRetryKey] = useState(0);
 
   const RemoteComponent = useMemo(() => lazy(MICRO_FRONTEND_LOADERS[appId]), [appId, retryKey]);
@@ -70,8 +68,8 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
   return (
     <RemoteErrorBoundary
       title={tabTitle}
-      remoteEntryUrl={remoteEntryUrl}
-      packagePath={app.dev.packagePath}
+      remoteEntryUrl={app.remoteEntry}
+      packagePath={app.packagePath}
       onRetry={() => setRetryKey((k) => k + 1)}
       key={retryKey}
     >

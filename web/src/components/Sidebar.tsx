@@ -20,7 +20,9 @@ import {
   useDeleteChatSession,
   useDeleteProject,
   useGetArchiveProjects,
+  useGetChatSessionById,
   useGetFavorites,
+  useLeaveStepCollaborator,
   useListChatSessions,
   useRenameChatSession,
   useUpdateProject,
@@ -42,6 +44,7 @@ import { ROUTE_PATHS } from "../router/paths";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useFavoritesStore } from "../stores/useFavoritesStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -232,6 +235,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     chatId: string;
     chatTitle?: string | null;
   } | null>(null);
+  const [isLeavingCollabChat, setIsLeavingCollabChat] = useState(false);
   const [isDeletingChat, setIsDeletingChat] = useState(false);
   const projectRenameRef = useRef(projectRename);
   const projectRenameInputRef = useRef<HTMLInputElement>(null);
@@ -247,12 +251,19 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCreatingProjectSession, setIsCreatingProjectSession] =
     useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects, refreshProjects, removeProject, updateProjectName, createdByMeProjectIds } =
-    useProjects();
+  const {
+    projects,
+    refreshProjects,
+    removeProject,
+    updateProjectName,
+    createdByMeProjectIds,
+    editableProjectIds,
+  } = useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const getArchiveProjects = useGetArchiveProjects();
   const listChatSessions = useListChatSessions();
+  const getChatSessionById = useGetChatSessionById();
   const renameChatSession = useRenameChatSession();
   const sessionListRefreshTrigger = useTabContentStore(
     (state) => state.sessionListRefreshTrigger,
@@ -275,6 +286,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     (s) => s.setInviteResponseToast,
   );
   const deleteChatSession = useDeleteChatSession();
+  const leaveStepCollaborator = useLeaveStepCollaborator();
   const archiveProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
   const {
@@ -446,18 +458,28 @@ const Sidebar: React.FC<SidebarProps> = ({
               sessionId?: string;
             }
           | null) ?? null;
-      const pathSessionId = pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`)
-        ? pathname.slice(`${ROUTE_PATHS.PLAYGROUND}/`.length).split("/")[0]
-        : undefined;
+      const pathSessionId = useCanvasSessionStore.getState().chatId ?? undefined;
       const activeSessionId = currentState?.sessionId ?? pathSessionId;
 
-      if (activeSessionId === chatDeleteTarget.chatId) {
-        // Leave the deleted chat route immediately (avoids error boundary),
-        // then send user home after the toast has been visible briefly.
-        navigate(ROUTE_PATHS.PLAYGROUND, { replace: true });
-        setTimeout(() => {
-          navigate(ROUTE_PATHS.HOME, { replace: true });
-        }, 1200);
+      // Remove from persisted tabs store (keeps storage consistent when Canvas
+      // is not mounted; when mounted, Canvas re-syncs this from docTabs anyway).
+      useCanvasSessionStore.getState().removePersistedTab(`chat:${chatDeleteTarget.chatId}`);
+
+      // Canvas is the single source of truth for tab removal + fallback selection.
+      // It listens for this event, removes the tab, switches to the previous tab,
+      // or navigates home when it was the last tab. The Sidebar must NOT navigate
+      // here — doing so races with Canvas and causes an infinite update loop.
+      window.dispatchEvent(
+        new CustomEvent("canvas-chat-session-deleted", {
+          detail: { chatSessionId: chatDeleteTarget.chatId },
+        }),
+      );
+
+      // Safety net: if the deleted chat is the active route session but Canvas is
+      // NOT mounted to handle it (e.g. an unexpected state), fall back to home.
+      const isCanvasMounted = pathname === ROUTE_PATHS.PLAYGROUND;
+      if (activeSessionId === chatDeleteTarget.chatId && !isCanvasMounted) {
+        navigate(ROUTE_PATHS.HOME, { replace: true });
       }
     } catch (err) {
       console.error("Failed to delete chat", err);
@@ -655,18 +677,19 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   }, [pathname]);
 
-  const menuItems = useMemo(
-    () => [
-      { id: "NewChat", label: t("nav?.newChat"), iconSrc: img("star.svg") },
-      { id: "Dashboard", label: t("nav?.dashboard"), iconSrc: img("home.svg") },
-      { id: "Worklist", label: t("nav?.worklist"), iconSrc: img("clipboard.svg") },
-      { id: "Marketplace", label: t("nav?.marketplace"), iconSrc: img("grid.svg") },
-      { id: "Projects", label: t("nav?.projects"), iconSrc: projectsIcon },
-      { id: "Agents", label: t("nav?.agents"), iconSrc: agentNavIcon },
-      { id: "Favorites", label: t("nav?.favorites"), iconSrc: bookmarkIcon },
-    ],
-    [t],
-  );
+  const menuItems = [
+    { id: "NewChat", label: "New chat", iconSrc: img("star.svg") },
+    { id: "Dashboard", label: "Dashboard", iconSrc: img("home.svg") },
+    // { id: "Worklist", label: "Worklist", iconSrc: img("clipboard.svg") },
+    // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
+    // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
+    // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
+    { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
+    { id: "Projects", label: "Projects", iconSrc: projectsIcon },
+    { id: "Agents", label: "Agents", iconSrc: agentNavIcon },
+    { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
+    //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
+  ];
 
   const handleToggle = () => {
     const newCollapsedState = !isCollapsed;
@@ -893,14 +916,16 @@ const Sidebar: React.FC<SidebarProps> = ({
       return;
     }
 
-    const projectConfigMode = projectId ? "view" : "save";
-    const shouldOpenProjectConfiguration = !projectId;
+    // If opening an existing project, navigate to its detail page — no new session needed.
+    if (projectId) {
+      handleOpenProject(projectId);
+      return;
+    }
 
+    // Creating a new project: create a fresh session and open project config panel.
     setIsCreatingProjectSession(true);
     try {
-      const created = await createChatSession(
-        projectId ? { project_id: projectId } : undefined
-      );
+      const created = await createChatSession(undefined);
       const chatId = created.chat_id;
 
       if (!chatId) {
@@ -912,16 +937,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         state: {
           sessionId: chatId,
           chatInitiator: "journey-page",
-          ...(shouldOpenProjectConfiguration
-            ? {
-                openProjectConfiguration: true,
-                projectConfigMode,
-              }
-            : {}),
-          // Add this only for create-new (no existing projectId):
-          ...(projectId
-            ? { projectId, project_id: projectId }
-            : { initialMessage: "Hello" }),
+          openProjectConfiguration: true,
+          projectConfigMode: "save",
+          initialMessage: "Hello",
+          projectCreationTriggeredBy: "sidebar_create_project",
         },
       });
     } catch (error) {
@@ -943,7 +962,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     setActiveItem(itemId);
 
     if (itemId === "NewChat") {
-      if (location.pathname !== ROUTE_PATHS.HOME) {
+      if (isCanvasShellRoute) {
+        // On playground — create a draft tab (same as the + button) without navigating away.
+        window.dispatchEvent(new CustomEvent("new-draft-chat-tab"));
+      } else if (location.pathname !== ROUTE_PATHS.HOME) {
         navigate(ROUTE_PATHS.HOME);
       }
       return;
@@ -1007,6 +1029,14 @@ const Sidebar: React.FC<SidebarProps> = ({
           __openDashboardIntent?: boolean;
         }
       ).__openDashboardIntent = true;
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent("open-dashboard", {
+            detail: { tabId: `dashboard-${Date.now()}` },
+          }),
+        );
+      }
 
       navigate(ROUTE_PATHS.PLAYGROUND, {
         replace: isOnPlayground,
@@ -1304,6 +1334,20 @@ const Sidebar: React.FC<SidebarProps> = ({
     sidebarContextMenu?.kind !== "project" ||
     createdByMeProjectIds.has(sidebarContextMenu.projectId);
 
+  // Rename requires `project.metadata.edit` (owner OR editor). Members must
+  // see the row disabled. Mirrors OPA `role_permissions` in
+  // 312826_OPA/opa/policies/authz/v1/access/canvas_project.rego — keeping the UI
+  // in sync avoids a 403 round-trip after the user clicks through.
+  const isContextMenuProjectEditable =
+    sidebarContextMenu?.kind !== "project" ||
+    editableProjectIds.has(sidebarContextMenu.projectId);
+
+  const isContextMenuCollabChat =
+    sidebarContextMenu?.kind === "chat" &&
+    visibleCollabChats.some(
+      (chat) => chat.chat_id === sidebarContextMenu.chatId,
+    );
+
   // Restore is owner-only: check team_members role for archived projects.
   const isArchivedContextMenuProjectOwner = (() => {
     if (!archivedProjectContextMenu) return true;
@@ -1312,7 +1356,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
     return (
       project?.team_members?.some(
-        (m) => m.id === user?.id && m.role === 'Sub Journey Owner',
+        (m) =>
+          m.id === user?.id &&
+          typeof m.role === 'string' &&
+          m.role.trim().toLowerCase() === 'owner',
       ) ?? false
     );
   })();
@@ -1493,6 +1540,112 @@ const Sidebar: React.FC<SidebarProps> = ({
     setSidebarContextMenu(null);
     void handleOpenProjectPanel(projectId);
   }, [handleOpenProjectPanel, isCreatingProjectSession, sidebarContextMenu]);
+
+  const handleLeaveCollabChat = useCallback(async () => {
+    if (
+      !sidebarContextMenu ||
+      sidebarContextMenu.kind !== "chat" ||
+      isLeavingCollabChat
+    ) {
+      return;
+    }
+
+    const chatId = sidebarContextMenu.chatId;
+    const chat = recentChats.find((item) => item.chat_id === chatId);
+    if (!chat || chat.type !== "collab-chat") {
+      setSidebarContextMenu(null);
+      return;
+    }
+
+    const resolveLeaveTarget = (
+      collaboration: ChatSessionData["collaboration"],
+    ) =>
+      (collaboration ?? []).find(
+        (entry) => entry.collab_id?.trim() && entry.step_id?.trim(),
+      );
+
+    let leaveTarget = resolveLeaveTarget(chat.collaboration);
+
+    setIsLeavingCollabChat(true);
+    try {
+      if (!leaveTarget?.step_id || !leaveTarget.collab_id) {
+        const chatDetails = await getChatSessionById(chatId);
+        leaveTarget = resolveLeaveTarget(chatDetails.collaboration);
+      }
+
+      if (!leaveTarget?.step_id || !leaveTarget.collab_id) {
+        showToast({
+          title: "Couldn't leave collaboration",
+          message: "Collaboration details are missing for this chat.",
+          variant: "error",
+        });
+        setSidebarContextMenu(null);
+        return;
+      }
+
+      const response = await leaveStepCollaborator(
+        leaveTarget.step_id,
+        leaveTarget.collab_id,
+      );
+
+      setRecentChats((prev) =>
+        prev.filter((item) => item.chat_id !== chatId),
+      );
+      setSidebarContextMenu(null);
+
+      showToast({
+        title: "Left collaboration",
+        message:
+          response.message?.trim() || "You have left this collab chat.",
+        variant: "success",
+      });
+
+      const currentState =
+        (location.state as
+          | {
+              sessionId?: string;
+            }
+          | null) ?? null;
+      const pathSessionId = useCanvasSessionStore.getState().chatId ?? undefined;
+      const activeSessionId = currentState?.sessionId ?? pathSessionId;
+
+      useCanvasSessionStore.getState().removePersistedTab(`chat:${chatId}`);
+
+      window.dispatchEvent(
+        new CustomEvent("canvas-chat-session-deleted", {
+          detail: { chatSessionId: chatId },
+        }),
+      );
+
+      const isCanvasMounted = pathname === ROUTE_PATHS.PLAYGROUND;
+      if (activeSessionId === chatId && !isCanvasMounted) {
+        navigate(ROUTE_PATHS.HOME, { replace: true });
+      }
+    } catch (error) {
+      console.error("Failed to leave collab chat", error);
+      const detail =
+        error instanceof Error && error.message.trim() !== ""
+          ? error.message
+          : "Something went wrong. Please try again.";
+      showToast({
+        title: "Couldn't leave collaboration",
+        message: detail,
+        variant: "error",
+      });
+    } finally {
+      setIsLeavingCollabChat(false);
+    }
+  }, [
+    getChatSessionById,
+    isLeavingCollabChat,
+    leaveStepCollaborator,
+    location.state,
+    navigate,
+    pathname,
+    recentChats,
+    sidebarContextMenu,
+    showToast,
+  ]);
 
   const toggleProjectExpanded = (projectId: string) => {
     setExpandedProjectIds((prev) => ({
@@ -2069,7 +2222,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                       type="button"
                       className="group/start-chat grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-[var(--spacing-2xs)] min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
                       onClick={() => {
-                        if (location.pathname !== ROUTE_PATHS.HOME) {
+                        if (isCanvasShellRoute) {
+                          // On playground — create a draft tab (same as the + button).
+                          window.dispatchEvent(new CustomEvent("new-draft-chat-tab"));
+                        } else if (location.pathname !== ROUTE_PATHS.HOME) {
                           navigate(ROUTE_PATHS.HOME);
                         }
                         setActiveItem("NewChat");
@@ -2778,8 +2934,24 @@ const Sidebar: React.FC<SidebarProps> = ({
             </button>
             {(
               [
-                { id: "rename" as const, labelKey: "actions?.rename" },
-                { id: "share" as const, labelKey: "actions?.share", muted: true, disabled: true },
+                {
+                  label: "Rename",
+                  disabled:
+                    sidebarContextMenu.kind === "project" &&
+                    !isContextMenuProjectEditable,
+                  muted:
+                    sidebarContextMenu.kind === "project" &&
+                    !isContextMenuProjectEditable,
+                },
+                { label: "Share", muted: true, disabled: true },
+                ...(isContextMenuCollabChat
+                  ? [
+                      {
+                        label: "Leave",
+                        disabled: isLeavingCollabChat,
+                      },
+                    ]
+                  : []),
                 {
                   id: (sidebarContextMenu.kind === "project"
                     ? "archive"
@@ -2809,9 +2981,71 @@ const Sidebar: React.FC<SidebarProps> = ({
                     : "sidebar-context-menu__item"
                 }
                 disabled={disabled}
-                onClick={() => handleSidebarContextAction(id)}
+                onClick={() => {
+                  if (
+                    label === "Rename" &&
+                    sidebarContextMenu.kind === "chat"
+                  ) {
+                    const { chatId, chatTitle, source } = sidebarContextMenu;
+                    setSidebarContextMenu(null);
+                    setChatRename({
+                      chatId,
+                      draft: chatTitle,
+                      originalTitle: chatTitle,
+                      source,
+                    });
+                    return;
+                  }
+                  if (
+                    label === "Rename" &&
+                    sidebarContextMenu.kind === "project"
+                  ) {
+                    if (!isContextMenuProjectEditable) {
+                      // Defense in depth — the row is also `disabled`, but
+                      // bail explicitly so a stale click can't sneak past.
+                      return;
+                    }
+                    const { projectId, projectName } = sidebarContextMenu;
+                    setSidebarContextMenu(null);
+                    setProjectRename({
+                      projectId,
+                      draft: projectName,
+                      originalName: projectName,
+                    });
+                    return;
+                  }
+                  if (
+                    label === "Archive" &&
+                    sidebarContextMenu.kind === "project"
+                  ) {
+                    const { projectId, projectName } = sidebarContextMenu;
+                    setSidebarContextMenu(null);
+                    requestProjectArchiveConfirmation({
+                      projectId,
+                      projectName,
+                    });
+                    return;
+                  }
+                  if (
+                    label === "Delete" &&
+                    sidebarContextMenu.kind === "chat"
+                  ) {
+                    const { chatId, chatTitle } = sidebarContextMenu;
+                    setSidebarContextMenu(null);
+                    requestChatDeleteConfirmation({ chatId, chatTitle });
+                    return;
+                  }
+                  if (
+                    label === "Leave" &&
+                    sidebarContextMenu.kind === "chat"
+                  ) {
+                    void handleLeaveCollabChat();
+                    return;
+                  }
+                  setSidebarContextMenu(null);
+                }}
               >
-                {t(labelKey)}
+                {label === "Leave" && isLeavingCollabChat ? "Leaving..." : label}
               </button>
             ))}
           </div>,

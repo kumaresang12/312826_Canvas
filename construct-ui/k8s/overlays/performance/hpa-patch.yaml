@@ -1,0 +1,8 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: construct-ui
+  namespace: canvas
+spec:
+  minReplicas: 4
+  maxReplicas: 6

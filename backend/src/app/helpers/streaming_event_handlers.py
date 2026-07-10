@@ -1,18 +1,25 @@
 import json
 import logging
-import uuid
-import re
 import os
+import re
+import uuid
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Dict, List, Tuple, cast
+from typing import Any, AsyncGenerator, AsyncIterable, AsyncIterator, Dict, List, Tuple, cast
 from urllib.parse import quote
 from uuid import UUID
-from app.helpers.journey_helpers import normalize_flow_indexing, patch_draft_flow_metadata, persist_flow_json_and_emit_event
+
 from app.helpers.canvas_intent import (
     derive_quick_actions,
     has_structure_markers,
     split_markdown_table,
 )
+from app.helpers.conversation_helpers import log_conversation_message
+from app.helpers.journey_helpers import (
+    normalize_flow_indexing,
+    patch_draft_flow_metadata,
+    persist_flow_json_and_emit_event,
+)
+from app.helpers.tool_response_handlers import handle_tool_response
 from app.services.canvas_ui_service import (
     build_canvas_view_ui,
     build_quick_actions,
@@ -20,10 +27,7 @@ from app.services.canvas_ui_service import (
     classify_and_build_canvas_ui,
     generate_quick_actions_via_llm,
 )
-from app.helpers.streaming_helpers import assign_step_icon
-from app.helpers.tool_response_handlers import handle_tool_response
-from app.services.hitl_service import register_request, attach_workflow_id_to_pending
-from app.helpers.conversation_helpers import log_conversation_message
+from app.services.hitl_service import attach_workflow_id_to_pending, register_request
 from app.services.hitl_ui_service import generate_hitl_mcp_ui
 
 logger = logging.getLogger(__name__)
@@ -69,8 +73,11 @@ async def _is_project_save_intent_llm(user_question: str) -> bool:
                     "role": "system",
                     "content": (
                         "You are a binary classifier. "
-                        "Reply with exactly YES if the user wants to save, create the current chat/conversation as a project. "
-                        "Reply with exactly NO otherwise."
+                        "Reply with exactly YES only if the user is explicitly and unambiguously asking to save or create a project from this chat/conversation "
+                        "(e.g. 'save this as a project', 'create a project from this', 'I want to save this project', 'turn this into a project', "
+                        "'create a project', 'create project', 'save as project', 'make a project'). "
+                        "Reply with exactly NO for generic or ambiguous words like 'create' alone, vague requests, questions about other topics, "
+                        "or anything not specifically about creating or saving a project."
                     ),
                 },
                 {"role": "user", "content": user_question},
@@ -386,7 +393,8 @@ def _persist_journey_execution_status(
         chat_id = _to_uuid(context.get("chat_id"))
         if chat_id is None:
             return None
-        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id)
+        execution_source = context.get("execution_source")
+        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id, execution_source=execution_source)
         if persisted_journey_id:
             try:
                 state["journey_building_journey_id"] = str(persisted_journey_id)
@@ -405,32 +413,40 @@ def _persist_step_execution_status(
     context: Dict,
     status: str,
     metadata_patch: Dict[str, Any] | None = None,
-) -> UUID | None:
+) -> Tuple[str | None, str | None]:
+    """Persist step execution status and return (step_uuid, step_title) from the matched draft step."""
     update_fn = context.get("update_journey_step_status")
     if not callable(update_fn):
-        return None
+        return None, None
 
     step_identifier = _extract_step_identifier(event_type, event_data)
     if step_identifier is None:
         logger.debug("Could not resolve step identifier for status=%s event=%s", status, event_type)
-        return None
+        return None, None
 
     try:
         journey_id = _extract_journey_id_from_state_or_event(state, event_data)
         chat_id = _to_uuid(context.get("chat_id"))
-        if chat_id is None:
-            return None
+        # Allow the lookup to proceed with just a journey_id (reconnect path where
+        # chat_id cannot be resolved from JourneyChatSession, but journey_id is
+        # always available from stream_state["journey_building_journey_id"]).
+        if chat_id is None and journey_id is None:
+            return None, None
         result = update_fn(
             chat_id=chat_id,
             step_identifier=step_identifier,
             status=status,
             journey_id=journey_id,
         )
-        # Back-compat: old callers may return UUID | None.
-        if isinstance(result, tuple):
-            persisted_journey_id, step_uuid = result
+        # update_journey_step_status returns (journey_id, step_uuid, step_title)
+        persisted_journey_id = None
+        step_uuid = None
+        step_title = None
+        if isinstance(result, tuple) and len(result) >= 3:
+            persisted_journey_id, step_uuid, step_title = result[0], result[1], result[2]
         else:
-            persisted_journey_id, step_uuid = result, None
+            # fallback: old callers returning just journey_id
+            persisted_journey_id = result
 
         if persisted_journey_id:
             try:
@@ -441,12 +457,16 @@ def _persist_step_execution_status(
             if step_uuid is not None:
                 try:
                     from app.services.journey_service import record_step_execution
+                    journey_uuid = _to_uuid(persisted_journey_id)
+                    step_uuid_obj = _to_uuid(step_uuid)
+                    if journey_uuid is None or step_uuid_obj is None:
+                        return step_uuid, step_title
                     now = datetime.now(timezone.utc)
                     started_at = now if status == "started" else None
                     ended_at = now if status in {"completed", "failed", "skipped"} else None
                     record_step_execution(
-                        journey_id=persisted_journey_id,
-                        step_uuid=step_uuid,
+                        journey_id=journey_uuid,
+                        step_uuid=step_uuid_obj,
                         status=status,
                         started_at=started_at,
                         ended_at=ended_at,
@@ -457,14 +477,103 @@ def _persist_step_execution_status(
                         "record_step_execution failed for journey=%s step=%s status=%s",
                         persisted_journey_id, step_uuid, status,
                     )
-        return persisted_journey_id
+        return step_uuid, step_title
     except Exception:
         logger.exception(
             "Failed to persist step status=%s for step_identifier=%s",
             status,
             step_identifier,
         )
-        return None
+        return None, None
+
+
+def _resolve_step_uuid_and_title(
+    step_identifier: str | int | None,
+    state: Dict,
+) -> Tuple[str | None, str | None]:
+    """Resolve step_uuid and step_title from journey_building_flow.
+    
+    Returns (step_uuid, step_title) tuple with None values if not found.
+    """
+    step_uuid = None
+    step_title = None
+    
+    if step_identifier is None:
+        logger.debug("_resolve_step_uuid_and_title: step_identifier is None, step_uuid=%s, step_title=%s", step_uuid, step_title)
+        return step_uuid, step_title
+    
+    try:
+        flow = state.get("journey_building_flow") or {}
+        steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
+        
+        if not steps:
+            logger.debug(
+                "_resolve_step_uuid_and_title: journey_building_flow has no steps "
+                "(flow=%s, has_flow=%s)",
+                "present" if flow else "missing",
+                bool(state.get("journey_building_flow"))
+            )
+            return step_uuid, step_title
+        
+        # Extract numeric portion from step_identifier (e.g., "Step: 1" -> "1")
+        numeric_id = _to_int(step_identifier)
+        if numeric_id is None:
+            # Try regex extraction if not directly convertible
+            m = re.search(r"(\d+)", str(step_identifier))
+            if m:
+                numeric_id = int(m.group(1))
+        
+        logger.debug(
+            "_resolve_step_uuid_and_title: looking for step_identifier=%s numeric_id=%s in %d steps",
+            step_identifier,
+            numeric_id,
+            len(steps)
+        )
+        
+        for idx, s in enumerate(steps):
+            if not isinstance(s, dict):
+                continue
+            
+            # Try matching by numeric stepIndex/order first (most reliable)
+            try:
+                s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+                if numeric_id is not None and s_index is not None and numeric_id == s_index:
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    logger.debug(
+                        "_resolve_step_uuid_and_title: matched by numeric index (step %d): uuid=%s title=%s",
+                        idx,
+                        step_uuid,
+                        step_title
+                    )
+                    return step_uuid, step_title
+            except Exception:
+                pass
+            
+            # Try matching by various identifier fields as fallback
+            try:
+                if (
+                    str(s.get("step_id") or "").strip() == str(step_identifier).strip()
+                    or str(s.get("step_full_name") or "").strip() == str(step_identifier).strip()
+                    or str(s.get("stepName") or "").strip() == str(step_identifier).strip()
+                ):
+                    step_uuid = s.get("id")
+                    step_title = s.get("title") or s.get("stepName") or s.get("step_full_name")
+                    logger.debug(
+                        "_resolve_step_uuid_and_title: matched by field comparison (step %d): uuid=%s title=%s",
+                        idx,
+                        step_uuid,
+                        step_title
+                    )
+                    return step_uuid, step_title
+            except Exception:
+                pass
+        
+        logger.debug("_resolve_step_uuid_and_title: no match found for step_identifier=%s", step_identifier)
+    except Exception:
+        logger.debug("Failed to resolve step_uuid and step_title for step_identifier=%s", step_identifier, exc_info=True)
+    
+    return step_uuid, step_title
 
 
 def _append_journey_run_content(state: Dict[str, Any], content: Any) -> None:
@@ -824,6 +933,68 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     return events, state
 
 
+def handle_journey_run_paused(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Handle journey_run_paused lifecycle event: persist execution_paused status and forward to client."""
+    events: List[str] = []
+    try:
+        ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
+        metadata: Dict[str, Any] = {
+            "event": "journey_run_paused",
+            "eventStatus": "journey_run_paused",
+            "message": ih_msg or "Journey execution paused",
+        }
+        nested = event_data.get("data")
+        if isinstance(nested, dict):
+            for k, v in nested.items():
+                if v is not None and k not in metadata:
+                    metadata[k] = v
+        for key in ("next_step_id", "next_step_name", "pause_type", "timestamp", "workflow_id"):
+            val = event_data.get(key)
+            if val is not None:
+                metadata.setdefault(key, val)
+    except Exception:
+        logger.exception("handle_journey_run_paused: building metadata")
+        metadata = {"event": "journey_run_paused", "eventStatus": "journey_run_paused", "message": "Journey execution paused"}
+
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
+
+    events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
+    _persist_journey_execution_status(event_data, state, context, status="execution_paused")
+    return events, state
+
+
+def handle_journey_run_resumed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Handle journey_run_resumed lifecycle event: persist execution_started status and forward to client."""
+    events: List[str] = []
+    try:
+        ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
+        metadata: Dict[str, Any] = {
+            "event": "journey_run_resumed",
+            "eventStatus": "journey_run_resumed",
+            "message": ih_msg or "Journey execution resumed",
+        }
+        nested = event_data.get("data")
+        if isinstance(nested, dict):
+            for k, v in nested.items():
+                if v is not None and k not in metadata:
+                    metadata[k] = v
+        for key in ("timestamp", "workflow_id"):
+            val = event_data.get(key)
+            if val is not None:
+                metadata.setdefault(key, val)
+    except Exception:
+        logger.exception("handle_journey_run_resumed: building metadata")
+        metadata = {"event": "journey_run_resumed", "eventStatus": "journey_run_resumed", "message": "Journey execution resumed"}
+
+    if event_data.get("workflow_id"):
+        state["latest_workflow_id"] = event_data["workflow_id"]
+
+    events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
+    _persist_journey_execution_status(event_data, state, context, status="execution_started")
+    return events, state
+
+
 def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Finalize journey run failure; supports ``journey_lifecycle`` and ``stream_lifecycle`` (IH) payloads."""
     if state.get("journey_run_failed_flag"):
@@ -928,6 +1099,7 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
 
     if title_str:
         state["journey_title"] = title_str
+        state["ih_sent_conversation_title"] = True
         update_chat_title = context.get("update_chat_session_title")
         if callable(update_chat_title):
             try:
@@ -941,6 +1113,7 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
                     "event": "conversation_title",
                     "title": title_str,
                     "chat_id": str(context.get("chat_id", "")),
+                    "source": "ih",
                 },
             })
         )
@@ -973,9 +1146,14 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
                 )
             return events, state
 
-        stream_content_event = {"type": "content", "content": f"{content_str}\n\n"}
-        _append_journey_run_content(state, stream_content_event.get("content"))
-        logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
+        # Defer narrative content — will be flushed at end of stream so the
+        # frontend still sees it (e.g. the PPT question form that IH sends after
+        # journey_run_completed on the reconnect / canvas-execute paths).
+        # Preserve the \n\n delimiter so multi-chunk sequences stay separated
+        # and JSON fences remain detectable when chunks are joined at flush time.
+        deferred: list = state.setdefault("deferred_post_journey_content", [])
+        deferred.append(content_str + "\n\n")
+        logger.debug("Deferred post-journey narrative content: will flush at stream end")
         return events, state
 
     # In ask-mode streams the IH content is processed by generate_ask_mode_output
@@ -1064,6 +1242,7 @@ async def _intercept_tabular_content(
             lead_in=lead_in,
             journey_id=journey_id,
             context=context,
+            state=state,
             raw_source={
                 "source": "content_classifier_llm",
                 "kind": classified.get("kind"),
@@ -1108,6 +1287,7 @@ async def _intercept_tabular_content(
         lead_in=split.before,
         journey_id=journey_id,
         context=context,
+        state=state,
         raw_source={
             "source": "content_markdown_table_fallback",
             "before": split.before,
@@ -1124,6 +1304,7 @@ def _emit_canvas_primitive(
     lead_in: str,
     journey_id: Any,
     context: Dict[str, Any],
+    state: Dict[str, Any],
     raw_source: dict,
 ) -> Tuple[List[str], str]:
     """Persist + emit a canvas-placed primitive and chat-placed quickActions."""
@@ -1136,6 +1317,7 @@ def _emit_canvas_primitive(
     if journey_id:
         try:
             from sqlmodel import Session  # noqa: PLC0415
+
             from app.db.engine import engine  # noqa: PLC0415
             from app.services.visualization_service import (  # noqa: PLC0415
                 VisualizationService,
@@ -1229,6 +1411,7 @@ def flush_deferred_chat_mcp_ui(
         except Exception:
             logger.exception("flush_deferred_chat_mcp_ui: persist failed")
 
+
 async def handle_step_completed_visualization(
     event_data: Dict[str, Any],
     state: Dict,
@@ -1238,7 +1421,8 @@ async def handle_step_completed_visualization(
     events: List[str] = []
     emitted_completion_event = False
     event_data = await handle_tool_response(event_data)
-    _persist_step_execution_status(
+    # Persist status and capture step_uuid/step_title from the matched draft step (DB lookup)
+    _db_step_uuid, _db_step_title = _persist_step_execution_status(
         event_type=event_name or event_data.get("type") or event_data.get("event"),
         event_data=event_data,
         state=state,
@@ -1297,7 +1481,9 @@ async def handle_step_completed_visualization(
                     _step_name = (event_data.get("stepName") or event_data.get("step_name") or "").strip()
                     if uuid_step is not None and _step_name.lower().startswith("collect ticket details"):
                         try:
-                            from app.services.ticket_step_ui_service import build_ticket_step_mcp_ui  # noqa: PLC0415
+                            from app.services.ticket_step_ui_service import (
+                                build_ticket_step_mcp_ui,  # noqa: PLC0415
+                            )
                             await build_ticket_step_mcp_ui(
                                 event_data=event_data,
                                 step_id=uuid_step,
@@ -1311,13 +1497,16 @@ async def handle_step_completed_visualization(
                         try:
                             # prefer explicit event type if present (e.g., "Step: 5_completed")
                             resolved_event_name = event_name or event_data.get("type") or event_data.get("event") or f"{event_data.get('step_id')}_completed"
+                            # use uuid_step from visualization helper if available, else fall back to DB lookup result
+                            final_step_uuid = str(uuid_step) if uuid_step is not None else _db_step_uuid
                             created_event = {
                                 "type": "system_generated",
                                 "metadata": {
                                     "event": resolved_event_name,
                                     "message_id": str(message_id),
-                                    "step_uuid": str(uuid_step) if uuid_step is not None else None,
+                                    "step_uuid": final_step_uuid,
                                     "step_id": event_data.get("step_id"),
+                                    "step_title": _db_step_title,
                                     "message": f"Step {event_data.get('step_id')} completed",
                                 },
                             }
@@ -1343,6 +1532,8 @@ async def handle_step_completed_visualization(
                         "metadata": {
                             "event": step_event,
                             "step_id": step_identifier,
+                            "step_uuid": _db_step_uuid,
+                            "step_title": _db_step_title,
                             "message": f"{step_identifier} completed",
                         },
                     }
@@ -1367,54 +1558,17 @@ def handle_step_started(
     """
     events: List[str] = []
     try:
-        _persist_step_execution_status(
+        step_event = event_name or event_data.get("event") or event_data.get("type")
+        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+
+        # Persist status and get step_uuid/step_title from the matched draft step (DB lookup)
+        step_uuid, step_title = _persist_step_execution_status(
             event_type=event_name or event_data.get("type") or event_data.get("event"),
             event_data=event_data,
             state=state,
             context=context,
             status="started",
         )
-
-        # Prefer a human readable message field if present
-        content = event_data.get("message") or event_data.get("content") or ""
-        step_event = event_name or event_data.get("event") or event_data.get("type")
-        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
-
-        # Try to resolve a UUID for the step from in-memory journey_building_flow
-        step_uuid = None
-        try:
-            step_identifier = event_data.get("step_id") or event_data.get("stepName") or event_data.get("stepIndex")
-
-            flow = state.get("journey_building_flow") or {}
-            # ensure we have a concrete list for iteration to satisfy type checkers
-            steps = list(flow.get("steps") or []) if isinstance(flow, dict) else []
-            for s in steps:
-                if not isinstance(s, dict):
-                    continue
-                # match by known keys
-                if step_identifier is not None:
-                    try:
-                        if (
-                            str(s.get("step_id")) == str(step_identifier)
-                            or str(s.get("step_full_name")) == str(step_identifier)
-                            or str(s.get("stepName")) == str(step_identifier)
-                        ):
-                            step_uuid = s.get("id")
-                            break
-                    except Exception:
-                        pass
-                # numeric match on stepIndex/order
-                try:
-                    if step_identifier is not None:
-                        si = _to_int(step_identifier)
-                        s_index = _to_int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
-                        if si is not None and s_index is not None and si == s_index:
-                            step_uuid = s.get("id")
-                            break
-                except Exception:
-                    pass
-        except Exception:
-            logger.debug("Failed to lookup step UUID for step_started event", exc_info=True)
 
         sse_payload = {
             "type": "system_generated",
@@ -1423,11 +1577,11 @@ def handle_step_started(
                 "content": f"{step_identifier} has started",
                 "step_id": step_identifier,
                 "step_uuid": step_uuid,
+                "step_title": step_title,
             },
         }
 
         events.append(_make_sse(sse_payload))
-        # flag that UI may want to run post-processing (optional)
         state["last_step_started"] = step_event
     except Exception:
         logger.exception("Error handling step started event")
@@ -1442,7 +1596,12 @@ def handle_step_failed(
 ) -> Tuple[List[str], Dict]:
     events: List[str] = []
     try:
-        _persist_step_execution_status(
+        step_event = event_name or event_data.get("event") or event_data.get("type")
+        content = event_data.get("message") or event_data.get("content") or ""
+        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+
+        # Persist status and get step_uuid/step_title from the matched draft step (DB lookup)
+        step_uuid, step_title = _persist_step_execution_status(
             event_type=event_name or event_data.get("type") or event_data.get("event"),
             event_data=event_data,
             state=state,
@@ -1450,9 +1609,6 @@ def handle_step_failed(
             status="failed",
         )
 
-        step_event = event_name or event_data.get("event") or event_data.get("type")
-        content = event_data.get("message") or event_data.get("content") or ""
-        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
         events.append(
             _make_sse(
                 {
@@ -1461,6 +1617,8 @@ def handle_step_failed(
                         "event": step_event,
                         "content": content,
                         "step_id": step_identifier,
+                        "step_uuid": step_uuid,
+                        "step_title": step_title,
                     },
                 }
             )
@@ -1563,6 +1721,7 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
             continue
 
         step_number_str = match.get("stepNumber") or match.get("step_number") or ""
+        ih_step_id = str(step_number_str).strip() if step_number_str is not None else ""
         step_order = None
         if isinstance(step_number_str, str) and step_number_str:
             try:
@@ -1684,7 +1843,10 @@ def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict
         step = {
             "id": step_id,
             "order": subphase_step_sequence,
+            "phaseId": phase_id,
+            "subPhaseId": subphase_id,
             "step_id": f"Step: {step_order}",
+            "ih_step_id": ih_step_id or f"Step: {step_order}",
             "title": step_title,
             "status": "pending",
             "stepType": "task",
@@ -1791,8 +1953,9 @@ async def generate_ask_mode_output(
       ("canvas", full_md)      — canvas document once complete (~12s, runs in parallel)
       ("project_init", text)   — project-save intent detected; caller should emit project_init_response SSE
     """
-    from app.core.llm_client import LLMClient  # local import avoids circular deps
     import asyncio
+
+    from app.core.llm_client import LLMClient  # local import avoids circular deps
 
     # Short-circuit: if the user's message is a project-save intent, emit a canned
     # acknowledgement + signal the caller to open the project config panel.
@@ -2484,8 +2647,8 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
             user_id = context.get("user_id")
             if journey_id and tenant_id and user_id:
                 try:
-                    from app.services.journey_service import update_journey_status
                     from app.models.journey import JourneyStatus
+                    from app.services.journey_service import update_journey_status
                     update_journey_status(
                         journey_id=str(journey_id),
                         tenant_id=str(tenant_id),
@@ -2687,8 +2850,11 @@ def handle_canvas_view(event_data: Dict[str, Any], state: Dict, context: Dict) -
         if journey_id:
             try:
                 from sqlmodel import Session  # noqa: PLC0415
+
                 from app.db.engine import engine  # noqa: PLC0415
-                from app.services.visualization_service import VisualizationService  # noqa: PLC0415
+                from app.services.visualization_service import (
+                    VisualizationService,  # noqa: PLC0415
+                )
 
                 step_id_val = None
                 try:
@@ -3000,6 +3166,8 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
                 "journey_run_started",
                 "journey_run_completed",
                 "journey_run_failed",
+                "journey_run_paused",
+                "journey_run_resumed",
                 "journey_building_context",
                 "agentic_metadata",
                 "workflow_step_generation_complete",
@@ -3021,6 +3189,10 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
                 return handle_journey_run_completed(work_data, state, context)
             if ih_estatus == "journey_run_failed":
                 return handle_journey_run_failed(work_data, state, context)
+            if ih_estatus == "journey_run_paused":
+                return handle_journey_run_paused(work_data, state, context)
+            if ih_estatus == "journey_run_resumed":
+                return handle_journey_run_resumed(work_data, state, context)
 
         # IH ends journey execution with stream_lifecycle (stats + journey_status), not only journey_lifecycle.
         if ih_en == "stream_lifecycle":
@@ -3110,7 +3282,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
 
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
-        from . import streaming_event_handlers  # local import safe
+        pass  # local import safe
 
     if not isinstance(work_data, dict):
         return [], state
@@ -3238,14 +3410,19 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             state["in_metadata"] = False
             buf = state.get("metadata_buffer", "")
             try:
-                fields = {
-                    match.group(1): match.group(2)
-                    for match in re.finditer(
-                        r'<field\s+[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*/?>',
-                        buf,
-                        flags=re.IGNORECASE,
-                    )
-                }
+                # Two-step parse to avoid ReDoS: first locate each complete <field .../> tag
+                # with a single [^>]* (no backtracking ambiguity), then extract name/value
+                # from the already-bounded tag string using simple, safe patterns.
+                _field_tag_re = re.compile(r"<field\b[^>]*(?:/>|>)", re.IGNORECASE)
+                _attr_name_re = re.compile(r'\bname="([^"]*)"', re.IGNORECASE)
+                _attr_value_re = re.compile(r'\bvalue="([^"]*)"', re.IGNORECASE)
+                fields: dict[str, str] = {}
+                for tag_match in _field_tag_re.finditer(buf):
+                    tag = tag_match.group(0)
+                    name_m = _attr_name_re.search(tag)
+                    value_m = _attr_value_re.search(tag)
+                    if name_m and value_m:
+                        fields[name_m.group(1)] = value_m.group(2)
                 fields_ci = {str(k).strip().lower(): v for k, v in fields.items()}
 
                 project_init_val = fields.get("ProjectInit") or fields_ci.get("projectinit")
@@ -3392,7 +3569,35 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
             except Exception:
                 logger.exception("Error persisting conversation title")
 
-            # Emit the hidden field as content for FE
+            # Mark title in state so the post-stream auto-title guard skips
+            # emitting a duplicate when IH already provided one.
+            already_emitted = bool(state.get("ih_sent_conversation_title"))
+            state["journey_title"] = title
+            state["ih_sent_conversation_title"] = True
+
+            if already_emitted:
+                # The content-chunk handler already emitted the system_generated
+                # conversation_title event (parsed from the ConversationTitle JSON
+                # fence in the content stream).  Skip re-emitting to avoid duplicates
+                # on the frontend.
+                logger.debug("conversation_title already emitted from content chunk; skipping duplicate SSE")
+                return events, state
+
+            # Emit as system_generated event (consistent format with auto-title)
+            chat_id_str = str(context.get("chat_id", ""))
+            events.append(
+                _make_sse({
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": "conversation_title",
+                        "title": title,
+                        "chat_id": chat_id_str,
+                        "source": "ih",
+                    },
+                })
+            )
+            # Also emit the legacy hidden-field content so existing frontend parsers
+            # (ConversationTitle regex + metadata detector) continue to work.
             escaped = _escape_field_value(title)
             field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
             events.append(_make_sse({"type": "content", "content": field_xml}))
@@ -3401,3 +3606,172 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
         logger.exception("Error handling conversation_title event")
 
     return events, state
+
+
+async def process_ih_sse_lines(
+    lines: AsyncIterable[str],
+    stream_state: dict,
+    stream_context: dict,
+) -> AsyncGenerator[str, None]:
+    """Parse raw IH SSE lines and route each event through ``handle_stream_event``.
+
+    This is the shared inner loop used by both the execute-steps stream and the
+    reconnect stream so that all step/journey lifecycle DB persistence is applied
+    identically regardless of which IH endpoint produced the events.
+
+    Args:
+        lines: Async iterable of raw text lines from the IH SSE response body.
+        stream_state: Mutable state dict shared with ``handle_stream_event``.
+        stream_context: Context dict containing ``chat_id``, ``tenant_id``,
+            ``update_journey_execution_status``, ``update_journey_step_status``,
+            ``execution_source``, etc.
+
+    Yields:
+        SSE-formatted event strings (e.g. ``"data: {...}\\n\\n"``) ready to
+        forward directly to the frontend.
+    """
+    from app.helpers.ih_debug_logger import IHDebugLogger  # noqa: PLC0415
+
+    _ih_debug = IHDebugLogger()
+
+    if stream_context.get("ih_url"):
+        logger.info("[IH reconnect] Streaming from: %s", stream_context["ih_url"])
+
+    async for line in lines:
+        if not line.startswith("data: "):
+            continue
+
+        data_str = line[6:]
+
+        if data_str.strip() == "[DONE]":
+            break
+
+        try:
+            event_data = json.loads(data_str)
+        except Exception:
+            # Forward unparseable lines as-is so the frontend can decide.
+            yield line + "\n\n"
+            continue
+
+        # Log every raw IH event to console (same as the normal /stream path).
+        logger.info("[IH raw response]:\n\n %s\n", event_data)
+        _ih_debug.record_ih_event(event_data)
+
+        event_type = event_data.get("type")
+
+        try:
+            sse_events, stream_state = await handle_stream_event(
+                event_type, event_data, stream_state, stream_context,
+            )
+            if sse_events:
+                for ev in sse_events:
+                    yield ev
+            elif event_type != "content":
+                # handle_stream_event returned nothing — forward the original event.
+                # Content events are always handled by handle_content_event (emitted,
+                # deferred, or intentionally suppressed); an empty return means
+                # "handled, nothing to forward" and must NOT fall through here or
+                # deferred content would be emitted a second time from the flush.
+                yield "data: " + json.dumps(event_data) + "\n\n"
+        except Exception:
+            logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
+            yield "data: " + json.dumps(event_data) + "\n\n"
+
+    # Flush deferred post-journey narrative content (e.g. the PPT question form
+    # sent by IH after journey_run_completed on reconnect/canvas-execute paths).
+    # On the chat-panel execute path (chat_service.py) these events arrive before
+    # journey_run_completed so they are already emitted live; this flush only fires
+    # for the reconnect and canvas-execute paths where ordering differs.
+    deferred_chunks = stream_state.get("deferred_post_journey_content") or []
+    if deferred_chunks:
+        from app.helpers.response_formatter import (  # noqa: PLC0415
+            ensure_ppt_buttons,
+            extract_standalone_json_fences,
+            transform_json_to_mcp_ui,
+        )
+
+        full_deferred = "".join(str(c) for c in deferred_chunks)
+
+        # Mirror the /stream path in chat_service: extract JSON fences from the
+        # FULL accumulated response (journey steps + deferred PPT offer) so the
+        # LLM has the same rich context and consistently produces the correct
+        # button set (all three: Generate PPT, Generate DOCX, No Thanks).
+        # journey_run_content is already finalised by the time deferred flush runs.
+        journey_content = stream_state.get("journey_run_content") or ""
+        full_context = journey_content + full_deferred
+        _, _mcp_src, _ = extract_standalone_json_fences(full_context)
+
+        # Display text comes from the deferred content only — we must not
+        # re-emit the journey steps that were already streamed to the client.
+        _text_part, _, _ = extract_standalone_json_fences(full_deferred)
+
+        _mcp_ui_payload: str | None = None
+        if _mcp_src:
+            try:
+                _should_emit, _mcp_ui_payload = await transform_json_to_mcp_ui(_mcp_src)
+                if not _should_emit:
+                    _mcp_ui_payload = None
+            except Exception:
+                logger.debug("Deferred flush: MCP UI transform failed", exc_info=True)
+                _mcp_ui_payload = None
+
+        if _text_part:
+            yield "data: " + json.dumps({"type": "content", "content": _text_part}) + "\n\n"
+        if _mcp_ui_payload:
+            _mcp_ui_payload, _rectified = ensure_ppt_buttons(_mcp_ui_payload)
+            if _rectified:
+                logger.warning(
+                    "Deferred flush: MCP UI was missing PPT buttons — rectified before emit"
+                )
+            yield (
+                "data: "
+                + json.dumps({
+                    "type": "mcp-ui",
+                    "placement": "chat",
+                    "content": _mcp_ui_payload,
+                    "rectified": _rectified,
+                })
+                + "\n\n"
+            )
+        elif not _text_part:
+            # No transform and no text — emit the raw content as fallback
+            yield "data: " + json.dumps({"type": "content", "content": full_deferred}) + "\n\n"
+
+        # Persist to conversation history so the content and MCP UI button
+        # survive a page refresh.
+        # Log the deferred post-journey content to conversation history.
+        # - Canvas-execute path: no log_conversation_message in context → call
+        #   log_conversation_message directly.
+        # - Reconnect path: log_conversation_message is set to
+        #   reconnect_log_if_missing (idempotent) → call it so the button is
+        #   persisted when the original execute stream was interrupted before
+        #   journey_run_completed (the common reason reconnect is needed).
+        _log_fn = stream_context.get("log_conversation_message")
+        _skip_log = stream_context.get("skip_deferred_content_log", False)
+        if not _skip_log:
+            _chat_id = stream_context.get("chat_id")
+            _tenant_id = stream_context.get("tenant_id")
+            _user_id = stream_context.get("user_id")
+            if _chat_id and _tenant_id and _user_id:
+                _log_kwargs = dict(
+                    chat_id=_chat_id,
+                    project_id=None,
+                    tenant_id=str(_tenant_id),
+                    user_id=str(_user_id),
+                    message=_text_part or full_deferred,
+                    raw_message=full_deferred,
+                    role="assistant",
+                    message_type="chat_message",
+                    mcp_ui=_mcp_ui_payload,
+                )
+                try:
+                    if callable(_log_fn):
+                        _log_fn(**_log_kwargs)
+                    else:
+                        log_conversation_message(**_log_kwargs)
+                    logger.debug("Logged deferred post-journey content to conversation history")
+                except Exception:
+                    logger.warning("Failed to log deferred post-journey content", exc_info=True)
+
+    for ev in _ih_debug.build_sse_events():
+        yield ev

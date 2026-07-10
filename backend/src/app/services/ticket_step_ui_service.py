@@ -206,6 +206,15 @@ async def build_ticket_step_mcp_ui(
             return
 
         with Session(engine) as session:
+            existing = VisualizationService(session).get_latest_visualization_by_step_id(step_id)
+            if existing is not None:
+                existing_type = getattr(existing.get("visualization"), "visualization_type", None)
+                if existing_type == "amsticketdetails":
+                    logger.debug(
+                        "ticket_step_ui: amsticketdetails visualization already exists for step=%s — skipping",
+                        step_id,
+                    )
+                    return
             VisualizationService(session).store_visual_output(
                 step_id=step_id,
                 visualization_type="amsticketdetails",

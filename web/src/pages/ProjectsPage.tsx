@@ -10,6 +10,7 @@ import {
   useListFavorites,
   useListProjects,
 } from '../api/session-api';
+import { useAuth } from '../auth/hooks/useAuth';
 import AppTooltip from '../components/AppTooltip';
 import TransparentSection from '../components/TransparentSection';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
@@ -44,6 +45,12 @@ interface Project {
   teamMembers: TeamMember[];
   createdByMe?: boolean;
   assignedToMe?: boolean;
+  // Derived from the caller's team_member.role on the project. Mirrors the
+  // OPA capability `project.metadata.edit` (owner + editor only). Used to
+  // gate the card's "Edit" action so Members don't get a 403 from the
+  // backend after clicking through. See LOCAL_KEYCLOAK_SETUP.md / Rego
+  // policy at 312826_OPA/opa/policies/authz/v1/access/canvas_project.rego.
+  canEdit: boolean;
 }
 
 function formatDate(dateString: string | null | undefined): string {
@@ -62,13 +69,27 @@ function formatTabCount(count: number): string {
   return count === 0 ? '0' : String(count).padStart(2, '0');
 }
 
-function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Project {
+function mapApiProjectToProject(
+  apiProject: ListProjectItemWithMetadata,
+  currentUserId: string | null,
+): Project {
   const teamMembers: TeamMember[] =
     apiProject.team_members?.map((member) => ({
       id: member.id,
       initials: (member.first_name || '').charAt(0).toUpperCase() || '',
       name: member.first_name || 'Unknown',
     })) || [];
+
+  // Derive can_edit from the caller's role on the project. Match OPA's
+  // role_permissions: only `owner` and `editor` carry project.metadata.edit.
+  // Falls back to `createdByMe` when team_members is missing (e.g. just-
+  // created projects), since the creator is always the owner.
+  const myMembership = currentUserId
+    ? apiProject.team_members?.find((m) => m.id === currentUserId)
+    : undefined;
+  const myRole = (myMembership?.role || '').toLowerCase();
+  const canEdit =
+    Boolean(apiProject.createdByMe) || myRole === 'owner' || myRole === 'editor';
 
   return {
     id: apiProject.project_id,
@@ -79,6 +100,7 @@ function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Projec
     teamMembers,
     createdByMe: apiProject.createdByMe,
     assignedToMe: apiProject.assignedToMe,
+    canEdit,
   };
 }
 
@@ -110,6 +132,8 @@ export default function ProjectsPage() {
   const listFavorites = useListFavorites();
   const archiveProject = useDeleteProject();
   const createChatSession = useCreateChatSession();
+  const { user: authUser } = useAuth();
+  const currentUserId = authUser?.id ?? null;
   const { favoritedProjectIds, hydrateFavorites, toggleFavorite } = useFavoriteActions();
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
 
@@ -128,7 +152,7 @@ export default function ProjectsPage() {
           chatInitiator: 'journey-page',
           openProjectConfiguration: true,
           projectConfigMode,
-          ...(projectId ? { projectId, project_id: projectId } : { initialMessage: 'Hello' }),
+          ...(projectId ? { projectId, project_id: projectId } : { initialMessage: 'Hello', projectCreationTriggeredBy: 'projects_page_create_project' }),
         },
       });
     } catch (error) {
@@ -148,7 +172,9 @@ export default function ProjectsPage() {
           listFavorites('project'),
         ]);
         hydrateFavorites(favoriteItems);
-        setProjects(projectsResult.all.map(mapApiProjectToProject));
+        setProjects(
+          projectsResult.all.map((p) => mapApiProjectToProject(p, currentUserId)),
+        );
       } catch (err) {
         console.error('Failed to fetch projects:', err);
         setError(err instanceof Error ? err.message : 'Failed to load projects');
@@ -158,7 +184,7 @@ export default function ProjectsPage() {
     };
 
     void fetchProjects();
-  }, [hydrateFavorites, listFavorites, listProjects, projectSyncVersion]);
+  }, [hydrateFavorites, listFavorites, listProjects, projectSyncVersion, currentUserId]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -481,24 +507,33 @@ export default function ProjectsPage() {
                           <div className="flex flex-col gap-0.5 p-1.5">
                             <button
                               type="button"
-                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
+                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
+                                if (!project.canEdit) return;
                                 setOpenDropdownId(null);
                                 navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`, {
                                   state: { shouldEditOnLoad: true },
                                 });
                               }}
+                              disabled={!project.canEdit}
+                              aria-disabled={!project.canEdit}
+                              title={
+                                project.canEdit
+                                  ? undefined
+                                  : 'Only the Owner or an Editor can edit this project'
+                              }
                             >
                               Edit
                             </button>
                             <button
                               type="button"
-                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
+                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
+                                if (!project.createdByMe) return;
                                 setOpenDropdownId(null);
                                 requestProjectArchiveConfirmation({
                                   projectId: project.id,
@@ -506,7 +541,17 @@ export default function ProjectsPage() {
                                 });
                               }}
                               disabled={
-                                isDeletingProject && projectDeleteTarget?.projectId === project.id
+                                !project.createdByMe ||
+                                (isDeletingProject && projectDeleteTarget?.projectId === project.id)
+                              }
+                              aria-disabled={
+                                !project.createdByMe ||
+                                (isDeletingProject && projectDeleteTarget?.projectId === project.id)
+                              }
+                              title={
+                                project.createdByMe
+                                  ? undefined
+                                  : 'Only the Project Owner can archive this project'
                               }
                             >
                               {isDeletingProject && projectDeleteTarget?.projectId === project.id

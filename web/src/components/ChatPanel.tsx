@@ -634,6 +634,8 @@ interface ChatPanelProps {
   initialModel?: string;
   /** Canvas read-only mode: block all chat interactions. */
   isReadOnly?: boolean;
+  /** Boundary message DB UUID from history load — restores the context-added icon without a second API call. */
+  initialBoundaryMessageId?: string | null;
 }
 
 /**
@@ -671,6 +673,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   initialAgent,
   initialModel,
   isReadOnly = false,
+  initialBoundaryMessageId,
 }) => {
   const { t: tChat } = useTranslation("chat");
   const { t: tTooltip } = useTranslation("tooltips");
@@ -727,6 +730,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // page session. Used to restore the correct button state when coming back to a
   // cached session whose messages still carry temporary frontend IDs.
   const boundaryUiIdCacheRef = useRef<Record<string, string>>({});
+  // Pending boundary DB UUID awaiting UI-ID resolution (messages not yet loaded).
+  const pendingBoundaryIdRef = useRef<{ chatSessionId: string; boundaryId: string } | null>(null);
   // Always-current snapshot of the messages prop, readable inside async callbacks
   // without adding messages to effect/callback dependency arrays.
   const messagesRef = useRef(messages);
@@ -759,9 +764,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } | null>(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
   const [isDocExportThinking, setIsDocExportThinking] = useState(false);
-  const [thinkingLoaderText, setThinkingLoaderText] = useState(
+  const [thinkingLoaderText, setThinkingLoaderText] = useState(() =>
     tChat("thinkingLoader"),
   );
+  const [isJourneyExecutionPaused, setIsJourneyExecutionPaused] = useState(false);
+  // Stores the last active executing label so it can be restored on resume.
+  const lastExecutingLabelRef = useRef(tChat("thinkingLoader"));
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
@@ -792,7 +800,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     dismissNotification: dismissSecretNotification,
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Ask");
+  const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Agent");
+  // Prevent cross-tab bleed: only persist selected agent after this tab has
+  // resolved its own initial value from history/store.
+  const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -813,6 +824,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const setMetadataFormValues = useTabContentStore(
     (s) => s.setMetadataFormValues,
   );
+  const setBoundaryMessageId = useTabContentStore((s) => s.setBoundaryMessageId);
+  const setBoundaryUiMessageId = useTabContentStore((s) => s.setBoundaryUiMessageId);
+  const getBoundaryUiMessageId = useTabContentStore((s) => s.getBoundaryUiMessageId);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -837,17 +851,27 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [chatSessionId, inputText, setChatInputDraft]);
 
   useEffect(() => {
-    const nextAgent = initialAgent?.trim() || "Ask";
+    const nextAgent = initialAgent?.trim() || "Agent";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
+      selectedAgentHydratedChatIdRef.current = null;
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
-    setSelectedAgent(persistedAgent || nextAgent);
+    // When initialAgent is resolved from history (explicitly "Ask" or "Agent"), it takes
+    // precedence over the in-memory persisted value which may have been defaulted to "Agent"
+    // before history finished loading.
+    const resolvedAgent =
+      initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
+    setSelectedAgent(resolvedAgent);
+    selectedAgentHydratedChatIdRef.current = chatSessionId;
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
+      return;
+    }
+    if (selectedAgentHydratedChatIdRef.current !== chatSessionId) {
       return;
     }
     setTabSelectedAgent(chatSessionId, selectedAgent);
@@ -1043,13 +1067,45 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       ) {
         return;
       }
+
+      const evName = d.event as string | undefined;
+      const evStatus = d.eventStatus as string | undefined;
+
+      // Journey paused — switch spinner label to "Paused..."
+      if (evName === "journey_run_paused" || evStatus === "journey_run_paused") {
+        setIsJourneyExecutionPaused(true);
+        setThinkingLoaderText("Paused...");
+        return;
+      }
+
+      // Journey resumed — restore the last active executing label
+      if (evName === "journey_run_resumed" || evStatus === "journey_run_resumed") {
+        setIsJourneyExecutionPaused(false);
+        setThinkingLoaderText(lastExecutingLabelRef.current);
+        return;
+      }
+
+      // Journey completed/failed — clear paused state
+      if (
+        evName === "journey_run_completed" || evStatus === "journey_run_completed" ||
+        evName === "journey_run_failed"    || evStatus === "journey_run_failed"
+      ) {
+        setIsJourneyExecutionPaused(false);
+        return;
+      }
+
       if (d.event !== "agent_activity") return;
       if (isDocExportThinking) return;
-      setThinkingLoaderText(formatThinkingLoaderLabel(d.eventStatus));
+      const label = formatThinkingLoaderLabel(d.eventStatus);
+      // Only store executing-style labels (not paused/idle) for resume restore.
+      if (!isJourneyExecutionPaused) {
+        lastExecutingLabelRef.current = label;
+        setThinkingLoaderText(label);
+      }
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking]);
+  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking, isJourneyExecutionPaused]);
 
   // Auto-trigger PPT generation when IH signals a completed generate_ppt task.
   // Reuses the manual "Generate PPT" button path (same /v1/tools/invoke call,
@@ -1154,6 +1210,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     setThinkingLoaderText(tChat("thinkingLoader"));
+    setIsJourneyExecutionPaused(false);
+    lastExecutingLabelRef.current = tChat("thinkingLoader");
   }, [chatSessionId, tChat]);
 
   // Fix 3: reset version panel when switching tabs
@@ -1215,53 +1273,69 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setChatContextBoundaryMessageId(null);
     setChatContextBoundaryUiMessageId(null);
     setChatContextUpdatingMessageId(null);
+    pendingBoundaryIdRef.current = null;
 
     if (!chatSessionId || !projectId) return;
 
-    // Restore the persisted boundary from the history response (boundary_message_id is
-    // included directly so no separate chat-boundary API call is needed).
-    void getChatSessionHistory(chatSessionId).then((historyResult) => {
-      const boundaryId = historyResult.boundary_message_id;
-      if (!boundaryId) return;
-
-      // If the DB UUID directly matches a loaded message (API-loaded session
-      // with real UUIDs), use it straight away.
+    const applyBoundaryId = (boundaryId: string) => {
+      // Always persist to store so reopen-tab path can read it from cache.
+      setBoundaryMessageId(chatSessionId, boundaryId);
+      // Prefer persisted per-tab UI selection when available.
+      const persistedUiId = getBoundaryUiMessageId(chatSessionId);
+      if (persistedUiId) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(persistedUiId);
+        boundaryUiIdCacheRef.current[chatSessionId] = persistedUiId;
+        return;
+      }
+      // Direct UUID match — history messages always use real UUIDs as ids.
       const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
       if (directMatch) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(boundaryId);
+        setBoundaryUiMessageId(chatSessionId, boundaryId);
         return;
       }
-
-      // Messages still have temporary frontend IDs (cached live-stream path).
-      // Use the UI ID recorded when the user first clicked the button in this
-      // page session (covers same-tab navigation within seconds).
+      // Cached UI ID from same-page session (temp frontend IDs path).
       const cachedUiId = boundaryUiIdCacheRef.current[chatSessionId];
       if (cachedUiId) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(cachedUiId);
+        setBoundaryUiMessageId(chatSessionId, cachedUiId);
         return;
       }
-
-      // Fresh page load: resolve temp-ID → DB-UUID mapping by position.
+      // Messages not yet loaded — defer UUID direct match.
       setChatContextBoundaryMessageId(boundaryId);
-      const dbAssistants = (historyResult.messages ?? []).filter(
-        (m) => m.role === "assistant" && isUuid(m.message_id),
-      );
-      const boundaryIndex = dbAssistants.findIndex(
-        (m) => m.message_id === boundaryId,
-      );
-      if (boundaryIndex < 0) return;
-      const uiAssistants = messagesRef.current.filter(
-        (m) => m.role === "assistant",
-      );
-      const uiMsg = uiAssistants[boundaryIndex];
-      if (uiMsg) {
-        setChatContextBoundaryUiMessageId(uiMsg.id);
-        boundaryUiIdCacheRef.current[chatSessionId] = uiMsg.id;
-      }
+      pendingBoundaryIdRef.current = { chatSessionId, boundaryId };
+    };
+
+    // Use boundary ID passed from history load when available (no extra API call needed).
+    if (initialBoundaryMessageId) {
+      applyBoundaryId(initialBoundaryMessageId);
+      return;
+    }
+
+    // Fallback: fetch history to get boundary_message_id.
+    void getChatSessionHistory(chatSessionId).then((historyResult) => {
+      const boundaryId = historyResult.boundary_message_id;
+      if (!boundaryId) return;
+      applyBoundaryId(boundaryId);
     });
-  }, [chatSessionId, projectId, getChatSessionHistory]);
+  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory, getBoundaryUiMessageId, setBoundaryMessageId, setBoundaryUiMessageId]);
+
+  // Resolve the pending boundary UI-ID once messages have loaded.
+  useEffect(() => {
+    const pending = pendingBoundaryIdRef.current;
+    if (!pending || pending.chatSessionId !== chatSessionId) return;
+    if (messages.length === 0) return;
+    pendingBoundaryIdRef.current = null;
+    const directMatch = messages.some((m) => m.id === pending.boundaryId);
+    if (directMatch) {
+      setChatContextBoundaryUiMessageId(pending.boundaryId);
+      boundaryUiIdCacheRef.current[pending.chatSessionId] = pending.boundaryId;
+      setBoundaryUiMessageId(pending.chatSessionId, pending.boundaryId);
+    }
+  }, [messages, chatSessionId, setBoundaryUiMessageId]);
 
   useEffect(() => {
     const handleBoundaryRemoved = (e: Event) => {
@@ -1271,11 +1345,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setChatContextBoundaryMessageId(null);
         setChatContextBoundaryUiMessageId(null);
         delete boundaryUiIdCacheRef.current[detail.chatSessionId];
+        setBoundaryMessageId(detail.chatSessionId, null);
+        setBoundaryUiMessageId(detail.chatSessionId, null);
       }
     };
     window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
     return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
-  }, [chatSessionId]);
+  }, [chatSessionId, setBoundaryMessageId, setBoundaryUiMessageId]);
 
   const resolvePersistedBoundaryMessageId = useCallback(
     async (assistantMsg: ChatMessage): Promise<string | null> => {
@@ -1511,6 +1587,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           // Clear the cached UI ID so the button resets on navigation too.
           if (chatSessionId) {
             delete boundaryUiIdCacheRef.current[chatSessionId];
+            setBoundaryMessageId(chatSessionId, null);
+            setBoundaryUiMessageId(chatSessionId, null);
           }
           window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
           if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
@@ -1576,6 +1654,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         // to this session (where messages may still have temp frontend IDs).
         if (chatSessionId) {
           boundaryUiIdCacheRef.current[chatSessionId] = assistantMsg.id;
+          setBoundaryMessageId(chatSessionId, response.boundary_message_id);
+          setBoundaryUiMessageId(chatSessionId, assistantMsg.id);
         }
         // Notify the Project Details panel to re-fetch so the new context appears.
         window.dispatchEvent(
@@ -1610,6 +1690,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       resolvePersistedBoundaryMessageId,
       projectId,
       removeChatHistoryProjectContext,
+      setBoundaryMessageId,
+      setBoundaryUiMessageId,
     ],
   );
 

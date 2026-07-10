@@ -1,0 +1,149 @@
+/* @riai/canvas-ui — tailwind-theme.css
+   ──────────────────────────────────────────────────────────────────────
+   Import this in external repos (Module Federation remotes, standalone
+   plugin builds) that want Tailwind utility classes referencing the
+   design system tokens.
+
+   Usage:
+     @import "tailwindcss";
+     @import "@riai/canvas-ui/tailwind-theme";
+
+   How it works:
+     @theme inline compiles utilities to CSS variable references rather
+     than inlined hex values. e.g. bg-brand-600 compiles to:
+       background-color: var(--color-brand-600)
+     The actual colour is resolved at runtime from the shell's active
+     ThemeProvider (which sets the CSS vars on :root). Tenant theme
+     switching works automatically in federated components.
+
+   What NOT to do:
+     - Do NOT import @riai/canvas-ui's globals.css or dist/styles.css.
+       Those are the shell's responsibility. Importing them in a plugin
+       causes duplicate CSS and breaks the cascade.
+     - Do NOT render a ThemeProvider inside a plugin. One per page,
+       in the shell.
+
+   Keeping in sync:
+     When a new semantic token is added to base/semantic-light.css,
+     add a corresponding entry here. Tailwind utilities for that token
+     won't work in external repos until this file is updated.
+   ────────────────────────────────────────────────────────────────────── */
+
+@theme inline {
+  /* ── Brand palette ── deferred to runtime via shell CSS vars */
+  --color-brand-25:  var(--color-brand-25);
+  --color-brand-50:  var(--color-brand-50);
+  --color-brand-100: var(--color-brand-100);
+  --color-brand-200: var(--color-brand-200);
+  --color-brand-300: var(--color-brand-300);
+  --color-brand-400: var(--color-brand-400);
+  --color-brand-500: var(--color-brand-500);
+  --color-brand-600: var(--color-brand-600);
+  --color-brand-700: var(--color-brand-700);
+  --color-brand-800: var(--color-brand-800);
+  --color-brand-900: var(--color-brand-900);
+  --color-brand-950: var(--color-brand-950);
+
+  /* ── Neutral palette ── universal across all themes */
+  --color-neutral-25:  var(--color-neutral-25);
+  --color-neutral-50:  var(--color-neutral-50);
+  --color-neutral-100: var(--color-neutral-100);
+  --color-neutral-200: var(--color-neutral-200);
+  --color-neutral-300: var(--color-neutral-300);
+  --color-neutral-400: var(--color-neutral-400);
+  --color-neutral-500: var(--color-neutral-500);
+  --color-neutral-600: var(--color-neutral-600);
+  --color-neutral-700: var(--color-neutral-700);
+  --color-neutral-800: var(--color-neutral-800);
+  --color-neutral-900: var(--color-neutral-900);
+  --color-neutral-950: var(--color-neutral-950);
+
+  /* ── Text semantic tokens ── */
+  --color-text-primary:            var(--color-text-primary);
+  --color-text-secondary:          var(--color-text-secondary);
+  --color-text-tertiary:           var(--color-text-tertiary);
+  --color-text-quaternary:         var(--color-text-quaternary);
+  --color-text-white:              var(--color-text-white);
+  --color-text-disabled:           var(--color-text-disabled);
+  --color-text-placeholder:        var(--color-text-placeholder);
+  --color-text-placeholder_subtle: var(--color-text-placeholder_subtle);
+  --color-text-brand-primary:      var(--color-text-brand-primary);
+  --color-text-brand-secondary:    var(--color-text-brand-secondary);
+  --color-text-brand-tertiary:     var(--color-text-brand-tertiary);
+  --color-text-brand-tertiary_alt: var(--color-text-brand-tertiary_alt);
+  --color-text-error-primary:      var(--color-text-error-primary);
+  --color-text-warning-primary:    var(--color-text-warning-primary);
+  --color-text-success-primary:    var(--color-text-success-primary);
+  --color-text-primary_on-brand:   var(--color-text-primary_on-brand);
+  --color-text-secondary_on-brand: var(--color-text-secondary_on-brand);
+
+  /* ── Background semantic tokens ── */
+  --color-bg-primary:                var(--color-bg-primary);
+  --color-bg-primary_alt:            var(--color-bg-primary_alt);
+  --color-bg-primary_hover:          var(--color-bg-primary_hover);
+  --color-bg-secondary:              var(--color-bg-secondary);
+  --color-bg-secondary_alt:          var(--color-bg-secondary_alt);
+  --color-bg-secondary_hover:        var(--color-bg-secondary_hover);
+  --color-bg-secondary_subtle:       var(--color-bg-secondary_subtle);
+  --color-bg-tertiary:               var(--color-bg-tertiary);
+  --color-bg-quaternary:             var(--color-bg-quaternary);
+  --color-bg-disabled:               var(--color-bg-disabled);
+  --color-bg-disabled_subtle:        var(--color-bg-disabled_subtle);
+  --color-bg-overlay:                var(--color-bg-overlay);
+  --color-bg-brand-primary:          var(--color-bg-brand-primary);
+  --color-bg-brand-primary_alt:      var(--color-bg-brand-primary_alt);
+  --color-bg-brand-secondary:        var(--color-bg-brand-secondary);
+  --color-bg-brand-solid:            var(--color-bg-brand-solid);
+  --color-bg-brand-solid_hover:      var(--color-bg-brand-solid_hover);
+  --color-bg-brand-section:          var(--color-bg-brand-section);
+  --color-bg-brand-section_subtle:   var(--color-bg-brand-section_subtle);
+  --color-bg-error-primary:          var(--color-bg-error-primary);
+  --color-bg-error-secondary:        var(--color-bg-error-secondary);
+  --color-bg-error-solid:            var(--color-bg-error-solid);
+  --color-bg-warning-primary:        var(--color-bg-warning-primary);
+  --color-bg-warning-secondary:      var(--color-bg-warning-secondary);
+  --color-bg-warning-solid:          var(--color-bg-warning-solid);
+  --color-bg-success-primary:        var(--color-bg-success-primary);
+  --color-bg-success-secondary:      var(--color-bg-success-secondary);
+  --color-bg-success-solid:          var(--color-bg-success-solid);
+
+  /* ── Foreground (icon/text-on-bg) semantic tokens ── */
+  --color-fg-primary:              var(--color-fg-primary);
+  --color-fg-secondary:            var(--color-fg-secondary);
+  --color-fg-secondary_hover:      var(--color-fg-secondary_hover);
+  --color-fg-tertiary:             var(--color-fg-tertiary);
+  --color-fg-tertiary_hover:       var(--color-fg-tertiary_hover);
+  --color-fg-quaternary:           var(--color-fg-quaternary);
+  --color-fg-quaternary_hover:     var(--color-fg-quaternary_hover);
+  --color-fg-quinary:              var(--color-fg-quinary);
+  --color-fg-quinary_hover:        var(--color-fg-quinary_hover);
+  --color-fg-senary:               var(--color-fg-senary);
+  --color-fg-white:                var(--color-fg-white);
+  --color-fg-disabled:             var(--color-fg-disabled);
+  --color-fg-disabled_subtle:      var(--color-fg-disabled_subtle);
+  --color-fg-brand-primary:        var(--color-fg-brand-primary);
+  --color-fg-brand-primary_alt:    var(--color-fg-brand-primary_alt);
+  --color-fg-brand-secondary:      var(--color-fg-brand-secondary);
+  --color-fg-error-primary:        var(--color-fg-error-primary);
+  --color-fg-error-secondary:      var(--color-fg-error-secondary);
+  --color-fg-warning-primary:      var(--color-fg-warning-primary);
+  --color-fg-warning-secondary:    var(--color-fg-warning-secondary);
+  --color-fg-success-primary:      var(--color-fg-success-primary);
+  --color-fg-success-secondary:    var(--color-fg-success-secondary);
+
+  /* ── Border semantic tokens ── */
+  --color-border-primary:          var(--color-border-primary);
+  --color-border-secondary:        var(--color-border-secondary);
+  --color-border-tertiary:         var(--color-border-tertiary);
+  --color-border-disabled:         var(--color-border-disabled);
+  --color-border-disabled_subtle:  var(--color-border-disabled_subtle);
+  --color-border-brand:            var(--color-border-brand);
+  --color-border-brand_alt:        var(--color-border-brand_alt);
+  --color-border-brand_secondary:  var(--color-border-brand_secondary);
+  --color-border-error:            var(--color-border-error);
+  --color-border-error_subtle:     var(--color-border-error_subtle);
+  --color-border-warning:          var(--color-border-warning);
+  --color-border-warning_subtle:   var(--color-border-warning_subtle);
+  --color-border-success:          var(--color-border-success);
+  --color-border-success_subtle:   var(--color-border-success_subtle);
+}
