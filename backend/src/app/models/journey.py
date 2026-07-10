@@ -150,6 +150,7 @@ class JourneyStepExecutionRequest(BaseModel):
     chat_id: UUID
     journey_id: UUID
     steps: list[str]
+    model: str | None = None
 
 
 class JourneyReconnectStreamRequest(BaseModel):
