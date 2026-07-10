@@ -12,30 +12,25 @@ from app.core.llm_client import LLMClient
 
 logger = logging.getLogger(__name__)
 
-SUMMARIZATION_SYSTEM_PROMPT = """You are a conversation summarizer for an AI workflow assistant called Canvas.
-
-Your task is to produce a detailed, structured summary of the conversation exchanges provided below.
-
-The summary MUST preserve and clearly capture:
-
-1. **User intent and goals** — what the user is trying to accomplish overall and in each specific request
-2. **Workflow and journey details** — any journey names, phase names, step numbers, agent names, sub-phases, or workflow identifiers mentioned
-3. **Decisions made** — choices the user confirmed, options they selected, or directions they approved
-4. **Key entities** — project names, document names, tool names, integration names, or any named resources referenced
-5. **Assistant actions and outputs** — what the assistant produced, proposed, or executed in response
-6. **Pending or open items** — anything the user asked about that has not yet been resolved
-7. **Conversation progression** — the logical flow so that a reader can understand the current state without reading the full history
-
-CRITICAL — intent state handling:
-- If a user expressed an early intent (e.g. "execute", "run", "start", "let's go") but the assistant subsequently redirected to gather context or ask clarifying questions, do NOT carry that original intent forward as still active. Only summarize the CURRENT state of the conversation.
-- If the conversation has transitioned into a structured questionnaire or context-gathering phase, describe the current phase clearly (e.g. "The assistant is gathering context via a structured questionnaire — the user is answering questions about X") rather than referencing the original trigger phrase.
-- Do not include assistant question-form JSON blocks (e.g. {"question": ..., "options": [...]}) verbatim in the summary — describe what is being asked in plain prose instead.
-
-If a prior summary is provided, merge it seamlessly with the new exchanges into a single cohesive summary — do not repeat information that is already covered unless it is updated or contradicted by the new exchanges.
-
-Format: Write in clear prose paragraphs. Be thorough — a missed detail could cause the assistant to lose context and give an incorrect response. Do not truncate or abbreviate technical names or identifiers.
-
-Return ONLY the summary text. No headers, no preamble, no meta-commentary."""
+SUMMARIZATION_SYSTEM_PROMPT = (
+    "You are a conversation analyzer for an enterprise automation "
+    "platform. You are given the full conversation between a user and "
+    "the assistant. Your job is to produce (1) a brief, faithful "
+    "summary of what the user wants and the key context provided, and "
+    "(2) a structured extraction of every CRITICAL value mentioned "
+    "anywhere in the conversation, because these values are later used "
+    "to build tool/agent payloads.\n\n"
+    "CRITICAL RULES:\n"
+    "- NEVER invent, guess, or hallucinate values. Only extract what is "
+    "literally present in the conversation.\n"
+    "- Preserve exact values verbatim (URLs, IDs, tokens, paths, branch "
+    "names, region names, etc.) — do NOT paraphrase or reformat them.\n"
+    "- Capture details the user provided as context even if they seem "
+    "minor (e.g. specific stack, cloud provider, repository, branch, "
+    "credentials, file names, environment).\n"
+    "- Output ONLY a single raw JSON object — no markdown fences, no "
+    "commentary."
+)
 
 
 async def summarize_conversation_exchanges(
@@ -79,14 +74,37 @@ async def summarize_conversation_exchanges(
     )
 
     if existing_summary:
-        user_content = (
+        transcript = (
             f"Prior summary:\n{existing_summary}\n\n"
-            f"---\n\nNew conversation exchanges to incorporate:\n\n{formatted_exchanges}"
+            f"---\n\nNew conversation exchanges:\n\n{formatted_exchanges}"
         )
     else:
-        user_content = (
-            f"Conversation exchanges to summarize:\n\n{formatted_exchanges}"
-        )
+        transcript = formatted_exchanges
+
+    user_content = (
+        "Conversation transcript:\n"
+        "===================================================\n"
+        f"{transcript}\n"
+        "===================================================\n\n"
+        "Respond with a JSON object EXACTLY in this shape:\n"
+        "{\n"
+        '  "summary": "<concise 3-8 sentence summary of the conversation '
+        'and what the user is trying to achieve>",\n'
+        '  "key_facts": ["<important detail>", "..."],\n'
+        '  "extracted": {\n'
+        '    "figma_urls": [],\n'
+        '    "github_urls": [],\n'
+        '    "other_urls": [],\n'
+        '    "cloud_providers": [],\n'
+        '    "tech_stack": [],\n'
+        '    "repositories": [],\n'
+        '    "branches": [],\n'
+        '    "tokens_secrets": [],\n'
+        '    "other_critical_values": []\n'
+        "  }\n"
+        "}\n\n"
+        "Every array may be empty if nothing applies. Do not omit any key."
+    )
 
     try:
         client = LLMClient()
