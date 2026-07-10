@@ -1105,6 +1105,16 @@ class JourneyTemplate(SQLModel, table=True):
     buyer_persona: list[dict[str, Any]] = Field(sa_column=Column(JSONB), default_factory=list)
     industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     tags: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    ticket_type: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    tower: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    sub_type: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    tech_cluster: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    compliance: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    environment: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    support_tier: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    criticality: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    geography: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
+    autonomy_gate: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True, server_default=text("'[]'::jsonb")))
     template_type: str = Field(
         default="journey",
         sa_column=Column(String(20), nullable=True, server_default=text("'journey'")),
@@ -1181,6 +1191,20 @@ class JourneyTemplate(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+
+
+class JourneyTemplateMetadata(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_template_metadata"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    tag: str = Field(sa_column=Column(String(255), nullable=False, unique=True))
+    values: list = Field(
+        sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    )
+
+
 # --------------------
 # Agent
 # --------------------

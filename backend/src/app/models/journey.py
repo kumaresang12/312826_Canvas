@@ -137,6 +137,16 @@ class JourneyTemplateRequest(BaseModel):
     buyer_persona: list[JourneyTemplateBuyerPersonaItem] = Field(default_factory=list)
     industry: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
+    ticket_type: list[str] | None = None
+    tower: list[str] | None = None
+    sub_type: list[str] | None = None
+    tech_cluster: list[str] | None = None
+    compliance: list[str] | None = None
+    environment: list[str] | None = None
+    support_tier: list[str] | None = None
+    criticality: list[str] | None = None
+    geography: list[str] | None = None
+    autonomy_gate: list[str] | None = None
     template_type: TemplateType
     visibility: TemplateVisibility
     approver_id: Optional[str] = None
@@ -250,8 +260,37 @@ class TemplatePublishForReviewRequest(BaseModel):
     approver_name: Optional[str] = None
 
 
+class TemplateDuplicateCheckTags(BaseModel):
+    ticket_type: list[str] = Field(default_factory=list)
+    tower: list[str] = Field(default_factory=list)
+    sub_type: list[str] = Field(default_factory=list)
+    tech_cluster: list[str] = Field(default_factory=list)
+    compliance: list[str] = Field(default_factory=list)
+    environment: list[str] = Field(default_factory=list)
+    support_tier: list[str] = Field(default_factory=list)
+    criticality: list[str] = Field(default_factory=list)
+    geography: list[str] = Field(default_factory=list)
+    autonomy_gate: list[str] = Field(default_factory=list)
+
+
+class TemplateDuplicateCheckTemplate(BaseModel):
+    template_name: str
+    template_description: str
+    tags: TemplateDuplicateCheckTags = Field(default_factory=TemplateDuplicateCheckTags)
+
+
+class TemplateDuplicateCheckRequest(BaseModel):
+    """Payload for checking whether a similar template already exists in EM."""
+    template: TemplateDuplicateCheckTemplate
+
+
 class TemplateAdminActionResponse(BaseModel):
     template_id: UUID
     status: str
     approved_journey_version_id: Optional[UUID] = None
     pending_journey_version_id: Optional[UUID] = None
+
+
+class TemplateBusinessContextTagResponse(BaseModel):
+    tag: str
+    values: list[str]

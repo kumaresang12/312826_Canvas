@@ -66,8 +66,8 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     '{"label":"Generate DOCX","action":"invokeTool","tool-name":"generate-docx","value":"Generate DOCX"},'
     '{"label":"No, Thanks","action":"refresh","Value":"No, Thanks"}]}. '
     "Always include \"tool-name\" on invokeTool buttons to identify which backend tool to call. "
-    "Use lowercase key \"value\" on the first button and uppercase \"Value\" on the second—do not normalize them. "
-    "Put the two buttons in a JSON array as shown (do not use invalid nested brace-only syntax). "
+    "Use lowercase key \"value\" on the invokeTool buttons (PPT and DOCX) and uppercase \"Value\" on the refresh button (No, Thanks)—do not normalize them. "
+    "Put all three buttons in a JSON array as shown (do not use invalid nested brace-only syntax). "
     "For interactive forms (when not using the button case above), mcpUi matches: "
     '{"responseType":"ui","uiKind":"inputForm","title":string,"data":{"fields":array}}. '
     "Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
@@ -491,6 +491,59 @@ async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
     except (TypeError, ValueError):
         logger.exception("MCP UI transform serialization failed")
         return False, None
+
+
+# Canonical PPT/DOCX/No-Thanks button set.
+_PPT_BUTTON_CANONICAL: list[dict] = [
+    {"label": "Generate PPT", "action": "invokeTool", "tool-name": "generate-ppt", "value": "Generate PPT"},
+    {"label": "Generate DOCX", "action": "invokeTool", "tool-name": "generate-docx", "value": "Generate DOCX"},
+    {"label": "No, Thanks", "action": "refresh", "Value": "No, Thanks"},
+]
+_PPT_BUTTON_EXPECTED_LABELS = frozenset(btn["label"].lower() for btn in _PPT_BUTTON_CANONICAL)
+
+
+def ensure_ppt_buttons(mcp_ui_json: str) -> tuple[str, bool]:
+    """Validate that a button MCP UI contains all three PPT-related buttons.
+
+    If the payload is ``uiKind: "button"`` and any of the three canonical
+    Generate-PPT / Generate-DOCX / No-Thanks buttons are missing, the full
+    canonical set replaces ``data`` and the corrected JSON is returned.
+
+    Non-button UI kinds (e.g. inputForm) are returned unchanged with
+    ``rectified=False``.
+
+    Returns:
+        ``(mcp_ui_json, rectified)`` — the (possibly corrected) serialized
+        payload and ``True`` when buttons were added.
+    """
+    try:
+        ui = json.loads(mcp_ui_json)
+    except (json.JSONDecodeError, TypeError):
+        return mcp_ui_json, False
+
+    if not isinstance(ui, dict) or ui.get("uiKind") != "button":
+        return mcp_ui_json, False
+
+    data = ui.get("data")
+    if not isinstance(data, list):
+        return mcp_ui_json, False
+
+    existing_labels = {
+        (btn.get("label") or "").strip().lower()
+        for btn in data
+        if isinstance(btn, dict)
+    }
+    if _PPT_BUTTON_EXPECTED_LABELS.issubset(existing_labels):
+        return mcp_ui_json, False
+
+    # Replace data with the full canonical set: guarantees correct keys,
+    # values, and ordering regardless of what the LLM produced.
+    ui["data"] = _PPT_BUTTON_CANONICAL
+    try:
+        return json.dumps(ui, ensure_ascii=False, separators=(",", ":")), True
+    except (TypeError, ValueError):
+        logger.exception("ensure_ppt_buttons serialization failed")
+        return mcp_ui_json, False
 
 
 async def stream_formatted_response(

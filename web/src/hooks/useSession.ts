@@ -1030,27 +1030,26 @@ export const useSession = (
           useStepProgressStore.getState().resetProgress(sessionIdParam);
         }
 
-        // Restore ask-mode canvas markdown from cached history.
-        // runResumeSession does this via the API response, but the cached path
-        // skips it, leaving askModeItemsByChatSession empty on revisits.
-        const cachedMsgs = cachedTab.chatHistory ?? [];
-        for (let i = cachedMsgs.length - 1; i >= 0; i--) {
-          const msg = cachedMsgs[i];
-          // A journey message is the most-recent canvas — skip markdown restore
-          if (msg.canvasData?.kind === "journey") break;
-          if (msg.canvasData?.kind === "ask" && msg.canvasData.markdown) {
-            window.dispatchEvent(
-              new CustomEvent("llm-system-event", {
-                detail: {
-                  event: "ask_mode_context",
-                  markdown: msg.canvasData.markdown,
-                  title: msg.canvasData.title ?? "Details",
-                  chatSessionId: sessionIdParam,
-                },
-              }),
-            );
-            break;
-          }
+        // Restore ask-mode canvas markdown from the tab store.
+        // canvasData.kind === "ask" is never set by mergeHistoryCanvasData so scanning
+        // chatHistory for it is dead code. The stored askModeMarkdown is written by
+        // runResumeSession (API path) and is the reliable source for cached restores.
+        // NOTE: do NOT gate on journey canvas data — askModeMarkdown is only stored when
+        // the cold-path reverse scan confirmed markdown is MORE RECENT than any journey.
+        // The old journey check caused cross-tab contamination: switching from a tab with
+        // a journey in history would suppress the markdown restore on every subsequent switch.
+        const storedMarkdown = useTabContentStore.getState().contentByChatId[sessionIdParam]?.askModeMarkdown;
+        if (storedMarkdown) {
+          window.dispatchEvent(
+            new CustomEvent("llm-system-event", {
+              detail: {
+                event: "ask_mode_context",
+                markdown: storedMarkdown.markdown,
+                title: storedMarkdown.title,
+                chatSessionId: sessionIdParam,
+              },
+            }),
+          );
         }
 
         return;
@@ -3391,6 +3390,8 @@ export const useSession = (
   // Inject welcome message for template sessions on every open.
   // locationState carries it on first open; sessionStorage carries it on reopen.
   // _welcomeShownThisLoad prevents double-fire within a single mount; cleared on unmount so reopen shows it again.
+  // NOTE: Removed session?.messages from dependency array to prevent re-running when new messages arrive.
+  // The Set check alone is sufficient to prevent duplicates within a single mount.
   useEffect(() => {
     const chatId = session?.sessionId;
     if (status !== "ready" || !chatId) return;
@@ -3403,15 +3404,11 @@ export const useSession = (
     }
     if (!welcomeMessage) return;
 
-    // Don't re-add if the welcome message is already the last message in the chat.
-    const lastMsg = session?.messages?.at(-1);
-    if (lastMsg?.role === "assistant" && lastMsg?.content?.trim() === welcomeMessage.trim()) return;
-
     try { sessionStorage.setItem(`welcome_msg_${chatId}`, welcomeMessage); } catch {}
     _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
     return () => { _welcomeShownThisLoad.delete(chatId); };
-  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, session?.messages, addAssistantMessageOnly]);
+  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, addAssistantMessageOnly]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {

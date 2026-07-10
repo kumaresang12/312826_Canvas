@@ -964,7 +964,7 @@ def list_template_approver_worklist_tasks(
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
-            params: list[object] = [tenant_id, approver_user_id, approver_user_id]
+            params: list[object] = [tenant_id, approver_user_id]
             where_clauses = [
                 "wt.tenant_id = %s",
                 "wt.is_deleted = FALSE",
@@ -977,9 +977,6 @@ def list_template_approver_worklist_tasks(
                     OR COALESCE(wt.task_category, '') IN ('template_approval', 'disable_approval', 'template_removal')
                 )
                 """,
-                # A user must not review their own submission: hide approval tasks
-                # for templates the logged-in approver created themselves.
-                "(jt.creator_id IS NULL OR jt.creator_id <> %s)",
             ]
 
             if query.q:

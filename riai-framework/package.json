@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.1",
   "scripts": {
+    "figma:sync": "node scripts/figma-sync.mjs",
+    "figma:sync:dry": "node scripts/figma-sync.mjs --dry-run",
+    "figma:list": "node scripts/figma-sync.mjs --list",
     "dev": "pnpm --filter @riai/canvas-shell dev",
     "build": "pnpm --filter @riai/canvas-contracts build && pnpm --filter @riai/canvas-ui build && pnpm --filter @riai/canvas-federation build && pnpm --filter @riai/canvas-shell build",
     "preview": "pnpm --filter @riai/canvas-shell preview",

@@ -43,12 +43,11 @@ const JourneyFlowEmptyState: React.FC<JourneyFlowEmptyStateProps> = ({
 }) => {
   // Determine if any messages have been sent in the active chat
   const activeChatId = useCanvasRuntimeStore((s) => s.activeChatId);
-  const chatHistory = useTabContentStore((s) =>
+  const hasMessages = useTabContentStore((s) =>
     activeChatId
-      ? (s.contentByChatId[activeChatId]?.chatHistory ?? EMPTY_CHAT_HISTORY)
-      : EMPTY_CHAT_HISTORY,
+      ? (s.contentByChatId[activeChatId]?.chatHistory?.length ?? 0) > 0
+      : false
   );
-  const hasMessages = chatHistory.length > 0 || loading;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const iconRef0 = useRef<HTMLDivElement>(null);
