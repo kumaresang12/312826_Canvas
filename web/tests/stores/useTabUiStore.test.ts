@@ -60,4 +60,25 @@ describe('useTabUiStore chat input drafts', () => {
 
     expect(store.getPreviewPanelOpen('chat-1')).toBe(false);
   });
+
+  it('stores and retrieves selected model per chat session', () => {
+    const store = useTabUiStore.getState();
+
+    store.setSelectedModel('chat-1', 'gpt-5.5');
+    store.setSelectedModel('chat-2', 'auto');
+
+    expect(store.getSelectedModel('chat-1')).toBe('gpt-5.5');
+    expect(store.getSelectedModel('chat-2')).toBe('auto');
+  });
+
+  it('clears selected model when tab UI is removed', () => {
+    const store = useTabUiStore.getState();
+
+    store.setSelectedModel('chat-1', 'gpt-5.5');
+    expect(store.getSelectedModel('chat-1')).toBe('gpt-5.5');
+
+    store.removeTabUi('chat-1');
+
+    expect(store.getSelectedModel('chat-1')).toBe(null);
+  });
 });

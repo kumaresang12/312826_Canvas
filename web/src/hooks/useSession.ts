@@ -28,6 +28,7 @@ import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
+import { useTabUiStore } from "../stores/useTabUiStore";
 import { debounce } from "../utils/debounce";
 import { parseLinkContent } from "../utils/parseLinkContent";
 import { storeActiveSession, storeSessionData } from "../utils/sessionStorage";
@@ -3115,6 +3116,16 @@ export const useSession = (
       debouncedRetry();
     }
   }, [error, status, debouncedRetry]);
+
+  // Journey bootstrap: initial message and/or files from Home — ONLY AFTER session exists
+  useEffect(() => {
+    if (!isPrimarySession) return;
+    if (chatInitiator !== "home" || !session?.sessionId) return;
+    const model = initialModel?.trim();
+    if (!model) return;
+    useTabUiStore.getState().ensureTabUi(session.sessionId);
+    useTabUiStore.getState().setSelectedModel(session.sessionId, model);
+  }, [isPrimarySession, chatInitiator, session?.sessionId, initialModel]);
 
   // Journey bootstrap: initial message and/or files from Home — ONLY AFTER session exists
   useEffect(() => {
