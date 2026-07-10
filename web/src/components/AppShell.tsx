@@ -452,16 +452,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (state) => state.lastProjectUpdate,
   );
   const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
-  const initialModel = (
-    location.state as {
-      model?: string;
-    } | null
-  )?.model;
   const initialAskMode = (
     location.state as {
       askMode?: boolean | null;
     } | null
   )?.askMode;
+  const initialHomeModel = (
+    location.state as {
+      model?: string;
+    } | null
+  )?.model?.trim();
   const isReadOnly =
     (
       location.state as {
@@ -638,6 +638,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
+  const historyModelValue =
+    typeof session?.metadata?.historyModelValue === "string" &&
+    session.metadata.historyModelValue.trim()
+      ? session.metadata.historyModelValue.trim()
+      : initialHomeModel;
   const effectiveRightPanelProjectId = useMemo(() => {
     if (session?.projectId) {
       return session.projectId;
@@ -669,6 +674,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       pendingDraftMessageRef.current = { content, model, options };
       const draftSelectedAgent =
         useTabUiStore.getState().getSelectedAgent(DRAFT_TAB_ID);
+      const draftSelectedModel =
+        useTabUiStore.getState().getSelectedModel(DRAFT_TAB_ID);
       try {
         const created = await createChatSession();
         const newChatId = created.chat_id;
@@ -682,6 +689,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           useTabUiStore
             .getState()
             .setSelectedAgent(newChatId, draftSelectedAgent);
+        }
+        if (draftSelectedModel) {
+          useTabUiStore
+            .getState()
+            .setSelectedModel(newChatId, draftSelectedModel);
         }
         removeTabUi(DRAFT_TAB_ID);
         setTabSessionSnapshot(newChatId, { journeyId: null, journeyStatus: null });
@@ -1531,7 +1543,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onAddUserMessageOnly: addUserMessageOnly,
                       onAddAssistantMessageOnly: addAssistantMessageOnly,
                       initialAgent: isDraftTab ? "Agent" : historyAgentValue,
-                      initialModel: initialModel,
+                      initialModel: isDraftTab ? "auto" : historyModelValue,
                       isReadOnly,
                       initialBoundaryMessageId: session?.boundaryMessageId,
                     }}
