@@ -4701,3 +4701,402 @@
     }
   }
 }
+
+/* ===== TRY AGENT SCREEN ===== */
+
+/* Root container — fills the parent agent-creation-page frame */
+.try-agent {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: linear-gradient(155deg, #ffffff 2%, #f6f9f8 67%);
+  font-family: 'Inter', sans-serif;
+  overflow: hidden;
+}
+
+/* ── Row 1: back-navigation (right-aligned, thin) ── */
+.try-agent__nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 24px;
+  height: 40px;
+  border-bottom: 1px solid var(--color-border-default, #e5e7eb);
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.try-agent__back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary, #6b7280);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 120ms ease;
+
+  &:hover {
+    color: var(--color-text-primary, #1f2937);
+  }
+}
+
+/* ── Row 2: agent identity + tab switcher ── */
+.try-agent__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--color-border-default, #e5e7eb);
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.try-agent__header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.try-agent__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1f2937);
+}
+
+/* Agent avatar badge */
+.try-agent__avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--color-accent-teal, #46afb8);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Tab list */
+.try-agent__tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.try-agent__tab {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 18px;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--color-text-secondary, #6b7280);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+
+  &:hover:not(.try-agent__tab--active) {
+    background: var(--color-bg-muted, #f3f4f6);
+  }
+
+  &--active {
+    background: var(--color-accent-teal, #46afb8);
+    border-color: var(--color-accent-teal, #46afb8);
+    color: #ffffff;
+  }
+}
+
+/* ── Body: decorative orb + scrollable messages + floating input ── */
+.try-agent__body {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Decorative radial-gradient orb, top-right corner */
+.try-agent__bg-orb {
+  position: absolute;
+  top: -140px;
+  right: -140px;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(70, 175, 184, 0.18) 0%, transparent 68%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Messages / conversation area */
+.try-agent__messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 48px 40px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Initial greeting */
+.try-agent__greeting {
+  margin: 0;
+  max-width: 640px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-text-primary, #1f2937);
+}
+
+/* Chat bubbles */
+.try-agent__bubble {
+  display: flex;
+  width: 100%;
+  max-width: 720px;
+
+  /* User message — dark navy pill, right-aligned */
+  &--user {
+    justify-content: flex-end;
+  }
+
+  /* Assistant response — plain text, left-aligned, no bubble */
+  &--assistant {
+    justify-content: flex-start;
+  }
+}
+
+/* Dark pill for user messages */
+.try-agent__bubble-user-text {
+  display: inline-block;
+  background: #1e1f3b;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  padding: 8px 16px;
+  border-radius: 20px;
+  max-width: 72%;
+  word-break: break-word;
+}
+
+/* Plain prose for assistant messages — markdown rendered */
+.try-agent__bubble-assistant-text {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--color-text-primary, #1f2937);
+  max-width: 100%;
+
+  p { margin: 0 0 8px; &:last-child { margin-bottom: 0; } }
+  ul, ol { margin: 6px 0 8px 20px; padding: 0; }
+  li { margin-bottom: 4px; }
+  strong { font-weight: 600; }
+  em { font-style: italic; }
+  code {
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
+    background: #f3f4f6;
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  pre {
+    background: #f3f4f6;
+    border-radius: 8px;
+    padding: 12px 14px;
+    overflow-x: auto;
+    code { background: none; padding: 0; }
+  }
+
+  &--streaming { opacity: 0.85; }
+}
+
+/* Blinking cursor during streaming */
+.try-agent__cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: currentColor;
+  vertical-align: text-bottom;
+  margin-left: 2px;
+  animation: try-agent-blink 0.9s step-end infinite;
+}
+
+@keyframes try-agent-blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+/* ── Floating input card ── */
+.try-agent__input-wrap {
+  padding: 8px 40px 28px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.try-agent__input-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-tertiary, #9ca3af);
+  text-align: center;
+}
+
+.try-agent__input-box {
+  width: 100%;
+  max-width: 720px;
+  background: #fff;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 16px;
+  padding: 14px 16px 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+
+  &:focus-within {
+    border-color: var(--color-accent-teal, #46afb8);
+    box-shadow: 0 0 0 3px rgba(70, 175, 184, 0.12);
+  }
+
+  &--disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+}
+
+.try-agent__textarea {
+  width: 100%;
+  min-height: 28px;
+  max-height: 160px;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-primary, #1f2937);
+  overflow-y: auto;
+
+  &::placeholder {
+    color: var(--color-text-tertiary, #9ca3af);
+  }
+}
+
+.try-agent__input-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.try-agent__input-pills {
+  display: flex;
+  gap: 6px;
+}
+
+.try-agent__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 99px;
+  background: #fff;
+  color: var(--color-text-secondary, #6b7280);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.7;
+  }
+}
+
+.try-agent__input-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.try-agent__icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--color-text-secondary, #6b7280);
+  cursor: pointer;
+  transition: background 150ms ease;
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-muted, #f3f4f6);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.try-agent__send-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--color-text-tertiary, #9ca3af);
+  cursor: not-allowed;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+
+  &--active {
+    background: var(--color-accent-teal, #46afb8);
+    border-color: var(--color-accent-teal, #46afb8);
+    color: #fff;
+    cursor: pointer;
+
+    &:hover {
+      background: #3a9aa3;
+      border-color: #3a9aa3;
+    }
+  }
+
+  &:disabled {
+    pointer-events: none;
+  }
+}
+
+/* Eval suite placeholder */
+.try-agent__eval-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-tertiary, #9ca3af);
+  font-size: 14px;
+  position: relative;
+  z-index: 1;
+}

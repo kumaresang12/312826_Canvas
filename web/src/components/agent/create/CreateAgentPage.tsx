@@ -16,6 +16,7 @@ import AgentIntelligence from "./AgentIntelligence";
 import CreateAgentCatalog from "./CreateAgentCatalog";
 import CreateAgentROI from "./CreateAgentROI";
 import AgentCreation from "./AgentCreation";
+import TryAgentScreen from "./TryAgentScreen";
 import { PublishWizard } from "../publish/PublishWizard";
 import { buildAgent, rebuildAgent, streamBuildStatus, getAgentStatus, publishAgent, getEmConfig, updateAgent, pingAgentWarmup, type BuildStatusEvent, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../../api/agent-api";
 import { fetchIhModels, type ModelItemFromApi } from "../../../api/session-api";
@@ -157,6 +158,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const navigate = useNavigate();
   const goToAgents = () => navigate(`${ROUTE_PATHS.HOME}/agents`);
   const [showPublishWizard, setShowPublishWizard] = useState(false);
+  const [showTestScreen, setShowTestScreen] = useState(false);
   const isHydrated = Boolean(initialAgent);
   const [agentMode, setAgentMode] = useState<"simple" | "expert">(() => {
     if (initialAgent) {
@@ -803,6 +805,19 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
     );
   }
 
+  if (showTestScreen) {
+    return (
+      <div className="agent-creation-page">
+        <TryAgentScreen
+          agentName={agentState.agentName}
+          agentIcon={agentState.agentIcon}
+          agentId={previewAgentId}
+          buildStatus={previewBuildStatus}
+          onBack={() => setShowTestScreen(false)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="agent-creation-page">
@@ -831,6 +846,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           <button
             type="button"
             className="agent-creation-page__header-btn"
+            onClick={() => setShowTestScreen(true)}
             disabled={!isHydrated && previewBuildStatus === "idle"}
           >
             <LuPlay size={14} /> Test
