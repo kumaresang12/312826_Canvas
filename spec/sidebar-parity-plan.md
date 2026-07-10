@@ -122,18 +122,137 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 
 ---
 
-## Task 4: Tab Label Sync on Rename (DEFERRED)
+## Task 4: Sidebar ↔ Tab Sync (Rename & Delete)
 
-**Issue:** When a chat is renamed in the sidebar, the tab label does not update.
+**Status:** ✅ IMPLEMENTED — Tests pending
 
-**Root cause:** `updateTabLabel()` exists in `useTabManager` but is never called when a chat is renamed. The sidebar data and tab state are completely disconnected — there's no pub/sub or shared store between them.
+### Problem
 
-**Status:** ⏳ DEFERRED — Requires architectural changes:
-1. Add a shared store or event bus between sidebar and tab manager
-2. Wire `useSidebarActions.renameChat()` to notify tab manager
-3. Tab manager listens and calls `updateTabLabel()`
+| What's Missing | Description |
+|----------------|-------------|
+| Rename sync | Renaming a chat in sidebar does NOT update the tab label |
+| Delete sync | Deleting a chat in sidebar does NOT close the tab |
 
-**Complexity:** High — touches multiple layers (sidebar actions, tab manager, potentially JourneyPage)
+### Current Architecture Gap
+
+```
+┌──────────────────────────┐     ┌──────────────────────────┐
+│  SidebarDataProvider     │     │   useTabManager          │
+│  (React Context)         │     │   (React hook + state)   │
+│                          │     │                          │
+│  • useSidebarData()      │     │  • tabs: Tab[]           │
+│  • useSidebarActions()   │     │  • updateTabLabel()      │
+│                          │     │  • closeTab()            │
+│  renameChat() ──────────────?──────── MISSING LINK       │
+│  deleteChat() ──────────────?──────── MISSING LINK       │
+└──────────────────────────┘     └──────────────────────────┘
+```
+
+### Decision: Adapter Callbacks + Zustand in `construct-ui`
+
+After reviewing `STORES-MIGRATION.md` and architectural constraints, we chose **Option A: Adapter Callbacks**.
+
+**Key constraint:** `@riai/canvas-shell` must remain product-agnostic and Zustand-free. Per STORES-MIGRATION.md:
+> "Don't put RIAI-specific stores in `@riai/canvas-shell`. Shell stays product-agnostic."
+
+### Solution Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  @riai/canvas-contracts (types only)                                        │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │ interface SidebarAdapter {                                              ││
+│  │   // ... existing methods ...                                           ││
+│  │   onChatRenamed?: (chatId: string, title: string) => void;  // NEW      ││
+│  │   onChatDeleted?: (chatId: string) => void;                 // NEW      ││
+│  │ }                                                                       ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  @riai/canvas-shell (Zustand-free)                                          │
+│  ┌─────────────────────────────────────────────────────────────────────────┐│
+│  │ useSidebarActions.renameChat(chatId, title)                             ││
+│  │   1. await adapter.renameChat(chatId, title)                            ││
+│  │   2. adapter.onChatRenamed?.(chatId, title)   ← NEW: call hook          ││
+│  │   3. await ctx.refresh.chats()                                          ││
+│  └─────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  construct-ui                                                               │
+│  ┌──────────────────────────────────┐  ┌──────────────────────────────────┐ │
+│  │ src/shared/stores/               │  │ src/sidebar/RiaiSidebarAdapter   │ │
+│  │ chatSyncStore.ts                 │  │                                  │ │
+│  │                                  │  │ onChatRenamed: (id, title) => {  │ │
+│  │ • titleByChatId: Record<...>     │◄─│   useChatSyncStore               │ │
+│  │ • setTitle(chatId, title)        │  │     .getState()                  │ │
+│  │ • removeChat(chatId)             │  │     .setTitle(id, title);        │ │
+│  │                                  │  │ }                                │ │
+│  └──────────────────────────────────┘  └──────────────────────────────────┘ │
+│                    │                                                        │
+│                    ▼                                                        │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │ src/components/AppTabBar.tsx                                         │   │
+│  │                                                                      │   │
+│  │ // Subscribe to store, sync tabs                                     │   │
+│  │ useEffect(() => {                                                    │   │
+│  │   return useChatSyncStore.subscribe((state, prev) => {               │   │
+│  │     // compare state.titleByChatId vs prev.titleByChatId             │   │
+│  │     // call updateTabLabel() for changed titles                      │   │
+│  │     // call closeTab() for removed chats                             │   │
+│  │   });                                                                │   │
+│  │ }, []);                                                              │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Why This Approach
+
+| Benefit | Description |
+|---------|-------------|
+| Shell stays clean | No Zustand dependency, no RIAI-specific logic |
+| Aligns with STORES-MIGRATION.md | Store in `construct-ui/src/shared/stores/` (Phase 1 pattern) |
+| Adapter already bridges layers | Natural extension of existing pattern |
+| Future-proof | Other products can implement `onChatRenamed` differently |
+| Testable | Unit tests verify callback called; integration tests verify store |
+
+### Implementation Plan
+
+| Step | What | Where | Status |
+|------|------|-------|--------|
+| 1 | Add `onChatRenamed`, `onChatDeleted` to `SidebarAdapter` interface | `@riai/canvas-contracts` | ✅ Done |
+| 2 | Call hooks in `useSidebarActions` after successful mutations | `@riai/canvas-shell` | ✅ Done |
+| 3 | Create `chatSyncStore.ts` | `construct-ui/src/shared/stores/` | ✅ Done |
+| 4 | Implement hooks in `RiaiSidebarAdapter` | `construct-ui/src/sidebar/` | ✅ Done |
+| 5 | Subscribe `AppTabBar` to store, call `updateTabLabel`/`closeTab` | `construct-ui/src/components/` | ✅ Done |
+| 6 | Tests | Both packages | ⏳ TODO |
+
+### Files Updated
+
+| File | Change |
+|------|--------|
+| `riai-framework/packages/shell-contracts/src/sidebar/adapter.ts` | Added `onChatRenamed`, `onChatDeleted` optional callbacks |
+| `riai-framework/packages/shell/src/sidebar/useSidebarActions.ts` | Call `adapter.onChatRenamed?.()` and `adapter.onChatDeleted?.()` after mutations |
+| `construct-ui/src/shared/stores/chatSyncStore.ts` | **NEW** — Zustand store with `titleByChatId`, `deletedChatIds`, `setTitle()`, `markDeleted()` |
+| `construct-ui/src/shared/stores/index.ts` | **NEW** — barrel export |
+| `construct-ui/src/sidebar/RiaiSidebarAdapter.ts` | Added options object constructor, wire callbacks |
+| `construct-ui/src/App.tsx` | Wire `onChatRenamed`/`onChatDeleted` to store when creating adapter |
+| `construct-ui/src/components/AppTabBar.tsx` | Subscribe to `useChatSyncStore`, call `updateTabLabel()`/`closeTab()` on changes |
+| `construct-ui/package.json` | Added `zustand` dependency |
+
+### Complexity Estimate
+
+| Task | Effort |
+|------|--------|
+| Update contracts + shell | 1 hour |
+| Create store | 30 min |
+| Wire adapter | 30 min |
+| Wire AppTabBar | 1 hour |
+| Testing | 1 hour |
+| **Total** | ~4 hours |
 
 ---
 

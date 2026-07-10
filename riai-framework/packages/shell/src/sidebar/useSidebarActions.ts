@@ -43,6 +43,7 @@ export function useSidebarActions() {
     setIsRenamingChat(true);
     try {
       await adapter.renameChat(chatId, trimmed);
+      adapter.onChatRenamed?.(chatId, trimmed);
       await ctx.refresh.chats();
     } finally {
       setIsRenamingChat(false);
@@ -54,6 +55,7 @@ export function useSidebarActions() {
     setIsDeletingChat(true);
     try {
       await adapter.deleteChat(chatId);
+      adapter.onChatDeleted?.(chatId);
       await ctx.refresh.chats();
     } finally {
       setIsDeletingChat(false);

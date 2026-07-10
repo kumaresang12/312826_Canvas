@@ -10,6 +10,7 @@ import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
 import { RiaiSidebarAdapter } from './sidebar/RiaiSidebarAdapter';
+import { useChatSyncStore } from './shared/stores/chatSyncStore';
 
 registerPlugins(pluginRegistry);
 
@@ -28,9 +29,12 @@ const devBase =
   import.meta.env.VITE_CANVAS_AUTH === 'bff-cookie'
     ? (import.meta.env.VITE_CANVAS_API_URL ?? '')
     : '';
-const sidebarAdapter = new RiaiSidebarAdapter(
-  import.meta.env.DEV ? devBase : (import.meta.env.VITE_API_BASE_URL ?? ''),
-);
+const sidebarAdapter = new RiaiSidebarAdapter({
+  baseUrl: import.meta.env.DEV ? devBase : (import.meta.env.VITE_API_BASE_URL ?? ''),
+  // Wire sidebar mutations to chatSyncStore for tab sync
+  onChatRenamed: (chatId, title) => useChatSyncStore.getState().setTitle(chatId, title),
+  onChatDeleted: (chatId) => useChatSyncStore.getState().markDeleted(chatId),
+});
 
 // Stable module-level config objects — avoid inline literals in JSX props which
 // would create new object references every render and break CanvasProvider's memoization.

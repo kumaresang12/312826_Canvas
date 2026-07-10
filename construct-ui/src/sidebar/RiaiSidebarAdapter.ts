@@ -39,6 +39,32 @@ interface ApiProjectsResponse {
 }
 
 /**
+ * Options for RiaiSidebarAdapter constructor.
+ */
+export interface RiaiSidebarAdapterOptions {
+  /**
+   * Base URL for API calls.
+   * Dev: '' (uses Vite proxy). Prod: VITE_API_BASE_URL.
+   */
+  baseUrl?: string;
+  /**
+   * Optional token provider for Bearer auth (dev/PKCE mode).
+   * BFF cookie mode doesn't need this.
+   */
+  getToken?: () => string | null | undefined;
+  /**
+   * Called after a chat is successfully renamed.
+   * Wire this to useChatSyncStore.setTitle() for tab sync.
+   */
+  onChatRenamed?: (chatId: string, title: string) => void;
+  /**
+   * Called after a chat is successfully deleted.
+   * Wire this to useChatSyncStore.markDeleted() for tab sync.
+   */
+  onChatDeleted?: (chatId: string) => void;
+}
+
+/**
  * Implements SidebarDataAdapter against the RIAI backend.
  *
  * Auth modes:
@@ -49,10 +75,19 @@ interface ApiProjectsResponse {
  * In production, pass VITE_API_BASE_URL as baseUrl.
  */
 export class RiaiSidebarAdapter implements SidebarDataAdapter {
-  constructor(
-    private readonly baseUrl: string = '',
-    private readonly getToken?: () => string | null | undefined,
-  ) {}
+  private readonly baseUrl: string;
+  private readonly getToken?: () => string | null | undefined;
+
+  // Lifecycle callbacks (SidebarDataAdapter interface)
+  readonly onChatRenamed?: (chatId: string, title: string) => void;
+  readonly onChatDeleted?: (chatId: string) => void;
+
+  constructor(options: RiaiSidebarAdapterOptions = {}) {
+    this.baseUrl = options.baseUrl ?? '';
+    this.getToken = options.getToken;
+    this.onChatRenamed = options.onChatRenamed;
+    this.onChatDeleted = options.onChatDeleted;
+  }
 
   private authHeaders(): Record<string, string> {
     const token = this.getToken?.();
