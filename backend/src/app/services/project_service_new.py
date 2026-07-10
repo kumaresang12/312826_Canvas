@@ -16,6 +16,7 @@ from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
 from app.api.exceptions import AppException, ExternalServiceError, ForbiddenError, NotFoundError, ValidationError
+from app.core.domain_errors import EMErrors, ProjectErrors
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
 from app.db.models import (
@@ -398,7 +399,7 @@ def _raise_em_error(response: requests.Response) -> None:
     """
     if response.status_code == 409:
         raise AppException(
-            code="EM_PROJECT_ALREADY_EXISTS",
+            code=EMErrors.PROJECT_ALREADY_EXISTS,
             message="EM: A project with this name already exists in the knowledge base",
             status_code=409,
         )
@@ -432,10 +433,18 @@ def _initialize_em_project(
         )
     except HTTPException as e:
         logger.error("Failed to exchange token for EM audience: %s", e.detail)
-        raise ExternalServiceError("EM", "Token exchange failed")
+        raise AppException(
+            code=EMErrors.TOKEN_EXCHANGE_FAILED,
+            message="EM: Token exchange failed",
+            status_code=503,
+        )
     except Exception as e:
         logger.error("Failed to exchange token for EM audience: %s", e, exc_info=True)
-        raise ExternalServiceError("EM", "Token exchange failed")
+        raise AppException(
+            code=EMErrors.TOKEN_EXCHANGE_FAILED,
+            message="EM: Token exchange failed",
+            status_code=503,
+        )
     
     # Get EM configuration from environment
     em_api_url = os.getenv("EM_API_URL", "").rstrip("/")
@@ -444,7 +453,11 @@ def _initialize_em_project(
     
     if not em_api_url:
         logger.error("EM_API_URL not configured in environment variables")
-        raise ExternalServiceError("EM", "Service is not configured")
+        raise AppException(
+            code=EMErrors.SERVICE_NOT_CONFIGURED,
+            message="EM: Service is not configured",
+            status_code=503,
+        )
     
     # Construct EM init endpoint
     init_endpoint = f"{em_api_url}/v1/projects/init"
@@ -497,13 +510,21 @@ def _initialize_em_project(
         logger.error("EM project initialization failed: %s", error_detail)
         if hasattr(e, "response") and e.response is not None:
             _raise_em_error(e.response)  # promotes known EM status codes to specific errors
-        raise ExternalServiceError("EM", "Project initialization failed")
+        raise AppException(
+            code=EMErrors.INIT_FAILED,
+            message="EM: Project initialization failed",
+            status_code=503,
+        )
 
     try:
         em_response = response.json()
     except ValueError as e:
         logger.error("Failed to parse EM API response: %s", e)
-        raise ExternalServiceError("EM", "Invalid response from service") from e
+        raise AppException(
+            code=EMErrors.INVALID_RESPONSE,
+            message="EM: Invalid response from service",
+            status_code=503,
+        ) from e
 
     logger.info("Successfully initialized EM project %s", em_response.get("project_id"))
     return em_response

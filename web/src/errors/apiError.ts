@@ -34,8 +34,6 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
   SESSION_EXPIRED: 'Your session has expired. Please sign in again.',
 
   // Project (PR_)
-  PROJECT_NOT_FOUND: 'The project could not be found.',
-  ACCESS_TO_PROJECT_DENIED: 'You do not have access to this project.',
   PR_NOT_FOUND: 'The project could not be found.',
   PR_ACCESS_DENIED: 'You do not have access to this project.',
   PR_ALREADY_EXISTS: 'A project with this name already exists.',
@@ -49,9 +47,10 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
   PR_RESTORE_FAILED: 'Failed to restore the project. Please try again.',
   PR_FETCH_FAILED: 'Failed to load the project. Please try again.',
   PR_LIST_FAILED: 'Failed to load projects. Please try again.',
+  PROJECT_NOT_FOUND: 'The project could not be found.',
+  ACCESS_TO_PROJECT_DENIED: 'You do not have access to this project.',
 
   // Chat (CH_)
-  CHAT_SESSION_NOT_FOUND: 'The chat session could not be found.',
   CH_SESSION_NOT_FOUND: 'The chat session could not be found.',
   CH_PROJECT_NOT_FOUND: 'The project linked to this chat could not be found.',
   CH_STREAM_FAILED: 'The chat stream encountered an error. Please try again.',
@@ -87,20 +86,14 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
   WL_VALIDATION_ERROR: 'The worklist data is invalid. Please review your input.',
   WL_UNAUTHORIZED: 'You are not authorized to manage worklist tasks.',
   WL_DATABASE_ERROR: 'A database error occurred in the worklist service. Please try again.',
-
-  // Files (FL_)
-  FL_NOT_FOUND: 'The file could not be found.',
-  FL_ACCESS_DENIED: 'You do not have permission to access this file.',
-  FL_READ_FAILED: 'Failed to read the file. Please try again.',
-  FL_UNAUTHORIZED: 'You are not authorized to access files.',
-  FL_VALIDATION_ERROR: 'Invalid file request. Please check your input.',
-  FL_FETCH_FAILED: 'Failed to load files. Please try again.',
+  WL_FETCH_FAILED: 'Failed to load worklist data. Please try again.',
 
   // Users (US_)
   US_TOKEN_INVALID: 'Your session token is invalid. Please sign in again.',
   US_NOT_FOUND: 'The user could not be found.',
   US_UNAUTHORIZED: 'You are not authorized.',
   US_FETCH_FAILED: 'Failed to load user data. Please try again.',
+  US_VALIDATION_ERROR: 'Invalid user data. Please check your input.',
 
   // Tools (TL_)
   TL_EXECUTION_FAILED: 'Tool execution failed. Please try again.',
@@ -114,9 +107,15 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
   IH_UNAUTHORIZED: 'You are not authorized to use the integration service.',
   IH_FETCH_FAILED: 'Failed to load integration data. Please try again.',
 
+  // Enterprise Memory (EM_)
+  EM_PROJECT_ALREADY_EXISTS: 'A project with this name already exists in the knowledge base.',
+  EM_TOKEN_EXCHANGE_FAILED: 'Failed to authenticate with the knowledge base. Please try again.',
+  EM_SERVICE_NOT_CONFIGURED: 'The knowledge base service is not configured.',
+  EM_INIT_FAILED: 'Failed to initialize the knowledge base project. Please try again.',
+  EM_INVALID_RESPONSE: 'The knowledge base service returned an invalid response. Please try again.',
+
   // Infrastructure
   DATABASE_ERROR: 'A database error occurred. Please try again later.',
-  EM_PROJECT_ALREADY_EXISTS: 'A project with this name already exists in the knowledge base.',
   EXTERNAL_EM_ERROR: 'The knowledge base service is temporarily unavailable. Please try again later.',
   EXTERNAL_IH_ERROR: 'The integration service is temporarily unavailable. Please try again later.',
   EXTERNAL_SERVICE_ERROR: 'An external service is unavailable. Please try again later.',
