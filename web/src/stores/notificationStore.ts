@@ -75,12 +75,14 @@ function displayPageSize(isExpanded: boolean): number {
 function syncListView(
   allItems: Notification[],
   visibleCount: number,
-  serverHasMore: boolean
+  serverHasMore: boolean,
+  fallbackNotifications: Notification[] = []
 ): { notifications: Notification[]; hasMore: boolean } {
-  const safeVisible = Math.min(Math.max(visibleCount, 0), allItems.length);
+  const source = allItems.length > 0 ? allItems : fallbackNotifications;
+  const safeVisible = Math.min(Math.max(visibleCount, 0), source.length);
   return {
-    notifications: allItems.slice(0, safeVisible),
-    hasMore: safeVisible < allItems.length || serverHasMore,
+    notifications: source.slice(0, safeVisible),
+    hasMore: safeVisible < source.length || serverHasMore,
   };
 }
 
@@ -193,23 +195,17 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   togglePanel: () => set((state) => ({ isOpen: !state.isOpen })),
 
   setExpanded: (expanded) => {
-    if (!expanded) {
-      set((state) => {
-        const visibleCount = Math.min(NOTIFICATIONS_PAGE_SIZE, state.allItems.length);
-        return {
-          isExpanded: false,
-          visibleCount,
-          ...syncListView(state.allItems, visibleCount, state.serverHasMore),
-        };
-      });
-      return;
-    }
     set((state) => {
-      const visibleCount = state.allItems.length;
+      const sourceLen = state.allItems.length > 0
+        ? state.allItems.length
+        : state.notifications.length;
+      const visibleCount = expanded
+        ? sourceLen
+        : Math.min(NOTIFICATIONS_PAGE_SIZE, sourceLen);
       return {
-        isExpanded: true,
+        isExpanded: expanded,
         visibleCount,
-        ...syncListView(state.allItems, visibleCount, state.serverHasMore),
+        ...syncListView(state.allItems, visibleCount, state.serverHasMore, state.notifications),
       };
     });
   },
@@ -332,14 +328,16 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     try {
       await apiMarkAllRead(userId);
       set((state) => {
-        const allItems = state.allItems.map((notification) => ({
+        const markRead = (notification: Notification) => ({
           ...notification,
           status: 'read' as const,
-        }));
+        });
+        const allItems = state.allItems.map(markRead);
+        const notifications = state.notifications.map(markRead);
         return {
-          allItems,
+          allItems: state.allItems.length > 0 ? allItems : state.allItems,
           unreadCount: 0,
-          ...syncListView(allItems, state.visibleCount, state.serverHasMore),
+          ...syncListView(allItems, state.visibleCount, state.serverHasMore, notifications),
         };
       });
     } catch (error) {

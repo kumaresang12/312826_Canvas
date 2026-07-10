@@ -250,6 +250,7 @@ export function useNotificationRealtime() {
         const exists = listSource.some((notification) => notification.id === incoming.id);
 
         if (exists) {
+          const previous = listSource.find((notification) => notification.id === incoming.id);
           const allItems = hasLoadedList
             ? state.allItems.map((notification) =>
                 notification.id === incoming.id ? { ...notification, ...incoming } : notification
@@ -266,12 +267,11 @@ export function useNotificationRealtime() {
             notifications,
             projectOptions: nextProjectOptions,
             unreadCount:
-              incoming.status === 'unread'
-                ? state.unreadCount
-                : Math.max(
-                    0,
-                    notifications.filter((notification) => notification.status === 'unread').length - 1
-                  ),
+              previous?.status === 'unread' && incoming.status === 'read'
+                ? Math.max(0, state.unreadCount - 1)
+                : previous?.status === 'read' && incoming.status === 'unread'
+                  ? state.unreadCount + 1
+                  : state.unreadCount,
           };
         }
 
