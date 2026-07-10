@@ -39,8 +39,8 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 | Remove from Favorites | ✅ | ✅ (toggles label) | ✅ Done |
 | Rename chat (inline) | ✅ | ✅ `ChatItem` | ✅ Done |
 | Share (disabled) | ✅ Shown disabled | ✅ Shown disabled | ✅ Done |
-| Delete chat | ✅ With confirmation dialog | ❌ No confirmation | ⏳ Task 6 |
-| Delete chat toast notification | ✅ Success/error toast | ❌ No toast | ⏳ Task 6 |
+| Delete chat | ✅ With confirmation dialog | ✅ `ConfirmModal` + `useDeleteConfirmation` | ✅ Done |
+| Delete chat toast notification | ✅ Success/error toast | ✅ `useToast()` | ✅ Done |
 | Context menu (⋯ button) | ✅ | ✅ | ✅ Done |
 | Active state highlight | ❌ Not in old web | N/A | N/A |
 | Navigate to chat | ✅ | ✅ | ✅ Done |
@@ -51,8 +51,8 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 |---------|-------------|-------------|--------|
 | Expand/collapse nested chats | ✅ | ✅ `ProjectsSection` | ✅ Done |
 | Rename project | ✅ | ✅ | ✅ Done |
-| Archive project | ✅ With confirmation dialog | ❌ No confirmation | ⏳ Task 6 |
-| Archive project toast notification | ✅ Success/error toast | ❌ No toast | ⏳ Task 6 |
+| Archive project | ✅ With confirmation dialog | ✅ `ConfirmModal` + `useDeleteConfirmation` | ✅ Done |
+| Archive project toast notification | ✅ Success/error toast | ✅ `useToast()` | ✅ Done |
 | Add to favorites | ✅ | ✅ | ✅ Done |
 | Create new chat in project | ✅ | ✅ | ✅ Done |
 
@@ -73,7 +73,7 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 | Scroll fades (top/bottom) | ✅ | ⏳ | ⏳ DEFERRED — needs design approval |
 | Loading skeletons | ✅ | ✅ | ✅ Done |
 | Error states | ✅ | ✅ "Failed to fetch" | ✅ Done |
-| Tab label updates on rename | ✅ | ❌ Disconnected | ⏳ DEFERRED |
+| Tab label updates on rename | ✅ | ✅ Via `chatSyncStore` | ✅ Done |
 | Favorites click opens correct tab | ✅ | ✅ (via shim) | ✅ Done |
 | Tab bar "+" creates new chat | ✅ | ✅ Calls `createChat()` first | ✅ Done |
 
@@ -126,7 +126,7 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 
 ## Task 4: Sidebar ↔ Tab Sync (Rename & Delete)
 
-**Status:** ✅ IMPLEMENTED — Tests pending
+**Status:** ✅ DONE
 
 ### Problem
 
