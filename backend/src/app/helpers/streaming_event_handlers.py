@@ -2955,6 +2955,7 @@ def handle_journey_source(event_data: Dict[str, Any], state: Dict, context: Dict
                         raw_message=payload_json,
                         role="system",
                         message_type="journey_source",
+                        restored_from_version_id=context.get("restored_from_version_id"),
                     )
             except Exception:
                 logger.exception("handle_journey_source: failed to persist row to conversation_history")
@@ -3562,6 +3563,7 @@ def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: 
                             model_used=context.get("model_used"),
                             minio_bucket_name=context.get("minio_bucket_name"),
                             document_path=context.get("document_path"),
+                            restored_from_version_id=context.get("restored_from_version_id"),
                         )
                     except Exception:
                         logger.exception("Failed to log conversation title")

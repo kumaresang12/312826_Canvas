@@ -1018,6 +1018,7 @@ async def get_chat_history_handler(
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
                 ask_mode=msg.get("mode") == "ask",
+                restored_from_version_id=msg.get("restored_from_version_id"),
             )
             for msg in messages_data
         ]
