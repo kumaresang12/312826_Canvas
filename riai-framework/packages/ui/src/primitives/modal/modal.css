@@ -1,0 +1,211 @@
+/* ─── Modal Overlay ─────────────────────────────────────────────────────────── */
+
+.ui-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 1200);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(52, 64, 84, 0.6);
+  backdrop-filter: blur(8px);
+  padding: var(--spacing-lg, 16px);
+}
+
+/* Animation states */
+.ui-modal-overlay[data-entering] {
+  animation: modal-overlay-fade-in 200ms ease-out;
+}
+
+.ui-modal-overlay[data-exiting] {
+  animation: modal-overlay-fade-out 150ms ease-in;
+}
+
+@keyframes modal-overlay-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-overlay-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ─── Modal Container ──────────────────────────────────────────────────────── */
+
+.ui-modal {
+  background: var(--color-bg-primary, #ffffff);
+  border-radius: var(--radius-xl, 12px);
+  box-shadow: var(--shadow-modal, 0 4px 24px rgba(0, 0, 0, 0.15));
+  outline: none;
+  overflow: hidden;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+/* Animation states */
+.ui-modal[data-entering] {
+  animation: modal-zoom-in 200ms ease-out;
+}
+
+.ui-modal[data-exiting] {
+  animation: modal-zoom-out 150ms ease-in;
+}
+
+@keyframes modal-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes modal-zoom-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+/* Modal sizes */
+.ui-modal--sm {
+  width: 100%;
+  max-width: 400px;
+}
+
+.ui-modal--md {
+  width: 100%;
+  max-width: 480px;
+}
+
+.ui-modal--lg {
+  width: 100%;
+  max-width: 640px;
+}
+
+.ui-modal--xl {
+  width: 100%;
+  max-width: 800px;
+}
+
+/* ─── Modal Content (Dialog) ───────────────────────────────────────────────── */
+
+.ui-modal-content {
+  position: relative;
+  padding: var(--spacing-xl, 24px);
+  outline: none;
+}
+
+/* ─── Close Button ─────────────────────────────────────────────────────────── */
+
+.ui-modal-close {
+  position: absolute;
+  top: var(--spacing-md, 12px);
+  right: var(--spacing-md, 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md, 8px);
+  background: transparent;
+  color: var(--color-fg-quaternary, #98a2b3);
+  cursor: pointer;
+  transition: var(--transition-base, all 0.15s ease-in-out);
+}
+
+.ui-modal-close:hover {
+  background: var(--color-bg-secondary, #f9fafb);
+  color: var(--color-fg-secondary, #475467);
+}
+
+.ui-modal-close:focus-visible {
+  outline: 2px solid var(--color-border-brand-solid, #46afb8);
+  outline-offset: 2px;
+}
+
+.ui-modal-close-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* ─── Modal Icon ───────────────────────────────────────────────────────────── */
+
+.ui-modal-icon {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--spacing-lg, 16px);
+}
+
+/* ─── Modal Header ─────────────────────────────────────────────────────────── */
+
+.ui-modal-header {
+  text-align: center;
+  margin-bottom: var(--spacing-lg, 16px);
+}
+
+.ui-modal-title {
+  margin: 0;
+  font-family: var(--font-family-primary, Inter, system-ui, sans-serif);
+  font-size: var(--text-lg, 1.125rem);
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--color-text-primary, #101828);
+}
+
+.ui-modal-description {
+  margin: var(--spacing-xs, 4px) 0 0;
+  font-family: var(--font-family-primary, Inter, system-ui, sans-serif);
+  font-size: var(--text-sm, 0.875rem);
+  line-height: 1.43;
+  color: var(--color-text-tertiary, #667085);
+}
+
+/* ─── Modal Body ───────────────────────────────────────────────────────────── */
+
+.ui-modal-body {
+  margin-bottom: var(--spacing-lg, 16px);
+}
+
+/* ─── Modal Footer ─────────────────────────────────────────────────────────── */
+
+.ui-modal-footer {
+  padding-top: var(--spacing-lg, 16px);
+}
+
+.ui-modal-footer-actions {
+  display: flex;
+  gap: var(--spacing-md, 12px);
+  justify-content: center;
+}
+
+.ui-modal-footer-actions > * {
+  flex: 1;
+}
+
+/* ─── Dark mode support ────────────────────────────────────────────────────── */
+
+[data-theme="dark"] .ui-modal {
+  background: var(--color-bg-primary, #1d2939);
+}
+
+[data-theme="dark"] .ui-modal-overlay {
+  background: rgba(16, 24, 40, 0.7);
+}
