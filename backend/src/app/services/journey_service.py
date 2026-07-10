@@ -45,6 +45,48 @@ from app.utils.keycloak import exchange_token_for_access
 logger = logging.getLogger(__name__)
 
 
+def apply_my_templates_scope(
+    query,
+    creator_id: str | None,
+    creator_filter,
+    public_filter,
+    published_filter,
+):
+    """Apply creator/non-creator visibility rules for My Templates listing."""
+    if creator_id is not None:
+        return query.where(creator_filter)
+
+    return query.where(public_filter).where(published_filter)
+
+
+def resolve_request_removal_status(
+    *,
+    current_status: str,
+    visibility: str | None,
+) -> str:
+    """Resolve next status for a creator disable/removal request.
+
+    Rules:
+    - pending_removal/disabled are idempotent and returned unchanged.
+    - published + private transitions directly to disabled.
+    - published + non-private transitions to pending_removal.
+    - any other status is invalid for this request path.
+    """
+    normalized_status = (current_status or "").strip().lower()
+    normalized_visibility = (visibility or "").strip().lower()
+
+    if normalized_status in {"pending_removal", "disabled"}:
+        return normalized_status
+
+    if normalized_status != "published":
+        raise ValueError(normalized_status)
+
+    if normalized_visibility == "private":
+        return "disabled"
+
+    return "pending_removal"
+
+
 def _parse_datetime_value(value: object) -> datetime | None:
     if value is None:
         return None
@@ -2718,21 +2760,13 @@ def get_journey_template_for_user(
                             f"%{description.strip()}%"
                         )
                     )
-                if creator_id is not None:
-                    query = query.where(JourneyTemplate.creator_id == creator_id)
-                    # For "my templates": show public templates (all statuses, so creators
-                    # can track review progress) but only include private templates that
-                    # are published (active). Private non-published templates are hidden.
-                    query = query.where(
-                        or_(
-                            JourneyTemplate.visibility != "private",
-                            JourneyTemplate.status == "published",
-                        )
-                    )
-                else:
-                    query = query.where(JourneyTemplate.visibility != "private")
-                    query = query.where(JourneyTemplate.status == "published")
-                return query
+                return apply_my_templates_scope(
+                    query,
+                    creator_id,
+                    JourneyTemplate.creator_id == creator_id,
+                    JourneyTemplate.visibility != "private",
+                    JourneyTemplate.status == "published",
+                )
 
             # Count total matching records
             total_statement = select(func.count()).select_from(JourneyTemplate)
@@ -3901,9 +3935,16 @@ def request_removal(
     comment: str | None = None,
     access_token: str | None = None,
 ) -> dict:
-    """Creator requests removal of a published template (published → pending_removal).
+    """Creator requests disable/removal of a published template.
 
-    Only the template creator can call this. Template must be in 'published' status.
+    Only the template creator can call this.
+
+    Idempotency behavior:
+    - If status is already ``pending_removal`` or ``disabled``, return current status.
+        - Otherwise, template must be in ``published`` and transitions are:
+            - private -> ``disabled``
+            - non-private -> ``pending_removal``
+
     Creates a worklist task for the approver and notifies them.
     """
     try:
@@ -3916,7 +3957,12 @@ def request_removal(
                     details={},
                 )
 
-            if tmpl.status != "published":
+            try:
+                next_status = resolve_request_removal_status(
+                    current_status=tmpl.status,
+                    visibility=tmpl.visibility,
+                )
+            except ValueError:
                 raise ValidationError(
                     message=(
                         f"Cannot request removal: template status is '{tmpl.status}'. "
@@ -3925,7 +3971,10 @@ def request_removal(
                     details={"current_status": tmpl.status},
                 )
 
-            tmpl.status = "pending_removal"
+            if tmpl.status == next_status:
+                return {"template_id": template_id, "status": tmpl.status}
+
+            tmpl.status = next_status
             tmpl.creator_comments = comment or None
             session.add(tmpl)
             session.commit()
@@ -3934,6 +3983,7 @@ def request_removal(
             resolved_approver_id = tmpl.approver_id
             template_name = tmpl.template_name
             new_journey_id = tmpl.new_journey_id
+            result_status = tmpl.status
 
     except (NotFoundError, ValidationError):
         raise
@@ -3944,6 +3994,9 @@ def request_removal(
         raise DatabaseError(
             message="Failed to request template removal", details=str(e)
         ) from e
+
+    if result_status != "pending_removal":
+        return {"template_id": template_id, "status": result_status}
 
     # --- Worklist task for approver (non-fatal) ---
     worklist_task_id: str | None = None

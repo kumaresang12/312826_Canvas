@@ -3668,6 +3668,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           type="button"
           className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#d9dee8] bg-[#f8fafc] px-3 py-2 text-left"
           onClick={() => {
+            if (readOnly) return;
             if (openDropdown === field) {
               setOpenDropdown(null);
               return;
@@ -3687,19 +3688,21 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   className="inline-flex items-center rounded-md bg-[#eceff3] px-2 py-1 text-xs text-[#2f3552]"
                 >
                   {value}
-                  <button
-                    type="button"
-                    className="ml-1 text-[#5b6274]"
-                    aria-label={`Remove ${value}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onChange({
-                        [field]: values.filter((item) => item !== value),
-                      } as Partial<PublishTemplateFormState>);
-                    }}
-                  >
-                    x
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="ml-1 text-[#5b6274]"
+                      aria-label={`Remove ${value}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onChange({
+                          [field]: values.filter((item) => item !== value),
+                        } as Partial<PublishTemplateFormState>);
+                      }}
+                    >
+                      x
+                    </button>
+                  )}
                 </span>
               ))
             ) : (
@@ -3727,6 +3730,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     <input
                       type="checkbox"
                       checked={selected}
+                      disabled={readOnly}
                       onChange={() => toggleOption(option)}
                       className="h-4 w-4 accent-[#1D154D]"
                     />
@@ -3740,6 +3744,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 type="button"
                 className="rounded-md bg-[#46AFB8] px-4 py-2 text-sm font-medium text-white"
                 onClick={applySelection}
+                disabled={readOnly}
               >
                 Apply
               </button>
@@ -3909,7 +3914,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           </header>
 
           <div
-            className={`flex-1 overflow-auto px-6 py-5${readOnly ? " pointer-events-none" : ""}`}
+            className="flex-1 overflow-auto px-6 py-5"
             onClick={(e) => {
               if (openDropdown !== null) {
                 const target = e.target as HTMLElement;
@@ -3927,6 +3932,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   </label>
                   <input
                     type="text"
+                    readOnly={readOnly}
                     className={`h-11 rounded-lg border px-3 text-sm ${
                       !readOnly &&
                       existingTemplateNames.some(
@@ -3962,6 +3968,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     Description *
                   </label>
                   <textarea
+                    readOnly={readOnly}
                     className="min-h-[110px] rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm"
                     value={displayForm.templateDescription}
                     onChange={(event) =>
@@ -3992,12 +3999,16 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   <div className="space-y-3">
                     <button
                       type="button"
+                      disabled={readOnly}
                       className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
                         displayForm.visibility === "private"
                           ? "border-[#bfc8d4] bg-[#ffffff]"
                           : "border-[var(--color-border-default)]"
                       }`}
-                      onClick={() => onChange({ visibility: "private" })}
+                      onClick={() => {
+                        if (readOnly) return;
+                        onChange({ visibility: "private" });
+                      }}
                     >
                       <span className="flex items-center gap-3">
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#5ac6cb] text-sm font-semibold text-white">
@@ -4027,12 +4038,16 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     </button>
                     <button
                       type="button"
+                      disabled={readOnly}
                       className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
                         displayForm.visibility === "public"
                           ? "border-[#bfc8d4] bg-[#ffffff]"
                           : "border-[var(--color-border-default)]"
                       }`}
-                      onClick={() => onChange({ visibility: "public" })}
+                      onClick={() => {
+                        if (readOnly) return;
+                        onChange({ visibility: "public" });
+                      }}
                     >
                       <span className="flex items-center gap-3">
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#b9a7ff] text-sm font-semibold text-white">
@@ -5340,6 +5355,7 @@ const HierarchicalJourneyFlowView: React.FC<
   currTemplateId,
   isTemplateOpened = "",
 }) => {
+  const isJourneyReadOnly = _isReadOnly || isTemplatePreview;
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const rawJourneyId = journeyIdProp ?? storeJourneyId;
@@ -5601,6 +5617,8 @@ const HierarchicalJourneyFlowView: React.FC<
     setDuplicateTemplateError(null);
     setEmDuplicateCheck(null);
     setIsCheckingDuplicate(false);
+    setIsTemplateDetailsReadOnly(false);
+    setReadOnlyTemplateContext(null);
     setIsPublishTemplateDialogOpen(true);
   }, [currentDocument, journeyTitle]);
 
@@ -7235,6 +7253,7 @@ const HierarchicalJourneyFlowView: React.FC<
   }, [journeyId, isExecutionPaused, isResumePending, onShowNotificationToast]);
 
   const handleRunSelectedSteps = useCallback(async () => {
+    if (isJourneyReadOnly) return;
     // Skip only when a run is already mid-flight (the button is also
     // disabled in that case, this is just a defensive double-click guard).
     // Every other failure mode — missing session/journey, not yet approved,
@@ -7242,10 +7261,14 @@ const HierarchicalJourneyFlowView: React.FC<
     // executeStepsById so the user always gets feedback for the click.
     if (isExecutingRun) return;
     await executeStepsById(selectedGroupedStepIds);
-  }, [executeStepsById, isExecutingRun, selectedGroupedStepIds]);
+  }, [executeStepsById, isExecutingRun, isJourneyReadOnly, selectedGroupedStepIds]);
 
   const handleRunSingleStep = useCallback(
     async (step: StrategyFlowStep) => {
+      if (isJourneyReadOnly) {
+        return;
+      }
+
       if (!isJourneyApproved) {
         onShowNotificationToast?.({
           title: "Run unavailable",
@@ -7301,6 +7324,7 @@ const HierarchicalJourneyFlowView: React.FC<
             },
             body: JSON.stringify({
               chat_id: chatSessionId,
+              isJourneyReadOnly,
               journey_id: journeyId,
               steps: [stepNumber],
             }),
@@ -7741,6 +7765,10 @@ const HierarchicalJourneyFlowView: React.FC<
       _subPhase: StrategyFlowSubPhase,
       _phase: StrategyFlowPhase,
     ) => {
+      if (isJourneyReadOnly) {
+        return;
+      }
+
       if (!journeyId) {
         console.warn(
           "[HierarchicalJourneyFlowView] Missing journeyId for delete draft update",
@@ -7783,6 +7811,7 @@ const HierarchicalJourneyFlowView: React.FC<
     },
     [
       journeyId,
+      isJourneyReadOnly,
       currentDocument,
       storeDocument,
       getJourneyDraft,
@@ -7800,6 +7829,10 @@ const HierarchicalJourneyFlowView: React.FC<
       title: string,
       description: string,
     ) => {
+      if (isJourneyReadOnly) {
+        return;
+      }
+
       if (!journeyId) {
         console.warn(
           "[HierarchicalJourneyFlowView] Missing journeyId for add-step draft update",
@@ -7878,6 +7911,7 @@ const HierarchicalJourneyFlowView: React.FC<
     },
     [
       journeyId,
+      isJourneyReadOnly,
       currentDocument,
       updateJourneyDraft,
       draftStreamHandlers,
@@ -7890,7 +7924,7 @@ const HierarchicalJourneyFlowView: React.FC<
   }
 
   return (
-    <TemplatePreviewContext.Provider value={isTemplatePreview}>
+    <TemplatePreviewContext.Provider value={isJourneyReadOnly}>
       <StepMenuContext.Provider
         value={{
           openMenuKey: openStepMenuKey,
@@ -7951,7 +7985,7 @@ const HierarchicalJourneyFlowView: React.FC<
               </p>
             </div>
 
-            {!isTemplatePreview && (
+            {!isJourneyReadOnly && (
               <div className="project-actions flex items-center gap-3">
                 <div className="flex items-center border border-[var(--color-border-default)] rounded-lg bg-[var(--color-bg-white)]">
                   {/* Project settings */}
@@ -8565,13 +8599,13 @@ const HierarchicalJourneyFlowView: React.FC<
 
           {/* Phases List - with zoom transform and dot background */}
           {activeTab === "Journey" && isJourneyModeView ? (
-            <HierarchicalJourneyFlowMode
+              <HierarchicalJourneyFlowMode
               document={currentDocument}
               journeyId={journeyId}
               journeyTiming={journeyTiming}
-              onStepClick={onStepClick}
-              onSubStepClick={onSubStepClick}
-              onAddStep={handleAddStep}
+              onStepClick={isJourneyReadOnly ? undefined : onStepClick}
+              onSubStepClick={isJourneyReadOnly ? undefined : onSubStepClick}
+              onAddStep={isJourneyReadOnly ? undefined : handleAddStep}
               onExitMode={() => {
                 setIsJourneyModeView(false);
                 setDependencyView("section");
@@ -8599,12 +8633,15 @@ const HierarchicalJourneyFlowView: React.FC<
               fitViewRequest={sectionFitViewRequest}
               phaseCardRefs={phaseCardRefs}
               onToggleExpand={togglePhaseExpand}
-              onStepClick={onStepClick}
-              onSubStepClick={onSubStepClick}
-              onDeleteStep={handleDeleteStep}
-              onAddStep={handleAddStep}
-              onRunStep={handleRunSingleStep}
+              onStepClick={isJourneyReadOnly ? undefined : onStepClick}
+              onSubStepClick={isJourneyReadOnly ? undefined : onSubStepClick}
+              onDeleteStep={isJourneyReadOnly ? undefined : handleDeleteStep}
+              onAddStep={isJourneyReadOnly ? undefined : handleAddStep}
+              onRunStep={isJourneyReadOnly ? undefined : handleRunSingleStep}
               liveStatusByStepId={liveStatusByStepId}
+              isAddActivityDisabled={
+                isJourneyReadOnly || isJourneyInExecutionMode || isCollabChat
+              }
               onSelectedStepIdsChange={setSelectedGroupedStepIds}
             />
           ) : null}
@@ -8612,7 +8649,7 @@ const HierarchicalJourneyFlowView: React.FC<
           {/* Bottom Toolbar - Zoom Controls */}
           {activeTab === "Journey" && (
             <>
-              {!isTemplatePreview && (
+              {!isJourneyReadOnly && (
                 <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
               )}
               <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
@@ -8744,6 +8781,9 @@ const HierarchicalJourneyFlowView: React.FC<
             isPublishing={isPublishingTemplate}
             isJourneyApproved={isJourneyApproved}
             existingTemplateNames={existingTemplateNames}
+            sourceType={readOnlyTemplateContext?.sourceType ?? null}
+            readOnly={isTemplateDetailsReadOnly}
+            readOnlyData={readOnlyTemplateContext ?? undefined}
             emDuplicateCheck={emDuplicateCheck}
             isCheckingDuplicate={isCheckingDuplicate}
             onClose={() => setIsPublishTemplateDialogOpen(false)}

@@ -134,6 +134,8 @@ interface CanvasProps {
   journeyStatus?: string;
   /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
   onActiveTabChange?: (isJourneyTab: boolean, isAgentCreation: boolean) => void;
+  /** Forces journey/editor surfaces into read-only mode for template contexts. */
+  isTemplateReadOnly?: boolean;
 }
 
 /**
@@ -308,6 +310,7 @@ const Canvas: React.FC<CanvasProps> = ({
   onCloseChatTab,
   journeyStatus,
   onActiveTabChange,
+  isTemplateReadOnly = false,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
@@ -593,6 +596,7 @@ const Canvas: React.FC<CanvasProps> = ({
     [locationState],
   );
   const isReadOnly = locationState?.isReadOnly === true;
+  const effectiveIsReadOnly = isReadOnly || isTemplateReadOnly;
   const activeSelectedAgent = useTabUiStore((state) =>
     activeChatSessionId ? (state.uiByChatId[activeChatSessionId]?.selectedAgent ?? null) : null,
   );
@@ -4018,7 +4022,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             onOpenPublishedCode={
                               openPublishedCodeInPreviewPanel
                             }
-                            isReadOnly={isReadOnly}
+                            isReadOnly={effectiveIsReadOnly}
                             isCollabChat={isCollabChat}
                             journeyRunStarted={journeyRunStarted}
                             deliverablesHost={deliverablesHost}
@@ -4160,7 +4164,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                   <ProjectDetailsPanel
                                     projectId={resolvedProjectId}
                                     onClose={handleProjectClose}
-                                    isReadOnly={isReadOnly}
+                                    isReadOnly={effectiveIsReadOnly}
                                     onEdit={(tabId) =>
                                       openProjectConfigurationForActiveChat(
                                         "save",

@@ -79,6 +79,10 @@ const PromptCard: React.FC<PromptCardProps> = ({
   const hasTemplateMeta = Boolean(visibility || status);
   const statusClass = status?.toLowerCase().replace(/\s+/g, "-");
   const hasTemplateMenuAction = menuActions.length > 0;
+  const shouldShowCommentsButton =
+    status === "Rejected" ||
+    status === "Pending Removal" ||
+    (status === "Disabled" && visibility === "Public");
 
   React.useEffect(() => {
     visibleChipCountRef.current = visibleChipCount;
@@ -329,9 +333,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
                 </span>
               )}
               <div className="flex items-center ml-1 border-l border-[var(--color-border-default)]">
-                {["Rejected", "Pending Removal", "Disabled"].includes(
-                  status ?? "",
-                ) && (
+                {shouldShowCommentsButton && (
                   <button
                     type="button"
                     role="menuitem"
