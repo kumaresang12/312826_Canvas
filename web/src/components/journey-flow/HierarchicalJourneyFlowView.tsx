@@ -226,7 +226,7 @@ interface HierarchicalJourneyFlowViewProps {
   isReadOnly?: boolean;
   isCollabChat?: boolean;
   /** True when viewing a template in pending-approval state — hides edit/run/save toolbar buttons */
-  isTemplatePreview?: boolean;
+  isTemplatePreview: boolean;
   journeyRunStarted?: boolean;
   /** When 'canvas-overlay', deliverables render in Canvas overlay — not in this tab. */
   deliverablesHost?: "none" | "journey-tab" | "canvas-overlay";
@@ -5436,7 +5436,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onOpenPublishedCode,
   templateStatus,
   currTemplateId,
-  isTemplateOpened = "",
+  isTemplateOpened,
 }) => {
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);

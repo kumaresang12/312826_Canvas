@@ -53,7 +53,10 @@ import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabMetadataStore } from "../stores/useTabMetadataStore";
-import { useTabUiStore, type ProjectConfigPanelMode } from "../stores/useTabUiStore";
+import {
+  useTabUiStore,
+  type ProjectConfigPanelMode,
+} from "../stores/useTabUiStore";
 import {
   getStepDisplayDescription,
   parseAndValidateStrategyFlow,
@@ -134,6 +137,13 @@ interface CanvasProps {
   journeyStatus?: string;
   /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
   onActiveTabChange?: (isJourneyTab: boolean, isAgentCreation: boolean) => void;
+  /** True when viewing a template in pending-approval state — hides edit/run/save toolbar buttons */
+  isTemplatePreview: boolean;
+  /** Template name to display in the canvas heading and tab title during template preview */
+  templateName?: string;
+  templateStatus: string; // from chat session API "template_status" field
+  templateId: string; // from chat session API "template_id" field
+  isTemplateOpened: string; // from chat session API "type" field
 }
 
 /**
@@ -308,12 +318,20 @@ const Canvas: React.FC<CanvasProps> = ({
   onCloseChatTab,
   journeyStatus,
   onActiveTabChange,
+  isTemplatePreview,
+  templateName,
+  templateStatus,
+  templateId,
+  isTemplateOpened,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
     Record<string, JourneyExecutionTimingResponse | null>
   >({});
-  const defaultTitle = sessionTitle || "New tab";
+  const defaultTitle =
+    isTemplatePreview && templateName
+      ? templateName
+      : sessionTitle || "New tab";
   const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
   const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
 
@@ -487,7 +505,12 @@ const Canvas: React.FC<CanvasProps> = ({
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
-  const projectCreationTriggeredByRef = useRef<"sidebar_create_project" | "projects_page_create_project" | "home_create_project" | null>(null);
+  const projectCreationTriggeredByRef = useRef<
+    | "sidebar_create_project"
+    | "projects_page_create_project"
+    | "home_create_project"
+    | null
+  >(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const tabBarLeadPushRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
@@ -586,7 +609,10 @@ const Canvas: React.FC<CanvasProps> = ({
     amsChatSessionId?: string;
     openAmsDashboard?: boolean;
     openDashboard?: boolean;
-    projectCreationTriggeredBy?: "sidebar_create_project" | "projects_page_create_project" | "home_create_project";
+    projectCreationTriggeredBy?:
+      | "sidebar_create_project"
+      | "projects_page_create_project"
+      | "home_create_project";
   } | null;
   const navigationJourneyId = useMemo(
     () => journeyIdFromLocationState(locationState),
@@ -594,7 +620,9 @@ const Canvas: React.FC<CanvasProps> = ({
   );
   const isReadOnly = locationState?.isReadOnly === true;
   const activeSelectedAgent = useTabUiStore((state) =>
-    activeChatSessionId ? (state.uiByChatId[activeChatSessionId]?.selectedAgent ?? null) : null,
+    activeChatSessionId
+      ? (state.uiByChatId[activeChatSessionId]?.selectedAgent ?? null)
+      : null,
   );
   const isAskModeSession =
     activeSelectedAgent === "Ask" || askModeItems.length > 0;
@@ -731,10 +759,10 @@ const Canvas: React.FC<CanvasProps> = ({
     isLoading: isHierarchicalLoading,
     reload: reloadHierarchicalJourney,
   } = useHierarchicalJourneyFlow({
-      journeyId: resolvedJourneyId,
-      contextKey: effectiveJourneyContextChatSessionId,
-      useSampleData: false, // Never use sample data - wait for API response only
-    });
+    journeyId: resolvedJourneyId,
+    contextKey: effectiveJourneyContextChatSessionId,
+    useSampleData: false, // Never use sample data - wait for API response only
+  });
 
   // Debug logging
   // useEffect(() => {
@@ -1684,7 +1712,11 @@ const Canvas: React.FC<CanvasProps> = ({
     } else if (!showProjectConfiguration) {
       sessionStorage.removeItem(CANVAS_PROJECT_CONFIG_KEY);
     }
-  }, [showProjectConfiguration, activeChatSessionId, activeTabMetadata?.ui.projectConfigMode]);
+  }, [
+    showProjectConfiguration,
+    activeChatSessionId,
+    activeTabMetadata?.ui.projectConfigMode,
+  ]);
 
   useEffect(() => {
     if (!showProjectConfiguration || !activeChatSessionId) {
@@ -1831,7 +1863,8 @@ const Canvas: React.FC<CanvasProps> = ({
 
     // Capture the trigger source before clearing it from state.
     if (locationState.projectCreationTriggeredBy) {
-      projectCreationTriggeredByRef.current = locationState.projectCreationTriggeredBy;
+      projectCreationTriggeredByRef.current =
+        locationState.projectCreationTriggeredBy;
     }
 
     const nextState = { ...(locationState ?? {}) };
@@ -2533,7 +2566,9 @@ const Canvas: React.FC<CanvasProps> = ({
   // ensures the markdown is always restored from the durable per-session state.
   useEffect(() => {
     if (!activeChatSessionId) return;
-    const stored = useTabContentStore.getState().contentByChatId[activeChatSessionId]?.askModeMarkdown;
+    const stored =
+      useTabContentStore.getState().contentByChatId[activeChatSessionId]
+        ?.askModeMarkdown;
     if (!stored?.markdown) return;
     setAskModeItemsByChatSession((prev) => {
       // Don't overwrite if already populated (live session still has fresh data)
@@ -2558,8 +2593,15 @@ const Canvas: React.FC<CanvasProps> = ({
     const handleSaveAsProject = () => {
       openProjectConfigurationForActiveChat("save");
     };
-    window.addEventListener("canvas-save-as-project-requested", handleSaveAsProject);
-    return () => window.removeEventListener("canvas-save-as-project-requested", handleSaveAsProject);
+    window.addEventListener(
+      "canvas-save-as-project-requested",
+      handleSaveAsProject,
+    );
+    return () =>
+      window.removeEventListener(
+        "canvas-save-as-project-requested",
+        handleSaveAsProject,
+      );
   }, [openProjectConfigurationForActiveChat]);
 
   // Listen for chat deletion events dispatched by the Sidebar.
@@ -2577,9 +2619,8 @@ const Canvas: React.FC<CanvasProps> = ({
     const processingDeletionRef = { current: false };
 
     const handleChatSessionDeleted = (e: Event) => {
-      const { chatSessionId } = (
-        e as CustomEvent<{ chatSessionId: string }>
-      ).detail;
+      const { chatSessionId } = (e as CustomEvent<{ chatSessionId: string }>)
+        .detail;
       if (!chatSessionId || processingDeletionRef.current) return;
       processingDeletionRef.current = true;
 
@@ -2595,7 +2636,8 @@ const Canvas: React.FC<CanvasProps> = ({
           const isActiveTab = activeDocTabIdRef.current === closingTab.id;
 
           const hasSiblingTabForChat = tabs.some(
-            (tab, i) => i !== removeIndex && tab.chatSessionId === chatSessionId,
+            (tab, i) =>
+              i !== removeIndex && tab.chatSessionId === chatSessionId,
           );
 
           // Close any MCP canvas sub-tab bound to this chat.
@@ -2655,9 +2697,15 @@ const Canvas: React.FC<CanvasProps> = ({
       });
     };
 
-    window.addEventListener("canvas-chat-session-deleted", handleChatSessionDeleted);
+    window.addEventListener(
+      "canvas-chat-session-deleted",
+      handleChatSessionDeleted,
+    );
     return () =>
-      window.removeEventListener("canvas-chat-session-deleted", handleChatSessionDeleted);
+      window.removeEventListener(
+        "canvas-chat-session-deleted",
+        handleChatSessionDeleted,
+      );
   }, [
     navigate,
     onCloseChatTab,
@@ -3285,27 +3333,51 @@ const Canvas: React.FC<CanvasProps> = ({
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      const existingCollectionsTab = docTabsRef.current.find((tab) => tab.isCollections);
-      if (existingCollectionsTab) { setActiveDocTabId(existingCollectionsTab.id); return; }
-      setDocTabs((prev) => [...prev, { id: tabId, title: "Collections", isCollections: true }]);
+      const existingCollectionsTab = docTabsRef.current.find(
+        (tab) => tab.isCollections,
+      );
+      if (existingCollectionsTab) {
+        setActiveDocTabId(existingCollectionsTab.id);
+        return;
+      }
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Collections", isCollections: true },
+      ]);
       setActiveDocTabId(tabId);
     };
     const handleOpenProjects = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      const existingProjectsTab = docTabsRef.current.find((tab) => tab.isProjects);
-      if (existingProjectsTab) { setActiveDocTabId(existingProjectsTab.id); return; }
-      setDocTabs((prev) => [...prev, { id: tabId, title: "Projects", isProjects: true }]);
+      const existingProjectsTab = docTabsRef.current.find(
+        (tab) => tab.isProjects,
+      );
+      if (existingProjectsTab) {
+        setActiveDocTabId(existingProjectsTab.id);
+        return;
+      }
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Projects", isProjects: true },
+      ]);
       setActiveDocTabId(tabId);
     };
     const handleWorklist = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      const existingWorklistTab = docTabsRef.current.find((tab) => tab.isWorklist);
-      if (existingWorklistTab) { setActiveDocTabId(existingWorklistTab.id); return; }
-      setDocTabs((prev) => [...prev, { id: tabId, title: "Worklist", isWorklist: true }]);
+      const existingWorklistTab = docTabsRef.current.find(
+        (tab) => tab.isWorklist,
+      );
+      if (existingWorklistTab) {
+        setActiveDocTabId(existingWorklistTab.id);
+        return;
+      }
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Worklist", isWorklist: true },
+      ]);
       setActiveDocTabId(tabId);
     };
 
@@ -3313,9 +3385,17 @@ const Canvas: React.FC<CanvasProps> = ({
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      const existingFavoritesTab = docTabsRef.current.find((tab) => tab.isFavorites);
-      if (existingFavoritesTab) { setActiveDocTabId(existingFavoritesTab.id); return; }
-      setDocTabs((prev) => [...prev, { id: tabId, title: "Favorites", isFavorites: true }]);
+      const existingFavoritesTab = docTabsRef.current.find(
+        (tab) => tab.isFavorites,
+      );
+      if (existingFavoritesTab) {
+        setActiveDocTabId(existingFavoritesTab.id);
+        return;
+      }
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: "Favorites", isFavorites: true },
+      ]);
       setActiveDocTabId(tabId);
     };
 
@@ -3459,7 +3539,9 @@ const Canvas: React.FC<CanvasProps> = ({
       const tabId = customEvent.detail?.tabId ?? `chat-${chatSessionId}`;
 
       if (nextTitle && nextTitle !== "New tab") {
-        useConversationTitleByChatStore.getState().setTitleForChat(chatSessionId, nextTitle);
+        useConversationTitleByChatStore
+          .getState()
+          .setTitleForChat(chatSessionId, nextTitle);
       }
 
       onSelectChatTab?.(chatSessionId);
@@ -3573,6 +3655,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {
+    if (isTemplatePreview && templateName) return templateName;
     const draftJourneyTitle = journeyDocument?.journey_title?.trim();
     if (draftJourneyTitle) return draftJourneyTitle;
 
@@ -3897,14 +3980,24 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask") && (
-                          <div className={askModeItems.length > 0 ? "app-canvas__ask-mode-panel" : undefined}>
+                        {(askModeItems.length > 0 ||
+                          activeSelectedAgent === "Ask") && (
+                          <div
+                            className={
+                              askModeItems.length > 0
+                                ? "app-canvas__ask-mode-panel"
+                                : undefined
+                            }
+                          >
                             <AskModeToolbar
                               isCopied={askModeCopied}
                               isProjectLinked={Boolean(
                                 effectiveProjectId ?? sessionProjectId,
                               )}
-                              isAskMode={isAskModeSession || activeSelectedAgent === "Ask"}
+                              isAskMode={
+                                isAskModeSession ||
+                                activeSelectedAgent === "Ask"
+                              }
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
                               }
@@ -4025,10 +4118,14 @@ const Canvas: React.FC<CanvasProps> = ({
                             chatSessionId={activeChatSessionId}
                             projectId={sessionProjectId}
                             onShowNotificationToast={setJourneySaveToast}
+                            isTemplatePreview={isTemplatePreview}
+                            templateStatus={templateStatus}
+                            currTemplateId={templateId}
+                            isTemplateOpened={isTemplateOpened}
                           />
                         ) : isHierarchicalLoading ? (
                           <div className="flex min-h-0 flex-1">
-                           <JourneyFlowEmptyState />
+                            <JourneyFlowEmptyState />
                           </div>
                         ) : isAskModeSession ? (
                           <div className="flex min-h-0 flex-1">
@@ -4147,7 +4244,9 @@ const Canvas: React.FC<CanvasProps> = ({
                                     onCancel={handleProjectCancel}
                                     existingProjectId={resolvedProjectId}
                                     initialTab={projectConfigInitialTab}
-                                    initialTabVersion={projectConfigInitialTabVersion}
+                                    initialTabVersion={
+                                      projectConfigInitialTabVersion
+                                    }
                                   />
                                 </div>
                                 <div
@@ -4301,44 +4400,50 @@ const Canvas: React.FC<CanvasProps> = ({
                     </div>
                   )}
                   {!journeyRunStarted && viewTab === "preview" && (
-                    <div className="app-canvas__preview" style={{ display: "flex" }}>
-                      <Preview document={journeyDocument} journeyId={publishedJourneyId} />
+                    <div
+                      className="app-canvas__preview"
+                      style={{ display: "flex" }}
+                    >
+                      <Preview
+                        document={journeyDocument}
+                        journeyId={publishedJourneyId}
+                      />
                     </div>
                   )}
                   {/* Full-screen markdown preview — single owner when canvas overlay mode */}
                   {deliverablesHost === "canvas-overlay" && (
-                      <div
-                        style={{
-                          display: "flex",
-                          height: "100%",
-                          width: "100%",
-                          position: "relative",
-                          zIndex: 10,
+                    <div
+                      style={{
+                        display: "flex",
+                        height: "100%",
+                        width: "100%",
+                        position: "relative",
+                        zIndex: 10,
+                      }}
+                    >
+                      <FullScreenMarkdownPreview
+                        chatSessionId={activeChatSessionId}
+                        projectId={sessionProjectId}
+                        contentTitle={
+                          activeTab?.title?.trim() &&
+                          activeTab.title.toLowerCase() !== "new tab"
+                            ? activeTab.title
+                            : sessionTitle?.trim() || "Construct"
+                        }
+                        onShareLink={() => {
+                          _handleShare();
+                          setAskModeCopyToast({
+                            title: "Link copied",
+                            message:
+                              "A shareable link was copied to your clipboard.",
+                            variant: "success",
+                          });
                         }}
-                      >
-                        <FullScreenMarkdownPreview
-                          chatSessionId={activeChatSessionId}
-                          projectId={sessionProjectId}
-                          contentTitle={
-                            activeTab?.title?.trim() &&
-                            activeTab.title.toLowerCase() !== "new tab"
-                              ? activeTab.title
-                              : sessionTitle?.trim() || "Construct"
-                          }
-                          onShareLink={() => {
-                            _handleShare();
-                            setAskModeCopyToast({
-                              title: "Link copied",
-                              message:
-                                "A shareable link was copied to your clipboard.",
-                              variant: "success",
-                            });
-                          }}
-                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
-                          onClose={() => setPreviewPanelForActiveChat(false)}
-                        />
-                      </div>
-                    )}
+                        onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                        onClose={() => setPreviewPanelForActiveChat(false)}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </>

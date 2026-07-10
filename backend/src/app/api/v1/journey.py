@@ -72,7 +72,6 @@ from app.services.journey_service import (
     discard_template,
     approve_template,
     deny_template,
-    disable_template,
     request_removal,
     get_chat_session_type_for_journey,
 )
@@ -1755,49 +1754,6 @@ async def api_deny_template(
     except DatabaseError as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
-
-@router.post("/template/{template_id}/disable", response_model=dict)
-async def api_disable_template(
-    template_id: UUID,
-    request: TemplateDisableRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Disable a template that is pending removal (status: pending_removal).
-
-    Sets status = 'disabled', stores the mandatory reason as approver_comments,
-    and notifies the creator. Creator must have previously requested removal
-    before this endpoint is callable.
-    """
-    try:
-        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-        result = disable_template(
-            template_id=str(template_id),
-            approver_id=str(user_id),
-            approver_name=actor_name,
-            reason=request.reason,
-            tenant_id=tenant_id,
-            access_token=credentials.credentials if credentials else None,
-        )
-        emit_audit_event(
-            event_type="journey_template.disabled",
-            resource_type="journey_template",
-            resource_id=str(template_id),
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            event_data={
-                "message": f"{actor_name} disabled template",
-                "fields_audited": {"reason": request.reason},
-            },
-        )
-        return result
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
-    except ValidationError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
-    except DatabaseError as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
 @router.post("/template/{template_id}/request-removal", response_model=dict)

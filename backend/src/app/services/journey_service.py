@@ -3613,6 +3613,158 @@ def approve_template(
                     "Unexpected error during EM sync for template %s: %s", template_id, e
                 )
 
+        # --- EM sync (non-fatal) — disable template in Enterprise Memory ---
+        if new_status == "disabled" and prev_status in ("pending_removal", "published"):
+            if em_template_id and settings.em_api_url:
+                try:
+                    em_disable_token: str | None = None
+                    if access_token and settings.keycloak_client_secret:
+                        try:
+                            token_endpoint = (
+                                f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                                "/protocol/openid-connect/token"
+                            )
+                            obo_resp = requests.post(
+                                token_endpoint,
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                data={
+                                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                    "client_id": settings.keycloak_client_id,
+                                    "client_secret": settings.keycloak_client_secret,
+                                    "subject_token": access_token,
+                                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                                    "scope": "openid roles",
+                                    "audience": settings.em_audience or "enterprise-memory-backend-core",
+                                },
+                                timeout=15,
+                            )
+                            if obo_resp.ok:
+                                em_disable_token = obo_resp.json().get("access_token")
+                            else:
+                                logger.warning(
+                                    "OBO token exchange for EM disable failed: %s %s",
+                                    obo_resp.status_code,
+                                    obo_resp.text,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "OBO token exchange error for EM disable template=%s", template_id
+                            )
+
+                    em_disable_headers = {}
+                    if em_disable_token:
+                        em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
+
+                    em_disable_response = requests.patch(
+                        f"{settings.em_api_url}/api/v1/templates/{em_template_id}/disable",
+                        headers=em_disable_headers,
+                        timeout=30,
+                    )
+                    if not em_disable_response.ok:
+                        logger.error(
+                            "EM disable failed for template=%s em_template_id=%s status=%s body=%s",
+                            template_id,
+                            em_template_id,
+                            em_disable_response.status_code,
+                            em_disable_response.text,
+                        )
+                    else:
+                        logger.info(
+                            "EM template disabled: template=%s em_template_id=%s",
+                            template_id,
+                            em_template_id,
+                        )
+                except requests.RequestException as e:
+                    logger.exception(
+                        "Failed to call EM disable for template %s: %s", template_id, e
+                    )
+                except Exception as e:
+                    logger.exception(
+                        "Unexpected error during EM disable for template %s: %s", template_id, e
+                    )
+            else:
+                logger.info(
+                    "Skipping EM disable for template=%s: em_template_id=%s or em_api_url not configured",
+                    template_id,
+                    em_template_id,
+                )
+
+        # --- EM sync (non-fatal) — re-enable template in Enterprise Memory ---
+        if new_status == "published" and prev_status == "disabled":
+            if em_template_id and settings.em_api_url:
+                try:
+                    em_enable_token: str | None = None
+                    if access_token and settings.keycloak_client_secret:
+                        try:
+                            token_endpoint = (
+                                f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                                "/protocol/openid-connect/token"
+                            )
+                            obo_resp = requests.post(
+                                token_endpoint,
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                data={
+                                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                    "client_id": settings.keycloak_client_id,
+                                    "client_secret": settings.keycloak_client_secret,
+                                    "subject_token": access_token,
+                                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                                    "scope": "openid roles",
+                                    "audience": settings.em_audience or "enterprise-memory-backend-core",
+                                },
+                                timeout=15,
+                            )
+                            if obo_resp.ok:
+                                em_enable_token = obo_resp.json().get("access_token")
+                            else:
+                                logger.warning(
+                                    "OBO token exchange for EM enable failed: %s %s",
+                                    obo_resp.status_code,
+                                    obo_resp.text,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "OBO token exchange error for EM enable template=%s", template_id
+                            )
+
+                    em_enable_headers = {}
+                    if em_enable_token:
+                        em_enable_headers["Authorization"] = f"Bearer {em_enable_token}"
+
+                    em_enable_response = requests.patch(
+                        f"{settings.em_api_url}/api/v1/templates/{em_template_id}/disable",
+                        headers=em_enable_headers,
+                        timeout=30,
+                    )
+                    if not em_enable_response.ok:
+                        logger.error(
+                            "EM re-enabled failed for template=%s em_template_id=%s status=%s body=%s",
+                            template_id,
+                            em_template_id,
+                            em_enable_response.status_code,
+                            em_enable_response.text,
+                        )
+                    else:
+                        logger.info(
+                            "EM template re-enabled: template=%s em_template_id=%s",
+                            template_id,
+                            em_template_id,
+                        )
+                except requests.RequestException as e:
+                    logger.exception(
+                        "Failed to call EM re-enabled for template %s: %s", template_id, e
+                    )
+                except Exception as e:
+                    logger.exception(
+                        "Unexpected error during EM re-enabled for template %s: %s", template_id, e
+                    )
+            else:
+                logger.info(
+                    "Skipping EM re-enabled for template=%s: em_template_id=%s or em_api_url not configured",
+                    template_id,
+                    em_template_id,
+                )
+
         # --- Notify creator (non-fatal) ---
         if creator_id:
             try:
@@ -3797,98 +3949,6 @@ def deny_template(
         )
         raise DatabaseError(
             message="Failed to deny template", details=str(e)
-        ) from e
-
-
-def disable_template(
-    *,
-    template_id: str,
-    approver_id: str,
-    approver_name: str,
-    reason: str,
-    tenant_id: str,
-    access_token: str | None = None,
-) -> dict:
-    """Admin disables a template that is pending removal (status: pending_removal).
-
-    Sets status = 'disabled', stores mandatory reason as approver_comments,
-    soft-deletes any open worklist tasks, and notifies the creator.
-    """
-    try:
-        with Session(engine) as session:
-            tmpl = _get_template_for_admin_action(session, template_id)
-
-            # --- Guard: must be in pending_removal state ---
-            if tmpl.status != "pending_removal":
-                raise ValidationError(
-                    message=(
-                        f"Template cannot be disabled: current status is '{tmpl.status}'. "
-                        "Creator must first request removal (status: pending_removal)."
-                    ),
-                    details={"current_status": tmpl.status},
-                )
-
-            tmpl.status = "disabled"
-            tmpl.approver_comments = reason
-
-            creator_id = tmpl.creator_id
-            template_name = tmpl.template_name
-
-            session.add(tmpl)
-            session.commit()
-            session.refresh(tmpl)
-
-        # --- Close worklist task (non-fatal) ---
-        try:
-            from app.services.worklist_service import close_template_approval_task
-
-            close_template_approval_task(
-                tenant_id=tenant_id,
-                template_id=template_id,
-                approver_id=approver_id,
-                task_category="template_removal",
-            )
-        except Exception:
-            logger.exception(
-                "Failed to close worklist task on disable for template %s", template_id
-            )
-
-        # --- Notify creator (non-fatal) ---
-        if creator_id:
-            try:
-                from app.helpers.notification_helper import fire_template_disabled
-
-                fire_template_disabled(
-                    tenant_id=tenant_id,
-                    template_id=template_id,
-                    template_name=template_name,
-                    creator_id=creator_id,
-                    approver_id=approver_id,
-                    approver_name=approver_name,
-                    reason=reason,
-                    access_token=access_token,
-                )
-            except Exception:
-                logger.exception(
-                    "Failed to send disable notification for template %s", template_id
-                )
-
-        return {
-            "template_id": template_id,
-            "status": "disabled",
-            "approver_comments": reason,
-            "approved_journey_version_id": None,
-            "pending_journey_version_id": None,
-        }
-
-    except (NotFoundError, ValidationError):
-        raise
-    except Exception as e:
-        logger.error(
-            "Error disabling template %s: %s", template_id, e, exc_info=True
-        )
-        raise DatabaseError(
-            message="Failed to disable template", details=str(e)
         ) from e
 
 
