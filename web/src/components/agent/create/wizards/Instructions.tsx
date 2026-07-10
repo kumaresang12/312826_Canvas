@@ -1,6 +1,7 @@
 import React from "react";
 import { LuChevronDown } from "react-icons/lu";
 import type { InstructionsState } from "../wizard-types";
+import { API_BASE_URL, authFetch } from "@/api/auth-fetch";
 
 // ── Template data ────────────────────────────────────────────────────────────
 
@@ -52,6 +53,7 @@ export const InstructionsStep: React.FC<{
   const [showTemplates, setShowTemplates] = React.useState(false);
   const [health, setHealth] = React.useState<PromptHealthResponse | null>(null);
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFirstRun = React.useRef(true);
   const set = (patch: Partial<InstructionsState>) => onChange({ ...value, ...patch });
 
   const applyTemplate = (template: TemplateType) => {
@@ -59,17 +61,22 @@ export const InstructionsStep: React.FC<{
     setShowTemplates(false);
   };
 
-  // Call prompt-health API 600 ms after the user stops typing
+  // Call prompt-health API — immediately on mount if prompt exists, debounced on typing
   React.useEffect(() => {
     const prompt = (value.systemPrompt ?? "").trim();
     if (!prompt) {
       setHealth(null);
+      isFirstRun.current = false;
       return;
     }
+
+    const delay = isFirstRun.current ? 0 : 600;
+    isFirstRun.current = false;
+
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(async () => {
       try {
-        const res = await fetch("/v1/agents/prompt-health", {
+        const res = await authFetch(`${API_BASE_URL}/v1/agents/prompt-health`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -85,7 +92,7 @@ export const InstructionsStep: React.FC<{
       } catch {
         // silently ignore network errors — health panel stays hidden
       }
-    }, 600);
+    }, delay);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
