@@ -5391,6 +5391,7 @@ export interface JourneyTemplateDetailsResponse {
   visibility?: string;
   template_type?: string;
   mode?: string;
+  tags?: Record<string, unknown> | string[] | null;
   role?: string[];
   buyer_persona?: Array<Record<string, unknown>>;
   industry?: string[];

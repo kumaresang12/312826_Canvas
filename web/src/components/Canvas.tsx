@@ -144,6 +144,8 @@ interface CanvasProps {
   templateStatus: string; // from chat session API "template_status" field
   templateId: string; // from chat session API "template_id" field
   isTemplateOpened: string; // from chat session API "type" field
+  /** Forces journey/editor surfaces into read-only mode for template contexts. */
+  isTemplateReadOnly?: boolean;
 }
 
 /**
@@ -323,6 +325,7 @@ const Canvas: React.FC<CanvasProps> = ({
   templateStatus,
   templateId,
   isTemplateOpened,
+  isTemplateReadOnly = false,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
@@ -619,6 +622,7 @@ const Canvas: React.FC<CanvasProps> = ({
     [locationState],
   );
   const isReadOnly = locationState?.isReadOnly === true;
+  const effectiveIsReadOnly = isReadOnly || isTemplateReadOnly;
   const activeSelectedAgent = useTabUiStore((state) =>
     activeChatSessionId
       ? (state.uiByChatId[activeChatSessionId]?.selectedAgent ?? null)
@@ -4111,7 +4115,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             onOpenPublishedCode={
                               openPublishedCodeInPreviewPanel
                             }
-                            isReadOnly={isReadOnly}
+                            isReadOnly={effectiveIsReadOnly}
                             isCollabChat={isCollabChat}
                             journeyRunStarted={journeyRunStarted}
                             deliverablesHost={deliverablesHost}
@@ -4259,7 +4263,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                   <ProjectDetailsPanel
                                     projectId={resolvedProjectId}
                                     onClose={handleProjectClose}
-                                    isReadOnly={isReadOnly}
+                                    isReadOnly={effectiveIsReadOnly}
                                     onEdit={(tabId) =>
                                       openProjectConfigurationForActiveChat(
                                         "save",

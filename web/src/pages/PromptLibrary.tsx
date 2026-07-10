@@ -16,6 +16,7 @@ import {
   useCreateChatSession,
   cancelTemplateReview,
   discardTemplate,
+  useApproveJourneyTemplate,
   requestTemplateRemoval,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
@@ -288,11 +289,103 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
 };
 
-type MyTemplateCardItem = PromptLibraryCardItem & {
+export type MyTemplateCardItem = PromptLibraryCardItem & {
   visibility: TemplateVisibility;
   status: TemplateStatus;
   approverName?: string;
   approverComments?: string;
+};
+
+export type MyTemplateMenuAction = {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+};
+
+export type MyTemplateMenuSource = {
+  visibility: "Public" | "Private";
+  status:
+    | "Published"
+    | "Pending Approval"
+    | "Pending Removal"
+    | "Rejected"
+    | "Disabled";
+  approverComments?: string;
+};
+
+export type MyTemplateMenuHandlers = {
+  onView: () => void;
+  onComments: () => void;
+  onDisable: () => void;
+  onReEnable: () => void;
+  onDiscard: () => void;
+};
+
+export const buildMyTemplateMenuActions = (
+  prompt: MyTemplateMenuSource,
+  handlers: MyTemplateMenuHandlers,
+): MyTemplateMenuAction[] => {
+  const viewAction = {
+    label: "View",
+    onClick: handlers.onView,
+  };
+  const commentsAction = {
+    label: "Comments",
+    onClick: handlers.onComments,
+    disabled: !prompt.approverComments,
+  };
+
+  if (prompt.status === "Pending Approval") {
+    return [
+      viewAction,
+      commentsAction,
+      {
+        label: "Discard",
+        onClick: handlers.onDiscard,
+      },
+    ];
+  }
+
+  if (prompt.status === "Disabled") {
+    if (prompt.visibility === "Private") {
+      return [
+        viewAction,
+        {
+          label: "Enable Template",
+          onClick: handlers.onReEnable,
+        },
+      ];
+    }
+
+    return [viewAction, commentsAction];
+  }
+
+  if (prompt.status === "Published") {
+    return [
+      viewAction,
+      {
+        label: "Disable",
+        onClick: handlers.onDisable,
+      },
+    ];
+  }
+
+  if (prompt.visibility === "Private") {
+    return [];
+  }
+
+  const statusActionLabel =
+    prompt.status === "Pending Removal" ? "Withdraw removal" : "Disable";
+
+  return [
+    viewAction,
+    {
+      label: statusActionLabel,
+      onClick:
+        statusActionLabel === "Disable" ? handlers.onDisable : handlers.onDiscard,
+    },
+    commentsAction,
+  ];
 };
 
 const getPromptCardChips = (item: PromptLibraryCardItem): string[] => {
@@ -416,6 +509,11 @@ const mapTemplateStatus = (status: unknown): TemplateStatus => {
   return "Published";
 };
 
+const normalizeReEnableTemplateStatus = (status: unknown): TemplateStatus => {
+  const mapped = mapTemplateStatus(status);
+  return mapped === "Disabled" ? "Published" : mapped;
+};
+
 const mapJourneyTemplateToMyTemplateCardItem = (
   item: JourneyTemplateItem,
 ): MyTemplateCardItem => {
@@ -426,6 +524,7 @@ const mapJourneyTemplateToMyTemplateCardItem = (
     status: mapTemplateStatus(item.status),
   };
 };
+
 
 type MultiSelectDropdownProps<T extends string> = {
   label: string;
@@ -820,6 +919,7 @@ const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const createChatSession = useCreateChatSession();
+  const approveTemplate = useApproveJourneyTemplate();
   const [activeLibraryView, setActiveLibraryView] =
     React.useState<LibraryView>(() => {
       const params = new URLSearchParams(location.search);
@@ -1176,13 +1276,42 @@ const PromptLibrary: React.FC = () => {
     [],
   );
 
+  const handleReEnableTemplate = React.useCallback(
+    (prompt: MyTemplateCardItem): void => {
+      approveTemplate(prompt.promptId, {
+        comment: undefined,
+      })
+        .then((response) => {
+          handleMyTemplateStatusChange(
+            prompt.promptId,
+            normalizeReEnableTemplateStatus(response.status),
+          );
+        })
+        .catch((err: unknown) => {
+          console.error("Failed to re-enable template:", err);
+        });
+    },
+    [approveTemplate, handleMyTemplateStatusChange],
+  );
+
   const openDisableTemplateDialog = React.useCallback(
     (prompt: MyTemplateCardItem): void => {
+      if (prompt.visibility === "Private") {
+        requestTemplateRemoval(prompt.promptId)
+          .then(() => {
+            handleMyTemplateStatusChange(prompt.promptId, "Disabled");
+          })
+          .catch((err: unknown) => {
+            console.error("Failed to disable private template:", err);
+          });
+        return;
+      }
+
       setDisableDialogTemplate(prompt);
       setDisableConfirmationStep(true);
       setDisableReason("");
     },
-    [],
+    [handleMyTemplateStatusChange],
   );
 
   const closeDisableTemplateDialog = React.useCallback((): void => {
@@ -1204,7 +1333,7 @@ const PromptLibrary: React.FC = () => {
     setIsDisabling(true);
     requestTemplateRemoval(disableDialogTemplate.promptId, disableReason.trim() || undefined)
       .then(() => {
-        handleMyTemplateStatusChange(disableDialogTemplate.promptId, "Pending Removal");
+        handleMyTemplateStatusChange(disableDialogTemplate.promptId, "Disabled");
         setDisableDialogTemplate(null);
         setDisableConfirmationStep(false);
         setIsDisabling(false);
@@ -1302,6 +1431,9 @@ const PromptLibrary: React.FC = () => {
       // templateContext is passed so the status bar renders at the bottom.
       if (prompt.variant === "journey" && prompt.chatId) {
         const asMyTemplate = prompt as Partial<MyTemplateCardItem>;
+        const sourceTypeChip = getPromptCardChips(prompt).find((chip) =>
+          /generated|user-created|user created/i.test(chip),
+        );
         const templateContext = asMyTemplate.status
           ? {
               templateId: prompt.templateId,
@@ -1315,6 +1447,7 @@ const PromptLibrary: React.FC = () => {
               visibility: asMyTemplate.visibility?.toLowerCase(),
               role: prompt.sellerRoleChips,
               industry: prompt.industryChips,
+              sourceType: sourceTypeChip,
               buyerPersona: prompt.buyerPersonaChips?.map((group) => ({ group, cxo_level: prompt.cxoPersonas ?? [], vp_level: prompt.vpPersonas ?? [] })),
               sourceChatId: prompt.sourceChatId,
             }
@@ -1353,84 +1486,50 @@ const PromptLibrary: React.FC = () => {
     }
   };
 
-  const getMyTemplateMenuActions = (
-    prompt: MyTemplateCardItem,
-  ): Array<{ label: string; onClick: () => void; disabled?: boolean }> => {
-    const viewAction = {
-      label: "View",
-      onClick: () => {
-        void handlePromptClick(prompt);
-      },
-    };
-    const commentsAction = {
-      label: "Comments",
-      onClick: () => {
-        if (prompt.approverComments) {
-          setCommentsDialogTemplate(prompt);
-        }
-      },
-      disabled: !prompt.approverComments,
-    };
-
-    if (prompt.status === "Pending Approval") {
-      return [
-        viewAction,
-        commentsAction,
-        {
-          label: "Discard",
-          onClick: () => {
-            setDiscardDialogTemplate(prompt);
-          },
+  const getMyTemplateMenuActions = React.useCallback(
+    (prompt: MyTemplateCardItem) =>
+      buildMyTemplateMenuActions(prompt, {
+        onView: () => {
+          void handlePromptClick(prompt);
         },
-      ];
-    }
-
-    if (prompt.status === "Disabled") {
-      return [viewAction, commentsAction];
-    }
-
-    if (prompt.status === "Published") {
-      return [
-        viewAction,
-        {
-          label: "Disable",
-          onClick: () => openDisableTemplateDialog(prompt),
-        },
-        commentsAction,
-      ];
-    }
-
-    if (prompt.visibility === "Private") {
-      return [];
-    }
-
-    const statusActionLabel =
-      prompt.status === "Pending Removal"
-        ? "Withdraw removal"
-        : "Disable";
-
-    return [
-      viewAction,
-      {
-        label: statusActionLabel,
-        onClick: () => {
-          if (statusActionLabel === "Disable") {
-            requestTemplateRemoval(prompt.promptId)
-              .then(() => {
-                handleMyTemplateStatusChange(prompt.promptId, "Pending Removal");
-              })
-              .catch((err: unknown) => {
-                console.error("Failed to request template removal:", err);
-              });
-          } else {
-            // Withdraw removal — show confirmation dialog
-            openWithdrawDialog(prompt);
+        onComments: () => {
+          if (prompt.approverComments) {
+            setCommentsDialogTemplate(prompt);
           }
         },
-      },
-      commentsAction,
-    ];
-  };
+        onDisable: () => openDisableTemplateDialog(prompt),
+        onReEnable: () => {
+          handleReEnableTemplate(prompt);
+        },
+        onDiscard: () => {
+          if (prompt.status === "Pending Approval") {
+            setDiscardDialogTemplate(prompt);
+            return;
+          }
+
+          if (prompt.status === "Pending Removal") {
+            openWithdrawDialog(prompt);
+            return;
+          }
+
+          requestTemplateRemoval(prompt.promptId)
+            .then(() => {
+              handleMyTemplateStatusChange(prompt.promptId, "Pending Removal");
+            })
+            .catch((err: unknown) => {
+              console.error("Failed to request template removal:", err);
+            });
+        },
+      }),
+    [
+      handleMyTemplateStatusChange,
+      handlePromptClick,
+      handleReEnableTemplate,
+      openDisableTemplateDialog,
+      openWithdrawDialog,
+      setCommentsDialogTemplate,
+    ],
+  );
 
   const handleClearAllFilters = (): void => {
     setSelectedBuyerPersonas(buyerPersonaPartners);
