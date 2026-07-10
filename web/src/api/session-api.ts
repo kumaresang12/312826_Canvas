@@ -2883,6 +2883,8 @@ export interface ChatSessionHistoryMessage {
     content: string;
     kind?: "journey_source";
   }>;
+  /** Version context tag: non-null when this message was written during a version restore session. */
+  restored_from_version_id?: string | null;
 }
 
 export interface ChatSessionHistoryResponse {
@@ -4538,6 +4540,7 @@ export interface JourneyVersionItem {
   parent_version_id?: string | null;
   created_by?: string | null;
   created_at: string;
+  label?: string | null;
   [key: string]: unknown;
 }
 
@@ -4595,6 +4598,7 @@ export function useGetJourneyVersions() {
 /** Request body for POST /v1/journeys/{journeyId}/versions */
 export interface CreateJourneyVersionRequest {
   draft_id?: string;
+  label?: string | null;
 }
 
 /**
@@ -4685,6 +4689,186 @@ export function useGetJourneyVersion() {
       }
 
       const data: JourneyVersionItem = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+// ============================================================================
+// JOURNEY VERSION RESTORE / EXIT / HISTORY
+// ============================================================================
+
+/** Response from POST /v1/journeys/{journeyId}/versions/{versionId}/restore */
+export interface JourneyRestoreVersionResponse {
+  version_id: string;
+  journey_version_id: string;
+  version_number: number;
+  flow_json: Record<string, unknown> | null;
+  execution_payload: Record<string, unknown> | null;
+  anchor_sequence: number | null;
+  label: string | null;
+}
+
+/** Single message in GET /v1/journeys/{journeyId}/history response */
+export interface JourneyHistoryMessage {
+  message_id: string;
+  chat_id: string;
+  role: string;
+  content: string;
+  sequence_number: number | null;
+  restored_from_version_id: string | null;
+  timestamp: string | null;
+  [key: string]: unknown;
+}
+
+export interface JourneyHistoryGap {
+  anchor_sequence: number;
+  hidden_count: number;
+}
+
+export interface JourneyHistoryResponse {
+  messages: JourneyHistoryMessage[];
+  mode: "oc" | "version";
+  gap: JourneyHistoryGap | null;
+}
+
+/**
+ * Restore a journey to a specific version.
+ * POST /v1/journeys/{journeyId}/versions/{versionId}/restore
+ *
+ * Sets the server-side active version context (journey_active_version table) so
+ * subsequent chat messages are tagged with this version. Returns the version
+ * snapshot so the canvas can be updated immediately without a second round-trip.
+ */
+export function useRestoreJourneyVersion() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      journeyId: string,
+      versionId: string,
+    ): Promise<JourneyRestoreVersionResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/restore`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: JourneyRestoreVersionResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Exit version restore mode for a journey (return to original conversation).
+ * DELETE /v1/journeys/{journeyId}/versions/active
+ */
+export function useExitVersionRestore() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string): Promise<void> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/active`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok && response.status !== 204) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+    },
+    [user],
+  );
+}
+
+/**
+ * Fetch versioned journey history.
+ * GET /v1/journeys/{journeyId}/history[?version_id=...]
+ *
+ * When versionId is provided, returns messages scoped to that version context.
+ * When omitted, returns the original conversation (OC) messages only.
+ */
+export function useGetJourneyHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      journeyId: string,
+      versionId?: string,
+    ): Promise<JourneyHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const url = new URL(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/history`,
+      );
+      if (versionId) {
+        url.searchParams.set("version_id", versionId);
+      }
+
+      const response = await authFetch(url.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: JourneyHistoryResponse = await response.json();
       return data;
     },
     [user],

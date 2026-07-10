@@ -164,6 +164,8 @@ export interface ChatMessage {
     markdown?: string;
     journeyId?: string;
   };
+  /** Version context tag: non-null when this message was written during a version restore session. */
+  restoredFromVersionId?: string | null;
 }
 
 export interface SendMessageOptions {

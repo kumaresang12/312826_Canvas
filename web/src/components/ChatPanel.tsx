@@ -18,12 +18,18 @@ import {
   API_BASE_URL,
   postHitlResponse,
   useAddChatHistoryProjectContext,
+  useExitVersionRestore,
   useGetChatSessionHistory,
+  useGetJourneyDetails,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
   useRemoveChatHistoryProjectContext,
   useRenameChatSession,
+  useRestoreJourneyVersion,
+  useGetJourneyHistory,
+  type JourneyHistoryGap,
+  type JourneyHistoryMessage,
   type JourneyVersionItem,
 } from "../api/session-api";
 import { useHitlStore } from "../stores/useHitlStore";
@@ -651,6 +657,99 @@ interface ChatPanelProps {
  * - Formatted message rendering (headings, lists, phases)
  * - Disabled input during loading
  */
+/** Message types written by the backend that are internal (IH context only) and should
+ *  never be shown in the chat UI. */
+/** Normalise a DB message type to kebab-case for consistent comparisons. */
+function normalizeVersionMsgType(t: string | undefined): string {
+  return (t ?? "").toLowerCase().replace(/_/g, "-");
+}
+
+/** Return true when the type is an internal row that must never render as a chat bubble. */
+function isInternalVersionHistoryType(type: string | undefined): boolean {
+  const n = normalizeVersionMsgType(type);
+  return (
+    n === "conversation-summary" ||
+    n === "workflow-id" ||
+    n === "execution-payload" ||
+    n === "conversation-title" ||
+    n === "journey-json" ||
+    n === "journey-source" ||
+    n === "project-context" ||
+    n === "remediate-context" ||
+    n === "system-generated" ||
+    n === "hitl-response" ||
+    n === "journey-run-content"
+  );
+}
+
+/**
+ * Convert a raw JourneyHistoryMessage (from GET /journeys/:id/history) into one
+ * or more ChatMessages expected by ChatPanel rendering.
+ * - Returns [] for internal rows.
+ * - When the message carries mcp_ui / mcp-ui, emits the prose bubble first then
+ *   a separate MCP_UI message (matching the live-stream ordering).
+ */
+function journeyHistoryMsgToChatMessage(
+  m: JourneyHistoryMessage,
+): ChatMessage[] {
+  if (isInternalVersionHistoryType(m.type as string | undefined)) return [];
+  // Only surface user-visible roles.
+  const rawRole = (m.role ?? "").toLowerCase();
+  if (rawRole !== "user" && rawRole !== "assistant") return [];
+
+  const ts = m.timestamp ? new Date(m.timestamp as string) : new Date(0);
+  const base: ChatMessage = {
+    id: m.message_id,
+    role: rawRole as "user" | "assistant",
+    content: (m.content as string) ?? "",
+    timestamp: ts,
+  };
+
+  const mcpUiRaw = ((m.mcp_ui ?? m["mcp-ui"]) as string | null | undefined ?? "").trim();
+  if (rawRole === "assistant" && mcpUiRaw) {
+    const mcpMsg: ChatMessage = {
+      id: `${m.message_id}-mcp`,
+      role: "assistant",
+      type: "MCP_UI",
+      content: mcpUiRaw,
+      timestamp: ts,
+      isFinal: true,
+      isStreaming: false,
+    };
+    // Only prepend the prose bubble if it has non-empty text.
+    return (base.content as string).trim() ? [base, mcpMsg] : [mcpMsg];
+  }
+
+  return [base];
+}
+
+/**
+ * Convert raw history messages to ChatMessages and compute the gap divider position
+ * in a single pass.
+ */
+function buildVersionMessagesAndGap(
+  rawMessages: JourneyHistoryMessage[],
+  gap: JourneyHistoryGap | null,
+): {
+  messages: ChatMessage[];
+  gapState: { hidden_count: number; insertAfterCount: number } | null;
+} {
+  const messages: ChatMessage[] = [];
+  let gapInsertAfterCount = 0;
+  for (const m of rawMessages) {
+    const chatMsgs = journeyHistoryMsgToChatMessage(m);
+    messages.push(...chatMsgs);
+    if (gap && gap.hidden_count > 0 && m.sequence_number !== null && m.sequence_number !== undefined && m.sequence_number <= gap.anchor_sequence) {
+      gapInsertAfterCount += chatMsgs.length;
+    }
+  }
+  const gapState =
+    gap && gap.hidden_count > 0
+      ? { hidden_count: gap.hidden_count, insertAfterCount: gapInsertAfterCount }
+      : null;
+  return { messages, gapState };
+}
+
 // Inner component that uses the hook (must be inside LLMFormProvider)
 const ChatPanelContent: React.FC<ChatPanelProps> = ({
   messages,
@@ -729,6 +828,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // without adding messages to effect/callback dependency arrays.
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
+  // IDs of session-worker messages captured each time versionMessages is set from
+  // an API snapshot. The newMessages overlay in allMessages uses this to exclude
+  // "stale" session-worker messages (e.g. version-mode user/assistant messages that
+  // are still in the worker's array but must not leak into a different context view).
+  const sessionSnapshotIdsRef = useRef<Set<string>>(new Set());
   const [chatContextUpdatingMessageId, setChatContextUpdatingMessageId] =
     useState<string | null>(null);
   const [contextActionToast, setContextActionToast] = useState<{
@@ -764,10 +868,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
+  /** ID of the version currently active in server-side context (null = OC mode). */
+  const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
 
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const getJourneyVersions = useGetJourneyVersions();
+  const getJourneyDetails = useGetJourneyDetails();
   const getJourneyVersion = useGetJourneyVersion();
+  const restoreJourneyVersion = useRestoreJourneyVersion();
+  const exitVersionRestore = useExitVersionRestore();
+  const getJourneyHistory = useGetJourneyHistory();
+  /** Version-scoped message list. Non-null while a version is active OR after returning to OC
+   * from version mode (OC-override mode). Null only on initial session load.
+   */
+  const [versionMessages, setVersionMessages] = useState<ChatMessage[] | null>(null);
+  /** Gap between the anchor messages and the first resume message (version mode only). */
+  const [versionGap, setVersionGap] = useState<{ hidden_count: number; insertAfterCount: number } | null>(null);
   const getChatSessionHistory = useGetChatSessionHistory();
   const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
   const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
@@ -2892,7 +3008,36 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Memoize the combined and sorted list of messages
   const allMessages = useMemo(() => {
-    const standardMsgs = messages.map((m, index) => ({
+    // Use versionMessages as the display base whenever it is non-null:
+    //   - version mode (activeVersionId !== null): version-scoped history
+    //   - OC-override mode (activeVersionId === null, versionMessages !== null):
+    //     clean OC history fetched after returning from version mode, preventing
+    //     version-tagged messages from appearing in OC (Step 10 isolation).
+    // In both cases append session-worker "live" messages not yet in the snapshot:
+    //   - role=user:   newly submitted message (visible before DB round-trip)
+    //   - isStreaming: live assistant streaming bubble
+    //   - type=MCP_UI: live MCP form event from SSE
+    let baseMessages: typeof messages;
+    if (versionMessages !== null) {
+      const versionIds = new Set(versionMessages.map((m) => m.id));
+      // Only append session-worker messages that are genuinely new turn content:
+      //   - role=user  → newly submitted message, visible immediately
+      //   - isStreaming → live assistant streaming bubble
+      //   - type=MCP_UI → live MCP form event from SSE (not streaming but not internal)
+      // This excludes conversation_title, journey_json, and other internal rows that
+      // the session worker may have loaded but that must not appear in version chat.
+      const newMessages = messages.filter(
+        (m) =>
+          !versionIds.has(m.id) &&
+          !sessionSnapshotIdsRef.current.has(m.id) &&
+          (m.role === "user" || m.isStreaming || m.type === "MCP_UI"),
+      );
+      baseMessages = [...versionMessages, ...newMessages];
+    } else {
+      baseMessages = messages;
+    }
+
+    const standardMsgs = baseMessages.map((m, index) => ({
       type: "standard" as const,
       data: m,
       order: index,
@@ -2916,7 +3061,58 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       }
       return a.ts - b.ts;
     });
-  }, [messages, customEventMessages]);
+  }, [activeVersionId, versionMessages, messages, customEventMessages]);
+
+  // On initial mount (or when journeyId first resolves), seed versionMessages from the
+  // journey history API so the display is properly filtered (excludes version-tagged rows
+  // that the session worker's unfiltered /history would otherwise expose on page refresh).
+  // Only runs once per journeyId: if versionMessages is already non-null the user has
+  // already navigated to a version or back to OC, so we must not overwrite that state.
+  useEffect(() => {
+    if (!journeyId || versionMessages !== null) return;
+    getJourneyHistory(journeyId)
+      .then((res) => {
+        if (res.mode === "oc") {
+          const { messages: ocMsgs } = buildVersionMessagesAndGap(res.messages, null);
+          setVersionMessages(ocMsgs);
+          sessionSnapshotIdsRef.current = new Set(messagesRef.current.map((m) => m.id));
+        } else if (res.mode === "version" && res.messages.length > 0) {
+          // Page refreshed mid-version restore: re-hydrate active version display.
+          // The backend returns the active version's history; pick up the version id
+          // from the tagged messages so we can highlight the right card.
+          const taggedVersion = res.messages.find((m) => m.restored_from_version_id)?.restored_from_version_id ?? null;
+          const { messages: vMsgs, gapState } = buildVersionMessagesAndGap(res.messages, res.gap);
+          setVersionMessages(vMsgs);
+          setVersionGap(gapState);
+          setActiveVersionId(taggedVersion);
+          sessionSnapshotIdsRef.current = new Set(messagesRef.current.map((m) => m.id));
+        }
+      })
+      .catch(() => {}); // silent — session worker history still displayed as fallback
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journeyId]); // intentionally omits versionMessages / getJourneyHistory to run once per journeyId
+
+  // After a stream completes while versionMessages is active (version mode OR OC-override),
+  // re-fetch history so newly committed messages are included in the displayed list.
+  const prevIsActivelyStreamingRef = useRef(false);
+  useEffect(() => {
+    const wasStreaming = prevIsActivelyStreamingRef.current;
+    prevIsActivelyStreamingRef.current = isActivelyStreaming;
+    if (wasStreaming && !isActivelyStreaming && versionMessages !== null && journeyId) {
+      // Pass the active version id (or undefined for OC-override mode).
+      getJourneyHistory(journeyId, activeVersionId ?? undefined)
+        .then((res) => {
+          const { messages: refreshed, gapState } = buildVersionMessagesAndGap(
+            res.messages,
+            activeVersionId !== null ? res.gap : null, // no gap in OC mode
+          );
+          setVersionMessages(refreshed);
+          sessionSnapshotIdsRef.current = new Set(messagesRef.current.map((m) => m.id));
+          setVersionGap(gapState);
+        })
+        .catch(() => {}); // silent refresh failure — display remains unchanged
+    }
+  }, [isActivelyStreaming, activeVersionId, versionMessages, journeyId, getJourneyHistory]);
 
   // Fix 4: refresh version list when a new version is saved from the diagram view
   useEffect(() => {
@@ -2938,14 +3134,63 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       window.removeEventListener("journey-version-saved", handleVersionSaved);
   }, [journeyId, getJourneyVersions]);
 
+  const handleSwitchToOriginalChat = useCallback(async () => {
+    if (!journeyId) return;
+    try {
+      await exitVersionRestore(journeyId);
+    } catch (err) {
+      console.warn("[ChatPanel] Failed to exit version restore:", err);
+    }
+    setActiveVersionId(null);
+    setVersionGap(null);
+    // Fetch clean OC history to override the session worker's full message list.
+    // This ensures version-tagged messages (sent during version mode) are excluded
+    // from the OC display (Step 10: OC shows 16 messages, not 18).
+    try {
+      const histRes = await getJourneyHistory(journeyId);
+      const { messages: ocMsgs } = buildVersionMessagesAndGap(histRes.messages, null);
+      setVersionMessages(ocMsgs);
+      sessionSnapshotIdsRef.current = new Set(messages.map((m) => m.id));
+    } catch {
+      // Non-critical: fall back to session worker messages.
+      setVersionMessages(null);
+    }
+    // Reload the latest draft's flow JSON so the canvas reflects OC state.
+    try {
+      const latestDoc = await getJourneyDetails(journeyId);
+      setDocument(latestDoc);
+    } catch {
+      // Non-critical — canvas retains its current state.
+    }
+    setShowVersionHistory(false);
+  }, [journeyId, exitVersionRestore, getJourneyHistory, getJourneyDetails, setDocument]);
+
   const handleRestoreVersion = useCallback(
     async (v: JourneyVersionItem) => {
       if (isChatMessageSendBlocked) return;
       if (!journeyId || restoringVersionId) return;
       setRestoringVersionId(v.journey_version_id);
       try {
-        const result = await getJourneyVersion(journeyId, v.journey_version_id);
-        const raw = result.snapshot_json ?? {};
+        // Call POST .../restore — sets server-side journey_active_version so
+        // subsequent chat messages are tagged with this version context.
+        const result = await restoreJourneyVersion(journeyId, v.journey_version_id);
+        setActiveVersionId(result.journey_version_id);
+        // Fetch the version-scoped message history and replace the display source.
+        try {
+          const histRes = await getJourneyHistory(journeyId, result.journey_version_id);
+          const { messages: converted, gapState } = buildVersionMessagesAndGap(
+            histRes.messages,
+            histRes.gap,
+          );
+          setVersionMessages(converted);
+          sessionSnapshotIdsRef.current = new Set(messages.map((m) => m.id));
+          setVersionGap(gapState);
+        } catch {
+          // Non-critical: fall back to showing full message list
+          setVersionMessages(null);
+          setVersionGap(null);
+        }
+        const raw = result.flow_json ?? {};
         const doc = normalizeStrategyFlowDocument(raw);
         setDocument(doc);
         setShowVersionHistory(false);
@@ -2960,7 +3205,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       isChatMessageSendBlocked,
       journeyId,
       restoringVersionId,
-      getJourneyVersion,
+      restoreJourneyVersion,
       setDocument,
     ],
   );
@@ -2984,8 +3229,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
   }, [showVersionHistory, journeyId, getJourneyVersions]);
 
-  // Get header title
-  const headerTitle = "Chat";
+  // Get header title — show active version name when in version mode
+  const activeVersion = activeVersionId
+    ? versions.find((v) => v.journey_version_id === activeVersionId)
+    : null;
+  const headerTitle = activeVersion
+    ? (activeVersion.label ?? `Version ${activeVersion.version_number}`)
+    : "Chat";
 
   return (
     <aside
@@ -3050,13 +3300,52 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 No versions saved yet.
               </p>
             ) : (
-              versions.map((v) => (
+              <>
+                {/* Original Chat — always shown first when versions exist */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Switch to Original Chat"
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 transition-colors${
+                    activeVersionId === null
+                      ? " bg-bg-elevated border-border-active"
+                      : " bg-bg-elevated border-border-default hover:bg-bg-muted"
+                  }`}
+                  onClick={() => { void handleSwitchToOriginalChat(); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ")
+                      void handleSwitchToOriginalChat();
+                  }}
+                >
+                  <div
+                    className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-bg-muted"
+                    aria-hidden
+                  >
+                    <img src={chatIcon} alt="" width={18} height={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-text-primary">
+                      Original Chat
+                    </p>
+                    <p className="mt-0.5 text-xs text-text-secondary">
+                      Current working version
+                    </p>
+                  </div>
+                  <span className="flex-shrink-0 text-lg text-text-secondary" aria-hidden>
+                    <LuChevronRight className="w-4 h-4 text-text-secondary" />
+                  </span>
+                </div>
+                {versions.map((v) => (
                 <div
                   key={v.journey_version_id}
                   role="button"
                   tabIndex={0}
                   aria-label={`Restore Version ${v.version_number}`}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl bg-bg-elevated border border-border-default px-3 py-3 transition-colors hover:bg-bg-muted${
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl bg-bg-elevated border px-3 py-3 transition-colors${
+                    activeVersionId === v.journey_version_id
+                      ? " border-border-active"
+                      : " border-border-default hover:bg-bg-muted"
+                  }${
                     restoringVersionId === v.journey_version_id
                       ? " opacity-60 pointer-events-none"
                       : ""
@@ -3077,11 +3366,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-text-primary">
-                      Version {v.version_number}
+                      {v.label ?? `Version ${v.version_number}`}
                     </p>
-                    <p className="mt-0.5 text-xs text-text-secondary">
-                      {formatVersionDate(v.created_at)}
-                    </p>
+                    {v.label && (
+                      <p className="mt-0.5 text-xs text-text-secondary">
+                        Version {v.version_number}
+                      </p>
+                    )}
+                    {!v.label && (
+                      <p className="mt-0.5 text-xs text-text-secondary">
+                        {formatVersionDate(v.created_at)}
+                      </p>
+                    )}
+                    {v.label && (
+                      <p className="text-xs text-text-tertiary">
+                        {formatVersionDate(v.created_at)}
+                      </p>
+                    )}
                   </div>
                   <span
                     className="flex-shrink-0 text-lg text-text-secondary"
@@ -3090,14 +3391,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     <LuChevronRight className="w-4 h-4 text-text-secondary" />
                   </span>
                 </div>
-              ))
+                ))}
+              </>
             )}
           </div>
         ) : allMessages.length > 0 ? (
           <>
             {allMessages.map((item) =>
               item.type === "standard" ? (
-                renderMessage(item.data)
+                <React.Fragment key={item.data.id}>
+                  {/* Gap divider: rendered just before the first version-resume message */}
+                  {versionGap &&
+                    activeVersionId !== null &&
+                    item.type === "standard" &&
+                    item.order === versionGap.insertAfterCount && (
+                      <div
+                        className="mx-4 my-3 flex items-center gap-2 text-xs text-text-tertiary"
+                        aria-label={`${versionGap.hidden_count} messages from other contexts are hidden`}
+                      >
+                        <div className="flex-1 border-t border-border-default" />
+                        <span className="shrink-0">
+                          {versionGap.hidden_count}{" "}
+                          {versionGap.hidden_count === 1 ? "message" : "messages"} from other
+                          contexts hidden
+                        </span>
+                        <div className="flex-1 border-t border-border-default" />
+                      </div>
+                    )}
+                  {renderMessage(item.data)}
+                </React.Fragment>
               ) : (
                 <div
                   key={item.data.id}

@@ -1475,6 +1475,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
                 activeChatSessionId={canvasActiveChatSessionId}
                 allChatSessionIds={activeChatIDs}
+                activeStreams={activeStreams}
                 onRequestNewChatTabStart={handleStartNewChatTab}
                 onRequestNewChatTab={handleCreateNewChatTab}
                 onSelectChatTab={handleSelectChatTab}

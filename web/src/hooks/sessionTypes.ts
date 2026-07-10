@@ -110,6 +110,8 @@ export interface ChatMessage {
     /** For journey mode: the journey id to navigate to */
     journeyId?: string;
   };
+  /** Version context tag: non-null when this message was written during a version restore session. */
+  restoredFromVersionId?: string | null;
 }
 
 export interface SendMessageOptions {

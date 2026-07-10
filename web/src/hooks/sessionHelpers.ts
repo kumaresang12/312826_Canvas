@@ -296,6 +296,9 @@ function buildChatMessageFromHistoryContent(
     timestamp: new Date(apiMessage.created_at),
     timeTakenSeconds: normalizeDurationSeconds(apiMessage.time_taken_ms),
     isFinal: true,
+    ...(apiMessage.restored_from_version_id != null
+      ? { restoredFromVersionId: apiMessage.restored_from_version_id }
+      : {}),
   };
 }
 

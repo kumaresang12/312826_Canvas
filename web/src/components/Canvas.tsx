@@ -1,4 +1,5 @@
 import { Toast, Typography } from "@reinvention-ai/canvas-core";
+import VersionLabelDialog from "./VersionLabelDialog";
 import React, {
   useCallback,
   useEffect,
@@ -134,6 +135,8 @@ interface CanvasProps {
   journeyStatus?: string;
   /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
   onActiveTabChange?: (isJourneyTab: boolean, isAgentCreation: boolean) => void;
+  /** Number of active chat streams — version save is blocked while this is > 0. */
+  activeStreams?: number;
 }
 
 /**
@@ -308,6 +311,7 @@ const Canvas: React.FC<CanvasProps> = ({
   onCloseChatTab,
   journeyStatus,
   onActiveTabChange,
+  activeStreams = 0,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
@@ -472,6 +476,7 @@ const Canvas: React.FC<CanvasProps> = ({
     message: string;
     variant: "success" | "error" | "info" | "warning";
   } | null>(null);
+  const [showVersionLabelPrompt, setShowVersionLabelPrompt] = useState(false);
   const activateCanvasMcpTab = useCanvasTabStore((s) => s.activateTab);
   const closeCanvasMcpTab = useCanvasTabStore((s) => s.closeTab);
   const deactivateAllCanvasMcpTabs = useCanvasTabStore(
@@ -3036,27 +3041,43 @@ const Canvas: React.FC<CanvasProps> = ({
       });
       return;
     }
-
-    try {
-      await createJourneyVersion(
-        resolvedJourneyId,
-        draftId ? { draft_id: draftId } : undefined,
-      );
+    if (activeStreams > 0) {
       setJourneySaveToast({
-        title: "Journey saved",
-        message: "A new version of this journey has been saved.",
-        variant: "success",
+        title: "Please wait",
+        message: "A response is still being generated. Save once it completes.",
+        variant: "info",
       });
-      window.dispatchEvent(new CustomEvent("journey-version-saved"));
-    } catch (error) {
-      console.warn("[Canvas] Failed to create journey version:", error);
-      setJourneySaveToast({
-        title: "Save failed",
-        message: "Could not save the journey. Please try again.",
-        variant: "error",
-      });
+      return;
     }
-  }, [createJourneyVersion, draftId, resolvedJourneyId]);
+    setShowVersionLabelPrompt(true);
+  }, [activeStreams, resolvedJourneyId]);
+
+  const handleConfirmVersionSave = useCallback(
+    async (label: string | null) => {
+      setShowVersionLabelPrompt(false);
+      if (!resolvedJourneyId) return;
+      try {
+        await createJourneyVersion(resolvedJourneyId, {
+          ...(draftId ? { draft_id: draftId } : {}),
+          label,
+        });
+        setJourneySaveToast({
+          title: "Journey saved",
+          message: "A new version of this journey has been saved.",
+          variant: "success",
+        });
+        window.dispatchEvent(new CustomEvent("journey-version-saved"));
+      } catch (error) {
+        console.warn("[Canvas] Failed to create journey version:", error);
+        setJourneySaveToast({
+          title: "Save failed",
+          message: "Could not save the journey. Please try again.",
+          variant: "error",
+        });
+      }
+    },
+    [createJourneyVersion, draftId, resolvedJourneyId],
+  );
 
   const handleCloseMarketplaceTab = useCallback(() => {
     const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
@@ -4359,6 +4380,12 @@ const Canvas: React.FC<CanvasProps> = ({
           message={askModeCopyToast.message}
           variant={askModeCopyToast.variant}
           onClose={() => setAskModeCopyToast(null)}
+        />
+      )}
+      {showVersionLabelPrompt && (
+        <VersionLabelDialog
+          onConfirm={handleConfirmVersionSave}
+          onCancel={() => setShowVersionLabelPrompt(false)}
         />
       )}
       {journeySaveToast && (
