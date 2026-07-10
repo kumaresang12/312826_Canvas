@@ -95,19 +95,30 @@ async def check_prompt(
     chat_id: str = "",
     workflow_context: str = "",
     uploaded_documents: list[str] | None = None,
-    conversation_history: list[dict[str, Any]] | str | None = None,
+    conversation_history: list[dict[str, Any]] | None = None,
     project_context: str = "",
     guardrails_confirmed: bool = False,
+    enabled_rules: list[str] | None = None,
+    skip_default_rules: list[str] | None = None,
+    policy_descriptions: list[str] | None = None,
 ) -> RailDecision:
     if not settings.guardrails_service_url:
         return _fail_open()
 
-    payload = {
-        "chat_id": chat_id,
-        "message": message,
+    payload: dict[str, Any] = {
+        "module_id": "canvas-backend-core",
+        "request_context": {"session_id": chat_id},
+        "policies_context": {
+            "enabled_rules": enabled_rules or [],
+            "skip_default_rules": skip_default_rules or [],
+        },
+        "policies_context_description": {
+            "descriptions": policy_descriptions or [],
+        },
+        "prompt": message,
         "workflow_context": workflow_context or "",
         "uploaded_documents": uploaded_documents or [],
-        "conversation_history": conversation_history if isinstance(conversation_history, list) else [],
+        "conversation_history": conversation_history or [],
         "project_context": project_context or "",
         "guardrails_confirmed": guardrails_confirmed,
     }
@@ -193,6 +204,9 @@ async def check_documents_batch(
     project_context: str = "",
     guardrails_confirmed: bool = False,
     confidential_confirmed: bool = False,
+    enabled_rules: list[str] | None = None,
+    skip_default_rules: list[str] | None = None,
+    policy_descriptions: list[str] | None = None,
 ) -> BatchDocumentDecision:
     file_names = [d["file_name"] for d in documents]
     if not settings.guardrails_service_url:
@@ -206,7 +220,16 @@ async def check_documents_batch(
         }
         for d in documents
     ]
-    payload = {
+    payload: dict[str, Any] = {
+        "module_id": "canvas-backend-core",
+        "request_context": {"session_id": chat_id},
+        "policies_context": {
+            "enabled_rules": enabled_rules or [],
+            "skip_default_rules": skip_default_rules or [],
+        },
+        "policies_context_description": {
+            "descriptions": policy_descriptions or [],
+        },
         "chat_id": chat_id,
         "documents": docs_payload,
         "workflow_context": workflow_context or "",
@@ -244,31 +267,58 @@ async def check_document(
     project_context: str = "",
     confirmations: list[str] | None = None,
 ) -> RailDecision:
+    """Single-document check — delegates to the batch endpoint."""
     if not settings.guardrails_service_url:
         return _fail_open()
 
+    guardrails_confirmed = bool(confirmations)
     payload = {
+        "module_id": "canvas-backend-core",
+        "request_context": {"session_id": chat_id},
         "chat_id": chat_id,
         "file_name": file_name,
         "file_content_b64": base64.b64encode(file_bytes).decode(),
         "declared_type": declared_type or "",
         "workflow_context": workflow_context or "",
         "project_context": project_context or "",
-        "confirmations": confirmations or [],
+        "guardrails_confirmed": guardrails_confirmed,
     }
     try:
         service_token = await _get_service_token()
         async with httpx.AsyncClient(timeout=settings.guardrails_service_timeout) as http:
             resp = await http.post(
-                f"{settings.guardrails_service_url.rstrip('/')}/v1/check/document",
+                f"{settings.guardrails_service_url.rstrip('/')}/v1/check/documents",
                 json=payload,
                 headers={
                     "Authorization": f"Bearer {service_token}",
                     "Content-Type": "application/json",
                 },
             )
+            if resp.status_code == 422:
+                logger.error("guardrails.check_document 422 body: %s", resp.text)
             resp.raise_for_status()
-            return _parse(resp.json())
+            batch = resp.json()
+            hard = batch.get("hard_blocked_documents") or []
+            soft = batch.get("soft_blocked_documents") or []
+            if hard:
+                r = hard[0]
+                return RailDecision(
+                    allowed=False, block=True,
+                    rule_violated=r.get("rule_violated"),
+                    reason=r.get("reason"),
+                    message=r.get("reason"),
+                    suggested_actions=r.get("suggested_actions") or [],
+                )
+            if soft:
+                r = soft[0]
+                return RailDecision(
+                    allowed=False, block=False, requires_confirmation=True,
+                    rule_violated=r.get("rule_violated"),
+                    reason=r.get("reason"),
+                    confirmation_message=r.get("confirmation_message"),
+                    suggested_actions=r.get("suggested_actions") or [],
+                )
+            return RailDecision(allowed=True)
     except Exception as exc:
         logger.error("guardrails.check_document failed: %s — failing open", exc)
         return _fail_open()

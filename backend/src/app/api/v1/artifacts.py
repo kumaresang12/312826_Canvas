@@ -284,7 +284,7 @@ async def upload_document(
 
         # Include both user and assistant turns so the LLM rails can see
         # the actual subject of the conversation (not just user bullets).
-        conversation_history_text = ""
+        conversation_history_text: list[dict] = []
         try:
             conv_history = get_conversation_history(
                 str(chat_id),
@@ -292,19 +292,20 @@ async def upload_document(
                 user_id,
                 since=reset_since,
             )
-            recent_turns: list[str] = []
+            recent_turns: list[dict] = []
             for msg in conv_history[-12:]:
                 role = str(msg.get("role") or "").lower()
                 content = (msg.get("content") or "").strip().replace("\n", " ")
                 if not content or role not in {"user", "assistant"}:
                     continue
                 cap = 250 if role == "user" else 350
-                recent_turns.append(f"{role}: {content[:cap]}")
+                recent_turns.append({"role": role, "content": content[:cap]})
             recent_turns = recent_turns[-8:]
 
             if recent_turns and not reset_context:
-                context_parts.append(f"Recent conversation: {' | '.join(recent_turns)}")
-                conversation_history_text = "\n".join(recent_turns)
+                turns_str = " | ".join(f"{t['role']}: {t['content']}" for t in recent_turns)
+                context_parts.append(f"Recent conversation: {turns_str}")
+                conversation_history_text = recent_turns
         except Exception as e:
             logger.warning("Failed to fetch conversation history for guardrails context: %s", e)
 

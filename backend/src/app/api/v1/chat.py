@@ -1034,7 +1034,7 @@ async def stream_chat_handler(
         # rails can see the actual subject under discussion, not just the
         # user's bullet points. Each turn is truncated to keep the rails
         # context bounded.
-        conversation_history_text = ""
+        conversation_history_text: list[dict] = []
         try:
             history_rows = get_conversation_history_with_raw_content(
                 str(chat_id),
@@ -1042,7 +1042,7 @@ async def stream_chat_handler(
                 user_id=user_id,
                 since=reset_since,
             )
-            recent_turns: list[str] = []
+            recent_turns: list[dict] = []
             for m in history_rows[-12:]:
                 role = str(m.get("role") or "").lower()
                 content = (m.get("content") or "").strip().replace("\n", " ")
@@ -1054,8 +1054,8 @@ async def stream_chat_handler(
                     continue
                 # Keep assistant turns shorter — they're usually verbose.
                 cap = 250 if role == "user" else 350
-                recent_turns.append(f"{role}: {content[:cap]}")
-            conversation_history_text = "\n".join(recent_turns[-8:])
+                recent_turns.append({"role": role, "content": content[:cap]})
+            conversation_history_text = recent_turns[-8:]
         except Exception:
             logger.exception("Failed to build conversation history context for guardrails")
 
