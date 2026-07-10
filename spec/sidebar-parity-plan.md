@@ -39,7 +39,8 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 | Remove from Favorites | ✅ | ✅ (toggles label) | ✅ Done |
 | Rename chat (inline) | ✅ | ✅ `ChatItem` | ✅ Done |
 | Share (disabled) | ✅ Shown disabled | ✅ Shown disabled | ✅ Done |
-| Delete chat | ✅ | ✅ | ✅ Done |
+| Delete chat | ✅ With confirmation dialog | ❌ No confirmation | ⏳ Task 6 |
+| Delete chat toast notification | ✅ Success/error toast | ❌ No toast | ⏳ Task 6 |
 | Context menu (⋯ button) | ✅ | ✅ | ✅ Done |
 | Active state highlight | ❌ Not in old web | N/A | N/A |
 | Navigate to chat | ✅ | ✅ | ✅ Done |
@@ -50,7 +51,8 @@ Tracking feature parity between the old `web/src/components/Sidebar.tsx` (3000+ 
 |---------|-------------|-------------|--------|
 | Expand/collapse nested chats | ✅ | ✅ `ProjectsSection` | ✅ Done |
 | Rename project | ✅ | ✅ | ✅ Done |
-| Archive project | ✅ | ✅ | ✅ Done |
+| Archive project | ✅ With confirmation dialog | ❌ No confirmation | ⏳ Task 6 |
+| Archive project toast notification | ✅ Success/error toast | ❌ No toast | ⏳ Task 6 |
 | Add to favorites | ✅ | ✅ | ✅ Done |
 | Create new chat in project | ✅ | ✅ | ✅ Done |
 
@@ -276,3 +278,175 @@ After reviewing `STORES-MIGRATION.md` and architectural constraints, we chose **
 - Old sidebar: 3000+ lines in one file
 - New sidebar: ~50-80 lines per section component
 - Data fetching centralized in `SidebarDataProvider` via `RiaiSidebarAdapter`
+
+---
+
+## Task 6: Delete/Archive Confirmation Dialogs
+
+**Status:** ✅ DONE
+
+### Implementation Summary
+
+Created `useDeleteConfirmation` hook in `@riai/canvas-shell` and wired confirmation modals + toast notifications into all sidebar sections.
+
+**Files created:**
+- `riai-framework/packages/shell/src/hooks/useDeleteConfirmation.ts` — generic confirmation hook
+- `riai-framework/packages/shell/src/hooks/useDeleteConfirmation.test.ts` — 9 unit tests
+
+**Files modified:**
+- `riai-framework/packages/shell/src/hooks/index.ts` — exports hook
+- `riai-framework/packages/shell/src/components/Layout/sidebar/RecentChatsSection.tsx` — delete chat confirmation + toast
+- `riai-framework/packages/shell/src/components/Layout/sidebar/ProjectsSection.tsx` — archive project + delete nested chat confirmations + toast
+- `construct-ui/src/sidebar/ServiceNowChatsSection.tsx` — delete chat confirmation + toast
+- `construct-ui/src/sidebar/CollabChatsSection.tsx` — delete chat confirmation + toast
+
+---
+
+### Problem
+
+Currently, clicking "Delete" in the chat context menu **immediately deletes the chat** without confirmation. The old sidebar shows a confirmation dialog first.
+
+### How Old Sidebar Handles Delete
+
+```
+User clicks "Delete" in menu
+        ↓
+requestChatDeleteConfirmation({ chatId, chatTitle })
+        ↓
+Sets chatDeleteTarget state → triggers dialog to open
+        ↓
+┌─────────────────────────────────────────────────┐
+│  ProjectDeleteConfirmationDialog                │
+│  ┌─────────────────────────────────────────────┐│
+│  │  ⚠️ Are you sure?                           ││
+│  │                                             ││
+│  │  This action cannot be undone. This will    ││
+│  │  permanently delete the project and all     ││
+│  │  associated data.                           ││
+│  │                                             ││
+│  │  [No, Cancel]  [Yes, Proceed]              ││
+│  └─────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────┘
+        ↓
+User clicks "Yes, Proceed"
+        ↓
+confirmChatDelete() runs:
+  1. Set isDeletingChat = true (button shows "Archiving...")
+  2. await deleteChatSession(chatId)
+  3. Success → show toast "Chat deleted successfully"
+     Error → show toast "Couldn't delete chat"
+  4. Clear chatDeleteTarget → dialog closes
+```
+
+### Key Files in Old Sidebar
+
+| File | Purpose |
+|------|---------|
+| `web/src/components/ProjectDeleteConfirmationDialog.tsx` | Reusable confirmation dialog (used for both projects and chats) |
+| `web/src/hooks/useProjectDeleteConfirmation.ts` | Hook that manages `deleteTarget`, `isDeleting`, `requestDeleteConfirmation()`, `closeDeleteConfirmation()`, `confirmDelete()` |
+| `web/src/stores/notificationStore.ts` | `setInviteResponseToast()` for success/error notifications |
+
+### What's Available in New Framework
+
+| Component | Location | Notes |
+|-----------|----------|-------|
+| `ConfirmModal` | `@riai/canvas-ui/primitives/modal` | ✅ Ready to use — props: `title`, `description`, `icon`, `confirmLabel`, `cancelLabel`, `confirmVariant`, `onConfirm`, `onCancel`, `isLoading` |
+| `FeaturedIcon` | `@riai/canvas-ui` | For the warning icon in the modal |
+| `useToast()` | `@riai/canvas-ui/toast` | ✅ Available — `toast.success(msg)`, `toast.error(msg)` — provided by `ToastProvider` in `CanvasProvider` |
+
+### Two Confirmation Scenarios
+
+| Action | Dialog Title | Dialog Description | Confirm Label |
+|--------|--------------|-------------------|---------------|
+| Delete Chat | "Are you sure?" | "This action cannot be undone. This will permanently delete the project and all associated data." | "Yes, Proceed" |
+| Archive Project | "Archive project?" | "It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later." | "Yes, Proceed" |
+
+### Implementation Options
+
+#### Option A: State in Each Section Component
+
+Each section (`RecentChatsSection`, `ProjectsSection`) manages its own confirmation state.
+
+```typescript
+// In RecentChatsSection.tsx
+const [deleteTarget, setDeleteTarget] = useState<{ chatId: string; title: string } | null>(null);
+const [isDeleting, setIsDeleting] = useState(false);
+
+// ChatItem onClick for delete → setDeleteTarget(...)
+// ConfirmModal onConfirm → deleteChat(deleteTarget.chatId)
+```
+
+**Pros:** Simple, self-contained
+**Cons:** Duplicated logic across sections
+
+#### Option B: Custom Hook (Like Old Sidebar)
+
+Create `useDeleteConfirmation()` hook that encapsulates the pattern.
+
+```typescript
+// In @riai/canvas-shell or construct-ui
+export function useDeleteConfirmation<T extends { id: string; title?: string }>(
+  onConfirm: (target: T) => Promise<void>
+) {
+  const [target, setTarget] = useState<T | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  
+  return {
+    target,
+    isOpen: target != null,
+    isDeleting,
+    requestConfirmation: (t: T) => setTarget(t),
+    close: () => !isDeleting && setTarget(null),
+    confirm: async () => {
+      if (!target || isDeleting) return;
+      setIsDeleting(true);
+      try {
+        await onConfirm(target);
+        setTarget(null);
+      } finally {
+        setIsDeleting(false);
+      }
+    },
+  };
+}
+```
+
+**Pros:** Reusable, matches old pattern
+**Cons:** Another abstraction layer
+
+#### Option C: State in Sidebar Data Provider
+
+Add confirmation state to `SidebarDataContext` — single source of truth.
+
+**Pros:** Centralized
+**Cons:** May be overkill, mixes data and UI concerns
+
+### Recommended: Option B (Custom Hook)
+
+Matches the existing `useProjectDeleteConfirmation.ts` pattern from old sidebar. Can live in:
+- `@riai/canvas-shell/hooks/useDeleteConfirmation.ts` (generic, reusable)
+- `construct-ui/src/hooks/useDeleteConfirmation.ts` (if RIAI-specific)
+
+### Implementation Plan
+
+| Step | What | Where |
+|------|------|-------|
+| 1 | Create `useDeleteConfirmation` hook | `@riai/canvas-shell` or `construct-ui` |
+| 2 | Add `ConfirmModal` to `RecentChatsSection` | `@riai/canvas-shell` |
+| 3 | Wire `ChatItem.onDelete` to `requestConfirmation()` instead of direct delete | |
+| 4 | Add toast notifications on success/error | Need to determine toast solution |
+| 5 | Repeat for `ProjectsSection` (archive confirmation) | |
+| 6 | Repeat for `ServiceNowChatsSection`, `CollabChatsSection` | `construct-ui` |
+
+### Open Questions
+
+1. ~~**Toasts:** Does `@riai/canvas-ui` have a toast component?~~ ✅ Yes — `useToast()` from `@riai/canvas-ui/toast`
+2. **Scope:** Should `useDeleteConfirmation` hook live in `@riai/canvas-shell` (generic) or `construct-ui` (RIAI-specific)? → Recommend `@riai/canvas-shell` since it's a generic pattern.
+3. **Project archive vs delete:** The dialog says "Archive project?" implying it can be undone — confirm this matches backend behavior.
+
+### TODOs
+
+- [ ] **Toast styling:** `ToastProvider` in `@riai/canvas-ui` exists and is wired into `CanvasProvider`, but uses inline styles and is not exposed in Storybook. Create a follow-up task to:
+  - Design a proper Toast component in Figma (Untitled)
+  - Replace inline styles with design tokens
+  - Add Storybook stories for Toast

@@ -183,6 +183,26 @@ export const EllipsisIcon: React.FC<IconProps> = ({ size = 16, className, title 
   </svg>
 );
 
+export const AlertTriangleIcon: React.FC<IconProps> = ({ size = 22, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 24 24">
+    <path
+      d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"
+      {...stroke}
+      strokeWidth={2}
+    />
+  </svg>
+);
+
+export const ArchiveIcon: React.FC<IconProps> = ({ size = 22, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 24 24">
+    <path
+      d="M21 8v13H3V8M1 3h22v5H1V3Zm9 7h4"
+      {...stroke}
+      strokeWidth={2}
+    />
+  </svg>
+);
+
 /** Named icon registry — reference these names from RouteDefinition.navIcon. */
 export const ICONS = {
   home: HomeIcon,

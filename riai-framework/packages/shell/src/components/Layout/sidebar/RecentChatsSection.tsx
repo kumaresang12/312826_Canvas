@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import type { ChatEntry } from '@riai/canvas-contracts';
-import { SidebarSection, SidebarListItem, ChatIcon } from '@riai/canvas-ui';
+import { SidebarSection, SidebarListItem, ChatIcon, ConfirmModal, FeaturedIcon, useToast, AlertTriangleIcon } from '@riai/canvas-ui';
 import { useSidebarData, useSidebarActions } from '../../../sidebar';
 import { useSidebarContext } from '../../../sidebar/SidebarDataContext';
+import { useDeleteConfirmation } from '../../../hooks';
 import { ChatItem } from './ChatItem';
 
 interface Props {
@@ -27,6 +28,21 @@ export const RecentChatsSection: React.FC<Props> = ({ filter, onChatClick, onCha
   const { createChat, renameChat, deleteChat, toggleFavorite } = useSidebarActions();
   const { config } = useSidebarContext();
   const hasAdapter = !!config?.adapter;
+  const toast = useToast();
+
+  const deleteConfirmation = useDeleteConfirmation<{ id: string; title?: string }>(
+    async (target) => {
+      await deleteChat(target.id);
+    },
+    {
+      onSuccess: (target) => {
+        toast.success(`"${target.title || 'Chat'}" deleted`);
+      },
+      onError: (_target, error) => {
+        toast.error(error instanceof Error ? error.message : "Couldn't delete chat");
+      },
+    }
+  );
 
   async function handleCreateChat() {
     const result = await createChat();
@@ -69,9 +85,26 @@ export const RecentChatsSection: React.FC<Props> = ({ filter, onChatClick, onCha
           onClick={onChatClick ? (id) => onChatClick(id, chat.title) : undefined}
           onAddToFavorites={(id, add) => toggleFavorite('chat_session', id, add)}
           onRename={(id, title) => renameChat(id, title)}
-          onDelete={(id) => deleteChat(id)}
+          onDelete={async (id) => {
+            const chatEntry = recentChats.find((c) => c.chat_id === id);
+            deleteConfirmation.requestConfirmation({ id, title: chatEntry?.title ?? undefined });
+          }}
         />
       ))}
+
+      {/* Delete confirmation modal */}
+      <ConfirmModal
+        isOpen={deleteConfirmation.isOpen}
+        onOpenChange={(open) => !open && deleteConfirmation.cancel()}
+        title="Are you sure?"
+        description="This action cannot be undone. This will permanently delete the chat and all associated data."
+        icon={<FeaturedIcon icon={AlertTriangleIcon} color="warning" size="lg" />}
+        cancelLabel="No, Cancel"
+        confirmLabel="Yes, Proceed"
+        confirmVariant="destructive"
+        isLoading={deleteConfirmation.isDeleting}
+        onConfirm={() => void deleteConfirmation.confirm()}
+      />
     </SidebarSection>
   );
 };
