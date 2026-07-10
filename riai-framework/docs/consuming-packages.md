@@ -34,6 +34,8 @@ The four core packages (`@riai/canvas-contracts`, `@riai/canvas-ui`, `@riai/canv
 
 2. **SSO access to account `952787156724`** — ask your team lead or follow the AWS SSO onboarding instructions Sergio sent. You need an active SSO session before the CodeArtifact login step will work.
 
+   **Browser login (first time or when SSO has expired):** open the [ACP AWS app in MyApps](https://myapps.microsoft.com/signin/113614_952787156724_ACP_AWS_APP/3a5a118a-eea1-46dd-84cb-4ba437a8bd25?tenantId=e0793d39-0939-496d-b129-198edd916feb) and sign in with your Accenture credentials. This grants access to the `952787156724` AWS account. You only need this when you don't already have a valid SSO session — the `aws login` step below will also open a browser tab if one is required.
+
 ---
 
 ## Daily auth workflow

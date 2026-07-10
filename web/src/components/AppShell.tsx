@@ -322,7 +322,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
-    string | undefined
+    string | null | undefined
   >(currentChatID);
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
   const [pendingNewChatId, setPendingNewChatId] = useState<string | null>(null);
@@ -1573,7 +1573,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
     if (chatId === currentChatIDState) {
       // Active chat closed — Canvas picks the next tab; clear session worker only.
-      setCurrentChatIDState(undefined);
+      // Use null (not undefined) so effectiveActiveChatId doesn't fall back to
+      // session?.sessionId and resurrect the closed session in Canvas.
+      setCurrentChatIDState(null);
     }
 
     setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
@@ -1583,7 +1585,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   };
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
-  const effectiveActiveChatId = currentChatIDState ?? session?.sessionId;
+  // null = explicitly no chat (tab was closed); undefined = not yet initialised (use fallback).
+  const effectiveActiveChatId = currentChatIDState === null
+    ? undefined
+    : currentChatIDState ?? session?.sessionId;
   const canvasHasResolvedActiveSession =
     !isCreatingChatSession &&
     !!effectiveActiveChatId &&

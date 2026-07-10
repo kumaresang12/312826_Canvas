@@ -700,6 +700,7 @@ export const PHASE_COLORS = [
 ] as const;
 
 const ICON_FILTER_TRANSITION = "filter 0.2s ease-in-out";
+const DUPLICATE_BLOCK_THRESHOLD = 95;
 
 /**
  * Get phase color by index (cycles through 7 colors)
@@ -3430,6 +3431,10 @@ interface PublishTemplateDialogProps {
   readOnly?: boolean;
   readOnlyData?: TemplateContext;
   duplicateTemplateError?: { id: string; name: string } | null;
+  emDuplicateCheck?:
+    | import("../../api/session-api").TemplateDuplicateCheckResult
+    | null;
+  isCheckingDuplicate?: boolean;
   onClose: () => void;
   onChange: (next: Partial<PublishTemplateFormState>) => void;
   onBack: () => void;
@@ -3480,6 +3485,8 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   readOnly,
   readOnlyData,
   duplicateTemplateError,
+  emDuplicateCheck,
+  isCheckingDuplicate = false,
   onClose,
   onChange,
   onBack,
@@ -3544,11 +3551,96 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+
+    // Fetch business context options from API
+    const fetchBusinessContextOptions = async () => {
+      try {
+        setIsLoadingOptions(true);
+        console.log(
+          "[BusinessContext] Fetching options from:",
+          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+        );
+
+        const response = await authFetch(
+          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+        );
+
+        console.log("[BusinessContext] Response status:", response.status);
+
+        if (response.ok) {
+          const data = await response.json();
+          console.log("[BusinessContext] Received data:", data);
+
+          const optionsMap: Record<PublishTemplateMultiSelectField, string[]> =
+            {
+              ticket_type: [],
+              tower: [],
+              sub_type: [],
+              tech_cluster: [],
+              compliance: [],
+              environment: [],
+              support_tier: [],
+              criticality: [],
+              geography: [],
+              autonomy_gate: [],
+            };
+
+          // Map the API response to our options structure
+          if (Array.isArray(data)) {
+            data.forEach((item: { tag: string; values: string[] }) => {
+              console.log(
+                "[BusinessContext] Processing item:",
+                item.tag,
+                "values count:",
+                item.values?.length,
+              );
+              if (item.tag in optionsMap) {
+                optionsMap[item.tag as PublishTemplateMultiSelectField] =
+                  item.values || [];
+              }
+            });
+          }
+
+          console.log("[BusinessContext] Final options map:", optionsMap);
+          setBusinessContextOptions(optionsMap);
+        } else {
+          const error = await response.text();
+          console.error(
+            "[BusinessContext] API error response:",
+            response.status,
+            error,
+          );
+        }
+      } catch (error) {
+        console.error(
+          "[BusinessContext] Failed to fetch business context options:",
+          error,
+        );
+      } finally {
+        setIsLoadingOptions(false);
+      }
+    };
+
+    // Only fetch if modal is open and we don't already have data
+    if (
+      isOpen &&
+      (!businessContextOptions ||
+        Object.values(businessContextOptions).every((arr) => arr.length === 0))
+    ) {
+      fetchBusinessContextOptions();
+    }
+  }, [isOpen, businessContextOptions]);
+
+  // Separate effect for escape handler to avoid re-running fetch
+  useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
+
+    if (isOpen) {
+      window.addEventListener("keydown", onEscape);
+      return () => window.removeEventListener("keydown", onEscape);
+    }
   }, [isOpen, onClose]);
 
   // Fetch business context options from API
@@ -3558,12 +3650,17 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     const fetchBusinessContextOptions = async () => {
       try {
         setIsLoadingOptions(true);
-        const response = await authFetch(`${API_BASE_URL}/v1/journeys/template/business-context/all`, {
-          method: 'GET',
-        });
+        const response = await authFetch(
+          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          {
+            method: "GET",
+          },
+        );
 
         if (!response.ok) {
-          throw new Error(`Failed to fetch business context options: ${response.status}`);
+          throw new Error(
+            `Failed to fetch business context options: ${response.status}`,
+          );
         }
 
         const data = await response.json();
@@ -3582,7 +3679,10 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
         // Map the API response to the options map
         data.forEach(
-          (item: { tag: PublishTemplateMultiSelectField; values: string[] }) => {
+          (item: {
+            tag: PublishTemplateMultiSelectField;
+            values: string[];
+          }) => {
             if (item.tag in optionsMap) {
               optionsMap[item.tag] = item.values;
             }
@@ -4060,103 +4160,126 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
             {!duplicateTemplateError && step === "context" && (
               <div className="space-y-4">
-                {isLoadingOptions ? (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="text-sm text-[var(--color-text-muted)]">
-                      Loading options...
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {renderDropdownMultiSelect(
-                      "ticket_type",
-                      "Ticket Type",
-                      businessContextOptions.ticket_type,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "tower",
-                      "Tower",
-                      businessContextOptions.tower,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "sub_type",
-                      "Sub Type",
-                      businessContextOptions.sub_type,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "tech_cluster",
-                      "Tech Cluster",
-                      businessContextOptions.tech_cluster,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "compliance",
-                      "Compliance",
-                      businessContextOptions.compliance,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "environment",
-                      "Environment",
-                      businessContextOptions.environment,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "support_tier",
-                      "Support Tier",
-                      businessContextOptions.support_tier,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "criticality",
-                      "Criticality",
-                      businessContextOptions.criticality,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "geography",
-                      "Geography",
-                      businessContextOptions.geography,
-                    )}
-                    {renderDropdownMultiSelect(
-                      "autonomy_gate",
-                      "Autonomy Gate",
-                      businessContextOptions.autonomy_gate,
-                    )}
-                    {displayForm.visibility === "public" &&
-                      !readOnly &&
-                      renderAdminUserDropdown()}
-                  </>
+                {renderDropdownMultiSelect(
+                  "ticket_type",
+                  "Ticket Type",
+                  businessContextOptions.ticket_type,
                 )}
+                {renderDropdownMultiSelect(
+                  "tower",
+                  "Tower",
+                  businessContextOptions.tower,
+                )}
+                {renderDropdownMultiSelect(
+                  "sub_type",
+                  "Sub Type",
+                  businessContextOptions.sub_type,
+                )}
+                {renderDropdownMultiSelect(
+                  "tech_cluster",
+                  "Tech Cluster",
+                  businessContextOptions.tech_cluster,
+                )}
+                {renderDropdownMultiSelect(
+                  "compliance",
+                  "Compliance",
+                  businessContextOptions.compliance,
+                )}
+                {renderDropdownMultiSelect(
+                  "environment",
+                  "Environment",
+                  businessContextOptions.environment,
+                )}
+                {renderDropdownMultiSelect(
+                  "support_tier",
+                  "Support Tier",
+                  businessContextOptions.support_tier,
+                )}
+                {renderDropdownMultiSelect(
+                  "criticality",
+                  "Criticality",
+                  businessContextOptions.criticality,
+                )}
+                {renderDropdownMultiSelect(
+                  "geography",
+                  "Geography",
+                  businessContextOptions.geography,
+                )}
+                {renderDropdownMultiSelect(
+                  "autonomy_gate",
+                  "Autonomy Gate",
+                  businessContextOptions.autonomy_gate,
+                )}
+                {displayForm.visibility === "public" &&
+                  !readOnly &&
+                  renderAdminUserDropdown()}
               </div>
             )}
           </div>
 
           {!duplicateTemplateError && (
-            <footer className="flex items-center justify-between border-t border-[var(--color-border-default)] px-6 py-4">
-              <button
-                type="button"
-                className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-default)] disabled:opacity-40"
-                onClick={onBack}
-                disabled={isFirstStep || isPublishing}
-              >
-                Back
-              </button>
-              {isLastStep ? (
-                !readOnly && (
-                  <button
-                    type="button"
-                    className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
-                    onClick={onPublish}
-                    disabled={isPublishing}
-                  >
-                    {isPublishing ? "Publishing..." : "Publish"}
-                  </button>
-                )
-              ) : (
+            <footer className="flex flex-col border-t border-[var(--color-border-default)] px-6 py-4 gap-2">
+              {isCheckingDuplicate && (
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Checking for similar templates...
+                </p>
+              )}
+              {!isCheckingDuplicate && emDuplicateCheck?.duplicate_found && (
+                <div
+                  className={`rounded-md px-3 py-2 text-xs ${
+                    (emDuplicateCheck.threshold ?? 0) >=
+                    DUPLICATE_BLOCK_THRESHOLD
+                      ? "bg-red-50 text-red-700 border border-red-200"
+                      : "bg-yellow-50 text-yellow-700 border border-yellow-200"
+                  }`}
+                >
+                  ⚠ A similar template already exists:{" "}
+                  <strong>
+                    {emDuplicateCheck.candidates?.[0]?.template_name}
+                  </strong>
+                  .
+                  {(emDuplicateCheck.threshold ?? 0) >=
+                  DUPLICATE_BLOCK_THRESHOLD
+                    ? " Publishing is disabled as this template is too similar."
+                    : " if you still want to continue, Please click Publish again."}
+                </div>
+              )}
+              <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white"
-                  onClick={onNext}
+                  className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-default)] disabled:opacity-40"
+                  onClick={onBack}
+                  disabled={isFirstStep || isPublishing}
                 >
-                  Next
+                  Back
                 </button>
-              )}
+                {isLastStep ? (
+                  !readOnly && (
+                    <button
+                      type="button"
+                      className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+                      onClick={onPublish}
+                      disabled={
+                        isPublishing ||
+                        isCheckingDuplicate ||
+                        (emDuplicateCheck?.duplicate_found === true &&
+                          (emDuplicateCheck.threshold ?? 0) >=
+                            DUPLICATE_BLOCK_THRESHOLD)
+                      }
+                    >
+                      {isPublishing ? "Publishing..." : "Publish"}
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white"
+                    onClick={onNext}
+                  >
+                    Next
+                  </button>
+                )}
+              </div>
             </footer>
           )}
         </section>
@@ -5313,7 +5436,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onOpenPublishedCode,
   templateStatus,
   currTemplateId,
-  isTemplateOpened,
+  isTemplateOpened = "",
 }) => {
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
@@ -5512,6 +5635,10 @@ const HierarchicalJourneyFlowView: React.FC<
     id: string;
     name: string;
   } | null>(null);
+  const [emDuplicateCheck, setEmDuplicateCheck] = useState<
+    import("../../api/session-api").TemplateDuplicateCheckResult | null
+  >(null);
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
   const [publishedTemplateName, setPublishedTemplateName] = useState("");
   const [publishTemplateStep, setPublishTemplateStep] =
     useState<PublishTemplateStep>("description");
@@ -5572,6 +5699,8 @@ const HierarchicalJourneyFlowView: React.FC<
     }));
     setPublishTemplateStep("description");
     setDuplicateTemplateError(null);
+    setEmDuplicateCheck(null);
+    setIsCheckingDuplicate(false);
     setIsPublishTemplateDialogOpen(true);
   }, [currentDocument, journeyTitle]);
 
@@ -5629,14 +5758,88 @@ const HierarchicalJourneyFlowView: React.FC<
       (user) => user.user_id === publishTemplateForm.adminUserId,
     );
 
+    // --- Duplicate check (single call, once all fields are available) ---
+    if (!emDuplicateCheck) {
+      setIsCheckingDuplicate(true);
+      try {
+        const { checkTemplateDuplicate } =
+          await import("../../api/session-api");
+        const dupResult = await checkTemplateDuplicate({
+          template: {
+            template_name: templateName ?? "",
+            template_description: templateDescription,
+            tags: {
+              ticket_type: publishTemplateForm.ticket_type,
+              tower: publishTemplateForm.tower,
+              sub_type: publishTemplateForm.sub_type,
+              tech_cluster: publishTemplateForm.tech_cluster,
+              compliance: publishTemplateForm.compliance,
+              environment: publishTemplateForm.environment,
+              support_tier: publishTemplateForm.support_tier,
+              criticality: publishTemplateForm.criticality,
+              geography: publishTemplateForm.geography,
+              autonomy_gate: publishTemplateForm.autonomy_gate,
+            },
+          },
+        });
+        setEmDuplicateCheck(dupResult);
+        setIsCheckingDuplicate(false);
+        if (dupResult.duplicate_found) {
+          // First click only performs duplicate check. For warn-only thresholds,
+          // user must click Publish again to confirm and proceed.
+          if ((dupResult.threshold ?? 0) >= DUPLICATE_BLOCK_THRESHOLD) {
+            // Block publish — warning is shown in the footer
+            return;
+          }
+          return;
+        }
+      } catch {
+        setIsCheckingDuplicate(false);
+        // Non-fatal: proceed with publish if check fails
+      }
+    } else if (
+      emDuplicateCheck.duplicate_found &&
+      (emDuplicateCheck.threshold ?? 0) >= DUPLICATE_BLOCK_THRESHOLD
+    ) {
+      // Already checked and score is too high — block
+      return;
+    }
+
     const payload: SaveJourneyTemplateRequest = {
       draft_id: draftId,
       template_name: templateName,
       template_description: templateDescription,
-      role: [],
-      tags: [],
-      buyer_persona: [],
-      industry: [],
+      tags: publishTemplateForm.tags,
+      ticket_type: publishTemplateForm.ticket_type.length
+        ? publishTemplateForm.ticket_type
+        : null,
+      tower: publishTemplateForm.tower.length
+        ? publishTemplateForm.tower
+        : null,
+      sub_type: publishTemplateForm.sub_type.length
+        ? publishTemplateForm.sub_type
+        : null,
+      tech_cluster: publishTemplateForm.tech_cluster.length
+        ? publishTemplateForm.tech_cluster
+        : null,
+      compliance: publishTemplateForm.compliance.length
+        ? publishTemplateForm.compliance
+        : null,
+      environment: publishTemplateForm.environment.length
+        ? publishTemplateForm.environment
+        : null,
+      support_tier: publishTemplateForm.support_tier.length
+        ? publishTemplateForm.support_tier
+        : null,
+      criticality: publishTemplateForm.criticality.length
+        ? publishTemplateForm.criticality
+        : null,
+      geography: publishTemplateForm.geography.length
+        ? publishTemplateForm.geography
+        : null,
+      autonomy_gate: publishTemplateForm.autonomy_gate.length
+        ? publishTemplateForm.autonomy_gate
+        : null,
       visibility: publishTemplateForm.visibility,
       ...(publishTemplateForm.visibility === "public" &&
         publishTemplateForm.adminUserId && {
@@ -5668,10 +5871,7 @@ const HierarchicalJourneyFlowView: React.FC<
               publishTemplateForm.templateName.trim() || journeyTitle?.trim(),
             templateDescription: publishTemplateForm.templateDescription.trim(),
             visibility: publishTemplateForm.visibility,
-            buyer_persona: [],
-            role: [],
-            industry: [],
-            tags: [],
+            tags: publishTemplateForm.tags,
           },
         }),
       );
@@ -5705,6 +5905,11 @@ const HierarchicalJourneyFlowView: React.FC<
     journeyId,
     chatSessionId,
     projectId,
+    emDuplicateCheck,
+    adminUsers,
+    existingTemplateNames,
+    currTemplateId,
+    templateStatus,
   ]);
 
   const handlePublishTemplateFormChange = useCallback(
@@ -5718,7 +5923,13 @@ const HierarchicalJourneyFlowView: React.FC<
     const currentIndex = PUBLISH_TEMPLATE_STEPS.indexOf(publishTemplateStep);
     if (currentIndex >= PUBLISH_TEMPLATE_STEPS.length - 1) return;
     setPublishTemplateStep(PUBLISH_TEMPLATE_STEPS[currentIndex + 1]);
+    setEmDuplicateCheck(null);
+    setIsCheckingDuplicate(false);
   }, [publishTemplateStep]);
+
+  const isOnLastPublishStep =
+    publishTemplateStep ===
+    PUBLISH_TEMPLATE_STEPS[PUBLISH_TEMPLATE_STEPS.length - 1];
 
   const handlePublishTemplateBackStep = useCallback(() => {
     const currentIndex = PUBLISH_TEMPLATE_STEPS.indexOf(publishTemplateStep);
@@ -5745,10 +5956,7 @@ const HierarchicalJourneyFlowView: React.FC<
               publishTemplateForm.templateName.trim() || journeyTitle?.trim(),
             templateDescription: publishTemplateForm.templateDescription.trim(),
             visibility: publishTemplateForm.visibility,
-            buyer_persona: [],
-            role: [],
-            industry: [],
-            tags: [],
+            tags: publishTemplateForm.tags,
           },
         }),
       );
@@ -8642,6 +8850,8 @@ const HierarchicalJourneyFlowView: React.FC<
             isPublishing={isPublishingTemplate}
             isJourneyApproved={isJourneyApproved}
             existingTemplateNames={existingTemplateNames}
+            emDuplicateCheck={emDuplicateCheck}
+            isCheckingDuplicate={isCheckingDuplicate}
             onClose={() => setIsPublishTemplateDialogOpen(false)}
             onChange={handlePublishTemplateFormChange}
             onBack={handlePublishTemplateBackStep}

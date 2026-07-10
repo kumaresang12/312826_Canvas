@@ -4865,7 +4865,10 @@ export interface VisualizationEditPermissionResponse {
   reason?: string | null;
   collaborators?: Array<{
     user_id?: string;
+    user_name?: string;
     name?: string;
+    collab_id?: string;
+    collab_role?: string;
     collab_status?: string;
     [key: string]: unknown;
   }> | null;
@@ -5017,6 +5020,20 @@ export interface CollabInviteDecisionResponse {
   message: string;
 }
 
+export interface CollabRevokeResponse {
+  collab_id: string;
+  step_id?: string | null;
+  journey_id?: string | null;
+  project_id?: string | null;
+  user_id: string;
+  collab_status: string;
+  chat_sessions_removed: number;
+  message: string;
+}
+
+/** Response from POST /v1/visualization/{step_id}/collab/{collab_id}/leave */
+export type CollabLeaveResponse = CollabRevokeResponse;
+
 /**
  * Invite one or more users as collaborators for a step visualization.
  * POST /v1/visualization/{step_id}/collab/invite
@@ -5113,6 +5130,100 @@ export function useRespondToCollabInvite() {
       }
 
       return (await response.json()) as CollabInviteDecisionResponse;
+    },
+    [],
+  );
+}
+
+/**
+ * Revoke a collaborator's access to a step visualization.
+ * DELETE /v1/visualization/{step_id}/collab/{collab_id}
+ */
+export function useRevokeStepCollaborator() {
+  return useCallback(
+    async (
+      stepId: string,
+      collabId: string,
+    ): Promise<CollabRevokeResponse> => {
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          if (typeof errorData.detail === "string") {
+            errorMessage = errorData.detail;
+          } else if (
+            errorData.detail &&
+            typeof errorData.detail === "object" &&
+            typeof errorData.detail.message === "string"
+          ) {
+            errorMessage = errorData.detail.message;
+          } else if (typeof errorData.message === "string") {
+            errorMessage = errorData.message;
+          }
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabRevokeResponse;
+    },
+    [],
+  );
+}
+
+/**
+ * Voluntarily leave a step collaboration.
+ * POST /v1/visualization/{step_id}/collab/{collab_id}/leave
+ */
+export function useLeaveStepCollaborator() {
+  return useCallback(
+    async (
+      stepId: string,
+      collabId: string,
+    ): Promise<CollabLeaveResponse> => {
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}/leave`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          if (typeof errorData.detail === "string") {
+            errorMessage = errorData.detail;
+          } else if (
+            errorData.detail &&
+            typeof errorData.detail === "object" &&
+            typeof errorData.detail.message === "string"
+          ) {
+            errorMessage = errorData.detail.message;
+          } else if (typeof errorData.message === "string") {
+            errorMessage = errorData.message;
+          }
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabLeaveResponse;
     },
     [],
   );
@@ -5544,20 +5655,21 @@ export function useCreateSession() {
 // JOURNEY TEMPLATE API
 // ============================================================================
 
-export interface SaveJourneyTemplateBuyerPersona {
-  group: string;
-  cxo_level: string[];
-  vp_level: string[];
-}
-
 export interface SaveJourneyTemplateRequest {
   draft_id: string;
   template_name: string;
   template_description: string;
-  role: string[];
   tags: string[];
-  buyer_persona: SaveJourneyTemplateBuyerPersona[];
-  industry: string[];
+  ticket_type?: string[] | null;
+  tower?: string[] | null;
+  sub_type?: string[] | null;
+  tech_cluster?: string[] | null;
+  compliance?: string[] | null;
+  environment?: string[] | null;
+  support_tier?: string[] | null;
+  criticality?: string[] | null;
+  geography?: string[] | null;
+  autonomy_gate?: string[] | null;
   visibility: "private" | "public";
   approver_id?: string;
   approver_name?: string;
@@ -5657,6 +5769,72 @@ export async function saveJourneyTemplate(
   }
 
   return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+export interface TemplateDuplicateCheckTagsPayload {
+  ticket_type: string[];
+  tower: string[];
+  sub_type: string[];
+  tech_cluster: string[];
+  compliance: string[];
+  environment: string[];
+  support_tier: string[];
+  criticality: string[];
+  geography: string[];
+  autonomy_gate: string[];
+}
+
+export interface TemplateDuplicateCheckPayload {
+  template: {
+    template_name: string;
+    template_description: string;
+    tags: TemplateDuplicateCheckTagsPayload;
+  };
+}
+
+export interface TemplateDuplicateCheckResult {
+  em_template_id?: string;
+  template_name?: string;
+  duplicate_found?: boolean;
+  threshold?: number;
+  scoring_mode?: string;
+  candidates?: Array<{
+    rank?: number;
+    similarity_score?: number;
+    version_id?: string;
+    template_id?: string;
+    em_template_id?: string;
+    template_name?: string;
+    version?: number;
+    status?: string;
+    scoring_source?: string;
+  }>;
+  metadata?: {
+    templates_checked?: number;
+    latency_ms?: number;
+  };
+  available?: boolean;
+  reason?: string;
+}
+
+export async function checkTemplateDuplicate(
+  payload: TemplateDuplicateCheckPayload,
+): Promise<TemplateDuplicateCheckResult> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/duplicate-check`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    return { available: false, reason: `HTTP ${response.status}` };
+  }
+  return response.json() as Promise<TemplateDuplicateCheckResult>;
 }
 
 export async function republishJourneyTemplate(

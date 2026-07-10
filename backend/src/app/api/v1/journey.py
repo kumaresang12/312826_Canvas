@@ -32,6 +32,7 @@ from app.models.journey import (
     TemplatePublishForReviewRequest,
     TemplateAdminActionResponse,
     TemplateRequestRemovalRequest,
+    TemplateDuplicateCheckRequest,
     TemplateBusinessContextTagResponse,
 )
 from app.core.config import settings
@@ -1137,6 +1138,67 @@ async def api_get_journey_version(
         ) from e
 
 
+@router.post("/template/duplicate-check", response_model=dict)
+async def api_template_duplicate_check(
+    request: TemplateDuplicateCheckRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Check whether a similar template already exists in Enterprise Memory.
+
+    Returns the EM duplicate-check response including a similarity score.
+    Score >= 0.95 means a near-identical template exists (FE should disable publish).
+    Score < 0.95 means a similar template exists (FE should warn but allow publish).
+    If EM is not configured or unavailable, returns {"available": false}.
+    """
+    if not settings.em_api_url:
+        return {"available": False, "reason": "EM not configured"}
+
+    access_token = credentials.credentials
+
+    # OBO token exchange for EM audience
+    em_token: str | None = None
+    if access_token and settings.keycloak_client_secret:
+        try:
+            em_token = await exchange_token_for_access(
+                access_token=access_token,
+                audience=settings.em_audience or "enterprise-memory-backend-core",
+            )
+        except Exception:
+            logger.warning("OBO token exchange failed for duplicate-check; proceeding without auth")
+
+    payload = {
+        "template": {
+            "template_name": request.template.template_name,
+            "template_description": request.template.template_description,
+            "tags": request.template.tags.model_dump(),
+        }
+    }
+
+    headers = {"Content-Type": "application/json"}
+    if em_token:
+        headers["Authorization"] = f"Bearer {em_token}"
+
+    try:
+        import requests as req_lib
+        response = req_lib.post(
+            f"{settings.em_api_url}/api/v1/templates/duplicate-check",
+            json=payload,
+            headers=headers,
+            timeout=15,
+        )
+        if not response.ok:
+            logger.warning(
+                "EM duplicate-check failed: status=%s body=%s",
+                response.status_code,
+                response.text,
+            )
+            return {"available": False, "reason": f"EM error {response.status_code}"}
+        return response.json()
+    except Exception as e:
+        logger.warning("EM duplicate-check unavailable: %s", e)
+        return {"available": False, "reason": str(e)}
+
+
 @router.post("/save/template")
 async def api_save_promptlibrary_template(
     request: JourneyTemplateRequest,
@@ -1147,7 +1209,6 @@ async def api_save_promptlibrary_template(
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         if request.template_type == TemplateType.JOURNEY:
-
             # TODO: re-enable before merging — bypassed for local dev (single user env)
             # if request.approver_id and str(request.approver_id) == str(user_id):
             #     raise HTTPException(
@@ -1160,10 +1221,20 @@ async def api_save_promptlibrary_template(
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
-                role=request.role,
-                buyer_persona=[item.model_dump() for item in request.buyer_persona],
-                industry=request.industry,
+                role=[],
+                buyer_persona=[],
+                industry=[],
                 tags=request.tags,
+                ticket_type=request.ticket_type,
+                tower=request.tower,
+                sub_type=request.sub_type,
+                tech_cluster=request.tech_cluster,
+                compliance=request.compliance,
+                environment=request.environment,
+                support_tier=request.support_tier,
+                criticality=request.criticality,
+                geography=request.geography,
+                autonomy_gate=request.autonomy_gate,
                 template_type=request.template_type.value,
                 visibility=request.visibility.value,
                 status=request.status.value,
@@ -1177,9 +1248,9 @@ async def api_save_promptlibrary_template(
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
-                role=request.role,
-                buyer_persona=[item.model_dump() for item in request.buyer_persona],
-                industry=request.industry,
+                role=[],
+                buyer_persona=[],
+                industry=[],
                 template_type=request.template_type.value,
                 creator_id=str(user_id),
                 creator_name=actor_name,
@@ -1815,9 +1886,6 @@ async def api_get_template_details(
             "visibility": tmpl.visibility,
             "template_type": tmpl.template_type,
             "mode": tmpl.mode,
-            "role": tmpl.role,
-            "buyer_persona": tmpl.buyer_persona,
-            "industry": tmpl.industry,
             "tags": tmpl.tags,
             "creator_id": str(tmpl.creator_id) if tmpl.creator_id else None,
             "creator_name": tmpl.creator_name,
@@ -2152,6 +2220,18 @@ async def stream_execute_steps(
             presigned_urls.extend(doc.get("presigned_urls") or [])
     except Exception:
         logger.debug("Failed to fetch presigned_urls for chat_id=%s", chat_id)
+
+    try:
+        project_context_urls = await loop.run_in_executor(
+            None,
+            functools.partial(ArtifactService.get_project_context_presigned_urls_for_chat, chat_id),
+        )
+        presigned_urls.extend(project_context_urls)
+    except Exception:
+        logger.debug("Failed to fetch project_context presigned_urls for chat_id=%s", chat_id)
+
+    # Preserve order while removing duplicates to keep payload size bounded.
+    presigned_urls = list(dict.fromkeys(presigned_urls))
 
     # --- Fetch latest conversation summary string ---
     conversation_summary_str = ""
@@ -2696,12 +2776,10 @@ async def get_all_business_context(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     try:
-        extract_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         with Session(engine) as session:
             rows = session.exec(select(JourneyTemplateMetadata)).all()
         return [TemplateBusinessContextTagResponse(tag=row.tag, values=row.values) for row in rows]
-    except HTTPException:
-        raise
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
     except Exception as e:
@@ -2718,7 +2796,7 @@ async def get_business_context_by_tag(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     try:
-        extract_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         with Session(engine) as session:
             row = session.exec(
                 select(JourneyTemplateMetadata).where(JourneyTemplateMetadata.tag == tag_name)

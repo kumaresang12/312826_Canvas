@@ -8,6 +8,14 @@ independently-deployed modules.
 This is **Phase 2**. Phase 1 (workspace packages / auto-discovery) keeps working
 unchanged; remote plugins are additive.
 
+**Prerequisite for remote plugin repos:** if your remote depends on published
+`@riai/canvas-*` packages (e.g. `@riai/canvas-federation`, `@riai/canvas-contracts`)
+from CodeArtifact — as Enterprise Memory does — authenticate first per
+[consuming-packages.md](./consuming-packages.md). That includes browser SSO via
+[MyApps](https://myapps.microsoft.com/signin/113614_952787156724_ACP_AWS_APP/3a5a118a-eea1-46dd-84cb-4ba437a8bd25?tenantId=e0793d39-0939-496d-b129-198edd916feb)
+(account `952787156724`), then `aws login` and `aws codeartifact login` before
+`npm ci` / `pnpm install`.
+
 ---
 
 ## How it works
@@ -73,6 +81,45 @@ single React instance.
 
 ---
 
+## Enterprise Memory + construct-ui (reference setup)
+
+This is the production pattern on `feat/RIAI-0000-package-pipeline-fix-v2`:
+
+| Role | Repo | What it does |
+|---|---|---|
+| **Remote** | `312826_canvas-enterprise-memory` | Builds with `createPluginConfig()` → `remoteEntry.js`; depends on `@riai/canvas-federation` + `@riai/canvas-contracts` from CodeArtifact ([consuming-packages.md](./consuming-packages.md)) |
+| **Host** | `construct-ui` (in `312826_Canvas`) | Reads `VITE_CANVAS_PLUGINS` and calls `registerRemote()` at startup |
+
+### Local dev
+
+```bash
+# Terminal 1 — EM remote (after CodeArtifact auth — see consuming-packages.md)
+cd 312826_canvas-enterprise-memory/web
+npm run serve:remote
+# → http://localhost:5174/remoteEntry.js
+
+# Terminal 2 — construct-ui host
+cd 312826_Canvas/construct-ui
+pnpm dev
+```
+
+In `construct-ui/.env.local`:
+
+```env
+VITE_CANVAS_PLUGINS=[{"id":"enterprise-memory-admin","entryPoint":"http://localhost:5174/remoteEntry.js","name":"Enterprise Memory Admin","version":"0.1.0","metadata":{"author":"EM Team","description":"Enterprise Memory Admin dashboard"}}]
+```
+
+EM's Vite preview enables CORS, so the host can fetch `remoteEntry.js` cross-origin
+without a dev-server proxy.
+
+### Production
+
+EM is deployed to `/riai/canvas-em-web/remoteEntry.js`. construct-ui's K8s ConfigMap
+sets `window.__CANVAS_CONFIG__.VITE_CANVAS_PLUGINS` with that URL so the shell loads
+EM at runtime — no host rebuild when EM updates.
+
+---
+
 ## Who can be the host?
 
 The host is simply *whoever loads the remotes*:
@@ -125,5 +172,6 @@ your host can reach. Updating a remote = redeploy *it*; the host doesn't rebuild
 - **Version skew** — host and remotes should agree on the shared React major; the
   singleton config pins `^18.3.1`.
 
-See also: [creating-an-app.md](./creating-an-app.md), [cli.md](./cli.md),
-[shell-services.md](./shell-services.md).
+See also: [consuming-packages.md](./consuming-packages.md) (CodeArtifact auth for
+`@riai/canvas-*` in remote plugin repos), [creating-an-app.md](./creating-an-app.md),
+[cli.md](./cli.md), [shell-services.md](./shell-services.md).

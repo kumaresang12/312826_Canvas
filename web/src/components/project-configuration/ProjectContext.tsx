@@ -305,6 +305,10 @@ const ProjectContext: FC<ProjectContextProps> = ({
       hasInitializedRef.current = false;
       awaitingFreshDataRef.current = true;
       setPresetContexts([]);  // clear stale list while re-fetch is in progress
+      // Also reset uploaded files so stale File objects don't show as duplicates
+      // when isFileCoveredByPreset temporarily returns false with empty presets
+      setUploadedFiles([]);
+      hasInitializedAttachmentsRef.current = false;
       return;
     }
     // If we're waiting for fresh data, this render has the updated data.contexts — proceed.
@@ -529,6 +533,9 @@ const ProjectContext: FC<ProjectContextProps> = ({
   }, [isContextLimitReached, uploadError]);
 
   useEffect(() => {
+    // Don't propagate an empty context list while awaiting a fresh fetch after a nonce reset —
+    // that would wipe the parent's contextData.contexts and prevent re-initialization.
+    if (awaitingFreshDataRef.current) return;
     onChange?.({ contexts: contextPayloadItems });
   }, [contextPayloadItems, onChange]);
 
