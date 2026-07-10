@@ -6,6 +6,11 @@ import { useCreateChatSession } from "../api/session-api";
 import AppShell from "../components/AppShell";
 import { ROUTE_PATHS } from "../router/paths";
 import {
+  isCanvasOnlyPlayground,
+  isChatPanelEnabled,
+  withChatPanelEnabled,
+} from "../hooks/sessionRouteParams";
+import {
   useCanvasSessionStore,
   getChatIdsFromPersistedTabs,
   CANVAS_ACTIVE_CHAT_TAB_KEY,
@@ -49,6 +54,13 @@ const JourneyPage: React.FC = () => {
     (location.state as { openAgentCreation?: boolean } | null)
       ?.openAgentCreation === true;
 
+  const isCanvasOnlyIntent = isCanvasOnlyPlayground(
+    location.state as { chatPanel?: boolean } | null,
+  );
+  const chatPanelEnabled = isChatPanelEnabled(
+    location.state as { chatPanel?: boolean } | null,
+  );
+
   const [currentChatID, setCurrentChatID] = useState<string | null>(
     () => playgroundBootstrap.chatId,
   );
@@ -68,6 +80,7 @@ const JourneyPage: React.FC = () => {
   const playgroundShellMountedRef = useRef(
     isDashboardIntent ||
       isAgentCreationIntent ||
+      isCanvasOnlyIntent ||
       playgroundBootstrap.dashboardOnly ||
       playgroundBootstrap.chatId != null,
   );
@@ -85,6 +98,15 @@ const JourneyPage: React.FC = () => {
   const currentChatIDRef = useRef<string | null>(null);
   /** Tab-bar selection in flight — blocks stale location.state.sessionId from reverting the session. */
   const pendingTabBarSessionRef = useRef<string | null>(null);
+  const wasCanvasOnlyRef = useRef(isCanvasOnlyIntent);
+
+  useEffect(() => {
+    if (wasCanvasOnlyRef.current && chatPanelEnabled) {
+      initInFlightRef.current = false;
+      initKeyRef.current = null;
+    }
+    wasCanvasOnlyRef.current = isCanvasOnlyIntent;
+  }, [chatPanelEnabled, isCanvasOnlyIntent]);
 
   useEffect(() => {
     currentChatIDRef.current = currentChatID;
@@ -195,11 +217,11 @@ const JourneyPage: React.FC = () => {
       const prevState = (locationStateRef.current ?? {}) as Record<string, unknown>;
       navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
         replace: true,
-        state: {
+        state: withChatPanelEnabled({
           ...prevState,
           sessionId: undefined,
           chatInitiator: "journey-page",
-        },
+        }),
       });
     },
     [removePersistedTab],
@@ -214,13 +236,21 @@ const JourneyPage: React.FC = () => {
     );
     navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
       replace: true,
-      state: {
+      state: withChatPanelEnabled({
         ...prevState,
         sessionId: chatId,
         chatInitiator: "journey-page",
-      },
+      }),
     });
   }, []);
+
+  useEffect(() => {
+    if (isCanvasOnlyIntent) {
+      playgroundShellMountedRef.current = true;
+      setIsPageLoading(false);
+      setError(null);
+    }
+  }, [isCanvasOnlyIntent]);
 
   useEffect(() => {
     const state = locationStateRef.current as {
@@ -280,6 +310,10 @@ const JourneyPage: React.FC = () => {
       amsSessionIdForBootstrap ||
       null;
     const initKey = requestedSessionId || (reloadWithDashboardOnly ? "__dashboard__" : "__create__");
+
+    if (isCanvasOnlyIntent) {
+      return;
+    }
 
     if (isDashboardOpenIntent) {
       dashboardModeRef.current = true;
@@ -501,6 +535,7 @@ const JourneyPage: React.FC = () => {
     location.state,
     isDashboardIntent,
     isAgentCreationIntent,
+    isCanvasOnlyIntent,
     trackPlaygroundChatSession,
   ]);
 
@@ -515,14 +550,14 @@ const JourneyPage: React.FC = () => {
 
       navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
         replace: true,
-        state: {
+        state: withChatPanelEnabled({
           sessionId: chatId,
           conversationTitle: undefined,
           initialMessage: undefined,
           initialFiles: undefined,
           combinedUserMessage: undefined,
           chatInitiator: initiator,
-        },
+        }),
       });
     },
     [trackPlaygroundChatSession],
@@ -530,6 +565,7 @@ const JourneyPage: React.FC = () => {
 
   if (
     !currentChatID &&
+    !isCanvasOnlyIntent &&
     !dashboardModeRef.current &&
     !agentCreationModeRef.current &&
     !playgroundShellMountedRef.current &&
@@ -610,6 +646,7 @@ const JourneyPage: React.FC = () => {
       <AppShell
         currentChatID={currentChatID ?? undefined}
         activeChatIDs={playgroundChatSessions}
+        chatPanel={chatPanelEnabled}
         onCurrentChatCreated={handleCurrentChatCreated}
         onChatTabClosed={handleChatTabClosed}
         onActiveChatSelected={handleActiveChatSelected}

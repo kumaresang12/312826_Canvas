@@ -34,6 +34,7 @@ export {
   toPersistedActiveTabKey,
   stripPlaygroundShellIntents,
   clearPlaygroundShellIntentGlobals,
+  journeyTabIdForJourney,
 } from './canvasSessionStore';
 export type { CanvasSessionStore, RestoredPlaygroundTab } from './canvasSessionStore';
 

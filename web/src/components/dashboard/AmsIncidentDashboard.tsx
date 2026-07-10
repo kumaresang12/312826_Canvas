@@ -19,6 +19,7 @@ type RemediateToast = {
 import {
   type JourneyStepStatusFromApi,
   type ServiceNowDashboardTicketItem,
+  getJourneyById,
   useGetChatSessionById,
   useExecuteJourneyAllSteps,
   subscribeRemediationStream,
@@ -507,10 +508,10 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
       let stepIds: string[] = (actionState.journeyStepStatuses ?? [])
         .map((s) => s.step_id)
         .filter((id): id is string => Boolean(id));
-      if (stepIds.length === 0) {
+      if (stepIds.length === 0 && journeyId) {
         try {
-          const session = await getChatSessionById(chatId);
-          stepIds = (session.journey_step_statuses ?? [])
+          const journey = await getJourneyById(journeyId);
+          stepIds = (journey.journey_step_statuses ?? [])
             .map((s) => s.step_id)
             .filter((id): id is string => Boolean(id));
         } catch (error) {
@@ -545,7 +546,7 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
         });
       }
     },
-    [executeJourneyAll, getChatSessionById],
+    [executeJourneyAll],
   );
 
   const [summaryTotal, setSummaryTotal] = useState<number | null>(null);
@@ -607,17 +608,21 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
 
       if (resolvedState.chatSessionId) {
         try {
-          const sessionResponse = await getChatSessionById(
-            resolvedState.chatSessionId,
-          );
           const fetchedJourneyId =
-            normalizeLinkedId(sessionResponse.journey_ids?.[0]) ??
-            resolvedState.journeyId;
-          const fetchedStepStatuses = Array.isArray(
-            sessionResponse.journey_step_statuses,
-          )
-            ? sessionResponse.journey_step_statuses
-            : null;
+            normalizeLinkedId(resolvedState.journeyId) ??
+            normalizeLinkedId(
+              (
+                await getChatSessionById(resolvedState.chatSessionId)
+              ).journey_ids?.[0],
+            );
+
+          let fetchedStepStatuses: JourneyStepStatusFromApi[] | null = null;
+          if (fetchedJourneyId) {
+            const journey = await getJourneyById(fetchedJourneyId);
+            fetchedStepStatuses = Array.isArray(journey.journey_step_statuses)
+              ? journey.journey_step_statuses
+              : null;
+          }
 
           const effectiveStepStatuses: JourneyStepStatusFromApi[] | null =
             fetchedStepStatuses && fetchedStepStatuses.length > 0
@@ -1343,11 +1348,14 @@ export const AmsIncidentDashboard: React.FC<AmsIncidentDashboardProps> = ({
           normalizedChatSessionId,
         );
         const journeyId = normalizeLinkedId(sessionResponse.journey_ids?.[0]);
-        const journeyStepStatuses = Array.isArray(
-          sessionResponse.journey_step_statuses,
-        )
-          ? sessionResponse.journey_step_statuses
-          : null;
+        let journeyStepStatuses: JourneyStepStatusFromApi[] | null = null;
+
+        if (journeyId) {
+          const journey = await getJourneyById(journeyId);
+          journeyStepStatuses = Array.isArray(journey.journey_step_statuses)
+            ? journey.journey_step_statuses
+            : null;
+        }
 
         requestSessionHydration({
           chatSessionId: normalizedChatSessionId,

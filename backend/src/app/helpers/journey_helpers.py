@@ -10,9 +10,242 @@ import re
 from sqlmodel import Session, select, desc
 
 from app.db.engine import engine
-from app.db.models import JourneyDraft, JourneyCollaborator
+from app.db.models import Journey, JourneyDraft, JourneyCollaborator, JourneyStepExecution
 
 logger = logging.getLogger(__name__)
+
+JOURNEY_STATUS_EXECUTION_FAILED = "execution_failed"
+JOURNEY_STATUS_PARTIALLY_EXECUTED = "partially_executed"
+
+
+def coerce_flow_dict(flow: dict | str | None) -> dict:
+    if isinstance(flow, dict):
+        return flow
+    if isinstance(flow, str):
+        try:
+            parsed = json.loads(flow)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            return {"steps": []}
+    return {"steps": []}
+
+
+def extract_step_statuses_from_flow(flow: dict | str | None) -> list[dict]:
+    """Derive per-step statuses from a journey draft flow_json."""
+    flow_obj = coerce_flow_dict(flow)
+    steps = flow_obj.get("steps") or []
+    execution = flow_obj.get("execution") or {}
+    step_states = execution.get("stepStates") if isinstance(execution, dict) else {}
+    if not isinstance(step_states, dict):
+        step_states = {}
+
+    def _status_from_step_states(step_uuid: str | None, step_index: int | None) -> str:
+        if step_uuid and step_uuid in step_states and isinstance(step_states.get(step_uuid), dict):
+            return str(step_states.get(step_uuid, {}).get("status") or "")
+
+        if step_index is not None:
+            for state_val in step_states.values():
+                if not isinstance(state_val, dict):
+                    continue
+                state_index = state_val.get("stepIndex")
+                try:
+                    if state_index is not None and int(state_index) == int(step_index):
+                        return str(state_val.get("status") or "")
+                except Exception:
+                    continue
+
+        return ""
+
+    out: list[dict] = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        step_uuid = str(step.get("id")) if step.get("id") is not None else None
+        step_index = step.get("stepIndex") if step.get("stepIndex") is not None else step.get("order")
+        status = str(step.get("status") or "").strip()
+        if not status or status.lower() == "pending":
+            status_from_states = str(_status_from_step_states(step_uuid, step_index) or "").strip()
+            if status_from_states:
+                status = status_from_states
+        out.append(
+            {
+                "step_uuid": step_uuid,
+                "step_id": step.get("step_id") or step.get("Step No."),
+                "step_index": step_index,
+                "step_name": step.get("stepName") or step.get("Step Name") or step.get("title"),
+                "status": status,
+            }
+        )
+    return out
+
+
+def resolve_journey_status_with_step_context(
+    journey_status: str | None,
+    step_statuses: list[dict],
+) -> str | None:
+    if journey_status == JOURNEY_STATUS_EXECUTION_FAILED and step_statuses:
+        has_completed = any(
+            str(step.get("status") or "").strip() == "completed"
+            for step in step_statuses
+        )
+        all_terminal = all(
+            str(step.get("status") or "").strip() in {"completed", "failed"}
+            for step in step_statuses
+        )
+        if has_completed and not all_terminal:
+            return JOURNEY_STATUS_PARTIALLY_EXECUTED
+    return journey_status
+
+
+_STEP_EXECUTION_TIMING_FIELDS = (
+    "execution_started_at",
+    "execution_ended_at",
+    "updated_at",
+)
+
+
+def fetch_step_execution_for_journey(
+    session: Session,
+    journey_uuid: UUID,
+) -> list[dict[str, Any]]:
+    """Fetch deduplicated per-step execution rows for a journey."""
+    step_exec_stmt = (
+        select(JourneyStepExecution)
+        .where(JourneyStepExecution.journey_id == journey_uuid)
+        .order_by(desc(JourneyStepExecution.updated_at))
+    )
+    step_exec_rows = session.exec(step_exec_stmt).all()
+
+    step_execution: list[dict[str, Any]] = []
+    seen_step_ids: set[str] = set()
+    for row in step_exec_rows:
+        step_id = str(getattr(row, "step_id", "") or "").strip()
+        if not step_id or step_id in seen_step_ids:
+            continue
+        seen_step_ids.add(step_id)
+        step_execution.append(
+            {
+                "step_id": step_id,
+                "status": getattr(row, "status", None),
+                "execution_started_at": getattr(row, "execution_started_at", None),
+                "execution_ended_at": getattr(row, "execution_ended_at", None),
+                "updated_at": getattr(row, "updated_at", None),
+            }
+        )
+    return step_execution
+
+
+def merge_step_execution_into_step_statuses(
+    step_statuses: list[dict],
+    step_execution: list[dict],
+) -> list[dict]:
+    """Enrich draft-derived step statuses with journey_step_execution timing fields."""
+    if not step_execution:
+        return step_statuses
+
+    exec_by_step_uuid: dict[str, dict] = {}
+    for row in step_execution:
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get("step_id") or "").strip()
+        if key:
+            exec_by_step_uuid[key] = row
+
+    if not exec_by_step_uuid:
+        return step_statuses
+
+    merged: list[dict] = []
+    matched_keys: set[str] = set()
+
+    for step in step_statuses:
+        out = dict(step) if isinstance(step, dict) else {}
+        step_uuid = str(out.get("step_uuid") or "").strip()
+        candidates = [step_uuid] if step_uuid else []
+        step_id_text = str(out.get("step_id") or "").strip()
+        if step_id_text and step_id_text not in candidates:
+            candidates.append(step_id_text)
+
+        exec_row = None
+        for candidate in candidates:
+            if candidate in exec_by_step_uuid:
+                exec_row = exec_by_step_uuid[candidate]
+                matched_keys.add(candidate)
+                break
+
+        if exec_row:
+            for field in _STEP_EXECUTION_TIMING_FIELDS:
+                value = exec_row.get(field)
+                if value is not None:
+                    out[field] = value
+
+        merged.append(out)
+
+    for key, exec_row in exec_by_step_uuid.items():
+        if key in matched_keys:
+            continue
+        merged.append(
+            {
+                "step_uuid": key,
+                "step_id": key,
+                "step_index": None,
+                "step_name": None,
+                "status": exec_row.get("status"),
+                **{field: exec_row.get(field) for field in _STEP_EXECUTION_TIMING_FIELDS},
+            }
+        )
+
+    return merged
+
+
+def collect_journey_hydration_for_journey(
+    session: Session,
+    journey_uuid: UUID,
+    *,
+    journey: Journey | None = None,
+    step_execution: list[dict] | None = None,
+) -> dict[str, Any]:
+    """Collect journey hydration fields shared by chat-session and journey GET APIs."""
+    journey_status = None
+    journey_source_type = None
+    journey_repo_config = None
+    step_statuses: list[dict] = []
+
+    if journey is None:
+        journey = session.exec(
+            select(Journey).where(Journey.journey_id == journey_uuid)
+        ).first()
+
+    if journey:
+        journey_status = getattr(journey, "status", None)
+        journey_source_type = getattr(journey, "source_type", None)
+        journey_repo_config = getattr(journey, "repo_config", None)
+
+    draft_stmt = (
+        select(JourneyDraft)
+        .where(JourneyDraft.journey_id == journey_uuid)
+        .order_by(desc(JourneyDraft.updated_at))
+    )
+    latest_draft = session.exec(draft_stmt).first()
+    if latest_draft:
+        step_statuses = extract_step_statuses_from_flow(latest_draft.flow_json)
+
+    if step_execution is None:
+        step_execution = fetch_step_execution_for_journey(session, journey_uuid)
+    step_statuses = merge_step_execution_into_step_statuses(
+        step_statuses, step_execution
+    )
+
+    journey_status = resolve_journey_status_with_step_context(
+        journey_status, step_statuses
+    )
+
+    return {
+        "journey_status": journey_status,
+        "journey_source_type": journey_source_type,
+        "journey_repo_config": journey_repo_config,
+        "journey_step_statuses": step_statuses,
+    }
 
 
 def ensure_owner_registered_as_step_collaborator(

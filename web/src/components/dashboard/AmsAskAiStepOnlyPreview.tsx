@@ -300,7 +300,7 @@ export function AmsAskAiStepOnlyPreview({
   const [isPrDiffOpen, setIsPrDiffOpen] = useState(false);
   const [isPrDiffFullscreen, setIsPrDiffFullscreen] = useState(false);
   const [journeyPrepMessage, setJourneyPrepMessage] = useState<string>("");
-  const { checkAndUpdateStatus } = useJourneyStatusSync(chatSessionId);
+  const { checkAndUpdateStatus } = useJourneyStatusSync(journeyId);
   const prevStepStatusesRef = useRef<typeof initialStepStatuses>(undefined);
   const userHasManuallySelectedRef = useRef(false);
   const mountCheckDoneRef = useRef<string | null>(null);

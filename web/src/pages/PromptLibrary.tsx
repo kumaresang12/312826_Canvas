@@ -17,8 +17,12 @@ import {
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from '../router/paths';
+import { openJourneyOnlyInPlayground } from "../playground";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
+
+/** TEMP: hardcoded journey for canvas-only playground entry (no chat panel). */
+const TEMP_CANVAS_ONLY_JOURNEY_ID = "e11b9a4c-9354-4d73-b0ee-fdc1dc992676";
 
 type IndustryFilter =
   | "Communications & Media"
@@ -968,6 +972,24 @@ const PromptLibrary: React.FC = () => {
           </div>
 
           <div className="prompt-library-title-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="prompt-library-temp-canvas-btn"
+            style={{
+              marginTop: "12px",
+              padding: "8px 14px",
+              borderRadius: "8px",
+              border: "1px solid var(--border-default, #d1d5db)",
+              background: "var(--bg-white, #fff)",
+              cursor: "pointer",
+            }}
+            onClick={() =>
+              openJourneyOnlyInPlayground(navigate, TEMP_CANVAS_ONLY_JOURNEY_ID)
+            }
+          >
+            Open journey (canvas only, temp)
+          </button>
         </header>
 
         {/* <section

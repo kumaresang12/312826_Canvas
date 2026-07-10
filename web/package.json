@@ -21,6 +21,9 @@
   },
   "type": "module",
   "scripts": {
+    "dev": "pnpm --dir ../construct-ui dev",
+    "build": "pnpm --dir ../construct-ui build",
+    "preview": "pnpm --dir ../construct-ui preview",
     "clean": "rimraf dist .turbo tsconfig.tsbuildinfo",
     "typecheck": "tsc --noEmit",
     "lint": "pnpm -w run lint",

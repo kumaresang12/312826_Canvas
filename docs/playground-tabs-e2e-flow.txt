@@ -1,0 +1,953 @@
+================================================================================
+PLAYGROUND TABS — END-TO-END FLOW (plain text reference)
+================================================================================
+Runtime: construct-ui (aliases @ -> web/src). URL is always /playground (no chat
+id in the path). Chat identity lives in React state + sessionStorage.
+
+Canonical copy: docs/playground-tabs-e2e-flow.md and web/docs/playground-tabs-e2e-flow.md
+Plain-text legacy: docs/playground-tabs-e2e-flow.txt
+Integration findings + shell merge plan:
+  docs/technical/PLAYGROUND-TABS-INTEGRATION-FINDINGS.md
+Last aligned with: feat/RIAI-0629-tabs-implementation
+  Commits: e0d0991f6 (core tab fix), dashboard follow-up (Canvas/Sidebar/JourneyPage)
+Updated: fix/RIAI-8032-tab-close-issue-v2 (tab-close order + persist empty guard)
+Updated: feat/RIAI-9876-chatsession-decoupling (journey-only tabs, chatPanel mode,
+  per-tab journeyId on DocTab, journey: persistence)
+
+
+================================================================================
+1. WHO OWNS WHAT (single source of truth per concern)
+================================================================================
+
+  CONCERN                         OWNER / SOURCE OF TRUTH
+  ---------------------------------------------------------------------------
+  Which tab is visible in bar       Canvas: activeDocTabId + docTabs[]
+  Which chat session is "active"    JourneyPage: currentChatID
+                                    (pushed up/down via callbacks)
+  Live worker + chat panel          AppShell: currentChatIDState
+  Tab list + order on disk          sessionStorage persistedTabs[]
+  Which tab was active on F5        sessionStorage canvas-active-chat-tab
+  Per-tab journey/flow snapshot     useTabContentStore (journeyId, flowName, …)
+                                    — chat tabs only (keyed by chatSessionId)
+  Journey-only tab journeyId        DocTab.journeyId (no chatSessionId)
+  Journey-only flow JSON            useHierarchicalJourneyFlow in-memory cache
+                                    key journey:{journeyId}
+  chatPanel on/off                  location.state.chatPanel
+                                    isCanvasOnlyPlayground() when false
+  Browser URL path                  Always /playground
+  One-shot shell intents            location.state + window.__openDashboardIntent
+  Chat workers (API/stream)         AppShell: SessionWorker per known chat id
+                                    (skipped when chatPanel === false)
+  Journey canvas (main pane)        Canvas reads active tab + strategyFlowStore
+  Global flow kind (canvas ws)      useFlowKindStore — MUST sync on tab switch
+  Global canvas MCP views           useCanvasStore — reset on tab switch
+  Route-level journey hint          location.state.journeyId / journey_ids
+                                    — bootstrap + new journey tab only;
+                                    NOT runtime source for active tab display
+
+
+  THREE LAYERS THAT MUST STAY IN SYNC
+  ---------------------------------------------------------------------------
+  Canvas.activeDocTabId           = what user sees selected in tab bar
+  AppShell.currentChatIDState     = which SessionWorker / chat panel is live
+  JourneyPage.currentChatID       = session owner passed into AppShell as prop
+
+  Rule: On USER tab click, tab bar leads -> Canvas calls onSelectChatTab ->
+        AppShell updates local state + onActiveChatSelected ->
+        JourneyPage sets currentChatID (with shell intents stripped from state).
+
+  Note: UI shell tabs (Dashboard, Worklist, …) have NO chatSessionId on the DocTab.
+        AMS dashboard tabs DO have chatSessionId but are guarded separately
+        (isAmsDashboard), not via isUiShellDocTab.
+
+  Note: Journey-only tabs have journeyId on DocTab but NO chatSessionId.
+        They do not mount SessionWorkers or call chat-session/history APIs when
+        chatPanel === false. When chatPanel becomes true (sidebar), existing
+        journey tabs remain; new chat tabs are appended separately.
+
+
+================================================================================
+2. SESSION STORAGE (what gets saved)
+================================================================================
+
+  KEY                           WHAT IT STORES
+  ---------------------------------------------------------------------------
+  canvas-session                Zustand persist blob; includes persistedTabs[]
+  canvas-active-chat-tab        Active tab key (see formats below)
+  canvas-project-config         Optional project-config panel state
+  canvas-conversation-titles    Tab titles by chat id (separate store)
+
+  persistedTabs[] ENTRY FORMAT
+  ---------------------------------------------------------------------------
+  chat:<sessionId>              Regular journey / recent / collab chat tab
+  ams:<sessionId>               ServiceNow / AMS remediate dashboard tab
+  journey:<journeyId>           Journey-only tab (canvas-only / no chat session)
+  ui:marketplace
+  ui:collections
+  ui:projects
+  ui:worklist
+  ui:favorites
+  ui:agents
+  ui:dashboard
+
+  canvas-active-chat-tab VALUES (toPersistedActiveTabKey)
+  ---------------------------------------------------------------------------
+  Regular chat tab active       -> raw session UUID
+  AMS tab active                -> ams:<sessionId>
+  Journey-only tab active       -> journey:<journeyId>
+  UI tab active                 -> ui:<kind>  (e.g. ui:dashboard)
+  Transient tab active          -> do NOT overwrite active key
+
+  NOT PERSISTED (transient tabs)
+  ---------------------------------------------------------------------------
+  - Draft "New tab" (+) with no chatSessionId yet
+  - Agent creation tab
+  - MCP canvas sub-tabs
+  - Micro-frontend tabs
+  - User-dashboard gallery tabs
+
+
+================================================================================
+3. MAIN FILES (where logic lives)
+================================================================================
+
+  web/src/stores/canvasSessionStore.ts
+    - shouldRestoreTabPersistence(), clearCanvasTabPersistence()
+    - restorePlaygroundTabsFromStorage(), toPersistedTabEntry()
+    - toPersistedActiveTabKey(), getBootstrapChatIdFromPersistence()
+    - isDashboardOnlyReload(), getChatIdsFromPersistedTabs()
+    - journeyTabIdForJourney() — DocTab id journey-{uuid}
+    - stripPlaygroundShellIntents() — remove one-shot navigation flags
+    - clearPlaygroundShellIntentGlobals() — clear __openDashboardIntent
+
+  web/src/stores/useTabContentStore.ts
+    - Per-chat cache: canvasDocument, chatHistory, journeyStepStatuses
+    - TabSessionSnapshot.flowName — restored on tab switch (AppShell)
+    - NOTE: journey-only tabs are NOT keyed here (no chatSessionId)
+
+  web/src/hooks/sessionRouteParams.ts
+    - isCanvasOnlyPlayground() — chatPanel === false
+    - isChatPanelEnabled() — chatPanel !== false
+    - withChatPanelEnabled() — sidebar / full playground navigation
+    - withoutRouteJourneyId() — strip stale journeyId when opening chat tab
+    - journeyIdFromLocationState()
+
+  web/src/components/Canvas.tsx
+    - docTabs / activeDocTabId state; DocTab.journeyId for journey-only tabs
+    - isJourneyOnlyDocTab(), isUiShellDocTab()
+    - resolvedJourneyId from active tab (not route state at runtime)
+    - journeyFlowContextKey — journey:{id} | chat:{sessionId} | tab:{tabId}
+    - journey navigation effect — new tab when route journey differs
+    - F5 sync restore in useState initializer
+    - persist effect (after persistReady)
+    - handleSelectDocTab, handleCloseDocTab
+    - sync effect: tab bar leads, isUiShellDocTab + isAmsDashboard guards
+    - open-dashboard window listener (handleOpenDashboard)
+    - location.state openDashboard effect (must NOT block when intent is active)
+    - isCanvasWorkspace scoped to effectiveJourneyContextChatSessionId
+
+  web/src/pages/JourneyPage.tsx
+    - currentChatID owner
+    - bootstrap / create chat on first entry (skipped when canvas-only intent)
+    - chatPanel prop to AppShell from isChatPanelEnabled(location.state)
+    - handleActiveChatSelected (strips shell intents, withChatPanelEnabled)
+    - handleChatTabClosed, pendingTabBarSessionRef
+    - isDashboardOpenIntent early-return (do not snap to first persisted chat)
+    - activeChatIDs = merge(sessionStorage chat ids, Zustand persistedTabs)
+
+  web/src/components/AppShell.tsx
+    - currentChatIDState, SessionWorkers (isPrimary per active chat)
+    - isCanvasOnlyMode from isCanvasOnlyPlayground(location.state)
+    - workerChatIds empty when chatPanel false
+    - handleSelectChatTab, handleCloseChatTab
+    - handleCloseChat — collapses chat PANEL only (NOT a tab close)
+    - pendingUserChatSelectionRef (blocks prop overwrite on tab click)
+    - On currentChatIDState change: reset useCanvasStore, restore flowName
+      from tab snapshot, restore strategyFlowDocument from tab content cache
+
+  web/src/hooks/sessionInitResume.ts
+    - setFlowName only when isPrimarySession !== false
+    - Saves flowName to TabSessionSnapshot on history load
+    - Skips resume when isChatPanelEnabled() is false
+
+  web/src/components/Sidebar.tsx
+    - Dashboard click on playground: dispatch open-dashboard event AND navigate
+      with openChatPanelEnabled (chatPanel: true)
+    - ensurePlaygroundChatPanel() on in-playground sidebar actions
+    - openChatFromSidebar: withoutRouteJourneyId() so chat uses journey_ids
+
+  web/src/auth/redirectToLoginDueToAuthFailure.ts
+    - clear tabs + redirect on 401/403
+
+
+================================================================================
+4. COMPONENT TREE (playground route)
+================================================================================
+
+  JourneyPage
+    currentChatID (owner)
+    activeChatIDs = chat ids from persistedTabs (storage + Zustand merge)
+    chatPanel={isChatPanelEnabled(location.state)}
+        |
+        v
+    AppShell
+      currentChatID prop <-- JourneyPage
+      currentChatIDState (local, synced from prop unless tab click pending)
+      SessionWorker per knownChatIds (isPrimary = active chat only)
+      RightPanel hidden when chatPanel === false
+        |
+        +-- Canvas
+        |     docTabs[], activeDocTabId
+        |     activeChatSessionId prop from AppShell
+        |     canvasOnlyMode when chatPanel false
+        |     onSelectChatTab / onCloseChatTab callbacks
+        |
+        +-- RightPanel / ChatPanel (when chatPanel enabled)
+              messages from active worker
+              chatSessionId = effectiveActiveChatId
+              onCloseChat -> handleCloseChat (panel collapse ONLY)
+
+
+================================================================================
+5. SHELL NAVIGATION INTENTS (one-shot — must not replay)
+================================================================================
+
+  These are NOT tab state. They are entry signals in location.state or globals:
+
+    openDashboard, openAgentCreation, openAmsDashboard,
+    openAmsRemediateChat, amsChatSessionId
+    window.__openDashboardIntent (Dashboard sidebar)
+
+  PROBLEM THEY CAUSED:
+    If openDashboard survives in location.state after a chat tab click, Canvas
+    re-runs the dashboard effect and steals focus back to Dashboard.
+
+  FIX:
+    stripPlaygroundShellIntents() — called in JourneyPage.handleActiveChatSelected
+    before navigate (spreads cleaned state + sessionId only).
+
+    clearPlaygroundShellIntentGlobals() — called in Canvas.handleSelectDocTab
+    when user selects a non-Dashboard tab.
+
+    Dashboard effect consumes intent then clears openDashboard + global flag via
+    pendingDashboardConsumeNavigateRef.
+
+  RULE: Chat tab selection must NEVER carry openDashboard in route state.
+
+
+================================================================================
+6. ENTERING /playground (first load vs F5 vs sidebar)
+================================================================================
+
+  STEP A — JourneyPage mounts
+  ---------------------------
+  useState bootstrap reads:
+    - getBootstrapChatIdFromPersistence()  (sync, before any createChatSession)
+      handles ams: active key -> session id
+    - isDashboardOnlyReload()
+
+  Mount effect (once):
+    - If NOT shouldRestoreTabPersistence() -> clearCanvasTabPersistence()
+    - Validates canvas-active-chat-tab against persistedTabs (incl. ams:, journey:)
+
+  Init effect — priority for requestedSessionId:
+    1. saved active chat key from sessionStorage (F5; ams: -> session id)
+    2. location.state.sessionId (sidebar, notification, home, etc.)
+    3. first chat id in persistedTabs (F5 multi-tab fallback only)
+    4. AMS remediate bootstrap id
+    5. null -> may create new chat (unless dashboard-only reload)
+
+  CANVAS-ONLY INTENT (chatPanel: false, e.g. Prompt Library temp entry):
+    isCanvasOnlyIntent -> init effect returns early:
+      - no createChatSession
+      - playground shell mounts from journeyId in location.state
+      - Canvas binds journeyId to DocTab (or creates journey:{id} tab)
+
+  DASHBOARD OPEN INTENT (sidebar Dashboard while chats already open):
+    If isDashboardOpenIntent -> early return:
+      - set dashboardModeRef = true
+      - do NOT change currentChatID to first persisted chat
+      - Canvas + Sidebar handle tab focus (see section 10)
+
+  Dashboard-only F5:
+    active key = ui:dashboard, snapshot has ui:dashboard
+    -> skip chat creation, show shell with Dashboard tab
+
+  pendingTabBarSessionRef:
+    If user picked a tab and route state.sessionId is still stale,
+    init effect returns early (does not snap back to old session).
+
+
+  STEP B — Canvas mounts (same page)
+  --------------------------------
+  useState initializer:
+    restorePlaygroundTabsFromStorage()
+    -> rebuilds docTabs[] in stored order (chat:, ams:, journey:, ui:)
+    -> sets activeDocTabId from canvas-active-chat-tab
+    -> canvas-only bootstrap: DocTab with journeyId from route if chatPanel false
+
+  After mount: persistReady = true -> persist effect starts writing changes
+
+
+  STEP C — AppShell receives currentChatID from JourneyPage
+  ---------------------------------------------------------
+  Sync effect: currentChatID prop -> currentChatIDState
+  UNLESS pendingUserChatSelectionRef blocks (user just clicked a tab)
+
+  On currentChatIDState change:
+    - useCanvasStore.reset()
+    - useFlowKindStore from tab snapshot flowName (or reset)
+    - strategyFlowDocument from tab content cache
+    - step progress from tab content cache
+
+
+================================================================================
+7. USER CLICKS A TAB IN THE TAB BAR
+================================================================================
+
+  handleSelectDocTab(tabId)
+    1. setActiveDocTabId(tabId)
+    2. If NOT Dashboard tab -> clearPlaygroundShellIntentGlobals()
+    3. If tab has chatSessionId -> onSelectChatTab(chatSessionId)
+    4. If journey-only tab with journeyId ->
+         pendingChatBindingTabRef = null
+         useCanvasSessionStore.setJourneyId(tab.journeyId)
+         (no onSelectChatTab)
+    5. If draft tab (no session, no journeyId) -> onRequestNewChatTab()
+    6. If UI tab (Dashboard, Worklist, …) -> no onSelectChatTab
+
+  AppShell.handleSelectChatTab(chatId)
+    1. pendingUserChatSelectionRef = chatId
+    2. setCurrentChatIDState(chatId)
+    3. add to knownChatIds
+    4. onActiveChatSelected(chatId) -> JourneyPage
+
+  JourneyPage.handleActiveChatSelected(chatId)
+    1. pendingTabBarSessionRef = chatId
+    2. setCurrentChatID(chatId)
+    3. navigate /playground replace with stripPlaygroundShellIntents(prevState)
+       + sessionId = chatId + chatPanel: true (via withChatPanelEnabled)
+
+  Canvas sync effect (when parent activeChatSessionId changes)
+    - If active AMS tab -> return (isAmsDashboard guard)
+    - If active UI shell tab -> isUiShellDocTab -> return
+      (do NOT pull focus to a background chat)
+    - If tab chatSessionId != activeChatSessionId -> onSelectChatTab (deduped
+      via tabBarLeadPushRef)
+
+  Result: Tab bar, journey canvas, and chat panel all show same session OR
+          journey-only tab shows its own journey OR
+          UI tab with no chat session switch (Dashboard/Worklist content).
+
+
+================================================================================
+8. OPEN NEW CHAT FROM SIDEBAR (recent / collab / ServiceNow)
+================================================================================
+
+  Recent / collab:
+    Sidebar navigates to /playground with location.state.sessionId = X
+    chatPanel: true (withChatPanelEnabled)
+    withoutRouteJourneyId() — do NOT carry stale journeyId from canvas-only tab
+    journey_ids from chat session used for linkage
+
+  On playground already (isCanvasShellRoute):
+    dispatch open-chat-tab event AND navigate with state above
+
+  ServiceNow remediate:
+    Sidebar navigates with openAmsRemediateChat + amsChatSessionId
+    Canvas openAmsDashboardTab -> AMS DocTab (isAmsDashboard: true)
+    Persisted as ams:<sessionId> on F5
+
+  JourneyPage init:
+    - If stateSessionId != currentChatID and no initial message -> setCurrentChatID(X)
+
+  Canvas sync effect:
+    - If no tab for chat X -> create docTab id chat-X, append, focus it
+    - onSelectChatTab(X)
+
+  Rules C + D:
+    - New chat tab appended at END
+    - New tab always focused
+    - Existing journey-only tabs are NOT modified
+
+
+================================================================================
+9. OPEN DASHBOARD FROM SIDEBAR (multiple chat tabs already open)
+================================================================================
+
+  User has chat tabs open (recent, ServiceNow, collab) -> clicks Dashboard.
+
+  Sidebar (on playground):
+    1. window.__openDashboardIntent = true
+    2. dispatch open-dashboard CustomEvent (handleOpenDashboard in Canvas)
+    3. navigate(/playground, replace, { openDashboard: true, chatPanel: true })
+
+  Canvas handleOpenDashboard (event):
+    - Focus existing Dashboard tab OR append new Dashboard tab at end
+    - setActiveDocTabId(dashboardTabId)
+    - Does NOT call onSelectChatTab (no backing chat)
+
+  Canvas location.state effect (openDashboard):
+    - Same focus/create logic (idempotent with event path)
+    - MUST NOT return early just because a chat tab is currently active
+    - Clears openDashboard + __openDashboardIntent after handling
+
+  JourneyPage init (same navigation tick):
+    - isDashboardOpenIntent -> early return
+    - Does NOT set currentChatID to first chat in persistedTabs
+
+  Sync effect while Dashboard tab active:
+    - isUiShellDocTab -> return (no pull to background chat)
+
+  KNOWN: currentChatID may still reference last chat while Dashboard visible.
+         Journey/chat worker continues in background; main pane shows Dashboard.
+
+
+================================================================================
+10. PERSIST WRITE (tabs saved to sessionStorage)
+================================================================================
+
+  When: Canvas persist effect runs after persistReady=true
+  Triggers: docTabs or activeDocTabId changes
+
+  For each tab in docTabs:
+    entry = toPersistedTabEntry(tab)   // null for transient tabs -> skipped
+  setPersistedTabs(entries)            // Zustand -> canvas-session blob
+
+  Active tab:
+    activeKey = toPersistedActiveTabKey(activeTab)
+    sessionStorage.setItem('canvas-active-chat-tab', activeKey)
+
+  EMPTY GUARD (three cases — read carefully)
+  ---------------------------------------------------------------------------
+  The persist effect builds entries[] from docTabs. Transient tabs contribute
+  nothing, so entries can be empty even when docTabs is NOT empty.
+
+  CASE 1 — Draft "+" tab binding in progress
+    pendingChatBindingTabRef is set -> return early (no read, no write)
+
+  CASE 2 — Tab bar fully empty (docTabs.length === 0)
+    entries.length === 0 AND docTabs.length === 0
+    -> clearCanvasTabPersistence() (Rule B: all tabs closed; no ghost restore)
+    -> return without setPersistedTabs([])
+
+  CASE 3 — Transient-only tabs still open (docTabs.length > 0)
+    entries.length === 0 BUT user still sees MCP / agent-creation / etc.
+    -> skip write entirely (do NOT call setPersistedTabs([]))
+    -> do NOT clearCanvasTabPersistence()
+    -> keep previous persistedTabs snapshot for F5
+
+  WHY CASE 3 MATTERS:
+    User may close all *persistable* chat tabs but still have a transient tab
+    visible, OR temporarily have only non-persisted tabs while switching.
+    Wiping storage here would lose chat: / ui: / journey: entries that should
+    restore on F5 even though the current on-screen tab is transient.
+
+
+================================================================================
+11. F5 REFRESH (browser reload)
+================================================================================
+
+  shouldRestoreTabPersistence() == true because isBrowserPageReload() or valid
+  sessionStorage snapshot.
+
+  JourneyPage:
+    - Does NOT clear persistence on mount
+    - Bootstrap chat id from active key (chat uuid or ams: uuid)
+    - activeChatIDs merges sync sessionStorage read + Zustand (workers mount
+      immediately, no rehydration lag)
+    - Dashboard-only: no new chat created
+    - Journey-only active key journey:{id}: no chat bootstrap; Canvas restores tab
+
+  Canvas:
+    - restorePlaygroundTabsFromStorage() in useState (sync, before paint)
+    - chat:*, ams:*, journey:*, ui:* entries -> tabs in bar
+    - AMS restores as id ams-dashboard-{sessionId}, amsForceAskAi: true
+    - Journey-only restores as id journey-{journeyId}, journeyId on DocTab
+    - Active tab from canvas-active-chat-tab
+
+  AppShell:
+    - SessionWorker per chat id in activeChatIDs + currentChatIDState
+    - On switch after load: flow/canvas restore from tab snapshot (section 6)
+
+  Note: UI tabs (Dashboard) have no worker — expected.
+  Note: Journey-only tabs re-fetch draft from API on load (hook cache is memory).
+
+
+================================================================================
+12. CLOSE TAB (X on TAB BAR — not chat panel)
+================================================================================
+
+  See section 22 for the two different X buttons.
+
+  handleCloseDocTab(tabId) — REQUIRED ORDER (RIAI-8032):
+    1. Compute filtered tabs, nextTab = filtered[0] if closing active tab
+    2. If nextTab -> setActiveDocTabId + onSelectChatTab BEFORE teardown
+    3. If last tab -> clearCanvasTabPersistence + clearPlaygroundShellIntentGlobals
+    4. setDocTabs(filtered)
+    5. onCloseChatTab(chatId) — AppShell tears down worker
+    6. If last tab -> navigate /home
+
+  If closing tab had chatSessionId (regular or AMS):
+    - onCloseChatTab(chatId) -> AppShell tears down worker, clears if active
+    - JourneyPage.handleChatTabClosed removes chat: or ams: from persistedTabs
+
+  If closing journey-only tab:
+    - no onCloseChatTab (no worker)
+    - journey: entry removed on next persist write
+
+  If closing ACTIVE tab:
+    - focus filtered[0] (FIRST tab in bar)
+    - if first tab has chatSessionId -> onSelectChatTab(that id) FIRST
+    - if first tab is journey-only -> sync journeyId from DocTab
+    - if first tab is UI tab -> no onSelectChatTab
+
+  JourneyPage.handleChatTabClosed (when closed chat was active):
+    - setCurrentChatID(null) ONLY if still the active session
+    - does NOT pick another chat from persistedTabs (Canvas already did via step 2)
+    - must NOT navigate to /playground with sessionId undefined (caused spurious
+      createChatSession before RIAI-8032 fix)
+
+  Rule A: Close active chat -> first tab
+  Rule B: Close ALL tabs -> navigate /home
+
+
+================================================================================
+13. GLOBAL STORE ISOLATION (tab switch / F5)
+================================================================================
+
+  useFlowKindStore and useCanvasStore are GLOBAL (not per-tab).
+
+  Without isolation, background SessionWorkers overwrite flow kind on history
+  load, causing wrong tab to show CanvasWorkspaceView ("Awaiting agent output").
+
+  Mitigations:
+    - sessionInitResume: setFlowName only when isPrimarySession !== false
+    - AppShell on chat switch: reset useCanvasStore; restore flowName from
+      TabSessionSnapshot (saved during primary worker history load)
+    - Canvas: isCanvasWorkspace only when effectiveJourneyContextChatSessionId
+      is set AND flow kind / views indicate canvas workspace
+    - Canvas: resolvedJourneyId from active tab metadata, NOT location.state
+    - useHierarchicalJourneyFlow contextKey per journey:{id} or chat:{sessionId}
+
+  KNOWN GAP: Canvas MCP views are not cached per tab in useTabContentStore.
+  Switching back to a canvas-workspace chat may re-fetch views from API.
+
+  KNOWN GAP: strategyFlowStore.document is global — must reload on every tab
+  switch via loadStrategyFlowFromChat from the active tab's cache.
+
+
+================================================================================
+14. CLEAR PERSISTENCE (when tabs are wiped from storage)
+================================================================================
+
+  clearCanvasTabPersistence() clears:
+    - persistedTabs[] in store
+    - canvas-active-chat-tab
+    - canvas-project-config
+
+  CALLED ON:
+    - Logout (AppShell, Layout)
+    - Logo click while on /playground (Header)
+    - chatInitiator === "home" with no current chat (JourneyPage)
+    - SPA entry to playground without reload and without restore gate
+    - Auth failure 401/403 redirect (redirectToLoginDueToAuthFailure)
+    - Login landing backup if SESSION_EXPIRED_TOAST flag set
+    - Last tab closed (handleCloseDocTab + persist effect case 2)
+
+  NOT CALLED ON:
+    - F5 while session valid
+    - In-playground tab switch
+    - Successful login (already cleared at redirect)
+    - Transient-only tabs visible (persist effect case 3)
+
+
+================================================================================
+15. UX RULES (confirmed)
+================================================================================
+
+  A  Close active chat tab     -> focus FIRST tab in bar
+  B  Home navigation           -> only when ALL tabs closed (incl. Dashboard)
+  C  Sidebar new / recent chat -> always FOCUS new tab
+  D  New chats                 -> APPEND at end of tab bar
+  E  Shell intents             -> one-shot; stripped on chat tab select
+  F  Dashboard from sidebar     -> focus Dashboard even when chat tabs open
+  G  Canvas-only entry         -> chatPanel false; canvas only, no chat APIs
+  H  Sidebar playground routes -> chatPanel true; re-enable chat panel
+  I  Different journey route   -> new journey tab; do not overwrite existing
+
+
+================================================================================
+16. SEQUENCE: TAB CLICK (chat tab 2 while session 1 was active)
+================================================================================
+
+  User clicks tab 2 in Canvas
+       |
+       v
+  handleSelectDocTab -> setActiveDocTabId(tab2)
+       + clearPlaygroundShellIntentGlobals()
+       |
+       v
+  onSelectChatTab(chat2) -----> AppShell.handleSelectChatTab
+       |                              |
+       |                              +-> pendingUserChatSelectionRef = chat2
+       |                              +-> currentChatIDState = chat2
+       |                              +-> reset canvas store, restore flow snapshot
+       |                              +-> onActiveChatSelected(chat2)
+       v                              v
+  (persist effect            JourneyPage.currentChatID = chat2
+   writes active key)               navigate stripPlaygroundShellIntents + sessionId
+       |
+       v
+  SessionWorker(chat2) primary -> ChatPanel + Journey show chat2 content
+
+
+================================================================================
+17. SEQUENCE: DASHBOARD WITH 3 CHAT TABS OPEN
+================================================================================
+
+  Tabs: [ChatA] [ChatB] [ServiceNow-AMS] [ChatC active]
+  User clicks Dashboard in sidebar
+       |
+       v
+  Sidebar: __openDashboardIntent=true, open-dashboard event, navigate openDashboard
+       |
+       +-- Canvas handleOpenDashboard: append/focus Dashboard tab
+       |
+       +-- Canvas openDashboard effect: same (idempotent)
+       |
+       +-- JourneyPage init: isDashboardOpenIntent -> return (keep currentChatID)
+       |
+       v
+  activeDocTabId = Dashboard; isDashboardActive -> DashboardGallery
+  Sync effect: isUiShellDocTab -> return (no snap to ChatC)
+
+
+================================================================================
+18. SEQUENCE: F5 WITH MIXED TABS
+================================================================================
+
+  persistedTabs: [chat:A, ams:B, journey:J1, ui:dashboard, chat:C]
+  canvas-active-chat-tab: journey:J1
+       |
+       v
+  Canvas restore -> 5 docTabs, active = journey-J1
+  JourneyPage bootstrap -> may have no chat id if only journey tab active
+  AppShell: no worker for journey-only; workers for A,B,C if in activeChatIDs
+  Canvas: useHierarchicalJourneyFlow loads draft for J1
+
+
+================================================================================
+19. COMMON DEBUG CHECKPOINTS
+================================================================================
+
+  DevTools -> Application -> Session Storage:
+    canvas-session.state.persistedTabs   (expect chat:, ams:, journey:, ui:)
+    canvas-active-chat-tab               (uuid | ams:uuid | journey:uuid | ui:kind)
+
+  If tabs wrong after click:
+    - JourneyPage.currentChatID vs Canvas active tab chatSessionId
+    - pendingUserChatSelectionRef / pendingTabBarSessionRef
+    - location.state still has openDashboard? (should be stripped)
+
+  If Dashboard steals focus after chat click:
+    - openDashboard or __openDashboardIntent not cleared
+    - Dashboard effect re-running on new location.key
+
+  If Dashboard won't open with chats active:
+    - Check open-dashboard event fires (Sidebar on playground)
+    - Check dashboard effect is NOT blocked by chat-tab guard (removed)
+    - Check JourneyPage isDashboardOpenIntent early-return
+
+  If wrong journey / "Awaiting agent output" after switch or F5:
+    - useFlowKindStore / useCanvasStore bleed from background worker
+    - TabSessionSnapshot.flowName missing for that chat
+    - effectiveJourneyContextChatSessionId vs activeChatSessionId mismatch
+    - resolvedJourneyId using location.state instead of DocTab / snapshot
+
+  If journey cleared when opening second journey:
+    - Check DocTab.journeyId preserved on first tab
+    - Check navigation effect created new tab (not mutated existing)
+    - Check withoutRouteJourneyId on sidebar chat open
+
+  If ServiceNow empty after F5:
+    - persistedTabs must include ams:<id> (not just chat:<id>)
+    - active key ams:<id> restores AMS tab shape
+
+  If wrong chat opens after tab close:
+    - onSelectChatTab must run BEFORE onCloseChatTab (section 12 order)
+    - JourneyPage must not navigate with sessionId undefined
+
+  If chat panel missing after sidebar navigation:
+    - location.state.chatPanel should be true (withChatPanelEnabled)
+    - AppShell isCanvasOnlyMode should be false
+
+
+================================================================================
+20. MANUAL TEST CHECKLIST
+================================================================================
+
+  [ ] Tab click: recent A -> B -> C, each shows own journey on first click
+  [ ] Mixed tabs open -> sidebar Dashboard -> Dashboard focused (not first chat)
+  [ ] Dashboard -> click each chat tab once -> correct content each time
+  [ ] F5: all tabs restored + correct active tab
+  [ ] F5 with ServiceNow tab active -> AMS dashboard restores (not empty journey)
+  [ ] F5 with Dashboard active -> Dashboard tab restored, no spurious chat create
+  [ ] F5 with journey-only tab active -> journey tab + draft reload
+  [ ] Close active chat -> first tab in bar focused (Rule A)
+  [ ] Close all tabs -> navigate /home (Rule B)
+  [ ] Sidebar new recent chat -> appended at end, focused (Rules C/D)
+  [ ] Logout / auth expiry -> tabs cleared, fresh playground after login
+  [ ] URL stays /playground only (no chat id in path)
+  [ ] Chat panel X collapses panel only — tab bar unchanged
+  [ ] Prompt Library canvas-only -> chatPanel false, no chat-session API calls
+  [ ] From canvas-only, sidebar recent chat -> chat panel on, journey tab kept
+  [ ] Two journey-only entries -> two tabs, each keeps own journey on switch
+  [ ] Sidebar chat open does not inherit stale journeyId from canvas-only route
+
+
+================================================================================
+21. KNOWN LIMITATIONS (not bugs — deferred)
+================================================================================
+
+  - Draft (+), agent creation, MCP sub-tabs, MFE tabs: not persisted on F5
+  - currentChatID may remain set while UI shell tab (Dashboard) is visible
+  - Canvas workspace MCP views: global store reset on switch; not fully cached
+    per tab in useTabContentStore
+  - Collab-chat: same code path as regular chat; no separate persistence kind
+  - Journey-only tabs: flow JSON in useHierarchicalJourneyFlow memory cache only,
+    NOT in useTabContentStore (no chatSessionId to key on)
+  - strategyFlowStore.document is global; relies on reload on tab switch
+  - useCanvasSessionStore.journeyId is global; synced from active journey-only tab
+  - Future: unify TabContentStore keys chat:{id} and journey:{id} for one model
+
+
+================================================================================
+22. TWO DIFFERENT "CLOSE" BUTTONS (do not confuse)
+================================================================================
+
+  TAB BAR X (top horizontal tabs, Canvas)
+    Handler:  Canvas.handleCloseDocTab
+    Effect:   Closes that tab; may switch session or go Home (section 12)
+    Persists: Updates persistedTabs via persist effect
+
+  CHAT PANEL X (right side, above messages, ChatPanel header)
+    Handler:  AppShell.handleCloseChat -> isChatPanelCollapsed = true
+    Effect:   Hides chat panel only; session and tab bar UNCHANGED
+    Restore:  Floating bubble can reopen panel (handleOpenChatFromBubble)
+
+  Only the TAB BAR X is documented in section 12 close flows.
+
+
+================================================================================
+23. RIAI-8032 TAB-CLOSE FIX (PR #793 follow-up)
+================================================================================
+
+  Branch: fix/RIAI-8032-tab-close-issue-v2
+  Files:  Canvas.tsx, JourneyPage.tsx
+
+  Problems fixed:
+    1. onCloseChatTab ran before onSelectChatTab -> wrong chat / new session
+    2. JourneyPage navigated to /playground with sessionId undefined
+    3. Persist effect did not clear storage when tab bar became fully empty
+       (closed sessions could resurrect on refresh)
+
+  Not changed:
+    AppShell, handleSelectDocTab, sidebar intents, F5 restore, AMS/dashboard
+    flows, collab/recent/new-chat paths, chat panel collapse
+
+
+================================================================================
+24. JOURNEY-ONLY TABS & chatPanel MODE (RIAI-9876 decoupling)
+================================================================================
+
+  TAB KINDS (four persistable + transient)
+  ---------------------------------------------------------------------------
+  1. Chat tab          chatSessionId + optional snapshot journeyId
+  2. AMS tab           chatSessionId + isAmsDashboard
+  3. Journey-only tab  journeyId on DocTab, NO chatSessionId
+  4. UI shell tab      isDashboard | isMarketplace | … (no journey)
+  5. Transient         draft +, agent creation, MCP, MFE (not persisted)
+
+
+  chatPanel MODE
+  ---------------------------------------------------------------------------
+  location.state.chatPanel     AppShell / JourneyPage behavior
+  -------------------------    ------------------------------------------
+  false (explicit)             Canvas only: no SessionWorkers, no chat-session
+                               or history APIs; RightPanel hidden
+  true (sidebar routes)        Full playground: canvas + chat panel
+  undefined (home submit)      Treated as enabled (isChatPanelEnabled)
+
+  Entry examples:
+    Prompt Library temp button   { journeyId, chatPanel: false }
+    Sidebar recent chat          withChatPanelEnabled({ sessionId, journey_ids })
+    Sidebar Dashboard            withChatPanelEnabled({ openDashboard: true })
+
+
+  JOURNEY-ONLY DocTab SHAPE
+  ---------------------------------------------------------------------------
+  {
+    id: "journey-{journeyUuid}",
+    title: "Journey",
+    journeyId: "{journeyUuid}"
+    // no chatSessionId
+  }
+
+  isJourneyOnlyDocTab(tab):
+    - no chatSessionId
+    - not isUiShellDocTab
+    - not isAgentCreation, not isMcpCanvas
+
+
+  METADATA OWNERSHIP (per tab type)
+  ---------------------------------------------------------------------------
+  Concern              Chat tab                    Journey-only tab
+  ----------------     -------------------------   ---------------------------
+  journeyId            useTabContentStore          DocTab.journeyId
+                       .contentByChatId[id]
+  flow JSON (draft)    useTabContentStore          useHierarchicalJourneyFlow
+                       .canvasDocument +            cache[journey:{journeyId}]
+                       strategyFlowStore (active)
+  journeyStatus        snapshot + journey API      journeyTimingById[journeyId]
+  step statuses        useTabContentStore          from GET /v1/journeys/{id}
+  chat history         useTabContentStore          N/A
+  F5 persist key       chat:{sessionId}            journey:{journeyId}
+
+
+  RUNTIME JOURNEY RESOLUTION (Canvas — active tab wins)
+  ---------------------------------------------------------------------------
+  isActiveJourneyOnlyTab = isJourneyOnlyDocTab(activeTab)
+
+  resolvedJourneyId =
+    journey-only  -> activeTab.journeyId
+    chat tab      -> contentByChatId[chatSessionId].journeyId
+                    (fallback sessionJourneyId from worker if primary)
+    UI / pending  -> undefined (empty canvas)
+
+  journeyFlowContextKey (useHierarchicalJourneyFlow cache):
+    journey:{resolvedJourneyId}
+    | chat:{chatSessionId}
+    | tab:{tabId}   (empty journey-only placeholder)
+
+  RULE: location.state.journeyId is NOT used for runtime display after bootstrap.
+        It only seeds new tabs or binds an unassigned journey-only tab.
+
+
+  OPENING A SECOND JOURNEY (navigation effect)
+  ---------------------------------------------------------------------------
+  When location.state.journeyId changes and differs from active tab's journeyId:
+
+    1. If tab with that journeyId already exists -> focus it
+    2. If active journey-only tab has no journeyId yet -> bind journeyId to it
+    3. If active tab has different journeyId -> APPEND new journey-{id} tab
+    4. If location.state.sessionId is set -> defer to open-chat-tab (chat path)
+
+  This prevents Prompt Library journey A from being overwritten when opening
+  journey B or a sidebar chat.
+
+
+  SIDEBAR CHAT FROM CANVAS-ONLY SESSION
+  ---------------------------------------------------------------------------
+  Problem: spreading location.state kept journeyId from canvas-only entry;
+           journeyIdFromLocationState prefers journeyId over journey_ids.
+
+  Fix: withoutRouteJourneyId() on openChatFromSidebar navigate state.
+       open-chat-tab event creates/focuses chat tab.
+       Journey-only tab with journey A remains in docTabs unchanged.
+
+
+  SEQUENCE: CANVAS-ONLY THEN SIDEBAR CHAT
+  ---------------------------------------------------------------------------
+  1. Prompt Library -> /playground { journeyId: A, chatPanel: false }
+     -> DocTab journey-A, draft loaded, cached under journey:A
+
+  2. Sidebar recent chat B -> { sessionId: B, journey_ids: [...], chatPanel: true }
+     -> new chat-B tab focused; journey-A tab unchanged
+
+  3. User clicks journey-A tab
+     -> resolvedJourneyId = A (from DocTab)
+     -> flow restored from journey:A hook cache
+     -> no onSelectChatTab (no chat session)
+
+  4. User clicks chat-B tab
+     -> onSelectChatTab(B) -> worker + chat panel for B
+
+
+  F5 WITH journey: ENTRIES
+  ---------------------------------------------------------------------------
+  persistedTabs includes journey:{uuid}
+  restorePlaygroundTabsFromStorage allows restore when hasJourneyTabs even if
+  no chat id in bootstrap
+  Draft re-fetched from API (in-memory hook cache lost on reload)
+
+
+  FUTURE UNIFICATION (recommended)
+  ---------------------------------------------------------------------------
+  Extend useTabContentStore with journey:{journeyId} keys mirroring chat shape:
+    { journeyId, canvasDocument, journeyStatus, journeyStepStatuses, … }
+  Then strategyFlowStore.document always reflects active tab's canvasDocument
+  regardless of tab kind.
+
+
+================================================================================
+§25 PLAYGROUND TAB METADATA (Phase 0 + Phase 1)
+================================================================================
+
+  CANONICAL MODEL — PlaygroundTabMetadata (web/src/playground/playgroundTabTypes.ts)
+  ---------------------------------------------------------------------------
+  routerRendering: boolean   // false = journey/chat canvas; true = shell embed
+  chatId?: string            // c-id (chat session)
+  journeyId?: string         // j-id
+  chatPanel: boolean         // default true; false = canvas-only (no chat APIs)
+  routerName?: string        // overview-dashboard | worklist | em | ams | marketplace | …
+  chatMode?: 'ask' | 'agent'
+  entryScenario?: string     // recent-chat | home-submit | journey-only | sidebar-shell | …
+
+  STORED IN TWO PLACES (Phase 1 — dual write)
+  ---------------------------------------------------------------------------
+  1. location.state.playgroundTab  — set on every openPlayground() navigate
+  2. DocTab.metadata               — set when Canvas creates/focuses a tab
+
+  Legacy DocTab flags (isDashboard, isWorklist, …) remain; docTabWithMetadata()
+  syncs metadata → legacy flags for existing shell renderers (Phase 2 removes flags).
+
+  ENTRY FACTORY — web/src/playground/buildPlaygroundEntry.ts
+  ---------------------------------------------------------------------------
+  openPlayground(navigate, entry)           — generic navigate + optional CustomEvent
+  openRecentChatInPlayground(...)           — Sidebar recent chat
+  openHomeSubmitInPlayground(...)           — Home Ask/Agent submit
+  openOverviewDashboardInPlayground(...)    — Sidebar Dashboard
+  openJourneyOnlyInPlayground(journeyId)    — Prompt Library canvas-only temp
+
+  buildPlaygroundLocationState(entry)       — produces SessionLocationState + playgroundTab
+  playgroundTabFromLocationState(state)     — read metadata (or derive from legacy state)
+
+  ENTRY KINDS
+  ---------------------------------------------------------------------------
+  kind: 'chat'          — chatId?, journeyIds?, home bootstrap fields, chatPanel
+  kind: 'journey-only'  — journeyId, chatPanel: false
+  kind: 'shell'         — routerName, optional chatId (AMS)
+
+  MIGRATED CALL SITES (Phase 1)
+  ---------------------------------------------------------------------------
+  Sidebar.openChatFromSidebar        -> openRecentChatInPlayground
+  Sidebar Dashboard click            -> openOverviewDashboardInPlayground
+  HomePage handleSubmit / carousel   -> openHomeSubmitInPlayground
+  PromptLibrary canvas-only button   -> openJourneyOnlyInPlayground
+  Canvas handleOpenChatTab           -> applies event.detail.metadata via docTabWithMetadata
+  Canvas journey-only bootstrap      -> playgroundTabFromLocationState + docTabWithMetadata
+
+  PHASE 2 (not yet implemented)
+  ---------------------------------------------------------------------------
+  Replace openDashboard / isDashboard booleans with routerRendering + routerName renderer map.
+  Shell sidebar items (Marketplace, Worklist, …) migrate to openPlayground({ kind: 'shell' }).
+
+  PHASE 3 (not yet implemented)
+  ---------------------------------------------------------------------------
+  useTabContentStore keys: chat:{id} AND journey:{id} for flow JSON + step statuses.
+
+
+================================================================================
+END OF DOCUMENT
+================================================================================

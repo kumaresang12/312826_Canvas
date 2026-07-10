@@ -37,6 +37,11 @@ import projectsIcon from "../icons/projectsIcon.svg";
 import bookmarkIcon from "../icons/bookmarkIcon.svg";
 import agentNavIcon from "../icons/bot.svg";
 import { ROUTE_PATHS } from "../router/paths";
+import { withChatPanelEnabled } from "../hooks/sessionRouteParams";
+import {
+  openOverviewDashboardInPlayground,
+  openRecentChatInPlayground,
+} from "../playground";
 import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
@@ -740,6 +745,20 @@ const Sidebar: React.FC<SidebarProps> = ({
     pathname === ROUTE_PATHS.PLAYGROUND ||
     pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
+  const ensurePlaygroundChatPanel = useCallback(
+    (patch?: Record<string, unknown>) => {
+      if (!isCanvasShellRoute) return;
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        replace: true,
+        state: withChatPanelEnabled({
+          ...((location.state as Record<string, unknown> | null) ?? {}),
+          ...(patch ?? {}),
+        }),
+      });
+    },
+    [isCanvasShellRoute, location.state, navigate],
+  );
+
   const openChatFromSidebar = useCallback(
     (chat: ChatSessionData & { chat_id: string }) => {
       const normalizedConversationTitle =
@@ -747,31 +766,17 @@ const Sidebar: React.FC<SidebarProps> = ({
           ? chat.title.trim()
           : undefined;
 
-      if (isCanvasShellRoute) {
-        window.dispatchEvent(
-          new CustomEvent("open-chat-tab", {
-            detail: {
-              tabId: `chat-${chat.chat_id}`,
-              chatSessionId: chat.chat_id,
-              chatTitle: normalizedConversationTitle,
-            },
-          }),
-        );
-        return;
-      }
-
-      navigate(ROUTE_PATHS.PLAYGROUND, {
-        state: {
-          sessionId: chat.chat_id,
-          conversationTitle: normalizedConversationTitle,
-          journey_ids: chat.journey_ids ?? [],
-          project_id: chat.project_id ?? undefined,
-          projectId: chat.project_id,
-          chatType: chat.type,
-        },
+      openRecentChatInPlayground(navigate, {
+        chatId: chat.chat_id,
+        conversationTitle: normalizedConversationTitle,
+        journeyIds: chat.journey_ids ?? [],
+        projectId: chat.project_id,
+        chatType: chat.type ?? undefined,
+        isOnPlayground: isCanvasShellRoute,
+        existingState: location.state as Record<string, unknown> | null,
       });
     },
-    [isCanvasShellRoute, navigate],
+    [isCanvasShellRoute, location.state, navigate],
   );
 
   const openAmsRemediateChat = useCallback(
@@ -780,6 +785,11 @@ const Sidebar: React.FC<SidebarProps> = ({
         typeof chat.title === "string" && chat.title.trim().length > 0
           ? chat.title.trim()
           : undefined;
+
+      const query = new URLSearchParams({
+        openAmsRemediateChat: "1",
+        amsChatSessionId: chat.chat_id,
+      });
 
       if (isCanvasShellRoute) {
         window.dispatchEvent(
@@ -794,23 +804,27 @@ const Sidebar: React.FC<SidebarProps> = ({
             },
           }),
         );
+        navigate(`${ROUTE_PATHS.PLAYGROUND}?${query.toString()}`, {
+          replace: true,
+          state: withChatPanelEnabled({
+            ...((location.state as Record<string, unknown> | null) ?? {}),
+            conversationTitle: normalizedConversationTitle,
+            openAmsRemediateChat: true,
+            amsChatSessionId: chat.chat_id,
+          }),
+        });
         return;
       }
 
-      const query = new URLSearchParams({
-        openAmsRemediateChat: "1",
-        amsChatSessionId: chat.chat_id,
-      });
-
       navigate(`${ROUTE_PATHS.PLAYGROUND}?${query.toString()}`, {
-        state: {
+        state: withChatPanelEnabled({
           conversationTitle: normalizedConversationTitle,
           openAmsRemediateChat: true,
           amsChatSessionId: chat.chat_id,
-        },
+        }),
       });
     },
-    [isCanvasShellRoute, navigate],
+    [isCanvasShellRoute, location.state, navigate],
   );
 
   const handleArchiveToggle = () => {
@@ -920,7 +934,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
       navigate(ROUTE_PATHS.PLAYGROUND, {
         replace: true,
-        state: {
+        state: withChatPanelEnabled({
           sessionId: chatId,
           chatInitiator: "journey-page",
           ...(shouldOpenProjectConfiguration
@@ -929,11 +943,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                 projectConfigMode,
               }
             : {}),
-          // Add this only for create-new (no existing projectId):
           ...(projectId
             ? { projectId, project_id: projectId }
             : { initialMessage: "Hello", projectCreationTriggeredBy: "sidebar_create_project" }),
-        },
+        }),
       });
     } catch (error) {
       console.error(
@@ -957,6 +970,12 @@ const Sidebar: React.FC<SidebarProps> = ({
       if (isCanvasShellRoute) {
         // On playground — create a draft tab (same as the + button) without navigating away.
         window.dispatchEvent(new CustomEvent("new-draft-chat-tab"));
+        navigate(ROUTE_PATHS.PLAYGROUND, {
+          replace: true,
+          state: withChatPanelEnabled(
+            (location.state as Record<string, unknown> | null) ?? {},
+          ),
+        });
       } else if (location.pathname !== ROUTE_PATHS.HOME) {
         navigate(ROUTE_PATHS.HOME);
       }
@@ -974,6 +993,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             detail: { tabId: `marketplace-${Date.now()}` },
           }),
         );
+        ensurePlaygroundChatPanel();
       } else {
         navigate(`${ROUTE_PATHS.HOME}/marketplace`);
       }
@@ -990,6 +1010,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             detail: { tabId: `collections-${Date.now()}` },
           }),
         );
+        ensurePlaygroundChatPanel();
       } else {
         navigate(`${ROUTE_PATHS.HOME}/collections`);
       }
@@ -1006,6 +1027,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             detail: { tabId: `projects-${Date.now()}` },
           }),
         );
+        ensurePlaygroundChatPanel();
       } else {
         navigate(`${ROUTE_PATHS.HOME}/projects`);
       }
@@ -1016,25 +1038,9 @@ const Sidebar: React.FC<SidebarProps> = ({
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
-      (
-        window as Window & {
-          __openDashboardIntent?: boolean;
-        }
-      ).__openDashboardIntent = true;
-
-      if (isOnPlayground) {
-        window.dispatchEvent(
-          new CustomEvent("open-dashboard", {
-            detail: { tabId: `dashboard-${Date.now()}` },
-          }),
-        );
-      }
-
-      navigate(ROUTE_PATHS.PLAYGROUND, {
-        replace: isOnPlayground,
-        state: {
-          openDashboard: true,
-        },
+      openOverviewDashboardInPlayground(navigate, {
+        isOnPlayground,
+        existingState: location.state as Record<string, unknown> | null,
       });
     }
 
@@ -1049,6 +1055,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             detail: { tabId: `worklist-${Date.now()}` },
           }),
         );
+        ensurePlaygroundChatPanel();
       } else {
         navigate(`${ROUTE_PATHS.HOME}/worklist`);
       }
@@ -1065,6 +1072,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             detail: { tabId: `ams-dashboard-${Date.now()}` },
           }),
         );
+        ensurePlaygroundChatPanel();
       } else {
         navigate(`${ROUTE_PATHS.HOME}/ams-incidents`);
       }
@@ -1081,6 +1089,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             detail: { tabId: `agents-${Date.now()}` },
           }),
         );
+        ensurePlaygroundChatPanel();
       } else {
         navigate(`${ROUTE_PATHS.HOME}/agents`);
       }
@@ -1097,6 +1106,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             detail: { tabId: `favorites-${Date.now()}` },
           }),
         );
+        ensurePlaygroundChatPanel();
       } else {
         navigate(`${ROUTE_PATHS.HOME}/favorites`);
       }
@@ -2056,6 +2066,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                         if (isCanvasShellRoute) {
                           // On playground — create a draft tab (same as the + button).
                           window.dispatchEvent(new CustomEvent("new-draft-chat-tab"));
+                          navigate(ROUTE_PATHS.PLAYGROUND, {
+                            replace: true,
+                            state: withChatPanelEnabled(
+                              (location.state as Record<string, unknown> | null) ?? {},
+                            ),
+                          });
                         } else if (location.pathname !== ROUTE_PATHS.HOME) {
                           navigate(ROUTE_PATHS.HOME);
                         }

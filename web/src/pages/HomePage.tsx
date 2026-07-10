@@ -18,6 +18,7 @@ import HomePlusMenu from "../components/HomePlusMenu";
 import { useCreateChatSession } from "../api/session-api";
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
+import { openHomeSubmitInPlayground } from "../playground";
 import "../styles/home-page.scss";
 import { img } from "../utils/assets";
 import Stars from "/images/stars.svg";
@@ -145,18 +146,15 @@ const HomePage: React.FC = () => {
     }
 
     const hasFiles = homeSelectedFiles.length > 0;
-    navigate(ROUTE_PATHS.PLAYGROUND, {
-      state: {
-        initialMessage: trimmedValue || undefined,
-        initialFiles: hasFiles ? homeSelectedFiles : undefined,
-        combinedUserMessage: !!(trimmedValue && hasFiles),
-        chatInitiator: "home",
-        model: selectedModel || "auto",
-        askMode: selectedAgent === "Ask",
-        ...(selectedProject
-          ? { projectId: selectedProject.id, projectName: selectedProject.name }
-          : {}),
-      },
+    openHomeSubmitInPlayground(navigate, {
+      initialMessage: trimmedValue || undefined,
+      initialFiles: hasFiles ? homeSelectedFiles : undefined,
+      combinedUserMessage: !!(trimmedValue && hasFiles),
+      askMode: selectedAgent === "Ask",
+      model: selectedModel || "auto",
+      ...(selectedProject
+        ? { projectId: selectedProject.id, projectName: selectedProject.name }
+        : {}),
     });
   };
 
@@ -166,12 +164,9 @@ const HomePage: React.FC = () => {
 
   const handleFeatureCardClick = (feature: Feature): void => {
     const initialMessage = getPromptFromFeature(feature);
-    navigate(ROUTE_PATHS.PLAYGROUND, {
-      state: {
-        initialMessage,
-        chatInitiator: "home",
-        askMode: false,
-      },
+    openHomeSubmitInPlayground(navigate, {
+      initialMessage,
+      askMode: false,
     });
   };
 

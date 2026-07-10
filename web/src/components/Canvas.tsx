@@ -36,6 +36,7 @@ import {
   getBootstrapChatIdFromPersistence,
   readPersistedProjectConfig,
   restorePlaygroundTabsFromStorage,
+  journeyTabIdForJourney,
   clearPlaygroundShellIntentGlobals,
   toPersistedActiveTabKey,
   toPersistedTabEntry,
@@ -91,6 +92,13 @@ import { useCanvasStore } from "../stores/useCanvasStore";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
 import { journeyIdFromLocationState } from "../hooks/sessionRouteParams";
+import {
+  buildChatTabMetadata,
+  buildJourneyOnlyTabMetadata,
+  docTabWithMetadata,
+  playgroundTabFromLocationState,
+  type PlaygroundTabMetadata,
+} from "../playground";
 import { useJourneyExecutionReconnect } from "../hooks/useJourneyExecutionReconnect";
 import Preview from "./Preview";
 import PreviewMarkdown from "./PreviewMarkdown";
@@ -130,6 +138,8 @@ interface CanvasProps {
   onCloseChatTab?: (chatSessionId: string) => void;
   /** Journey status from session API (journey_started, journey_completed, etc.) */
   journeyStatus?: string;
+  /** Canvas-only playground entry — no chat session or chat APIs. */
+  canvasOnlyMode?: boolean;
   /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
   onActiveTabChange?: (isJourneyTab: boolean, isAgentCreation: boolean) => void;
 }
@@ -146,6 +156,8 @@ type DocTab = {
   id: string;
   title: string;
   chatSessionId?: string;
+  /** Journey rendered by this tab when there is no backing chat session. */
+  journeyId?: string;
   isMcpCanvas?: boolean;
   isMarketplace?: boolean;
   isWorklist?: boolean;
@@ -161,6 +173,8 @@ type DocTab = {
   amsInitialChatSessionId?: string;
   isAgentCreation?: boolean;
   isAgents?: boolean;
+  /** Canonical tab metadata (Phase 1); legacy flags kept for shell renderers. */
+  metadata?: PlaygroundTabMetadata;
 };
 
 /** Restorable UI shell tabs (Dashboard, Worklist, …) — no backing chat session. */
@@ -176,6 +190,14 @@ function isUiShellDocTab(tab: DocTab | undefined): boolean {
     tab.isFavorites === true ||
     tab.isAgents === true
   );
+}
+
+/** Canvas journey tab without a chat session (e.g. Prompt Library canvas-only entry). */
+function isJourneyOnlyDocTab(tab: DocTab | undefined): boolean {
+  if (!tab || tab.chatSessionId) return false;
+  if (isUiShellDocTab(tab)) return false;
+  if (tab.isAgentCreation || tab.isMcpCanvas) return false;
+  return true;
 }
 
 type ViewTab = "journey-canvas" | "preview";
@@ -305,6 +327,7 @@ const Canvas: React.FC<CanvasProps> = ({
   onSelectChatTab,
   onCloseChatTab,
   journeyStatus,
+  canvasOnlyMode = false,
   onActiveTabChange,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -335,6 +358,33 @@ const Canvas: React.FC<CanvasProps> = ({
         isQueryAmsRemediateIntent) &&
       bootstrapAmsChatSessionId.length > 0;
     const isAgentCreation = routeState?.openAgentCreation === true;
+    const isCanvasOnlyBootstrap = routeState?.chatPanel === false;
+    const bootstrapJourneyId =
+      typeof routeState?.journeyId === "string"
+        ? routeState.journeyId.trim()
+        : "";
+
+    if (isCanvasOnlyBootstrap) {
+      const tabId = bootstrapJourneyId
+        ? journeyTabIdForJourney(bootstrapJourneyId)
+        : "default";
+      const tabMetadata =
+        playgroundTabFromLocationState(routeState) ??
+        (bootstrapJourneyId
+          ? buildJourneyOnlyTabMetadata(bootstrapJourneyId, "journey-only")
+          : undefined);
+      const baseTab: DocTab = {
+        id: tabId,
+        title: "Journey",
+        ...(bootstrapJourneyId ? { journeyId: bootstrapJourneyId } : {}),
+      };
+      return {
+        docTabs: [
+          tabMetadata ? docTabWithMetadata(baseTab, tabMetadata) : baseTab,
+        ] as DocTab[],
+        activeDocTabId: tabId,
+      };
+    }
 
     if (isAgentCreation) {
       return {
@@ -692,20 +742,50 @@ const Canvas: React.FC<CanvasProps> = ({
   // Only resolve a journeyId when the active tab actually owns a chat session.
   // If activeDocTabChatSessionId is undefined (new/pending tab) we pass
   // undefined so useHierarchicalJourneyFlow shows an empty canvas immediately.
-  const resolvedJourneyId = effectiveJourneyContextChatSessionId
-    ? (activeDocTabSessionSnapshot?.journeyId ??
-      (canUseSessionFallback ? sessionJourneyId : undefined) ??
-      undefined)
-    : undefined;
-  const resolvedJourneyStatusForActiveTab = effectiveJourneyContextChatSessionId
-    ? hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot.journeyStatus ??
-        (canUseSessionFallback ? journeyStatus : undefined) ??
+  const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
+  const isActiveJourneyOnlyTab = isJourneyOnlyDocTab(activeTab);
+
+  const resolvedJourneyId = isActiveJourneyOnlyTab
+    ? activeTab?.journeyId ?? undefined
+    : effectiveJourneyContextChatSessionId
+      ? (activeDocTabSessionSnapshot?.journeyId ??
+        (canUseSessionFallback ? sessionJourneyId : undefined) ??
         undefined)
-      : canUseSessionFallback
-        ? journeyStatus
-        : undefined
-    : undefined;
+      : undefined;
+  const resolvedJourneyStatusForActiveTab = isActiveJourneyOnlyTab
+    ? (resolvedJourneyId
+        ? (journeyTimingById[resolvedJourneyId]?.journey_status ??
+          journeyTimingById[resolvedJourneyId]?.status ??
+          journeyStatus ??
+          undefined)
+        : undefined)
+    : canvasOnlyMode
+      ? (journeyStatus ?? undefined)
+      : effectiveJourneyContextChatSessionId
+        ? hasActiveDocTabSessionSnapshot
+          ? (activeDocTabSessionSnapshot?.journeyStatus ??
+            (canUseSessionFallback ? journeyStatus : undefined) ??
+            undefined)
+          : canUseSessionFallback
+            ? journeyStatus
+            : undefined
+        : undefined;
+
+  const journeyFlowContextKey = useMemo(() => {
+    if (resolvedJourneyId) return `journey:${resolvedJourneyId}`;
+    if (effectiveJourneyContextChatSessionId) {
+      return `chat:${effectiveJourneyContextChatSessionId}`;
+    }
+    if (isActiveJourneyOnlyTab && activeTab?.id) {
+      return `tab:${activeTab.id}`;
+    }
+    return undefined;
+  }, [
+    activeTab?.id,
+    effectiveJourneyContextChatSessionId,
+    isActiveJourneyOnlyTab,
+    resolvedJourneyId,
+  ]);
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
   useEffect(() => {
@@ -733,7 +813,7 @@ const Canvas: React.FC<CanvasProps> = ({
     reload: reloadHierarchicalJourney,
   } = useHierarchicalJourneyFlow({
       journeyId: resolvedJourneyId,
-      contextKey: effectiveJourneyContextChatSessionId,
+      contextKey: journeyFlowContextKey,
       useSampleData: false, // Never use sample data - wait for API response only
     });
 
@@ -762,7 +842,7 @@ const Canvas: React.FC<CanvasProps> = ({
   //   isAskModeSession,
   // ]);
 
-  // Check journey_status from session API to enable preview.
+  // Check journey_status from journey API hydration to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
   // preventing state from tab 1 leaking into tab 2.
   useEffect(() => {
@@ -926,6 +1006,93 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     activeDocTabIdRef.current = activeDocTabId;
   }, [activeDocTabId]);
+
+  const handledJourneyNavigationKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    const targetJourneyId = navigationJourneyId?.trim();
+    if (!targetJourneyId) return;
+
+    const stateSessionId =
+      typeof locationState?.sessionId === "string"
+        ? locationState.sessionId.trim()
+        : "";
+    const handledKey = `${location.key}:${targetJourneyId}:${stateSessionId}`;
+    if (handledJourneyNavigationKeyRef.current === handledKey) return;
+
+    if (stateSessionId) {
+      handledJourneyNavigationKeyRef.current = handledKey;
+      return;
+    }
+
+    const existingTab = docTabsRef.current.find(
+      (tab) =>
+        tab.journeyId === targetJourneyId ||
+        tab.id === journeyTabIdForJourney(targetJourneyId),
+    );
+    if (existingTab) {
+      handledJourneyNavigationKeyRef.current = handledKey;
+      setActiveDocTabId(existingTab.id);
+      return;
+    }
+
+    const activeTabForNav = docTabsRef.current.find(
+      (tab) => tab.id === activeDocTabIdRef.current,
+    );
+    if (
+      activeTabForNav &&
+      isJourneyOnlyDocTab(activeTabForNav) &&
+      !activeTabForNav.journeyId
+    ) {
+      handledJourneyNavigationKeyRef.current = handledKey;
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === activeTabForNav.id
+            ? docTabWithMetadata(
+                {
+                  ...tab,
+                  journeyId: targetJourneyId,
+                  id: journeyTabIdForJourney(targetJourneyId),
+                },
+                buildJourneyOnlyTabMetadata(targetJourneyId, "journey-only"),
+              )
+            : tab,
+        ),
+      );
+      setActiveDocTabId(journeyTabIdForJourney(targetJourneyId));
+      return;
+    }
+
+    if (
+      activeTabForNav?.journeyId &&
+      activeTabForNav.journeyId !== targetJourneyId
+    ) {
+      const newTabId = journeyTabIdForJourney(targetJourneyId);
+      handledJourneyNavigationKeyRef.current = handledKey;
+      setDocTabs((prev) => {
+        if (prev.some((tab) => tab.journeyId === targetJourneyId)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          docTabWithMetadata(
+            { id: newTabId, title: "Journey", journeyId: targetJourneyId },
+            buildJourneyOnlyTabMetadata(targetJourneyId, "journey-only"),
+          ),
+        ];
+      });
+      setActiveDocTabId(newTabId);
+      return;
+    }
+
+    handledJourneyNavigationKeyRef.current = handledKey;
+  }, [location.key, locationState?.sessionId, navigationJourneyId]);
+
+  useEffect(() => {
+    const tab = docTabs.find((t) => t.id === activeDocTabId);
+    if (tab?.journeyId && isJourneyOnlyDocTab(tab)) {
+      useCanvasSessionStore.getState().setJourneyId(tab.journeyId);
+    }
+  }, [activeDocTabId, docTabs]);
 
   // Sync tab bar + active key to sessionStorage (single write path).
   useEffect(() => {
@@ -2153,7 +2320,10 @@ const Canvas: React.FC<CanvasProps> = ({
   useJourneyExecutionReconnect({
     journeyId: resolvedJourneyId,
     activeChatSessionId,
-    ready: !!hierarchicalDocument,
+    ready:
+      isActiveJourneyOnlyTab || canvasOnlyMode
+        ? !!resolvedJourneyId
+        : !!hierarchicalDocument,
     onTimingFetched: (id, timing) => {
       setJourneyTimingById((prev) => ({ ...prev, [id]: timing }));
     },
@@ -2174,7 +2344,9 @@ const Canvas: React.FC<CanvasProps> = ({
     let cancelled = false;
     void (async () => {
       try {
-        const timing = await getJourneyExecutionTiming(resolvedJourneyId);
+        const timing = await getJourneyExecutionTiming(resolvedJourneyId, {
+          force: true,
+        });
         if (cancelled) return;
         setJourneyTimingById((prev) => ({
           ...prev,
@@ -2428,7 +2600,7 @@ const Canvas: React.FC<CanvasProps> = ({
         // execution would keep journeyRunStarted=true when tab 2 created a fresh journey.
         setJourneyRunStarted(false);
         // Reset progress only for real-time creates. Skip replayed history events during hydration,
-        // otherwise journey_step_statuses seeded from session API are wiped for resumed sessions.
+        // otherwise journey_step_statuses seeded from GET /v1/journeys/{id} are wiped for resumed sessions.
         if (!isReplayedHistoryEvent) {
           resetProgress();
         }
@@ -2634,12 +2806,11 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ??
-        sessionJourneyId ??
-        navigationJourneyId ??
-        null)
-      : (sessionJourneyId ?? navigationJourneyId ?? null);
+    const journeyIdForActiveTab = isActiveJourneyOnlyTab
+      ? (activeTab?.journeyId ?? null)
+      : hasActiveDocTabSessionSnapshot
+        ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
+        : (sessionJourneyId ?? null);
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -2695,7 +2866,8 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [
     activeChatSessionId,
     sessionJourneyId,
-    navigationJourneyId,
+    activeTab?.journeyId,
+    isActiveJourneyOnlyTab,
     activeDocTabSessionSnapshot,
     hasActiveDocTabSessionSnapshot,
     sessionProjectId,
@@ -3159,6 +3331,9 @@ const Canvas: React.FC<CanvasProps> = ({
       // so the pending-tab effect doesn't fight this deliberate selection.
       pendingChatBindingTabRef.current = null;
       onSelectChatTab?.(selectedTab.chatSessionId);
+    } else if (isJourneyOnlyDocTab(selectedTab) && selectedTab.journeyId) {
+      pendingChatBindingTabRef.current = null;
+      useCanvasSessionStore.getState().setJourneyId(selectedTab.journeyId);
     } else if (
       selectedTab &&
       !selectedTab.isAmsDashboard &&
@@ -3386,6 +3561,7 @@ const Canvas: React.FC<CanvasProps> = ({
         tabId?: string;
         chatSessionId?: string;
         chatTitle?: string;
+        metadata?: PlaygroundTabMetadata;
       }>;
 
       const chatSessionId = customEvent.detail?.chatSessionId?.trim();
@@ -3416,17 +3592,28 @@ const Canvas: React.FC<CanvasProps> = ({
 
       onSelectChatTab?.(chatSessionId);
 
+      const eventMetadata = customEvent.detail?.metadata;
+      const tabMetadata =
+        eventMetadata ??
+        buildChatTabMetadata({
+          chatId: chatSessionId,
+          entryScenario: "recent-chat",
+        });
+
       setDocTabs((prev) => {
         if (prev.some((tab) => tab.chatSessionId === chatSessionId)) {
           return prev;
         }
         return [
           ...prev,
-          {
-            id: tabId,
-            title: nextTitle,
-            chatSessionId,
-          },
+          docTabWithMetadata(
+            {
+              id: tabId,
+              title: nextTitle,
+              chatSessionId,
+            },
+            tabMetadata,
+          ),
         ];
       });
       setActiveDocTabId(tabId);
@@ -3523,7 +3710,6 @@ const Canvas: React.FC<CanvasProps> = ({
     };
   }, [getConversationTitle, onSelectChatTab, openAmsDashboardTab]);
 
-  const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {
     const draftJourneyTitle = journeyDocument?.journey_title?.trim();
     if (draftJourneyTitle) return draftJourneyTitle;

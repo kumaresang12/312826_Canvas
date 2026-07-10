@@ -2568,13 +2568,17 @@ export interface CreateChatSessionRequest {
   created_from?: string;
 }
 
-/** Step execution status from GET /v1/chat-sessions (per-session). */
+/** Step status from journey hydration (draft + journey_step_execution). */
 export interface JourneyStepStatusFromApi {
   step_uuid: string;
   step_id: string;
-  step_index: number;
-  step_name: string;
+  step_index: number | null;
+  step_name: string | null;
   status: string;
+  execution_started_at?: string | null;
+  execution_ended_at?: string | null;
+  updated_at?: string | null;
+  time_elapsed?: number | null;
 }
 
 export interface CollabStepAccessFromApi {
@@ -4266,9 +4270,13 @@ export function useGetJourneyDetails() {
   };
 }
 
-export interface JourneyExecutionTimingResponse {
-  journey_id: string;
+export interface JourneyDetailResponse {
+  journey_id?: string;
   status?: string | null;
+  journey_status?: string | null;
+  journey_source_type?: string | null;
+  journey_repo_config?: Record<string, unknown> | null;
+  journey_step_statuses?: JourneyStepStatusFromApi[];
   execution_source?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
@@ -4287,43 +4295,101 @@ export interface JourneyExecutionTimingResponse {
   [key: string]: unknown;
 }
 
+/** @deprecated Use JourneyDetailResponse */
+export type JourneyExecutionTimingResponse = JourneyDetailResponse;
+
+const journeyByIdCache = new Map<string, JourneyDetailResponse>();
+const journeyByIdInflight = new Map<string, Promise<JourneyDetailResponse>>();
+
+export function clearJourneyByIdCache(journeyId?: string): void {
+  if (journeyId) {
+    journeyByIdCache.delete(journeyId.trim());
+    journeyByIdInflight.delete(journeyId.trim());
+    return;
+  }
+  journeyByIdCache.clear();
+  journeyByIdInflight.clear();
+}
+
 /**
- * Fetch journey-level execution timing from GET /v1/journeys/{journey_id}.
- * Used by JourneyElapsedTimer for live/completed duration rendering.
+ * Fetch journey metadata and hydration fields from GET /v1/journeys/{journey_id}.
+ * Responses are cached per journey id so resume + canvas timing share one request.
  */
+export async function getJourneyById(
+  journeyId: string,
+  options?: { force?: boolean },
+): Promise<JourneyDetailResponse> {
+  const normalizedId = journeyId.trim();
+  if (!normalizedId) {
+    throw new Error("journeyId is required");
+  }
+
+  if (!options?.force) {
+    const cached = journeyByIdCache.get(normalizedId);
+    if (cached) {
+      return cached;
+    }
+    const inflight = journeyByIdInflight.get(normalizedId);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const token = getAccessToken();
+
+  const fetchPromise = (async () => {
+    const response = await authFetch(
+      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(normalizedId)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data = (await response.json()) as JourneyDetailResponse;
+    journeyByIdCache.set(normalizedId, data);
+    return data;
+  })();
+
+  if (!options?.force) {
+    journeyByIdInflight.set(normalizedId, fetchPromise);
+  }
+
+  try {
+    return await fetchPromise;
+  } finally {
+    if (!options?.force) {
+      journeyByIdInflight.delete(normalizedId);
+    }
+  }
+}
+
 export function useGetJourneyExecutionTiming() {
   const { user } = useAuth();
 
   return useCallback(
-    async (journeyId: string): Promise<JourneyExecutionTimingResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
+    async (
+      journeyId: string,
+      options?: { force?: boolean },
+    ): Promise<JourneyDetailResponse> => {
+      if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
-
-      const response = await authFetch(
-        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      return (await response.json()) as JourneyExecutionTimingResponse;
+      return getJourneyById(journeyId, options);
     },
     [user],
   );

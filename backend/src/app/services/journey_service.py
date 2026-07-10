@@ -26,7 +26,11 @@ from app.helpers.authorization_helpers import (
     get_project_id_linked_to_journey,
     is_user_in_project_team,
 )
-from app.helpers.journey_helpers import append_or_create_draft
+from app.helpers.journey_helpers import (
+    append_or_create_draft,
+    collect_journey_hydration_for_journey,
+    fetch_step_execution_for_journey,
+)
 from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
 from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
@@ -112,31 +116,31 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
         allow_running=True,
     )
 
+    def _enrich_step_timing_fields(step_data: dict) -> None:
+        step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
+        step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+        step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
+        step_data["time_elapsed"] = _compute_time_elapsed(
+            step_data.get("execution_started_at"),
+            step_data.get("execution_ended_at"),
+            allow_running=_is_running_step_status(step_data.get("status")),
+        )
+
     step_execution = journey_payload.get("step_execution")
     if isinstance(step_execution, dict):
         for step_data in step_execution.values():
-            if not isinstance(step_data, dict):
-                continue
-            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
-            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
-            step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
-            step_data["time_elapsed"] = _compute_time_elapsed(
-                step_data.get("execution_started_at"),
-                step_data.get("execution_ended_at"),
-                allow_running=_is_running_step_status(step_data.get("status")),
-            )
+            if isinstance(step_data, dict):
+                _enrich_step_timing_fields(step_data)
     elif isinstance(step_execution, list):
         for step_data in step_execution:
-            if not isinstance(step_data, dict):
-                continue
-            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
-            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
-            step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
-            step_data["time_elapsed"] = _compute_time_elapsed(
-                step_data.get("execution_started_at"),
-                step_data.get("execution_ended_at"),
-                allow_running=_is_running_step_status(step_data.get("status")),
-            )
+            if isinstance(step_data, dict):
+                _enrich_step_timing_fields(step_data)
+
+    journey_step_statuses = journey_payload.get("journey_step_statuses")
+    if isinstance(journey_step_statuses, list):
+        for step_data in journey_step_statuses:
+            if isinstance(step_data, dict):
+                _enrich_step_timing_fields(step_data)
 
     return journey_payload
 
@@ -470,7 +474,9 @@ def get_journey_for_user(
         user_id: User identifier from auth context
 
     Returns:
-        Journey entity as dict
+        Journey entity as dict, including chat-hydration fields:
+        journey_status, journey_source_type, journey_repo_config,
+        and journey_step_statuses derived from the latest draft.
 
     Raises:
         NotFoundError: If journey does not exist or requester has no access
@@ -528,29 +534,16 @@ def get_journey_for_user(
             if journey_out.get("created_at") is not None:
                 journey_out["execution_started_at"] = journey_out.get("created_at")
 
-            step_exec_stmt = (
-                select(JourneyStepExecution)
-                .where(JourneyStepExecution.journey_id == journey_uuid)
-                .order_by(desc(JourneyStepExecution.updated_at))
-            )
-            step_exec_rows = session.exec(step_exec_stmt).all()
-
-            step_execution: list[dict[str, Any]] = []
-            seen_step_ids: set[str] = set()
-            for row in step_exec_rows:
-                step_id = str(getattr(row, "step_id", "") or "").strip()
-                if not step_id or step_id in seen_step_ids:
-                    continue
-                seen_step_ids.add(step_id)
-                step_execution.append({
-                    "step_id": step_id,
-                    "status": getattr(row, "status", None),
-                    "execution_started_at": getattr(row, "execution_started_at", None),
-                    "execution_ended_at": getattr(row, "execution_ended_at", None),
-                    "updated_at": getattr(row, "updated_at", None),
-                })
-
+            step_execution = fetch_step_execution_for_journey(session, journey_uuid)
             journey_out["step_execution"] = step_execution
+            journey_out.update(
+                collect_journey_hydration_for_journey(
+                    session,
+                    journey_uuid,
+                    journey=journey,
+                    step_execution=step_execution,
+                )
+            )
             return _attach_execution_time_elapsed(journey_out)
 
     except NotFoundError:

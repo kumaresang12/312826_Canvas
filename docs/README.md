@@ -40,6 +40,12 @@ See `stories/README.md` for the story template.
 For Help & Support manual bucket setup and population steps, see:
 `technical/HELP_SUPPORT_STORAGE_SETUP.md`
 
+For playground tabs architecture, branch comparison, and shell integration plan, see:
+`technical/PLAYGROUND-TABS-INTEGRATION-FINDINGS.md`
+
+For playground tabs runtime E2E flow (legacy Canvas docTabs), see:
+`playground-tabs-e2e-flow.md` (or plain-text `playground-tabs-e2e-flow.txt`)
+
 ## 🔗 Linking Convention
 
 - **Epic ID Format**: `EPIC-XXX` (e.g., EPIC-001)

@@ -9,12 +9,18 @@ import { Toast } from '@reinvention-ai/canvas-core';
 import { useLocation } from "react-router-dom";
 
 import {
+  getJourneyById,
   useCreateChatSession,
   useDeleteChatSession,
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
 import { useAuth } from "../auth/hooks/useAuth";
+import {
+  journeyIdFromLocationState,
+  isCanvasOnlyPlayground,
+  type SessionLocationState,
+} from "../hooks/sessionRouteParams";
 import {
   isJourneyEventPayload,
   normalizeToJourneyEventPayload,
@@ -289,6 +295,7 @@ function useEmitStrategyFlowFromChat(
 interface AppShellInnerProps {
   currentChatID?: string;
   activeChatIDs?: string[];
+  chatPanel?: boolean;
   onCurrentChatCreated?: (
     chatId: string,
     initiator: "new-tab" | "home" | "journey-page",
@@ -300,11 +307,22 @@ interface AppShellInnerProps {
 const AppShellInner: React.FC<AppShellInnerProps> = ({
   currentChatID,
   activeChatIDs,
+  chatPanel = true,
   onCurrentChatCreated,
   onChatTabClosed,
   onActiveChatSelected,
 }) => {
   const location = useLocation();
+  const locationState = location.state as SessionLocationState | null;
+  const isCanvasOnlyMode = isCanvasOnlyPlayground(locationState);
+  const showChatPanel = !isCanvasOnlyMode;
+  const navigationJourneyId = useMemo(
+    () => journeyIdFromLocationState(locationState),
+    [locationState],
+  );
+  const [canvasOnlyJourneyStatus, setCanvasOnlyJourneyStatus] = useState<
+    string | undefined
+  >();
   const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
@@ -337,9 +355,23 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const inviteResponseToast = useNotificationStore((s) => s.inviteResponseToast);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
   /** Chat panel minimized via header close; does not hide sidebar (unlike canvas fullscreen). */
-  const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
+  const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(
+    () => !showChatPanel,
+  );
   /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
-  const [isJourneyTabActive, setIsJourneyTabActive] = useState(false);
+  const [isJourneyTabActive, setIsJourneyTabActive] = useState(
+    () => isCanvasOnlyMode,
+  );
+
+  useEffect(() => {
+    if (!showChatPanel) {
+      setIsChatPanelCollapsed(true);
+      setIsJourneyTabActive(true);
+      return;
+    }
+    setIsChatPanelCollapsed(false);
+  }, [showChatPanel]);
+
   const [isAgentCreationTabActive, setIsAgentCreationTabActive] =
     useState(false);
   const mainContentRef = useRef<HTMLDivElement>(null);
@@ -535,7 +567,32 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       window.removeEventListener("canvas-chat-session-deleted", handler);
   }, []);
 
+  useEffect(() => {
+    if (!isCanvasOnlyMode || !navigationJourneyId) return;
+
+    let cancelled = false;
+    void getJourneyById(navigationJourneyId)
+      .then((journey) => {
+        if (cancelled) return;
+        const status = journey.journey_status ?? journey.status ?? undefined;
+        setCanvasOnlyJourneyStatus(status ?? undefined);
+        useCanvasSessionStore.getState().setJourneyId(navigationJourneyId);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCanvasOnlyJourneyStatus(undefined);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isCanvasOnlyMode, navigationJourneyId]);
+
   const workerChatIds = useMemo(() => {
+    if (!showChatPanel) {
+      return [];
+    }
     const next = new Set<string>();
     knownChatIds.forEach((id) => {
       // Draft tab has no real session — never mount a worker for it.
@@ -543,7 +600,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     });
     if (currentChatIDState && currentChatIDState !== DRAFT_TAB_ID) next.add(currentChatIDState);
     return Array.from(next);
-  }, [knownChatIds, currentChatIDState]);
+  }, [knownChatIds, currentChatIDState, showChatPanel]);
 
   const handleSessionWorkerUpdate = useCallback(
     (
@@ -1398,6 +1455,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   });
 
   const rightPanelWrapperWidth =
+    showChatPanel &&
     !isCanvasFullscreen &&
     !isChatPanelCollapsed &&
     !isDocViewerTabActive &&
@@ -1464,17 +1522,50 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 error={error}
                 onRetry={retry}
                 onFullscreenToggle={handleFullscreenToggle}
-                canvasState={canvasHasResolvedActiveSession ? session?.canvasState : null}
-                sessionTitle={canvasHasResolvedActiveSession ? session?.title ?? undefined : undefined}
-                sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
-                sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
-                activeChatSessionId={canvasActiveChatSessionId}
+                canvasState={
+                  isCanvasOnlyMode
+                    ? null
+                    : canvasHasResolvedActiveSession
+                      ? session?.canvasState
+                      : null
+                }
+                sessionTitle={
+                  isCanvasOnlyMode
+                    ? undefined
+                    : canvasHasResolvedActiveSession
+                      ? session?.title ?? undefined
+                      : undefined
+                }
+                sessionJourneyId={
+                  isCanvasOnlyMode
+                    ? navigationJourneyId
+                    : canvasHasResolvedActiveSession
+                      ? session?.journeyId
+                      : undefined
+                }
+                sessionProjectId={
+                  isCanvasOnlyMode
+                    ? undefined
+                    : canvasHasResolvedActiveSession
+                      ? session?.projectId
+                      : undefined
+                }
+                activeChatSessionId={
+                  isCanvasOnlyMode ? undefined : canvasActiveChatSessionId
+                }
                 allChatSessionIds={activeChatIDs}
                 onRequestNewChatTabStart={handleStartNewChatTab}
                 onRequestNewChatTab={handleCreateNewChatTab}
                 onSelectChatTab={handleSelectChatTab}
                 onCloseChatTab={handleCloseChatTab}
-                journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
+                journeyStatus={
+                  isCanvasOnlyMode
+                    ? canvasOnlyJourneyStatus
+                    : canvasHasResolvedActiveSession
+                      ? session?.journeyStatus
+                      : undefined
+                }
+                canvasOnlyMode={isCanvasOnlyMode}
                 onActiveTabChange={handleActiveTabChange}
               />
             </div>
@@ -1530,7 +1621,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             aria-hidden={!isExpanded}
           />
         </div>
-        {isChatPanelCollapsed && !isCanvasFullscreen && isJourneyTabActive && (
+        {showChatPanel &&
+          isChatPanelCollapsed &&
+          !isCanvasFullscreen &&
+          isJourneyTabActive && (
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />
         )}
       </CustomMessageProvider>
@@ -1550,6 +1644,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 interface AppShellProps {
   currentChatID?: string;
   activeChatIDs?: string[];
+  chatPanel?: boolean;
   onCurrentChatCreated?: (
     chatId: string,
     initiator: "new-tab" | "home" | "journey-page",
@@ -1565,6 +1660,7 @@ interface AppShellProps {
 const AppShell: React.FC<AppShellProps> = ({
   currentChatID,
   activeChatIDs,
+  chatPanel = true,
   onCurrentChatCreated,
   onChatTabClosed,
   onActiveChatSelected,
@@ -1575,6 +1671,7 @@ const AppShell: React.FC<AppShellProps> = ({
         <AppShellInner
           currentChatID={currentChatID}
           activeChatIDs={activeChatIDs}
+          chatPanel={chatPanel}
           onCurrentChatCreated={onCurrentChatCreated}
           onChatTabClosed={onChatTabClosed}
           onActiveChatSelected={onActiveChatSelected}

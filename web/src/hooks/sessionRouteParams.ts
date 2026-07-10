@@ -7,10 +7,23 @@ export interface SessionLocationState {
   chatInitiator?: 'home' | 'new-tab' | 'journey-page';
   projectId?: string;
   project_id?: string | null;
+  projectName?: string;
   /** Single journey ID passed directly by callers that already know the journey at navigation time. */
   journeyId?: string;
   journey_ids?: string[] | string;
   isViewTask?: boolean;
+  /** When false, playground renders canvas only — no chat-session or history APIs. */
+  chatPanel?: boolean;
+  askMode?: boolean;
+  model?: string;
+  conversationTitle?: string;
+  chatType?: string;
+  openDashboard?: boolean;
+  openAmsRemediateChat?: boolean;
+  amsChatSessionId?: string;
+  openAgentCreation?: boolean;
+  /** Canonical per-tab metadata; legacy flags remain for Phase 2 migration. */
+  playgroundTab?: import('../playground/playgroundTabTypes').PlaygroundTabMetadata;
 }
 
 /** First journey id from router location state (worklist, notifications, etc.). */
@@ -32,6 +45,35 @@ export function journeyIdFromLocationState(
     return ids.trim();
   }
   return undefined;
+}
+
+/** Playground canvas-only entry (e.g. Prompt Library temp); skips chat-session APIs. */
+export function isCanvasOnlyPlayground(
+  locationState: SessionLocationState | null | undefined,
+): boolean {
+  return locationState?.chatPanel === false;
+}
+
+export function isChatPanelEnabled(
+  locationState: SessionLocationState | null | undefined,
+): boolean {
+  return !isCanvasOnlyPlayground(locationState);
+}
+
+/** Sidebar and other full-chat playground entries should set this explicitly. */
+export function withChatPanelEnabled<T extends SessionLocationState>(
+  state?: T | null,
+): T & { chatPanel: true } {
+  return { ...(state ?? ({} as T)), chatPanel: true };
+}
+
+/** Drop route-level journeyId so chat-tab navigation uses session journey_ids instead. */
+export function withoutRouteJourneyId(
+  state: SessionLocationState | Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  if (!state || typeof state !== 'object') return {};
+  const { journeyId: _journeyId, ...rest } = state as Record<string, unknown>;
+  return rest;
 }
 
 export interface SessionRouteParams {

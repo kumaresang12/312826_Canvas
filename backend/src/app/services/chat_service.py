@@ -44,6 +44,8 @@ from app.helpers.conversation_helpers import (
 from app.helpers.ih_debug_logger import IHDebugLogger
 from app.helpers.journey_helpers import (
     append_or_create_draft,
+    collect_journey_hydration_for_journey,
+    coerce_flow_dict,
     patch_draft_top_level_fields,
     persist_flow_json_and_emit_event,
 )
@@ -596,68 +598,6 @@ def _extract_numeric_step_index(step_identifier: str | int | None) -> int | None
     return None
 
 
-def _coerce_flow_dict(flow: dict | str | None) -> dict:
-    if isinstance(flow, dict):
-        return flow
-    if isinstance(flow, str):
-        try:
-            parsed = json.loads(flow)
-            if isinstance(parsed, dict):
-                return parsed
-        except Exception:
-            return {"steps": []}
-    return {"steps": []}
-
-
-def _extract_step_statuses_from_flow(flow: dict | str | None) -> list[dict]:
-    flow_obj = _coerce_flow_dict(flow)
-    steps = flow_obj.get("steps") or []
-    execution = flow_obj.get("execution") or {}
-    step_states = execution.get("stepStates") if isinstance(execution, dict) else {}
-    if not isinstance(step_states, dict):
-        step_states = {}
-
-    def _status_from_step_states(step_uuid: str | None, step_index: int | None) -> str:
-        if step_uuid and step_uuid in step_states and isinstance(step_states.get(step_uuid), dict):
-            return str(step_states.get(step_uuid, {}).get("status") or "")
-
-        if step_index is not None:
-            for state_val in step_states.values():
-                if not isinstance(state_val, dict):
-                    continue
-                state_index = state_val.get("stepIndex")
-                try:
-                    if state_index is not None and int(state_index) == int(step_index):
-                        return str(state_val.get("status") or "")
-                except Exception:
-                    continue
-
-        return ""
-
-    out: list[dict] = []
-    for step in steps:
-        if not isinstance(step, dict):
-            continue
-        step_uuid = str(step.get("id")) if step.get("id") is not None else None
-        step_index = step.get("stepIndex") if step.get("stepIndex") is not None else step.get("order")
-        status = str(step.get("status") or "").strip()
-        # Treat "pending" as effectively empty so authoritative stepStates can override it.
-        if not status or status.lower() == "pending":
-            status_from_states = str(_status_from_step_states(step_uuid, step_index) or "").strip()
-            if status_from_states:
-                status = status_from_states
-        out.append(
-            {
-                "step_uuid": step_uuid,
-                "step_id": step.get("step_id") or step.get("Step No."),
-                "step_index": step_index,
-                "step_name": step.get("stepName") or step.get("Step Name") or step.get("title"),
-                "status": status,
-            }
-        )
-    return out
-
-
 def _resolve_latest_journey_id_for_chat(
     session: Session,
     chat_id: UUID,
@@ -719,35 +659,11 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
     if latest_journey_id:
         try:
             journey_uuid = UUID(latest_journey_id)
-            journey = session.exec(select(Journey).where(Journey.journey_id == journey_uuid)).first()
-            if journey:
-                journey_status = getattr(journey, "status", None)
-                journey_source_type = getattr(journey, "source_type", None)
-                journey_repo_config = getattr(journey, "repo_config", None)
-
-            draft_stmt = (
-                select(JourneyDraft)
-                .where(JourneyDraft.journey_id == journey_uuid)
-                .order_by(desc(JourneyDraft.updated_at))
-            )
-            latest_draft = session.exec(draft_stmt).first()
-            if latest_draft:
-                step_statuses = _extract_step_statuses_from_flow(latest_draft.flow_json)
-
-            
-            # If IH reported execution_failed but some steps already completed,
-            # surface a more accurate "partially_executed" status to the frontend.
-            if journey_status == JOURNEY_STATUS_EXECUTION_FAILED and step_statuses:
-                has_completed = any(
-                    str(s.get("status") or "").strip() == "completed"
-                    for s in step_statuses
-                )
-                all_terminal = all(
-                    str(s.get("status") or "").strip() in {"completed", "failed"}
-                    for s in step_statuses
-                )
-                if has_completed and not all_terminal:
-                    journey_status = JOURNEY_STATUS_PARTIALLY_EXECUTED
+            hydration = collect_journey_hydration_for_journey(session, journey_uuid)
+            journey_status = hydration["journey_status"]
+            journey_source_type = hydration["journey_source_type"]
+            journey_repo_config = hydration["journey_repo_config"]
+            step_statuses = hydration["journey_step_statuses"]
         except Exception:
             logger.debug("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
 
@@ -852,7 +768,7 @@ def update_journey_step_status(
                 logger.info("No draft found for journey %s while setting step status", target_journey_id)
                 return target_journey_id, None, None
 
-            flow = _coerce_flow_dict(draft.flow_json)
+            flow = coerce_flow_dict(draft.flow_json)
             steps = list(flow.get("steps") or [])
 
             normalized_step_identifier = str(step_identifier).strip() if step_identifier is not None else ""

@@ -53,7 +53,10 @@ import {
   runResumeSession,
   type SessionInitResumeContext,
 } from "./sessionInitResume";
-import { journeyIdFromLocationState } from "./sessionRouteParams";
+import {
+  isChatPanelEnabled,
+  journeyIdFromLocationState,
+} from "./sessionRouteParams";
 import {
   type SessionSSECompleteContext,
   type SessionStreamingContext,
@@ -348,7 +351,9 @@ export const useSession = (
     askMode?: boolean | null;
     isReadOnly?: boolean;
     templateId?: string;
+    chatPanel?: boolean;
   } | null;
+  const chatPanelEnabled = isChatPanelEnabled(locationState);
   const journeyId =
     params.journeyId ||
     searchParams.get("journeyId") ||
@@ -3348,7 +3353,7 @@ export const useSession = (
       pendingTextStreamCompleteCallbackRef.current = null;
     }
 
-    if (sessionId) {
+    if (sessionId && chatPanelEnabled) {
       // Background workers should not replay history when another tab navigates
       // (e.g. "+" new tab) — that re-dispatches journey_created into the canvas.
       if (locationChanged && !isPrimarySession) {
@@ -3365,8 +3370,10 @@ export const useSession = (
       // - Refresh or sidebar: history returns messages, we show them; initial message effect does not resend (guard).
       // - New chat from home: history returns empty, we set empty session, then initial message effect sends once.
       resumeSessionRef.current(sessionId);
-    } else if (journeyId || projectId) {
+    } else if (chatPanelEnabled && (journeyId || projectId)) {
       initializeSessionRef.current();
+    } else if (!chatPanelEnabled) {
+      setStatus("idle");
     } else {
       setStatus("idle");
       if (isPrimarySession) {
@@ -3392,6 +3399,7 @@ export const useSession = (
     initialFiles?.length ?? 0,
     locationKey,
     cancelRequest,
+    chatPanelEnabled,
   ]);
 
   // Handler for metadata form submission

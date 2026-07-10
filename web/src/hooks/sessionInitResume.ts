@@ -4,6 +4,7 @@ import type {
   ChatSessionHistoryMessage,
   ChatSessionResponse,
 } from "../api/session-api";
+import { getJourneyById } from "../api/session-api";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
@@ -19,7 +20,11 @@ import {
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
-import { journeyIdFromLocationState } from "./sessionRouteParams";
+import {
+  isChatPanelEnabled,
+  journeyIdFromLocationState,
+} from "./sessionRouteParams";
+import type { MessagePart, SessionData, SessionStatus } from "./sessionTypes";
 
 function historyRawMessagesHaveJourneyCreated(
   rawMessages: Array<{ system_event?: unknown }>,
@@ -35,7 +40,6 @@ function historyRawMessagesHaveJourneyCreated(
     );
   });
 }
-import type { MessagePart, SessionData, SessionStatus } from "./sessionTypes";
 
 export interface SessionInitResumeContext {
   cancelRequest: () => void;
@@ -174,6 +178,11 @@ export async function runResumeSession(
     isOnline,
     onSessionExpired,
   } = params;
+
+  if (!isChatPanelEnabled(locationState)) {
+    return;
+  }
+
   const {
     cancelRequest,
     setStatus,
@@ -281,6 +290,26 @@ export async function runResumeSession(
         ? undefined
         : sessionResponse?.journey_ids?.[0]) ??
       undefined;
+
+    let journeyStatus: string | undefined;
+    let journeyStepStatuses: NonNullable<
+      Awaited<ReturnType<typeof getJourneyById>>["journey_step_statuses"]
+    > = [];
+
+    if (resolvedJourneyId) {
+      try {
+        const journey = await getJourneyById(resolvedJourneyId);
+        if (controller.signal.aborted) return;
+        journeyStatus =
+          journey.journey_status ?? journey.status ?? undefined;
+        journeyStepStatuses = Array.isArray(journey.journey_step_statuses)
+          ? journey.journey_step_statuses
+          : [];
+      } catch {
+        // Journey hydration is optional; chat session can still resume without it.
+      }
+    }
+
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
@@ -291,7 +320,7 @@ export async function runResumeSession(
         ? sessionResponse.collaboration
         : null,
       title: sessionResponse?.title ?? null,
-      journeyStatus: sessionResponse?.journey_status,
+      journeyStatus,
       messages,
       canvasState: currentSession?.canvasState || null,
       metadata: historyAgentValue
@@ -311,18 +340,25 @@ export async function runResumeSession(
       projectId: resumedSession.projectId ?? null,
       chatId: resumedSession.sessionId,
       journeyId: resumedSession.journeyId ?? null,
-      journeyIds:
-        sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
+      journeyIds: (() => {
+        if (sessionResponse?.journey_ids) {
+          return sessionResponse.journey_ids;
+        }
+        const fromState = locationState?.journey_ids;
+        if (Array.isArray(fromState)) return fromState;
+        if (typeof fromState === "string" && fromState.trim()) {
+          return [fromState.trim()];
+        }
+        return [];
+      })(),
     });
 
-    // Seed step execution status so the journey diagram shows completed/in-progress badges when opening a recent session. Reset first so we don't show another session's badges when this session has no journey_step_statuses.
-    const stepStatuses = sessionResponse?.journey_step_statuses;
     const mappedStepStatuses =
-      Array.isArray(stepStatuses) && stepStatuses.length > 0
-        ? stepStatuses.map((s) => ({
-            step_index: s.step_index,
-            status: s.status,
-            step_uuid: s.step_uuid,
+      journeyStepStatuses.length > 0
+        ? journeyStepStatuses.map((step) => ({
+            step_index: step.step_index,
+            status: step.status,
+            step_uuid: step.step_uuid,
           }))
         : null;
     if (mappedStepStatuses) {
@@ -333,14 +369,12 @@ export async function runResumeSession(
       useStepProgressStore.getState().resetProgress(sessionIdParam);
     }
 
-    // If the journey was started but never completed, mark it as interrupted so
-    // the Resume banner appears in PreviewMarkdown on page reload.
-    const journeyStatus = sessionResponse?.journey_status;
     const isInterrupted =
-      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed' || journeyStatus === 'execution_paused';
+      journeyStatus === "execution_started" ||
+      journeyStatus === "partially_executed" ||
+      journeyStatus === "execution_paused";
     useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
 
-    // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
     useTabContentStore
       .getState()
       .setJourneyStepStatuses(sessionIdParam, mappedStepStatuses);

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 
-/** Input shape for seeding progress from chat session API (journey_step_statuses). */
+/** Input shape for seeding progress from journey API (journey_step_statuses). */
 export interface JourneyStepStatusForProgress {
   step_index: number;
   status: string;
@@ -29,7 +29,7 @@ export interface StepProgressStore {
   /** Reset progress and optionally set new session ID */
   resetProgress: (sessionId?: string | null) => void;
   /**
-   * Seed step progress from session API journey_step_statuses (e.g. when opening a recent chat).
+   * Seed step progress from GET /v1/journeys/{id} journey_step_statuses.
    * Maps step_index to step-N keys; sets completedSteps and currentStartedStepKey.
    */
   setProgressFromJourneyStepStatuses: (
