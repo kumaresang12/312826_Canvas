@@ -1337,7 +1337,8 @@ async def api_draft_for_journey_template(
             chat_id=request.chat_id,
             project_id=None,
             tenant_id=tenant_id,
-            user_id=user_id
+            user_id=user_id,
+            model=request.model if request.model is not None else None,
         )
         
         return StreamingResponse(stream, media_type="text/event-stream")
@@ -1693,8 +1694,6 @@ async def stream_execute_steps(
         payload["conversation_summary"] = conversation_summary_str
     if model:
         payload["model"] = model
-
-    print("Payload for execute >>>", payload)
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"

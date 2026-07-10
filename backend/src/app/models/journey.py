@@ -135,6 +135,7 @@ class JourneyTemplateRequest(BaseModel):
 class JourneyTemplateDraftRequest(BaseModel):
     template_id: UUID
     chat_id: UUID
+    model: str | None = None
 
 
 class PromptTemplateSeedResponse(BaseModel):
