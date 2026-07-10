@@ -5,9 +5,10 @@
 # CodeArtifact (see construct-ui/.npmrc); the legacy web/ source is still resolved at Vite
 # build time via path aliases, so web/ must be present in the build context.
 #
-# ⚠️ CI: the `pnpm install` below needs CodeArtifact auth for @riai/canvas-*. The build must
-# run `aws codeartifact login`/inject a token (e.g. a Docker build secret) before install —
-# wire this in the reusable build workflow (312826_ci-cd). Without it, @riai/* fetch 401s.
+# CodeArtifact auth for @riai/canvas-*: the reusable build workflow (pnpm-build-publish.yml)
+# runs `aws codeartifact login` and passes the resulting ~/.npmrc to this build as a Docker
+# secret (`secret-files: npmrc`). The dependencies stage mounts it (--mount=type=secret,id=npmrc)
+# and appends the auth token to .npmrc so the install can fetch @riai/* from CodeArtifact.
 # ═══════════════════════════════════════════════════════════════════════════
 
 FROM node:22-alpine AS base
@@ -32,7 +33,12 @@ COPY web/library/package.json ./web/library/
 COPY construct-ui/.npmrc construct-ui/package.json ./construct-ui/
 COPY construct-ui/packages/legacy/package.json ./construct-ui/packages/legacy/
 
-RUN pnpm install --frozen-lockfile
+# Mount the CI-provided CodeArtifact npmrc secret and append its auth token to the workspace
+# .npmrc so @riai/canvas-* resolve from CodeArtifact. The `if` guard makes the secret optional,
+# so a plain local `docker build` (no secret) still works for public deps.
+RUN --mount=type=secret,id=npmrc \
+    if [ -f /run/secrets/npmrc ]; then cat /run/secrets/npmrc >> .npmrc; fi && \
+    pnpm install --frozen-lockfile
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Build stage
