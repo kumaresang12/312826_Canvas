@@ -5934,57 +5934,6 @@ export function useCancelTemplateReview() {
   );
 }
 
-export interface DisableJourneyTemplateRequest {
-  reason: string;
-}
-
-export async function disableJourneyTemplate(
-  templateId: string,
-  payload: DisableJourneyTemplateRequest,
-): Promise<ApproveJourneyTemplateResponse> {
-  const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/disable`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-    },
-  );
-
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
-      detail?: unknown;
-    } | null;
-    const message =
-      typeof body?.detail === "string"
-        ? body.detail
-        : `Failed to disable template (HTTP ${response.status})`;
-    throw new Error(message);
-  }
-
-  return response.json() as Promise<ApproveJourneyTemplateResponse>;
-}
-
-export function useDisableJourneyTemplate() {
-  const { user } = useAuth();
-
-  return useCallback(
-    async (
-      templateId: string,
-      payload: DisableJourneyTemplateRequest,
-    ): Promise<ApproveJourneyTemplateResponse> => {
-      if (!user) {
-        // BFF auth: backend validates cookie-backed session.
-      }
-      return disableJourneyTemplate(templateId, payload);
-    },
-    [user],
-  );
-}
-
 export interface PublishTemplateForReviewRequest {
   approver_id?: string;
   approver_name?: string;

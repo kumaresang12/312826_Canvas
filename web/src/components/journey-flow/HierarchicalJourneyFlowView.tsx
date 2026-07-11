@@ -226,7 +226,7 @@ interface HierarchicalJourneyFlowViewProps {
   isReadOnly?: boolean;
   isCollabChat?: boolean;
   /** True when viewing a template in pending-approval state — hides edit/run/save toolbar buttons */
-  isTemplatePreview?: boolean;
+  isTemplatePreview: boolean;
   journeyRunStarted?: boolean;
   /** When 'canvas-overlay', deliverables render in Canvas overlay — not in this tab. */
   deliverablesHost?: "none" | "journey-tab" | "canvas-overlay";
@@ -3449,7 +3449,9 @@ interface PublishTemplateDialogProps {
   readOnly?: boolean;
   readOnlyData?: TemplateContext;
   duplicateTemplateError?: { id: string; name: string } | null;
-  emDuplicateCheck?: import("../../api/session-api").TemplateDuplicateCheckResult | null;
+  emDuplicateCheck?:
+    | import("../../api/session-api").TemplateDuplicateCheckResult
+    | null;
   isCheckingDuplicate?: boolean;
   onClose: () => void;
   onChange: (next: Partial<PublishTemplateFormState>) => void;
@@ -3569,59 +3571,82 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    
+
     // Fetch business context options from API
     const fetchBusinessContextOptions = async () => {
       try {
         setIsLoadingOptions(true);
-        console.log("[BusinessContext] Fetching options from:", `${API_BASE_URL}/v1/journeys/template/business-context/all`);
-        
-        const response = await authFetch(`${API_BASE_URL}/v1/journeys/template/business-context/all`);
-        
+        console.log(
+          "[BusinessContext] Fetching options from:",
+          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+        );
+
+        const response = await authFetch(
+          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+        );
+
         console.log("[BusinessContext] Response status:", response.status);
-        
+
         if (response.ok) {
           const data = await response.json();
           console.log("[BusinessContext] Received data:", data);
-          
-          const optionsMap: Record<PublishTemplateMultiSelectField, string[]> = {
-            ticket_type: [],
-            tower: [],
-            sub_type: [],
-            tech_cluster: [],
-            compliance: [],
-            environment: [],
-            support_tier: [],
-            criticality: [],
-            geography: [],
-            autonomy_gate: [],
-          };
-          
+
+          const optionsMap: Record<PublishTemplateMultiSelectField, string[]> =
+            {
+              ticket_type: [],
+              tower: [],
+              sub_type: [],
+              tech_cluster: [],
+              compliance: [],
+              environment: [],
+              support_tier: [],
+              criticality: [],
+              geography: [],
+              autonomy_gate: [],
+            };
+
           // Map the API response to our options structure
           if (Array.isArray(data)) {
             data.forEach((item: { tag: string; values: string[] }) => {
-              console.log("[BusinessContext] Processing item:", item.tag, "values count:", item.values?.length);
+              console.log(
+                "[BusinessContext] Processing item:",
+                item.tag,
+                "values count:",
+                item.values?.length,
+              );
               if (item.tag in optionsMap) {
-                optionsMap[item.tag as PublishTemplateMultiSelectField] = item.values || [];
+                optionsMap[item.tag as PublishTemplateMultiSelectField] =
+                  item.values || [];
               }
             });
           }
-          
+
           console.log("[BusinessContext] Final options map:", optionsMap);
           setBusinessContextOptions(optionsMap);
         } else {
           const error = await response.text();
-          console.error("[BusinessContext] API error response:", response.status, error);
+          console.error(
+            "[BusinessContext] API error response:",
+            response.status,
+            error,
+          );
         }
       } catch (error) {
-        console.error("[BusinessContext] Failed to fetch business context options:", error);
+        console.error(
+          "[BusinessContext] Failed to fetch business context options:",
+          error,
+        );
       } finally {
         setIsLoadingOptions(false);
       }
     };
-    
+
     // Only fetch if modal is open and we don't already have data
-    if (isOpen && (!businessContextOptions || Object.values(businessContextOptions).every(arr => arr.length === 0))) {
+    if (
+      isOpen &&
+      (!businessContextOptions ||
+        Object.values(businessContextOptions).every((arr) => arr.length === 0))
+    ) {
       fetchBusinessContextOptions();
     }
   }, [isOpen, businessContextOptions]);
@@ -3631,12 +3656,69 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     const onEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };
-    
+
     if (isOpen) {
       window.addEventListener("keydown", onEscape);
       return () => window.removeEventListener("keydown", onEscape);
     }
   }, [isOpen, onClose]);
+
+  // Fetch business context options from API
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const fetchBusinessContextOptions = async () => {
+      try {
+        setIsLoadingOptions(true);
+        const response = await authFetch(
+          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          {
+            method: "GET",
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch business context options: ${response.status}`,
+          );
+        }
+
+        const data = await response.json();
+        const optionsMap: Record<PublishTemplateMultiSelectField, string[]> = {
+          ticket_type: [],
+          tower: [],
+          sub_type: [],
+          tech_cluster: [],
+          compliance: [],
+          environment: [],
+          support_tier: [],
+          criticality: [],
+          geography: [],
+          autonomy_gate: [],
+        };
+
+        // Map the API response to the options map
+        data.forEach(
+          (item: {
+            tag: PublishTemplateMultiSelectField;
+            values: string[];
+          }) => {
+            if (item.tag in optionsMap) {
+              optionsMap[item.tag] = item.values;
+            }
+          },
+        );
+
+        setBusinessContextOptions(optionsMap);
+      } catch (error) {
+        console.error("Error fetching business context options:", error);
+      } finally {
+        setIsLoadingOptions(false);
+      }
+    };
+
+    fetchBusinessContextOptions();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -4158,15 +4240,23 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           {!duplicateTemplateError && (
             <footer className="flex flex-col border-t border-[var(--color-border-default)] px-6 py-4 gap-2">
               {isCheckingDuplicate && (
-                <p className="text-xs text-[var(--color-text-muted)]">Checking for similar templates...</p>
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Checking for similar templates...
+                </p>
               )}
               {!isCheckingDuplicate && emDuplicateCheck?.duplicate_found && (
-                <div className={`rounded-md px-3 py-2 text-xs ${
-                  duplicateBlocked
-                    ? "bg-red-50 text-red-700 border border-red-200"
-                    : "bg-yellow-50 text-yellow-700 border border-yellow-200"
-                }`}>
-                  ⚠ A similar template already exists: <strong>{emDuplicateCheck.candidates?.[0]?.template_name}</strong>.
+                <div
+                  className={`rounded-md px-3 py-2 text-xs ${
+                    duplicateBlocked
+                      ? "bg-red-50 text-red-700 border border-red-200"
+                      : "bg-yellow-50 text-yellow-700 border border-yellow-200"
+                  }`}
+                >
+                  ⚠ A similar template already exists:{" "}
+                  <strong>
+                    {emDuplicateCheck.candidates?.[0]?.template_name}
+                  </strong>
+                  .
                   {duplicateBlocked
                     ? " Publishing is disabled as this template is too similar."
                     : " if you still want to continue, Please click Publish again."}
@@ -5358,7 +5448,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onOpenPublishedCode,
   templateStatus,
   currTemplateId,
-  isTemplateOpened = "",
+  isTemplateOpened,
 }) => {
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
@@ -5559,7 +5649,9 @@ const HierarchicalJourneyFlowView: React.FC<
     id: string;
     name: string;
   } | null>(null);
-  const [emDuplicateCheck, setEmDuplicateCheck] = useState<import("../../api/session-api").TemplateDuplicateCheckResult | null>(null);
+  const [emDuplicateCheck, setEmDuplicateCheck] = useState<
+    import("../../api/session-api").TemplateDuplicateCheckResult | null
+  >(null);
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
   const [publishedTemplateName, setPublishedTemplateName] = useState("");
   const [publishTemplateStep, setPublishTemplateStep] =
@@ -5738,7 +5830,8 @@ const HierarchicalJourneyFlowView: React.FC<
     if (!emDuplicateCheck) {
       setIsCheckingDuplicate(true);
       try {
-        const { checkTemplateDuplicate } = await import("../../api/session-api");
+        const { checkTemplateDuplicate } =
+          await import("../../api/session-api");
         const dupResult = await checkTemplateDuplicate({
           template: {
             template_name: templateName ?? "",
@@ -5813,7 +5906,9 @@ const HierarchicalJourneyFlowView: React.FC<
       ticket_type: publishTemplateForm.ticket_type.length
         ? publishTemplateForm.ticket_type
         : null,
-      tower: publishTemplateForm.tower.length ? publishTemplateForm.tower : null,
+      tower: publishTemplateForm.tower.length
+        ? publishTemplateForm.tower
+        : null,
       sub_type: publishTemplateForm.sub_type.length
         ? publishTemplateForm.sub_type
         : null,

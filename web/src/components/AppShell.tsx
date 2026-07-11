@@ -334,7 +334,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     {},
   );
   const knownChatIdsRef = useRef<string[]>([]);
-  const currentChatIdRef = useRef<string | undefined>(undefined);
+  const currentChatIdRef = useRef<string | null | undefined>(undefined);
   const closedChatIdsRef = useRef<Set<string>>(new Set());
   const pendingUserChatSelectionRef = useRef<string | null>(null);
   const creatingChatSessionRef = useRef(false);
@@ -2095,7 +2095,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       "template-noedit" &&
                     activeTemplateContext?.templateStatus !== "Published"
                   }
-                  templateName={activeTemplateContext?.templateName}
+                  templateName={activeTemplateContext?.templateName ?? ""}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
                   templateId={activeTemplateContext?.templateId ?? ""}
                   isTemplateOpened={

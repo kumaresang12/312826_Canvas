@@ -137,8 +137,6 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Ask", label: "Ask", value: "Ask" },
 ];
 
-
-
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     value,
@@ -639,6 +637,7 @@ interface ChatPanelProps {
   isReadOnly?: boolean;
   /** Boundary message DB UUID from history load — restores the context-added icon without a second API call. */
   initialBoundaryMessageId?: string | null;
+  isTemplateNoEdit: boolean;
 }
 
 /**
@@ -677,6 +676,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   initialModel,
   isReadOnly = false,
   initialBoundaryMessageId,
+  isTemplateNoEdit,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -724,7 +724,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // cached session whose messages still carry temporary frontend IDs.
   const boundaryUiIdCacheRef = useRef<Record<string, string>>({});
   // Pending boundary DB UUID awaiting UI-ID resolution (messages not yet loaded).
-  const pendingBoundaryIdRef = useRef<{ chatSessionId: string; boundaryId: string } | null>(null);
+  const pendingBoundaryIdRef = useRef<{
+    chatSessionId: string;
+    boundaryId: string;
+  } | null>(null);
   // Always-current snapshot of the messages prop, readable inside async callbacks
   // without adding messages to effect/callback dependency arrays.
   const messagesRef = useRef(messages);
@@ -735,7 +738,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     messageId: string;
     type: "added" | "removed";
   } | null>(null);
-  const contextActionToastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contextActionToastTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const copySuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -758,7 +763,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
   const [isDocExportThinking, setIsDocExportThinking] = useState(false);
   const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
-  const [isJourneyExecutionPaused, setIsJourneyExecutionPaused] = useState(false);
+  const [isJourneyExecutionPaused, setIsJourneyExecutionPaused] =
+    useState(false);
   // Stores the last active executing label so it can be restored on resume.
   const lastExecutingLabelRef = useRef("Executing...");
   const [showVersionHistory, setShowVersionHistory] = useState(false);
@@ -815,9 +821,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const setMetadataFormValues = useTabContentStore(
     (s) => s.setMetadataFormValues,
   );
-  const setBoundaryMessageId = useTabContentStore((s) => s.setBoundaryMessageId);
-  const setBoundaryUiMessageId = useTabContentStore((s) => s.setBoundaryUiMessageId);
-  const getBoundaryUiMessageId = useTabContentStore((s) => s.getBoundaryUiMessageId);
+  const setBoundaryMessageId = useTabContentStore(
+    (s) => s.setBoundaryMessageId,
+  );
+  const setBoundaryUiMessageId = useTabContentStore(
+    (s) => s.setBoundaryUiMessageId,
+  );
+  const getBoundaryUiMessageId = useTabContentStore(
+    (s) => s.getBoundaryUiMessageId,
+  );
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -852,8 +864,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // When initialAgent is resolved from history (explicitly "Ask" or "Agent"), it takes
     // precedence over the in-memory persisted value which may have been defaulted to "Agent"
     // before history finished loading.
-    const resolvedAgent =
-      initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
+    const resolvedAgent = initialAgent?.trim()
+      ? nextAgent
+      : persistedAgent || nextAgent;
     setSelectedAgent(resolvedAgent);
     selectedAgentHydratedChatIdRef.current = chatSessionId;
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
@@ -1063,14 +1076,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const evStatus = d.eventStatus as string | undefined;
 
       // Journey paused — switch spinner label to "Paused..."
-      if (evName === "journey_run_paused" || evStatus === "journey_run_paused") {
+      if (
+        evName === "journey_run_paused" ||
+        evStatus === "journey_run_paused"
+      ) {
         setIsJourneyExecutionPaused(true);
         setThinkingLoaderText("Paused...");
         return;
       }
 
       // Journey resumed — restore the last active executing label
-      if (evName === "journey_run_resumed" || evStatus === "journey_run_resumed") {
+      if (
+        evName === "journey_run_resumed" ||
+        evStatus === "journey_run_resumed"
+      ) {
         setIsJourneyExecutionPaused(false);
         setThinkingLoaderText(lastExecutingLabelRef.current);
         return;
@@ -1078,8 +1097,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       // Journey completed/failed — clear paused state
       if (
-        evName === "journey_run_completed" || evStatus === "journey_run_completed" ||
-        evName === "journey_run_failed"    || evStatus === "journey_run_failed"
+        evName === "journey_run_completed" ||
+        evStatus === "journey_run_completed" ||
+        evName === "journey_run_failed" ||
+        evStatus === "journey_run_failed"
       ) {
         setIsJourneyExecutionPaused(false);
         return;
@@ -1096,7 +1117,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, formatThinkingLoaderLabel, isDocExportThinking, isJourneyExecutionPaused]);
+  }, [
+    chatSessionId,
+    formatThinkingLoaderLabel,
+    isDocExportThinking,
+    isJourneyExecutionPaused,
+  ]);
 
   // Auto-trigger PPT generation when IH signals a completed generate_ppt task.
   // Reuses the manual "Generate PPT" button path (same /v1/tools/invoke call,
@@ -1144,7 +1170,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
           const res = await authFetch(url, { method: "POST" });
           if (!res.ok) {
-            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+            setPptErrorToast({
+              title: "Error",
+              message: "Failed to generate PPT",
+            });
             return;
           }
           const data = (await res.json()) as {
@@ -1158,10 +1187,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           if (presignedUrl && onAppendPPTArtifact) {
             onAppendPPTArtifact(presignedUrl, key);
           } else {
-            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+            setPptErrorToast({
+              title: "Error",
+              message: "Failed to generate PPT",
+            });
           }
         } catch {
-          setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+          setPptErrorToast({
+            title: "Error",
+            message: "Failed to generate PPT",
+          });
         } finally {
           emitAssistantThinkingStop(chatSessionId, { toolName });
           autoPptInFlightRef.current = false;
@@ -1247,7 +1282,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // };
 
   const isCollabChat = tabChatType === "collab-chat";
-  const isChatMessageSendBlocked = isReadOnly || isCollabChat;
+  const isChatMessageSendBlocked =
+    isReadOnly || isCollabChat || isTemplateNoEdit;
   const hasProjectCreated = Boolean(projectId);
   const _hasProjectContextBinding = Boolean(projectId && chatSessionId);
 
@@ -1303,7 +1339,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!boundaryId) return;
       applyBoundaryId(boundaryId);
     });
-  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory, getBoundaryUiMessageId, setBoundaryMessageId, setBoundaryUiMessageId]);
+  }, [
+    chatSessionId,
+    projectId,
+    initialBoundaryMessageId,
+    getChatSessionHistory,
+    getBoundaryUiMessageId,
+    setBoundaryMessageId,
+    setBoundaryUiMessageId,
+  ]);
 
   // Resolve the pending boundary UI-ID once messages have loaded.
   useEffect(() => {
@@ -1321,7 +1365,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   useEffect(() => {
     const handleBoundaryRemoved = (e: Event) => {
-      const detail = (e as CustomEvent<{ chatSessionId: string; projectId: string }>).detail;
+      const detail = (
+        e as CustomEvent<{ chatSessionId: string; projectId: string }>
+      ).detail;
       if (!detail?.chatSessionId) return;
       if (detail.chatSessionId === chatSessionId) {
         setChatContextBoundaryMessageId(null);
@@ -1331,8 +1377,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setBoundaryUiMessageId(detail.chatSessionId, null);
       }
     };
-    window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
-    return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
+    window.addEventListener(
+      "project-context-boundary-removed",
+      handleBoundaryRemoved,
+    );
+    return () =>
+      window.removeEventListener(
+        "project-context-boundary-removed",
+        handleBoundaryRemoved,
+      );
   }, [chatSessionId, setBoundaryMessageId, setBoundaryUiMessageId]);
 
   const resolvePersistedBoundaryMessageId = useCallback(
@@ -1358,7 +1411,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       //    user's intent of "use THIS message as the boundary" — critical for
       //    older messages where content matches multiple rows or where the user
       //    explicitly wants an earlier message even though a newer one exists.
-      const uiAssistantMessages = messages.filter((m) => m.role === "assistant");
+      const uiAssistantMessages = messages.filter(
+        (m) => m.role === "assistant",
+      );
       const clickedIndex = uiAssistantMessages.findIndex(
         (m) => m.id === assistantMsg.id,
       );
@@ -1387,7 +1442,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       //    because assistantMsg.timestamp captures when streaming STARTED while the
       //    DB created_at is set when the message is SAVED (after streaming ends).
       //    This delta causes the second-to-last message to be picked instead.
-      const lastAssistantMessage = assistantHistory[assistantHistory.length - 1];
+      const lastAssistantMessage =
+        assistantHistory[assistantHistory.length - 1];
       return lastAssistantMessage?.message_id ?? null;
     },
     [chatSessionId, getChatSessionHistory, messages],
@@ -1498,7 +1554,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       }
 
       if (paragraphLines.length > 0) {
-        const cleaned = stripProjectIdFragments(paragraphLines.join(" ").trim());
+        const cleaned = stripProjectIdFragments(
+          paragraphLines.join(" ").trim(),
+        );
         return cleaned || undefined;
       }
 
@@ -1546,8 +1604,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const isAskModeSelected = selectedAgent === "Ask";
   const _isAskOriginSession = initialAgent?.trim() === "Ask";
-  const shouldShowProjectContextAction =
-    hasProjectCreated && isAskModeSelected;
+  const shouldShowProjectContextAction = hasProjectCreated && isAskModeSelected;
 
   const handleToggleChatHistoryContext = useCallback(
     async (assistantMsg: ChatMessage) => {
@@ -1572,16 +1629,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             setBoundaryMessageId(chatSessionId, null);
             setBoundaryUiMessageId(chatSessionId, null);
           }
-          window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
-          if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
-          setContextActionToast({ messageId: assistantMsg.id, type: "removed" });
-          contextActionToastTimeoutRef.current = setTimeout(() => setContextActionToast(null), 1500);
+          window.dispatchEvent(
+            new CustomEvent("project-saved", { detail: { projectId } }),
+          );
+          if (contextActionToastTimeoutRef.current)
+            clearTimeout(contextActionToastTimeoutRef.current);
+          setContextActionToast({
+            messageId: assistantMsg.id,
+            type: "removed",
+          });
+          contextActionToastTimeoutRef.current = setTimeout(
+            () => setContextActionToast(null),
+            1500,
+          );
           return;
         }
 
-        const boundaryMessageId = await resolvePersistedBoundaryMessageId(
-          assistantMsg,
-        );
+        const boundaryMessageId =
+          await resolvePersistedBoundaryMessageId(assistantMsg);
         if (!boundaryMessageId) {
           setCopyToast({
             title: "Message syncing",
@@ -1644,9 +1709,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         window.dispatchEvent(
           new CustomEvent("project-saved", { detail: { projectId } }),
         );
-        if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
+        if (contextActionToastTimeoutRef.current)
+          clearTimeout(contextActionToastTimeoutRef.current);
         setContextActionToast({ messageId: assistantMsg.id, type: "added" });
-        contextActionToastTimeoutRef.current = setTimeout(() => setContextActionToast(null), 1500);
+        contextActionToastTimeoutRef.current = setTimeout(
+          () => setContextActionToast(null),
+          1500,
+        );
       } catch (error) {
         const message =
           error instanceof Error
@@ -1730,7 +1799,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         provided_inputs: providedInputs,
       }).then(
         () => useHitlStore.getState().setPending(null),
-        (error) => console.error("Failed to send HITL response (quickActions):", error),
+        (error) =>
+          console.error("Failed to send HITL response (quickActions):", error),
       );
     };
     window.addEventListener("mcp-hitl-submit", handler);
@@ -1885,7 +1955,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const streamOptions = { askMode: isAskModeSelected } as const;
 
   const handleSend = async () => {
-    if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
+    if (
+      isChatMessageSendBlocked ||
+      !canSend ||
+      isLoading ||
+      isActivelyStreaming
+    )
       return;
 
     const resolvedInput = resolveInputForSend(inputText).trim();
@@ -2002,11 +2077,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(
-        resolvedInput,
-        selectedModel,
-        streamOptions,
-      );
+      await onSendMessage(resolvedInput, selectedModel, streamOptions);
       resetInputText();
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
@@ -2032,8 +2103,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
   const isToolLockActive = activeToolLock?.toolName === "generate_ppt";
   const areChatControlsDisabled =
-    isLoading || isActivelyStreaming || isToolLockActive || isCollabChat;
-  const isTextAreaDisabled = isLoading || isToolLockActive || isCollabChat;
+    isLoading ||
+    isActivelyStreaming ||
+    isToolLockActive ||
+    isCollabChat ||
+    isTemplateNoEdit;
+  const isTextAreaDisabled =
+    isLoading || isToolLockActive || isCollabChat || isTemplateNoEdit;
 
   /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
@@ -2182,10 +2258,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderAssistantReactionBar = (assistantMsg: ChatMessage) => {
     const showCopied = copiedMessageId === assistantMsg.id;
     const thumbVote = thumbVoteByMessageId[assistantMsg.id];
-    const isBoundarySelected = chatContextBoundaryUiMessageId === assistantMsg.id;
+    const isBoundarySelected =
+      chatContextBoundaryUiMessageId === assistantMsg.id;
     const isContextUpdating = chatContextUpdatingMessageId === assistantMsg.id;
-    const isContextJustAdded = contextActionToast?.messageId === assistantMsg.id && contextActionToast.type === "added";
-    const isContextJustRemoved = contextActionToast?.messageId === assistantMsg.id && contextActionToast.type === "removed";
+    const isContextJustAdded =
+      contextActionToast?.messageId === assistantMsg.id &&
+      contextActionToast.type === "added";
+    const isContextJustRemoved =
+      contextActionToast?.messageId === assistantMsg.id &&
+      contextActionToast.type === "removed";
 
     // Icon: loader while API in flight → correct.svg briefly after add → folder-check.svg when selected → StartNewChat.svg by default
     const contextIconSrc = isContextUpdating
@@ -2206,123 +2287,131 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       typeof durationSeconds === "number" && durationSeconds > 0;
     return (
       <>
-      <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
-        <span
-          className={`reactionTime${showDuration ? "" : " reactionTime--icon-only"}`}
-          aria-label={
-            showDuration ? `Response time ${durationSeconds}s` : "Response time"
-          }
-        >
-          <img src={timeIcon} alt="" width="16" height="16" aria-hidden />
-          {showDuration && (
-            <span className="reactionTime__text">{durationSeconds}s</span>
-          )}
-        </span>
-        <AppTooltip content={showCopied ? "Copied" : "Copy message"}>
-          <button
-            type="button"
-            className={`reactionBtn${showCopied ? " reactionBtn--copied" : ""}`}
-            aria-label={showCopied ? "Copied" : "Copy message"}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              void handleCopyAssistantMessage(assistantMsg);
-            }}
-          >
-            {showCopied ? (
-              <BsCheck
-                className="reactionBtn__copiedIcon"
-                aria-hidden
-                size={18}
-              />
-            ) : (
-              <img src={copyIcon} alt="" width="16" height="16" />
-            )}
-          </button>
-        </AppTooltip>
-        <AppTooltip
-          content={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
-        >
-          <button
-            type="button"
-            className={`reactionBtn${thumbVote === "up" ? " reactionBtn--thumb-selected" : ""}`}
-            aria-label={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
-            aria-pressed={thumbVote === "up"}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              handleThumbVote(assistantMsg.id, "up");
-            }}
-          >
-            <img
-              src={thumbVote === "up" ? thumbsUpFilledIcon : thumbsUpIcon}
-              className="reactionBtn__thumbIcon"
-              width={16}
-              height={16}
-              aria-hidden
-            />
-          </button>
-        </AppTooltip>
-        <AppTooltip
-          content={thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"}
-        >
-          <button
-            type="button"
-            className={`reactionBtn${thumbVote === "down" ? " reactionBtn--thumb-selected" : ""}`}
+        <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
+          <span
+            className={`reactionTime${showDuration ? "" : " reactionTime--icon-only"}`}
             aria-label={
-              thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"
+              showDuration
+                ? `Response time ${durationSeconds}s`
+                : "Response time"
             }
-            aria-pressed={thumbVote === "down"}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              handleThumbVote(assistantMsg.id, "down");
-            }}
           >
-            <img
-              src={thumbVote === "down" ? thumbsDownFilledIcon : thumbsDownIcon}
-              className="reactionBtn__thumbIcon"
-              width={16}
-              height={16}
-              aria-hidden
-            />
-          </button>
-        </AppTooltip>
-        {shouldShowProjectContextAction && (
-          <AppTooltip content={contextTooltip}>
+            <img src={timeIcon} alt="" width="16" height="16" aria-hidden />
+            {showDuration && (
+              <span className="reactionTime__text">{durationSeconds}s</span>
+            )}
+          </span>
+          <AppTooltip content={showCopied ? "Copied" : "Copy message"}>
             <button
               type="button"
-              className={`reactionBtn${isBoundarySelected ? " reactionBtn--context-selected" : ""}`}
-              aria-label={
-                isBoundarySelected
-                  ? "Remove chat history from project context"
-                  : "Add chat history to project context"
-              }
-              aria-pressed={isBoundarySelected}
-              disabled={isContextUpdating}
+              className={`reactionBtn${showCopied ? " reactionBtn--copied" : ""}`}
+              aria-label={showCopied ? "Copied" : "Copy message"}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                void handleToggleChatHistoryContext(assistantMsg);
+                void handleCopyAssistantMessage(assistantMsg);
+              }}
+            >
+              {showCopied ? (
+                <BsCheck
+                  className="reactionBtn__copiedIcon"
+                  aria-hidden
+                  size={18}
+                />
+              ) : (
+                <img src={copyIcon} alt="" width="16" height="16" />
+              )}
+            </button>
+          </AppTooltip>
+          <AppTooltip
+            content={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
+          >
+            <button
+              type="button"
+              className={`reactionBtn${thumbVote === "up" ? " reactionBtn--thumb-selected" : ""}`}
+              aria-label={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
+              aria-pressed={thumbVote === "up"}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleThumbVote(assistantMsg.id, "up");
               }}
             >
               <img
-                src={contextIconSrc}
-                alt=""
+                src={thumbVote === "up" ? thumbsUpFilledIcon : thumbsUpIcon}
+                className="reactionBtn__thumbIcon"
                 width={16}
                 height={16}
-                className={isContextUpdating ? "spin" : undefined}
                 aria-hidden
               />
             </button>
           </AppTooltip>
-        )}
-      </div>
-      {(isContextJustAdded || isContextJustRemoved) && (
-        <div className="reactionBar__contextToast">
-          {isContextJustAdded ? "✓ Added to project source" : "Removed from project source"}
+          <AppTooltip
+            content={
+              thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"
+            }
+          >
+            <button
+              type="button"
+              className={`reactionBtn${thumbVote === "down" ? " reactionBtn--thumb-selected" : ""}`}
+              aria-label={
+                thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"
+              }
+              aria-pressed={thumbVote === "down"}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleThumbVote(assistantMsg.id, "down");
+              }}
+            >
+              <img
+                src={
+                  thumbVote === "down" ? thumbsDownFilledIcon : thumbsDownIcon
+                }
+                className="reactionBtn__thumbIcon"
+                width={16}
+                height={16}
+                aria-hidden
+              />
+            </button>
+          </AppTooltip>
+          {shouldShowProjectContextAction && (
+            <AppTooltip content={contextTooltip}>
+              <button
+                type="button"
+                className={`reactionBtn${isBoundarySelected ? " reactionBtn--context-selected" : ""}`}
+                aria-label={
+                  isBoundarySelected
+                    ? "Remove chat history from project context"
+                    : "Add chat history to project context"
+                }
+                aria-pressed={isBoundarySelected}
+                disabled={isContextUpdating}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void handleToggleChatHistoryContext(assistantMsg);
+                }}
+              >
+                <img
+                  src={contextIconSrc}
+                  alt=""
+                  width={16}
+                  height={16}
+                  className={isContextUpdating ? "spin" : undefined}
+                  aria-hidden
+                />
+              </button>
+            </AppTooltip>
+          )}
         </div>
-      )}
+        {(isContextJustAdded || isContextJustRemoved) && (
+          <div className="reactionBar__contextToast">
+            {isContextJustAdded
+              ? "✓ Added to project source"
+              : "Removed from project source"}
+          </div>
+        )}
       </>
     );
   };
@@ -2416,7 +2505,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       // current session is in agent mode so they don't clutter the journey chat.
       if (!isAskModeSelected) {
         try {
-          const parsed = JSON.parse(message.content ?? "{}") as { uiKind?: string };
+          const parsed = JSON.parse(message.content ?? "{}") as {
+            uiKind?: string;
+          };
           if (parsed.uiKind === "quickActions") return null;
         } catch {
           // ignore parse errors — fall through to normal rendering
@@ -3193,7 +3284,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           )}
           <textarea
             ref={textareaRef}
-            className="chatTextarea"
+            className={`chatTextarea ${isTemplateNoEdit ? "cursor-not-allowed" : ""}`}
             placeholder={
               isCollabChat ? COLLAB_CHAT_LOCK_PLACEHOLDER : "Ask anything"
             }
