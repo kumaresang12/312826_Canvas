@@ -213,6 +213,93 @@ class TestStreamExecuteStepsPayload(unittest.IsolatedAsyncioTestCase):
             "presigned_urls key should be absent when no URLs are available",
         )
 
+    async def test_model_included_in_payload_when_provided(self):
+        """When a model override is supplied, it must appear in the IH execute-steps payload."""
+        chat_id = uuid4()
+        canvas_journey_id = uuid4()
+        captured_payload: dict = {}
+
+        async def _empty_sse(*args, **kwargs):
+            return
+            yield  # pragma: no cover
+
+        with (
+            patch.object(ArtifactService, "get_documents_for_chat", return_value=[]),
+            patch.object(
+                ArtifactService,
+                "get_project_context_presigned_urls_for_chat",
+                return_value=[],
+            ),
+            patch.object(journey_api, "get_latest_summary_message", return_value=None),
+            patch.object(
+                journey_api,
+                "exchange_token_for_access",
+                new=AsyncMock(return_value="test-ih-token"),
+            ),
+            patch.object(journey_api, "process_ih_sse_lines", side_effect=_empty_sse),
+            patch("httpx.AsyncClient", return_value=self._make_mock_httpx_client(captured_payload)),
+        ):
+            await self._collect_events(
+                journey_api.stream_execute_steps(
+                    access_token="raw-token",
+                    journey_id="j-workflow-model",
+                    steps=["step_1"],
+                    chat_id=chat_id,
+                    canvas_journey_id=canvas_journey_id,
+                    tenant_id="tenant-1",
+                    user_id="user-1",
+                    model="gpt-4o",
+                )
+            )
+
+        self.assertIn("model", captured_payload)
+        self.assertEqual(captured_payload["model"], "gpt-4o")
+
+    async def test_model_omitted_from_payload_when_not_provided(self):
+        """When no model override is supplied, the model key must be absent from the payload."""
+        chat_id = uuid4()
+        canvas_journey_id = uuid4()
+        captured_payload: dict = {}
+
+        async def _empty_sse(*args, **kwargs):
+            return
+            yield  # pragma: no cover
+
+        with (
+            patch.object(ArtifactService, "get_documents_for_chat", return_value=[]),
+            patch.object(
+                ArtifactService,
+                "get_project_context_presigned_urls_for_chat",
+                return_value=[],
+            ),
+            patch.object(journey_api, "get_latest_summary_message", return_value=None),
+            patch.object(
+                journey_api,
+                "exchange_token_for_access",
+                new=AsyncMock(return_value="test-ih-token"),
+            ),
+            patch.object(journey_api, "process_ih_sse_lines", side_effect=_empty_sse),
+            patch("httpx.AsyncClient", return_value=self._make_mock_httpx_client(captured_payload)),
+        ):
+            await self._collect_events(
+                journey_api.stream_execute_steps(
+                    access_token="raw-token",
+                    journey_id="j-workflow-no-model",
+                    steps=["step_1"],
+                    chat_id=chat_id,
+                    canvas_journey_id=canvas_journey_id,
+                    tenant_id="tenant-1",
+                    user_id="user-1",
+                    # model not passed — defaults to None
+                )
+            )
+
+        self.assertNotIn(
+            "model",
+            captured_payload,
+            "model key must be absent from the IH payload when not provided",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
