@@ -37,6 +37,7 @@ import {
 } from "../events/chatEvents";
 import type { ChatMessage, FileUploadItem } from "../hooks/useSession";
 import { maskSecrets } from "../chat/utils/secretMasking";
+import { resolveChatModel } from "../utils/resolveChatModel";
 import { useSecureChatInput } from "../chat/hooks/useSecureChatInput";
 import SecretMaskedNotification from "./chat/SecretMaskedNotification";
 import arrowClose from "../icons/arrow-close.svg";
@@ -850,7 +851,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const nextAgent = initialAgent?.trim() || "Agent";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
-      selectedAgentHydratedChatIdRef.current = null;
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
@@ -1789,7 +1789,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (projectId) params.set("project_id", projectId);
       if (isAskModeSelected) params.set("ask_mode", "true");
       if (message) params.set("message", message);
-      params.set("model", selectedModel);
+      params.set("model", resolveChatModel(selectedModel));
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await authFetch(url, {
         method: "POST",
