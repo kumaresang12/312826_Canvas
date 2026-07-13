@@ -2220,7 +2220,7 @@ async def stream_and_log_chat_completion(
                                 _stream_state,
                             )
                             # update dynamic context
-                            _stream_context["model_used"] = model_used
+                            _stream_context["model_used"] = _stream_state.get("model_used")
                             # Give handlers first chance to handle the event
                             try:
                                 # Special-case: handle journey_source events — stash for ordering and emit SSE
