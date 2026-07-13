@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 
 import { McpChip, type McpChipTone } from "./McpChip";
 
@@ -21,7 +22,9 @@ export interface McpCellValueProps {
 
 /** Render a single cell value — used by McpTable rows and McpKeyValueGrid items. */
 export const McpCellValue: React.FC<McpCellValueProps> = ({ value }) => {
-  if (value == null) return <span className="text-[var(--color-text-tertiary)]">—</span>;
+  const { t } = useTranslation('mcp');
+
+  if (value == null) return <span className="text-[var(--color-text-tertiary)]">{t('cellValue?.empty')}</span>;
 
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return <span>{String(value)}</span>;

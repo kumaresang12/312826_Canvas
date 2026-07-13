@@ -1,0 +1,33 @@
+{
+  "status": {
+    "connected": "준비",
+    "connecting": "로드 중…",
+    "reconnecting": "재접속 중…",
+    "disconnected": "오프라인",
+    "error": "오류"
+  },
+  "save": {
+    "default": "저장",
+    "saving": "저장 중…",
+    "saved": "저장됨 ✓",
+    "error": "저장 실패"
+  },
+  "discard": "삭제",
+  "saveDocumentAria": "저장 문서",
+  "discardChangesAria": "변경사항 취소",
+  "loadingEditor": "편집기 로드 중…",
+  "invite": {
+    "searchPlaceholder": "이름 또는 이메일로 검색...",
+    "loadingMembers": "팀원 로드 중...",
+    "noMembersFound": "팀원을 찾을 수 없습니다",
+    "noMatchingMembers": "일치하는 팀원이 없습니다",
+    "selectAll": "모두 선택 ({{count}})",
+    "accepted": "✓ 수락됨",
+    "cancel": "취소",
+    "sending": "보내는 중...",
+    "sendInvite_one": "초대 보내기 ({{count}})",
+    "sendInvite_other": "초대 보내기 ({{count}})",
+    "invitationSent": "초대 전송 성공",
+    "sendFailed": "초대 보내기 실패"
+  }
+}

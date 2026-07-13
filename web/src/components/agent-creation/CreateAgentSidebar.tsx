@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslation } from "react-i18next";
 import { LuCheck } from "react-icons/lu";
 import type { AgentCreationStep } from "./types";
 import { AGENT_CREATION_STEPS } from "./types";
@@ -27,6 +28,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
   onStepClick,
   isEditing = false,
 }) => {
+  const { t } = useTranslation("agentCreation");
   const totalSteps = STEP_ORDER.length;
   const completedCount = completedSteps.size;
   const progressPercent = Math.round((completedCount / totalSteps) * 100);
@@ -34,7 +36,9 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
   return (
     <aside className="agent-creation-sidebar">
       <div className="agent-creation-sidebar__header">
-        <h3 className="agent-creation-sidebar__title">{isEditing ? "Update Agent" : "Create Agent"}</h3>
+        <h3 className="agent-creation-sidebar__title">
+          {isEditing ? t("sidebar?.updateAgent") : t("sidebar?.createAgent")}
+        </h3>
         <div className="agent-creation-sidebar__progress-bar-track">
           <div
             className="agent-creation-sidebar__progress-bar-fill"
@@ -46,7 +50,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
           />
         </div>
         <span className="agent-creation-sidebar__progress">
-          {progressPercent}% completed
+          {t("sidebar?.progressCompleted", { percent: progressPercent })}
         </span>
       </div>
       <div className="agent-creation-sidebar__divider" aria-hidden="true" />
@@ -54,7 +58,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
       <nav
         className="agent-creation-sidebar__steps"
         role="navigation"
-        aria-label="Agent creation steps"
+        aria-label={t("sidebar?.stepsNavAria")}
       >
         {STEP_ORDER.map((step) => {
           const stepInfo = AGENT_CREATION_STEPS[step];
@@ -82,7 +86,7 @@ const CreateAgentSidebar: React.FC<CreateAgentSidebarProps> = ({
                 ) : null}
               </span>
               <span className="agent-creation-sidebar__step-label">
-                {stepInfo.label}
+                {t(stepInfo.labelKey)}
               </span>
             </button>
           );

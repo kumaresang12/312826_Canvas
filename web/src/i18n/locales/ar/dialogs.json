@@ -1,0 +1,69 @@
+{
+  "deleteConfirmation": {
+    "closeAria": "إغلاق مربع حوار التأكيد",
+    "defaultTitle": "هل أنت متأكد؟",
+    "defaultDescription": "لا يمكن التراجع عن هذا الإجراء. سيؤدي هذا إلى حذف المشروع وجميع البيانات المرتبطة به نهائيًا. ",
+    "cancel": "لا، إلغاء",
+    "confirm": "نعم، متابعة",
+    "archiving": "الأرشفة..."
+  },
+  "archiveProject": {
+    "title": "أرشفة المشروع؟",
+    "description": "إنه في حالة مشتركة، وستتأثر الخطوات والمهام المرتبطة به أيضًا. يمكن التراجع عن هذا الإجراء لاحقًا. "
+  },
+  "deleteChat": {
+    "title": "هل تريد حذف الدردشة؟",
+    "description": "لا يمكن التراجع عن هذا الإجراء. ستتم إزالة الدردشة المحددة نهائيًا. "
+  },
+  "duplicateProject": {
+    "closeAria": "إغلاق تأكيد الاسم المكرر",
+    "title": "اسم المشروع موجود بالفعل",
+    "existingName": "مشروع بالاسم \"{{name}}\" موجود بالفعل. هل تريد المتابعة؟ ",
+    "continueHintStart": "تحديد",
+    "continueHintWill": "will",
+    "continueLabel": "متابعة",
+    "actions": {
+      "saveAs": "حفظ المشروع باسم",
+      "createAs": "إنشاء المشروع باسم"
+    },
+    "editName": "تحرير الاسم",
+    "continue": "متابعة"
+  },
+  "hitl": {
+    "title": "الإجراء مطلوب",
+    "step": "الخطوة: {{name}}",
+    "options": {
+      "retry": "إعادة المحاولة",
+      "skip": "تخطي",
+      "abort": "إحباط"
+    }
+  },
+  "dateRange": {
+    "ariaLabel": "حدد نطاق التاريخ",
+    "title": "حدد نطاق التاريخ",
+    "selectStartEnd": "حدد تاريخ البدء والانتهاء",
+    "closeAria": "إغلاق نطاق التاريخ الحوار",
+    "previousMonth": "عرض الشهر السابق",
+    "nextMonth": "عرض الشهر التالي",
+    "clear": "مسح",
+    "applyFilter": "تطبيق مرشح",
+    "weekdays": [
+      "SU",
+      "MO",
+      "TU",
+      "WE",
+      "TH",
+      "FR",
+      "SA"
+    ]
+  },
+  "helpPreview": {
+    "presentation": "معاينة العرض التقديمي",
+    "document": "معاينة المستند",
+    "enterFullscreen": "إدخال ملء الشاشة",
+    "exitFullscreen": "خروج ملء الشاشة",
+    "download": "تحميل",
+    "closeAria": "إغلاق معاينة المستند",
+    "loadingPresentation": "جارٍ تحميل معاينة العرض التقديمي..."
+  }
+}

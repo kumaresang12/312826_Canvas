@@ -1,0 +1,53 @@
+{
+  "panel": {
+    "title": "Notifications",
+    "label": "Notifications",
+    "expandedLabel": "Notifications (développé)",
+    "markAllRead": "Tout marquer comme lu",
+    "searchPlaceholder": "Rechercher",
+    "unreadCountAria": "{{count}} non lues",
+    "closeAria": "Fermer les notifications",
+    "expandAria": "Agrandir les notifications",
+    "minimizeAria": "Réduire les notifications",
+    "filterAria": "Filtrer les notifications",
+    "sortAria": "Trier les notifications"
+  },
+  "filters": {
+    "dialogAria": "Filtrer les notifications",
+    "title": "Filtres",
+    "projects": "Projets",
+    "status": "Statut",
+    "read": "Lues",
+    "unread": "Non lues",
+    "clearAll": "Tout effacer",
+    "apply": "Appliquer"
+  },
+  "sort": {
+    "title": "Trier par",
+    "newestFirst": "Plus récentes d'abord",
+    "oldestFirst": "Plus anciennes d'abord"
+  },
+  "item": {
+    "optionsAria": "Options de notification",
+    "markAsRead": "Marquer comme lue",
+    "markAsUnread": "Marquer comme non lue",
+    "viewTask": "Voir la tâche",
+    "accept": "Accepter",
+    "decline": "Refuser",
+    "processing": "Traitement…",
+    "unreadState": "non lue",
+    "readState": "lue"
+  },
+  "detail": {
+    "selectToView": "Sélectionnez une notification pour voir les détails",
+    "keyDetails": "Détails clés",
+    "stepLabel": "Étape",
+    "projectLabel": "Projet"
+  },
+  "time": {
+    "justNow": "À l'instant",
+    "minutesAgo": "il y a {{count}} min",
+    "hoursAgo": "il y a {{count}} h",
+    "daysAgo": "il y a {{count}} j"
+  }
+}

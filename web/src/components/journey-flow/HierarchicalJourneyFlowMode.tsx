@@ -1,6 +1,7 @@
 import type { EdgeProps } from '@xyflow/react';
 import { Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import {
 	MdCheck,
@@ -548,6 +549,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	isSelected = false,
 	isInSelectionGroup: _isInSelectionGroup = false,
 }) => {
+	const { t: tJourney } = useTranslation('journey');
 	const sizeClass = variant === 'phase' ? 'w-full sm:w-80 h-36' : 'w-full sm:w-72 h-36';
 	const [isHovered, setIsHovered] = useState(false);
 	const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
@@ -877,9 +879,9 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 									}}
 									className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
 								>
-									Add Activity
+									{tJourney('menu?.addActivity')}
 								</button>
-								<div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
+								<div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">{tJourney('menu?.addSubActivity')}</div>
 							</div>
 						</div>,
 						document.body
@@ -938,6 +940,8 @@ const NewActivityDraftCard: React.FC<{
 	onSave: (title: string, description: string) => void;
 	onCancel: () => void;
 }> = ({ order: _order, color, colorWithOpacityFn, onSave, onCancel }) => {
+	const { t: tTooltip } = useTranslation('tooltips');
+	const { t: tJourney } = useTranslation('journey');
 	const [title, setTitle] = useState('');
 	const [description, setDescription] = useState('');
 	const titleInputRef = useRef<HTMLInputElement>(null);
@@ -958,7 +962,7 @@ const NewActivityDraftCard: React.FC<{
 						backgroundColor: 'var(--color-bg-default)',
 					}}
 				>
-					New Activity
+					{tJourney('labels?.newActivity')}
 				</span>
 			</div>
 
@@ -975,16 +979,18 @@ const NewActivityDraftCard: React.FC<{
 					value={title}
 					onChange={(event) => setTitle(event.target.value)}
 					className="w-full h-7 rounded border border-[var(--color-border-default)] bg-transparent px-2 text-[var(--color-text-default)] text-xs font-normal font-['Inter'] leading-4 outline-none"
+					placeholder={tJourney('placeholders?.activityName')}
 				/>
 				<textarea
 					value={description}
 					onChange={(event) => setDescription(event.target.value)}
 					className="mt-2 w-full h-10 resize-none rounded border border-[var(--color-border-default)] bg-transparent px-2 py-1 text-[var(--color-text-muted)] text-xs font-normal font-['Inter'] leading-4 outline-none"
+					placeholder={tJourney('placeholders?.description')}
 				/>
 			</div>
 
 			<div className="absolute bottom-3 right-4 z-20">
-				<AppTooltip content="Save Activity">
+				<AppTooltip content={tTooltip('journey?.saveActivity')}>
 					<button
 						type="button"
 						onClick={() => onSave(title.trim(), description.trim())}
@@ -997,7 +1003,7 @@ const NewActivityDraftCard: React.FC<{
 					</button>
 				</AppTooltip>
 			</div>
-			<AppTooltip content="Cancel">
+			<AppTooltip content={tTooltip('journey?.cancel')}>
 				<button
 					type="button"
 					onClick={onCancel}
@@ -1025,6 +1031,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	laneRef,
 	onSelectionChange,
 }) => {
+	const { t: tJourney } = useTranslation('journey');
 	const [localActivities, setLocalActivities] = useState<ActivityCardData[]>([]);
 	const [draftAnchorIndex, setDraftAnchorIndex] = useState<number | null>(null);
 	const [draftSeed, setDraftSeed] = useState(0);
@@ -1243,8 +1250,8 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 	}, []);
 
 	const handleSaveDraftActivity = useCallback((draftTitle: string, draftDescription: string) => {
-		const title = draftTitle || 'New Activity';
-		const description = draftDescription || 'No description provided';
+		const title = draftTitle || tJourney('labels?.newActivity');
+		const description = draftDescription || tJourney('placeholders?.description');
 		const orderedSteps = (subPhase.steps ?? []).slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 		if (orderedSteps.length === 0) {
 			setDraftAnchorIndex(null);
@@ -1288,7 +1295,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 			next.splice(insertAt, 0, newActivity);
 			return next;
 		});
-	}, [draftAnchorIndex, localActivities, onAddStep, phase, subPhase]);
+	}, [draftAnchorIndex, localActivities, onAddStep, phase, subPhase, tJourney]);
 
 	const activityCount = (localActivities.length > 0 ? localActivities.length : 1) + (draftAnchorIndex !== null ? 1 : 0);
 	const baseSubPhaseActivityCount = subPhase.steps?.reduce((sum, step) => sum + getActivityCountForStep(step), 0) ?? 0;
@@ -1445,7 +1452,10 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, jou
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-	const subPhases = phase.subPhases ?? [];
+	const subPhases = useMemo(
+		() => (phase.subPhases ?? []).filter((sp) => (sp.steps?.length ?? 0) > 0),
+		[phase.subPhases],
+	);
 	const phaseActivityCount = countActivities(phase);
 	const phaseAgentsCount = countAgents(phase);
 	const [subPhaseTargetYs, setSubPhaseTargetYs] = useState<number[]>([]);

@@ -3,6 +3,7 @@
  */
 
 import React, { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 import type { CanvasTab } from "../../mcp/types/canvasTypes";
 import { useCanvasTabStore } from "../../stores/useCanvasTabStore";
@@ -18,6 +19,7 @@ const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
   chatSessionId,
   onConfirmSubmit,
 }) => {
+  const { t } = useTranslation('mcp');
   const tabs = useCanvasTabStore((s) =>
     chatSessionId ? (s.tabsByChatId[chatSessionId] ?? EMPTY_TABS) : EMPTY_TABS,
   );
@@ -32,7 +34,7 @@ const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
     <div
       className="canvas-mcp-panel"
       role="region"
-      aria-label="Canvas components"
+      aria-label={t('canvasPanel?.regionLabel')}
       style={{
         position: "absolute",
         inset: 0,
@@ -45,7 +47,7 @@ const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
     >
       <div
         role="tabpanel"
-        aria-label={activeTab?.title ?? "Canvas content"}
+        aria-label={activeTab?.title ?? t('canvasPanel?.tabPanelLabel')}
         style={{
           flex: 1,
           overflow: "auto",
@@ -70,7 +72,7 @@ const CanvasMcpPanel: React.FC<CanvasMcpPanelProps> = ({
               fontSize: 14,
             }}
           >
-            Select a tab to view content
+            {t('canvasPanel?.selectTab')}
           </div>
         )}
       </div>

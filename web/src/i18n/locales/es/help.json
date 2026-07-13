@@ -1,0 +1,202 @@
+{
+  "tabs": {
+    "user-guide": "Guía de usuario",
+    "product-walkthrough": "Recorrido del producto",
+    "training": "Formación"
+  },
+  "categories": {
+    "getting-started": "Primeros pasos",
+    "chat": "Chat",
+    "projects": "Proyectos",
+    "journeys": "Journeys",
+    "agent-mapping-execution": "Asignación y ejecución de agentes",
+    "human-in-the-loop-hitl": "Human-in-the-Lead (HITL)",
+    "execution-history-audit": "Historial de ejecución y auditoría",
+    "marketplace-favorites": "Marketplace y favoritos",
+    "what-is-coming-after-mvp": "Qué viene después del MVP"
+  },
+  "bestPractices": "Debido a las imágenes de alta resolución en los documentos en línea, actualice la página (Ctrl + F5 en Windows o Command + Option + R en Mac) y use Google Chrome para la mejor experiencia de visualización.",
+  "page": {
+    "title": "Ayuda y soporte",
+    "subtitle": "Obtenga asistencia con sus preguntas, informe problemas y encuentre recursos útiles para mantener todo funcionando sin problemas.",
+    "bestPracticesLabel": "Buenas prácticas",
+    "resourcesTitle": "Recursos",
+    "faqTitle": "Preguntas frecuentes",
+    "faqSubtitle": "Todo lo que necesita saber sobre el producto y otra información.",
+    "contactSupport": "¿No encuentra la respuesta que busca? Para más detalles, contacte con",
+    "showMore": "Mostrar más",
+    "loadingResources": "Cargando recursos…",
+    "noResources": "Aún no hay recursos disponibles.",
+    "videoUnavailable": "Video no disponible",
+    "videoUnavailableHint": "Use esta muestra para probar el manejo de origen de API faltante.",
+    "watchVideo": "Ver video",
+    "openResource": "Abrir recurso",
+    "previewUnavailable": "Vista previa no disponible para este documento.",
+    "openResourceAria": "Abrir vista previa de {{title}}",
+    "copyright": "© 2026 Accenture. Todos los derechos reservados."
+  },
+  "faq": {
+    "items": {
+      "getting-started-access": {
+        "question": "¿Cómo accedo a Reinvention.AI?",
+        "answer": "Abra la URL de la aplicación Reinvention.AI en su navegador, haga clic en Iniciar sesión con SSO y autentíquese con sus credenciales empresariales. Es posible que se le solicite verificación adicional como OTP o MFA. Una vez autenticado, será redirigido a su página de inicio según su rol y permisos asignados."
+      },
+      "getting-started-who-can-use": {
+        "question": "¿Quién puede usar Reinvention.AI?",
+        "answer": "La plataforma está disponible para equipos internos de Accenture, incluidos ventas, consultoría, ingeniería, seguridad y operaciones, así como para organizaciones cliente donde la plataforma ha sido desplegada y configurada. El acceso se basa en roles; lo que puede ver y hacer depende de los permisos que su administrador haya asignado."
+      },
+      "getting-started-login-trouble": {
+        "question": "¿Qué ocurre si tengo problemas para iniciar sesión?",
+        "answer": "Use la opción Contactar con soporte de TI en la pantalla de inicio de sesión. Asegúrese de tener credenciales empresariales válidas y de que los permisos de acceso a Reinvention.AI estén habilitados para su cuenta."
+      },
+      "getting-started-landing-screen": {
+        "question": "¿Qué hay en la pantalla de inicio después de iniciar sesión?",
+        "answer": "La pantalla de inicio le ofrece acceso rápido al Chat como punto de partida principal, sugerencias de prompts para ayudarle a comenzar, un panel de navegación para todas las funciones de la plataforma, un panel de notificaciones que muestra tareas por prioridad y su perfil en la esquina inferior izquierda. También puede alternar entre modo claro y oscuro."
+      },
+      "chat-primary-entry-point": {
+        "question": "¿Qué es el Chat y por qué debería empezar ahí?",
+        "answer": "El Chat es el punto de entrada principal para todo el trabajo en Reinvention.AI. Captura su intención en lenguaje natural y la fundamenta inmediatamente en el contexto empresarial y del proyecto, para que pueda pasar rápidamente de una idea a información, planificación o ejecución completa sin cambiar de herramientas."
+      },
+      "chat-three-modes": {
+        "question": "¿Cuáles son los tres modos de Chat y cuándo debo usar cada uno?",
+        "answer": "El modo Ask es para preguntas rápidas, aclaraciones y exploración, y devuelve respuestas contextuales sin activar ningún flujo de trabajo. El modo Plan es para estrategia y pensamiento estructurado, y genera un borrador de journey o plan de ejecución para revisión. El modo Agent es para ejecución de extremo a extremo: interpreta su intención, crea o selecciona un journey, asigna agentes a actividades e impulsa el trabajo. Seleccione el modo desde el selector de modo antes de enviar su entrada."
+      },
+      "chat-automatic-execution": {
+        "question": "¿El Chat ejecuta automáticamente el trabajo cuando envío un prompt?",
+        "answer": "No. Incluso en modo Agent, nada se ejecuta automáticamente. Las respuestas y los flujos de trabajo propuestos se presentan primero para su revisión. La ejecución solo comienza cuando promueve explícitamente una salida a un proyecto o journey y la aprueba."
+      },
+      "chat-session-context": {
+        "question": "¿El Chat recuerda el contexto de mis sesiones anteriores?",
+        "answer": "El Chat mantiene el contexto específico de la sesión dentro de una sola conversación. Si trabaja dentro de un proyecto, el contexto a nivel de proyecto, como cliente, industria y descripción, se aplica automáticamente a las nuevas sesiones bajo ese proyecto. Sin embargo, los historiales de chat individuales permanecen privados para cada sesión y no se comparten entre sesiones."
+      },
+      "chat-structured-forms": {
+        "question": "¿Qué son los formularios estructurados en el Chat?",
+        "answer": "En modo Plan o Agent, el sistema puede presentar un formulario estructurado dentro del chat para recopilar entradas requeridas como objetivos, parámetros o restricciones. Enviar un formulario no activa la ejecución. Simplemente mejora la integridad y calidad de la respuesta que genera el sistema."
+      },
+      "chat-model-selection": {
+        "question": "¿Puedo cambiar el modelo de IA usado en una sesión de Chat?",
+        "answer": "Sí. En modo Auto, el sistema selecciona el modelo más apropiado. En modo Manual, puede elegir explícitamente el modelo para la sesión. El modelo seleccionado se aplica a toda la sesión a menos que lo cambie."
+      },
+      "projects-what-is-project": {
+        "question": "¿Qué es un proyecto y cuándo lo necesito?",
+        "answer": "Un proyecto es un contenedor estructurado que agrupa sesiones de chat relacionadas, journeys, actividades de ejecución, información contextual como cliente, industria y descripción, y miembros del equipo. Necesita un proyecto cada vez que desee persistir y compartir trabajo entre múltiples sesiones, colaborar con otros o mantener gobernanza y trazabilidad sobre una iniciativa."
+      },
+      "projects-work-without-project": {
+        "question": "¿Puedo trabajar sin crear un proyecto?",
+        "answer": "Sí, para trabajo simple o exploratorio. Las sesiones de chat independientes funcionan bien para tareas puntuales. Sin embargo, si su trabajo aumenta en complejidad, si desea colaborar con otros o si desea que los journeys y las salidas persistan más allá de una sola sesión, se requiere un proyecto. El sistema recomendará crear uno cuando detecte que la complejidad ha aumentado."
+      },
+      "projects-how-created": {
+        "question": "¿Cómo se puede crear un proyecto?",
+        "answer": "Hay tres formas: manualmente seleccionando Proyectos en el panel de navegación y haciendo clic en Crear proyecto; aceptando una recomendación del sistema que aparece a mitad del chat cuando su sesión se vuelve compleja; o convirtiendo una sesión de chat existente en un proyecto usando la opción Crear proyecto en la vista de sesión activa."
+      },
+      "projects-team-members": {
+        "question": "¿Se requiere un proyecto antes de poder agregar miembros del equipo?",
+        "answer": "Sí. El sistema exige la creación de un proyecto siempre que se introduce la colaboración. Si intenta asignar un miembro del equipo a una actividad del journey sin un proyecto, se le pedirá que cree uno primero. Esto garantiza que toda la ejecución colaborativa ocurra dentro de un límite gobernado y auditable."
+      },
+      "projects-chat-history-access": {
+        "question": "¿Agregar a alguien a un proyecto le da acceso a mi historial de chat?",
+        "answer": "No. La membresía del proyecto da a los miembros del equipo acceso al contexto compartido del proyecto, journeys y salidas, no a historiales de chat individuales. Las conversaciones de chat individuales permanecen privadas para cada sesión."
+      },
+      "projects-removed-member-work": {
+        "question": "¿Qué ocurre con el trabajo asignado a un miembro del equipo que se elimina del proyecto?",
+        "answer": "Cuando elimina a un usuario, el sistema identifica cualquier trabajo activo que posea y le pide que lo reasigne o lo deje sin asignar. Su acceso se revoca de inmediato."
+      },
+      "journeys-what-is-journey": {
+        "question": "¿Qué es un Journey?",
+        "answer": "Un journey es el plano de ejecución que convierte un objetivo de negocio en trabajo estructurado, trazable y gobernable. Está compuesto por fases, actividades, dependencias y configuración de ejecución. Donde el Chat captura su intención y los Proyectos organizan su trabajo, los Journeys son cómo se realiza el trabajo."
+      },
+      "journeys-how-created": {
+        "question": "¿Cómo se crea un Journey?",
+        "answer": "Los journeys pueden generarse por el sistema según su entrada en el Chat, seleccionarse de plantillas predefinidas en la Biblioteca de journeys o crearse manualmente. También puede explorar y filtrar una Biblioteca de prompts unificada para iniciar rápidamente flujos de trabajo estructurados."
+      },
+      "journeys-lifecycle-states": {
+        "question": "¿Cuáles son los estados del ciclo de vida por los que pasa una actividad del journey?",
+        "answer": "Cada actividad sigue un ciclo de vida definido: Borrador, donde solo tiene un nombre y no es ejecutable; Definida, donde se agrega una descripción y se vuelve elegible para asignación de agente; Lista para revisión, donde se asigna un agente y espera aprobación de gobernanza; Aprobada para ejecución, donde está autorizada para ejecutarse una vez cumplidos los desencadenantes y dependencias; En ejecución, donde se está ejecutando activamente; y finalmente Completada o con Error."
+      },
+      "journeys-modify-after-start": {
+        "question": "¿Puedo modificar un journey después de que haya comenzado?",
+        "answer": "Puede modificar actividades que aún no han comenzado reordenándolas, dividiéndolas, cambiando descripciones o actualizando asignaciones. Las actividades ya ejecutadas o completadas no se pueden modificar. Esto preserva la integridad y auditabilidad del registro de ejecución."
+      },
+      "journeys-execution-triggers": {
+        "question": "¿Qué desencadenantes de ejecución están disponibles para las actividades del journey?",
+        "answer": "Automático significa que una actividad se ejecuta tan pronto como se aprueba y se cumplen las dependencias. Manual significa que una actividad solo se ejecuta cuando usted la inicia explícitamente. Programado significa que una actividad se ejecuta en una fecha y hora definidas, con recurrencia opcional. Los desencadenantes se aplican solo a ejecuciones futuras."
+      },
+      "journeys-parallel-activities": {
+        "question": "¿Pueden ejecutarse actividades de un journey al mismo tiempo?",
+        "answer": "Sí. Los journeys admiten secuenciación en serie donde las actividades se ejecutan una tras otra, secuenciación en paralelo donde las actividades sin dependencias entre sí se ejecutan simultáneamente, y ramificación donde se toman diferentes rutas de ejecución según resultados o decisiones."
+      },
+      "agent-mapping-what-is": {
+        "question": "¿Qué es la asignación de agentes?",
+        "answer": "La asignación de agentes es el proceso de asignar una capacidad ejecutable, un agente, a una actividad del journey, lo que transforma una actividad de un plan en algo que puede ejecutarse. Un agente puede realizar análisis, invocar herramientas o sistemas, interactuar con usuarios o generar salidas estructuradas."
+      },
+      "agent-mapping-how": {
+        "question": "¿Cómo asigna el sistema agentes a las actividades?",
+        "answer": "La asignación puede ocurrir de dos formas. La asignación impulsada por el sistema es cuando la plataforma recomienda y asigna automáticamente un agente adecuado según el tipo de actividad y la intención, lo que avanza una actividad hacia Lista para revisión. La asignación impulsada por el usuario es cuando usted selecciona y asigna explícitamente un agente, lo que le da flexibilidad cuando la recomendación automática no encaja."
+      },
+      "agent-mapping-sources": {
+        "question": "¿De dónde provienen los agentes? ¿Puedo traer los míos?",
+        "answer": "Los agentes pueden provenir de la propia plataforma, de bibliotecas creadas por Accenture o la empresa, de proveedores del ecosistema y socios, o, donde esté habilitado, de agentes creados por usuarios. Todos los agentes deben instalarse desde el Marketplace en el Registro antes de poder asignarse a una actividad."
+      },
+      "agent-mapping-marketplace-vs-registry": {
+        "question": "¿Cuál es la diferencia entre el Marketplace y el Registro?",
+        "answer": "El Marketplace muestra todos los agentes y capacidades disponibles para su tenant. El Registro contiene solo los agentes que ya se han instalado y están listos para usar en journeys. Un agente debe existir en el Registro antes de poder asignarse a una actividad. No todos los usuarios tienen permiso para instalar agentes, ya que esto se rige por la configuración de su tenant."
+      },
+      "agent-mapping-execution-modes": {
+        "question": "¿Qué modos de ejecución están disponibles?",
+        "answer": "Dirigido por agente es totalmente automatizado y el agente ejecuta la actividad de forma independiente. Dirigido por humano es ejecución manual por un usuario sin agente asignado. Híbrido o HITL significa que el agente ejecuta pero se detiene en puntos de control humanos, aprobaciones o entradas en momentos definidos."
+      },
+      "agent-mapping-failure": {
+        "question": "¿Qué ocurre si una actividad falla durante la ejecución?",
+        "answer": "La actividad pasa a estado con Error. Los detalles del error se registran y son visibles en el canvas del journey. El journey se detiene en la actividad fallida. Según sus permisos y la configuración de la actividad, puede corregir entradas, volver a ejecutar la actividad o continuar el journey sin reiniciar desde el principio. Todos los intentos de reintento se conservan en el historial de ejecución."
+      },
+      "hitl-what-is-task": {
+        "question": "¿Qué es una tarea HITL y cuándo se crea una?",
+        "answer": "Una tarea Human-in-the-Lead se crea cuando una actividad requiere entrada o decisión humana explícita antes de que la ejecución pueda continuar. Esto puede activarse cuando una actividad requiere aprobación o validación, cuando un agente necesita entrada del usuario para continuar, cuando los umbrales de confianza o reglas de negocio requieren supervisión humana, o cuando el usuario asignado está desconectado durante una ejecución que depende de la interacción."
+      },
+      "hitl-how-will-i-know": {
+        "question": "¿Cómo sabré que tengo una tarea HITL esperándome?",
+        "answer": "La plataforma envía una notificación con un enlace directo a la actividad exacta y el contexto de la tarea. Al abrir la tarea, verá los detalles de la actividad, las entradas y salidas relevantes, la acción requerida como aprobar, rechazar o proporcionar entrada, y el contexto e historial de la actividad."
+      },
+      "hitl-journey-while-pending": {
+        "question": "¿Qué ocurre con el journey mientras una tarea HITL está pendiente?",
+        "answer": "El journey se detiene en la actividad que espera entrada humana. Una vez que complete la tarea HITL, su acción se registra, se actualiza el ciclo de vida de la actividad y la ejecución del journey se reanuda automáticamente cuando corresponda, sin necesidad de orquestación manual."
+      },
+      "execution-history-where-to-see": {
+        "question": "¿Dónde puedo ver lo que se ha ejecutado?",
+        "answer": "El historial de ejecución está disponible tanto a nivel de actividad, incluidos intentos individuales, entradas usadas, salidas generadas, errores y acciones humanas, como a nivel de journey, incluida la secuencia de extremo a extremo, el tiempo transcurrido total y los resultados finales. No necesita habilitar ningún registro porque se captura automáticamente como parte del funcionamiento normal de la plataforma."
+      },
+      "execution-history-full-audit-trail": {
+        "question": "¿Existe un registro de auditoría completo de quién hizo qué?",
+        "answer": "Sí. Reinvention.AI mantiene un registro de auditoría inmutable que registra quién inició la ejecución, qué agentes se ejecutaron y cuándo, qué aprobaciones o revisiones se realizaron, qué cambios se hicieron antes o durante la ejecución, y cuándo ocurrieron reintentos o nuevas ejecuciones. El registro de auditoría se conserva incluso cuando los journeys se modifican posteriormente."
+      },
+      "execution-history-monitor-running": {
+        "question": "¿Puedo supervisar un journey mientras se está ejecutando?",
+        "answer": "Sí. Los estados de las actividades se actualizan dinámicamente en el canvas del journey en tiempo real. Las actividades activas muestran indicadores animados, las actividades completadas y con error se distinguen visualmente, y las pausas HITL están claramente marcadas. Puede supervisar el progreso directamente sin depender de ninguna herramienta o informe externo."
+      },
+      "execution-history-output-lineage": {
+        "question": "¿Las salidas son trazables hasta su origen?",
+        "answer": "Sí. Cada salida conserva su linaje completo: la sesión de chat de origen, el journey y la actividad asociados, el agente o la acción humana que la produjo, y la marca de tiempo de ejecución. Este linaje se conserva incluso cuando el contenido se edita, revisa o reutiliza."
+      },
+      "marketplace-what-is": {
+        "question": "¿Qué es el Marketplace?",
+        "answer": "El Marketplace es un catálogo curado de agentes y capacidades disponibles para su tenant. Funciona como una tienda de aplicaciones donde explora, evalúa e instala lo que necesita. Solo los activos instalados aparecen en el Registro y quedan disponibles para la asignación de agentes. Esta separación garantiza la gobernanza y evita la ejecución no controlada."
+      },
+      "favorites-how-to-save": {
+        "question": "¿Cómo guardo elementos que uso con frecuencia?",
+        "answer": "Use Favoritos. Puede marcar proyectos y sesiones de chat como favoritos desde la lista de proyectos, la página de detalles o la vista de Favoritos. Los favoritos aparecen en su espacio de trabajo personal de Favoritos y son privados para su cuenta. No son visibles ni compartidos con otros usuarios, y no afectan la configuración del proyecto ni la ejecución del journey."
+      },
+      "coming-after-mvp-dashboard": {
+        "question": "¿Habrá un panel con visibilidad de todos mis proyectos y journeys? [Próximamente]",
+        "answer": "Sí. Se planea una vista de panel dedicada para una versión posterior al MVP. Mostrará el estado de ejecución, métricas de rendimiento y seguimiento de KPI en todos los proyectos en un solo lugar. Por ahora, la supervisión de la ejecución está disponible a nivel de journey individual."
+      },
+      "coming-after-mvp-structured-content": {
+        "question": "¿El contenido estructurado tendrá capacidades de edición más avanzadas? [Próximamente]",
+        "answer": "El MVP actual presenta contenido estructurado como documentos, planes y salidas generados a través del chat y los journeys en un editor dedicado con seguimiento de linaje. Funciones de edición colaborativa más avanzadas, incluidos comentarios, sugerencias y coedición multiusuario, están planificadas para una versión futura."
+      },
+      "coming-after-mvp-worklist": {
+        "question": "¿Habrá una vista de lista de trabajo para gestionar mis tareas asignadas en un solo lugar? [Próximamente]",
+        "answer": "Se planea una lista de trabajo unificada que muestre todas las tareas asignadas a usted, incluidas acciones HITL, aprobaciones y asignaciones de actividades, en journeys y proyectos, para una versión posterior al MVP."
+      }
+    }
+  }
+}

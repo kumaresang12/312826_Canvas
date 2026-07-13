@@ -1,10 +1,12 @@
 import React from "react";
 import { BiBuoy } from "react-icons/bi";
+import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 
 import { useTheme } from "../contexts/ThemeProvider";
+import LanguageSelector from "./LanguageSelector";
 import { ROUTE_PATHS } from "../router/paths";
-import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useCanvasSessionStore, clearCanvasTabPersistence } from "../stores/canvasSessionStore";
 import { useNotificationStore } from "../stores/notificationStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
@@ -24,6 +26,7 @@ const Header: React.FC<HeaderProps> = ({
   showLogo = true,
   showRightActions = true,
 }) => {
+  const { t } = useTranslation("navigation");
   const { mode, setMode } = useTheme();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
   const togglePanel = useNotificationStore((s) => s.togglePanel);
@@ -34,12 +37,11 @@ const Header: React.FC<HeaderProps> = ({
   };
 
   const handleLogoClick = () => {
-    const isOnPlayground =
-      location.pathname === ROUTE_PATHS.PLAYGROUND ||
-      location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+    const isOnPlayground = location.pathname === ROUTE_PATHS.PLAYGROUND;
     if (isOnPlayground) {
       useTabContentStore.getState().clearAll();
       useCanvasSessionStore.getState().clearSession();
+      clearCanvasTabPersistence();
       useStepProgressStore.getState().resetProgress();
     }
   };
@@ -56,7 +58,7 @@ const Header: React.FC<HeaderProps> = ({
     "h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] text-[var(--color-icon-default)] hover:text-accent-teal rounded-full flex items-center justify-center transition-colors duration-200";
 
   return (
-    <nav className={mergedClassName} aria-label="Primary navigation">
+    <nav className={mergedClassName} aria-label={t("header?.primaryNavAria")}>
       <div className={containerClassName}>
         {showLogo ? (
           <Link
@@ -80,13 +82,14 @@ const Header: React.FC<HeaderProps> = ({
 
         {showRightActions && (
           <div className="flex items-center gap-[var(--spacing-md)]">
+            <LanguageSelector />
             <Link
               to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`}
               className="inline-flex items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium"
-              aria-label="Support"
+              aria-label={t("header?.supportAria")}
             >
               <BiBuoy className="w-4 h-4" aria-hidden="true" />
-              <span>Support</span>
+              <span>{t("header?.support")}</span>
             </Link>
             {/* <button type="button" aria-label="Search" className={actionButtonClassName}>
               <svg
@@ -114,7 +117,7 @@ const Header: React.FC<HeaderProps> = ({
             </button> */}
             <button
               type="button"
-              aria-label="Toggle dark mode"
+              aria-label={t("header?.toggleDarkMode")}
               aria-pressed={mode === "dark"}
               className={actionButtonClassName}
               onClick={handleToggleTheme}
@@ -130,7 +133,7 @@ const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               type="button"
-              aria-label="Notifications"
+              aria-label={t("header?.notifications")}
               className={`${actionButtonClassName} relative`}
               onClick={togglePanel}
             >
@@ -160,7 +163,7 @@ const Header: React.FC<HeaderProps> = ({
               {unreadCount > 0 && (
                 <span
                   className="absolute top-0 right-0 w-2 h-2 rounded-full bg-[var(--color-success)]"
-                  aria-label={`${unreadCount} unread notifications`}
+                  aria-label={t("header?.unreadNotifications", { count: unreadCount })}
                 />
               )}
             </button>

@@ -1,4 +1,5 @@
 import type { FC } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
 
@@ -21,11 +22,12 @@ const StepTabs: FC<StepTabsProps> = ({
   allowAgent = true,
   allowStepActivityLog = false,
 }) => {
+  const { t } = useTranslation('journey');
   const allTabs: Array<{ id: StepTabId; label: string }> = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'agent', label: 'Agent' },
-    { id: 'assign-members', label: 'Team Members' },
-    { id: 'history', label: 'History' },
+    { id: 'overview', label: t('stepTabs?.overview') },
+    { id: 'agent', label: t('stepTabs?.agent') },
+    { id: 'assign-members', label: t('stepTabs?.teamMembers') },
+    { id: 'history', label: t('stepTabs?.history') },
   ];
 
   const tabs = allTabs.filter((tab) => {

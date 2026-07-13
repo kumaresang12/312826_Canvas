@@ -1,0 +1,310 @@
+{
+  "general": {
+    "labels": {
+      "projectName": "Project Name",
+      "projectType": "Project Type",
+      "description": "Description",
+      "client": "Client",
+      "industry": "Industry",
+      "githubRepositoryLink": "GitHub Repository Link",
+      "branchName": "Branch Name",
+      "patToken": "PAT Token",
+      "startDate": "Start date",
+      "endDate": "End date"
+    },
+    "placeholders": {
+      "projectName": "Enter project name",
+      "projectType": "Select type",
+      "description": "Enter project description",
+      "client": "Select client",
+      "industry": "Select industry",
+      "githubRepositoryLink": "https://github.com/owner/repo",
+      "branchName": "main",
+      "patToken": "Personal Access Token",
+      "date": "DD/MM/YYYY"
+    },
+    "requiredSrOnly": " (required)"
+  },
+  "configurationTabs": {
+    "tabs": {
+      "general": "General",
+      "context": "Context",
+      "teamMembers": "Team members",
+      "policies": "Policies",
+      "activityLog": "Activity log"
+    },
+    "header": {
+      "createProject": "Create Project",
+      "projectDetails": "Project Details"
+    },
+    "aria": {
+      "resizePanel": "Resize project configuration panel",
+      "saveProject": "Save project",
+      "updateProject": "Update project",
+      "close": "Close",
+      "tab": "{{tab}} tab"
+    },
+    "messages": {
+      "fixGeneralFields": "Please fix the fields on the General tab.",
+      "noChangesToUpdate": "No changes to update.",
+      "projectUpdated": "The project has been successfully updated.",
+      "projectUpdatedWithName": "The project '{{name}}' has been successfully updated.",
+      "projectSaved": "The project has been successfully saved.",
+      "projectSavedWithName": "The project '{{name}}' has been successfully saved.",
+      "noChangesMade": "No changes have been made to the project",
+      "contextDefaultName": "Context",
+      "projectContextDefaultName": "Project context",
+      "saveFailedDefault": "Failed to save project. Please try again."
+    },
+    "saving": {
+      "savingProject": "Saving Project...",
+      "updatingProject": "Updating Project..."
+    }
+  },
+  "context": {
+    "headers": {
+      "contexts": "Contexts",
+      "contextsWithCount": "Contexts ({{count}})"
+    },
+    "buttons": {
+      "addContext": "Add Context",
+      "cancel": "Cancel",
+      "update": "Update",
+      "submit": "Submit",
+      "disable": "Disable",
+      "duplicate": "Duplicate",
+      "delete": "Delete",
+      "browse": "Browse"
+    },
+    "labels": {
+      "editContext": "Edit Context",
+      "addNewContexts": "Add New Contexts",
+      "contextName": "Context Name",
+      "description": "Description",
+      "document": "Document",
+      "documents": "Documents",
+      "currentFiles": "Current file(s) - upload a new file to replace:",
+      "dragAndDrop": "Drag and Drop"
+    },
+    "placeholders": {
+      "searchContexts": "Search contexts",
+      "contextName": "Enter Context Name",
+      "description": "Add short description about the context (optional)"
+    },
+    "aria": {
+      "uploadContextFiles": "Upload context files",
+      "uploadContextDocument": "Upload context document",
+      "dragDropOrBrowseFile": "Drag and drop file or click to browse",
+      "removeSelectedDocument": "Remove selected document",
+      "removeDocument": "Remove {{label}}",
+      "downloadDocument": "Download {{label}}",
+      "selectContext": "Select {{title}}",
+      "toggleContext": "Toggle {{title}}",
+      "editContext": "Edit {{title}}",
+      "copyContext": "Copy {{title}}"
+    },
+    "messages": {
+      "uploadedFileDescription": "Uploaded file context for this project.",
+      "attachmentsPrefix": "Attachments:",
+      "copyFailed": "Unable to copy context details.",
+      "contextLimitReached": "You can add up to {{max}} contexts only.",
+      "contextNameRequired": "Context name is required.",
+      "contextFileRequiredForCreate": "At least one file is required to create a context.",
+      "noDescriptionProvided": "No description provided.",
+      "contextLimitRemaining": "Only {{count}} more context{{suffix}} allowed."
+    }
+  },
+  "teamMembers": {
+    "titleWithCount": "Team Members ({{count}})",
+    "projectDescription": "List of team members to review and collaborate in this project",
+    "projectOwner": "Project Owner",
+    "addMembers": "Add Members",
+    "searchByNameOrEmail": "Search by name or email",
+    "search": "Search",
+    "addEmailOrNamesAria": "Add email or names",
+    "filterUsersAria": "Filter users",
+    "selectRole": "Select role",
+    "calendarForAria": "Calendar for {{name}}",
+    "removeMemberAria": "Remove {{name}}",
+    "loadingUsers": "Loading users...",
+    "loadUsersFailed": "Failed to load users: {{error}}",
+    "noUsersFound": "No users found",
+    "noEmail": "no-email",
+    "reset": "Reset",
+    "add": "Add",
+    "currentUser": "Current User",
+    "roles": {
+      "Sub Journey Owner": "Sub Journey Owner",
+      "Journey Orchestrator": "Journey Orchestrator",
+      "Step Owner": "Step Owner",
+      "Step Executor": "Step Executor",
+      "Reviewer": "Reviewer"
+    }
+  },
+  "assignMembers": {
+    "projectRequiredMessage": "Project creation is required to enable reassignment",
+    "createProject": "Create Project",
+    "titleWithCount": "Team Members ({{count}})",
+    "addMembers": "Add Members",
+    "searchByNameOrEmail": "Search by name or email",
+    "noUsersFound": "No users found",
+    "cancel": "Cancel",
+    "add": "Add",
+    "selectRole": "Select Role",
+    "setDueDateAria": "Set due date for {{name}}",
+    "removeMemberAria": "Remove {{name}}",
+    "roles": {
+      "Review": "Review",
+      "Approve": "Approve",
+      "Provide Input": "Provide Input"
+    }
+  },
+  "detail": {
+    "labels": {
+      "allProjects": "All Projects",
+      "createdOn": "Created on",
+      "overview": "Overview",
+      "chatSessions": "Chat Sessions",
+      "general": "General",
+      "teamMembers": "Team members",
+      "activityLog": "Activity log",
+      "context": "Context",
+      "policies": "Policies",
+      "updateContext": "Update Context",
+      "addNewContext": "Add New Context",
+      "projectName": "Project Name",
+      "projectType": "Project Type",
+      "industry": "Industry",
+      "description": "Description",
+      "client": "Client",
+      "githubRepositoryLink": "GitHub Repository Link",
+      "branchName": "Branch Name",
+      "patToken": "PAT Token",
+      "startDate": "Start date",
+      "endDate": "End date",
+      "contextName": "Context Name",
+      "document": "Document",
+      "documents": "Documents",
+      "existingDocuments": "Existing Documents",
+      "lastAccessed": "Last accessed",
+      "models": "Models",
+      "agentSelectionPolicy": "Agent selection policy",
+      "lastAccessedSuffix": "Last accessed:"
+    },
+    "placeholders": {
+      "projectName": "Enter Project Name",
+      "projectType": "Select project type",
+      "industry": "Select industry",
+      "description": "Add short description about the project",
+      "client": "Select client",
+      "patToken": "Personal Access Token",
+      "contextName": "Enter context name",
+      "contextDescription": "Enter description",
+      "selectModel": "Select model",
+      "selectPolicy": "Select policy"
+    },
+    "values": {
+      "notSpecified": "Not specified",
+      "unknownMember": "Unknown",
+      "maskedToken": "********"
+    },
+    "actions": {
+      "edit": "Edit",
+      "archive": "Archive",
+      "restore": "Restore",
+      "restoring": "Restoring...",
+      "submit": "Submit",
+      "add": "Add",
+      "cancel": "Cancel",
+      "available": "Available",
+      "openChat": "Open chat"
+    },
+    "aria": {
+      "projectFavoriteAdd": "Add to favorites",
+      "projectFavoriteRemove": "Remove from favorites",
+      "chatFavoriteAdd": "Add to favorites",
+      "chatFavoriteRemove": "Remove from favorites",
+      "moreOptions": "More options",
+      "openChat": "Open chat",
+      "updatingProject": "Updating project",
+      "editActions": "Edit actions",
+      "removeDocument": "Remove document",
+      "dragDropOrBrowseDocument": "Drag and drop document or click to browse",
+      "edit": "Edit",
+      "copy": "Copy",
+      "resizePanel": "Resize project details panel",
+      "editProject": "Edit project",
+      "bookmarkSession": "Bookmark session",
+      "sessionMenu": "Session menu",
+      "openSession": "Open session"
+    },
+    "messages": {
+      "chatTitleFallback": "Chat Title",
+      "loadingProject": "Loading project...",
+      "projectNotFound": "Project not found",
+      "backToAllProjects": "Back to All Projects",
+      "projectArchived": "{{name}} project moved to archive.",
+      "projectRestored": "{{name}} project restored successfully.",
+      "projectRestoreFailed": "Could not restore project. Please try again.",
+      "projectDeleteFailed": "Failed to delete project",
+      "projectSavedSuccessfully": "Project saved successfully.",
+      "saveProjectFailed": "Failed to save project",
+      "noContextsAvailable": "No contexts available for this project yet.",
+      "noPolicyAvailable": "No Policy Available",
+      "noChatSessions": "No chat sessions for this project.",
+      "contextAdded": "Context added",
+      "contextNameRequired": "Context name is required.",
+      "contextFileRequired": "At least one file is required.",
+      "contextFileRequiredCreate": "At least one file is required to create a context.",
+      "maxContexts": "You can add up to {{max}} contexts only.",
+      "contextUpdateMissingId": "Cannot update: This context does not have a server-side ID.",
+      "contextUpdateDocumentRequired": "At least one document is required to update context.",
+      "loadingProjectDetails": "Loading project details...",
+      "noProjectLinked": "No project is linked to this session yet.",
+      "loadProjectDetailsFailed": "Failed to load project details",
+      "noProjectMetadata": "No project metadata available.",
+      "noChatSessionsLinked": "No chat sessions linked to this project.",
+      "noTeamMembers": "No team members specified.",
+      "chatTitleUntitled": "Untitled",
+      "contextFallbackName": "Context {{index}}"
+    },
+    "activityLog": {
+      "searchPlaceholder": "Search logs",
+      "aria": {
+        "search": "Search logs",
+        "filter": "Filter",
+        "date": "Date",
+        "sort": "Sort",
+        "download": "Download",
+        "sortMenu": "Sort activity log",
+        "downloadMenu": "Download"
+      },
+      "filter": {
+        "selectFilters": "Select Filters",
+        "sectionWithCount": "Section ({{count}})",
+        "usersWithCount": "Users ({{count}})",
+        "activityTypeWithCount": "Activity Type ({{count}})",
+        "inactive": "Inactive",
+        "clearAll": "Clear All",
+        "apply": "Apply"
+      },
+      "sections": {
+        "general": "General",
+        "context": "Context",
+        "teamMembers": "Team Members",
+        "chatSessions": "Chat Sessions",
+        "policies": "Policies",
+        "overview": "Overview",
+        "agent": "Agent"
+      },
+      "sort": {
+        "newest": "Newest",
+        "oldest": "Oldest"
+      },
+      "export": {
+        "csv": "CSV",
+        "pdf": "PDF"
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { Dropdown, type DropdownOption } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import type { ProjectAgentSelectionPolicyOption, ProjectModelOption } from '../../api/session-api';
 
@@ -22,6 +23,7 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
   modelOptions = [],
   agentSelectionPolicyOptions = [],
 }) => {
+  const { t: tProject } = useTranslation('project');
   const models = data.models;
   const agentSelectionPolicy = data.agentSelectionPolicy;
 
@@ -54,14 +56,14 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
         {/* Models */}
         <div className="flex flex-col">
           <label className="text-xs text-text-secondary font-normal font-sans leading-6">
-            Models
+            {tProject('detail?.labels?.models')}
           </label>
           <div className="w-96">
             <Dropdown
               options={modelDropdownOptions}
               value={models}
               onChange={(value) => onChange?.({ models: value })}
-              placeholder="Select model"
+              placeholder={tProject('detail?.placeholders?.selectModel')}
               className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
             />
           </div>
@@ -70,14 +72,14 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
         {/* Agent selection policy */}
         <div className="flex flex-col">
           <label className="text-xs text-text-secondary font-normal font-sans leading-6">
-            Agent selection policy
+            {tProject('detail?.labels?.agentSelectionPolicy')}
           </label>
           <div className="w-96">
             <Dropdown
               options={policyDropdownOptions}
               value={agentSelectionPolicy}
               onChange={(value) => onChange?.({ agentSelectionPolicy: value })}
-              placeholder="Select policy"
+              placeholder={tProject('detail?.placeholders?.selectPolicy')}
               className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
             />
           </div>

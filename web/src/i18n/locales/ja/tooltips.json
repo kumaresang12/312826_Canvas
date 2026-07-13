@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "newTab": "新しいタブ"
+  },
+  "journey": {
+    "saveActivity": "アクティビティを保存",
+    "cancel": "キャンセル",
+    "add": "追加",
+    "notAvailableInCollabChat": "コラボチャットでは使用できません",
+    "projectSettings": "プロジェクト設定",
+    "save": "保存",
+    "moreOptions": "その他のオプション",
+    "zoomOut": "ズームアウト",
+    "zoomIn": "ズームイン",
+    "fitToView": "フィット表示",
+    "pan": "パン",
+    "viewOptions": "表示オプション",
+    "refresh": "更新",
+    "previewAfterRun": "ジャーニー実行開始後にプレビューが利用可能",
+    "previewClickJourney": "プレビュー (クリックしてジャーニー)",
+    "journeyClickPreview": "ジャーニー (クリックしてプレビュー)",
+    "togglePreviewJourneyAria": "プレビューとジャーニーを切り替える",
+    "viewProject": "表示プロジェクト",
+    "saveJourney": "ジャーニーを保存",
+    "menu": "メニュー"
+  },
+  "chat": {
+    "copyMessage": "メッセージをコピー",
+    "history": "履歴",
+    "copied": "コピーしました",
+    "downloadMarkdown": "マークダウンとしてダウンロード",
+    "collabLockReason": "このチャットはコラボレーション専用です。コラボ チャット セッションではメッセージの送信が無効になっています。"
+  },
+  "project": {
+    "downloadFile": "ファイルをダウンロード",
+    "requiredToSave": "プロジェクトを保存するために必要です"
+  }
+}

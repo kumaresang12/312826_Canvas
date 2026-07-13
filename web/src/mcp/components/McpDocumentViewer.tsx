@@ -5,6 +5,8 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { downloadFile } from "../../utils/downloadFile";
 
 type ViewerMode = "auto" | "office" | "google";
@@ -68,6 +70,7 @@ const OFFICE_VIEWER_EXTENSIONS = new Set([
 function resolveOfficeEditLink(
   ext: string,
   url: string,
+  t: TFunction<'mcp'>,
 ): {
   href: string;
   label: string;
@@ -75,19 +78,19 @@ function resolveOfficeEditLink(
   if (WORD_EXTENSIONS.has(ext)) {
     return {
       href: `ms-word:ofe|u|${url}`,
-      label: "Edit in Word",
+      label: t('documentViewer?.editInWord'),
     };
   }
   if (EXCEL_EXTENSIONS.has(ext) || CSV_EXTENSIONS.has(ext)) {
     return {
       href: `ms-excel:ofe|u|${url}`,
-      label: "Edit in Excel",
+      label: t('documentViewer?.editInExcel'),
     };
   }
   if (POWERPOINT_EXTENSIONS.has(ext)) {
     return {
       href: `ms-powerpoint:ofe|u|${url}`,
-      label: "Edit in PowerPoint",
+      label: t('documentViewer?.editInPowerPoint'),
     };
   }
   return null;
@@ -239,6 +242,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
   downloadUrl,
   documents,
 }) => {
+  const { t } = useTranslation('mcp');
   const normalizedDocuments = useMemo<NormalizedDocumentItem[]>(() => {
     const fromArray = Array.isArray(documents)
       ? documents
@@ -295,7 +299,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       const normalizedUrl = doc.url;
       const effectiveDownloadUrl = (doc.downloadUrl ?? normalizedUrl).trim();
       const frameTitle =
-        doc.fileName?.trim() || doc.label?.trim() || "Document preview";
+        doc.fileName?.trim() || doc.label?.trim() || t('documentViewer?.preview');
 
       if (!normalizedUrl || !isHttpUrl(normalizedUrl)) {
         return {
@@ -322,6 +326,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       const officeEditLink = resolveOfficeEditLink(
         extension,
         effectiveDownloadUrl,
+        t,
       );
 
       return {
@@ -339,7 +344,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
         isBpmn,
       };
     });
-  }, [normalizedDocuments, viewer]);
+  }, [normalizedDocuments, viewer, t]);
 
   // For PDF documents: fetch the file client-side and create a blob URL so the
   // iframe never has to point at a raw presigned URL (which browsers block due to
@@ -424,7 +429,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
       {renderedDocuments.map((doc, index) => {
         const showDocumentTitle = renderedDocuments.length > 1;
         const documentTitle =
-          doc.fileName?.trim() || doc.label?.trim() || `Document ${index + 1}`;
+          doc.fileName?.trim() || doc.label?.trim() || t('documentViewer?.documentNumber', { number: index + 1 });
         const shouldFillAvailableHeight = renderedDocuments.length === 1;
 
         return (
@@ -443,11 +448,11 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
               <div className="mcp-document-viewer__frame-wrap">
                 {(doc as RenderedDocumentItem & { isPdf?: boolean }).isPdf &&
                 !blobUrls[doc.key] ? (
-                  <div className="mcp-field__helper">Loading preview…</div>
+                  <div className="mcp-field__helper">{t('documentViewer?.loadingPreview')}</div>
                 ) : (doc as RenderedDocumentItem & { isCsv?: boolean })
                     .isCsv ? (
                   !textContents[doc.key] ? (
-                    <div className="mcp-field__helper">Loading preview…</div>
+                    <div className="mcp-field__helper">{t('documentViewer?.loadingPreview')}</div>
                   ) : (
                     <div
                       style={{
@@ -521,7 +526,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
                 ) : (doc as RenderedDocumentItem & { isBpmn?: boolean })
                     .isBpmn ? (
                   !textContents[doc.key] ? (
-                    <div className="mcp-field__helper">Loading preview…</div>
+                    <div className="mcp-field__helper">{t('documentViewer?.loadingPreview')}</div>
                   ) : (
                     <BpmnViewerPanel
                       xml={textContents[doc.key]}
@@ -535,7 +540,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
                 ) : (doc as RenderedDocumentItem & { isText?: boolean })
                     .isText ? (
                   !textContents[doc.key] ? (
-                    <div className="mcp-field__helper">Loading preview…</div>
+                    <div className="mcp-field__helper">{t('documentViewer?.loadingPreview')}</div>
                   ) : (
                     <pre
                       className="mcp-document-viewer__text"
@@ -577,8 +582,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
               </div>
             ) : (
               <div className="mcp-field__helper">
-                Preview is unavailable for this document. Use the links below to
-                open or download it.
+                {t('documentViewer?.previewUnavailable')}
               </div>
             )}
 
@@ -592,7 +596,7 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
                     }
                     type="button"
                   >
-                    Download
+                    {t('documentViewer?.download')}
                   </button>
                   {doc.canEditInOffice && (
                     <a

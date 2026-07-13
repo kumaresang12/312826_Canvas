@@ -1,5 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { MdCheck, MdInfo, MdOutlineRefresh } from 'react-icons/md';
 
@@ -56,6 +57,7 @@ function truncateStepTitle(title: string, maxChars: number): string {
 }
 
 const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) => {
+  const { t } = useTranslation('journey');
   const d = data as DiagramStepNodeData;
   const location = useLocation();
   const stateAny = (location.state ?? {});
@@ -197,7 +199,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
             handleClick();
           }
         }}
-        aria-label={`Step: ${d.displayTitle}`}
+        aria-label={t('aria?.step', { title: d.displayTitle })}
       >
         <Handle type="target" position={Position.Left} id="left" />
         <Handle type="target" position={Position.Top} id="top" />
@@ -230,18 +232,18 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
         {!d.isSubStep && isCompleted && !isFailed && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--completed journey-flow-diagram__step-badge--green ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Execution Completed"
+            aria-label={t('badges?.executionCompleted')}
           >
-            <span className="journey-flow-step-node__badge-tooltip">Execution Completed</span>
+            <span className="journey-flow-step-node__badge-tooltip">{t('badges?.executionCompleted')}</span>
             <MdCheck size={BADGE_ICON_SIZE} />
           </div>
         )}
         {!d.isSubStep && !isCompleted && !isCurrentStep && !isFailed && isDraftDefinition && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--draft journey-flow-diagram__step-badge--draft ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Draft Step"
+            aria-label={t('badges?.draftStep')}
           >
-            <span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
+            <span className="journey-flow-step-node__badge-tooltip">{t('badges?.draftStep')}</span>
             <img
               src={draftIcon}
               alt=""
@@ -254,9 +256,9 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
         {!d.isSubStep && !isCompleted && !isCurrentStep && !isFailed && !isDraftDefinition && isDefinedDefinition && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--defined journey-flow-diagram__step-badge--defined ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Defined Step"
+            aria-label={t('badges?.definedStep')}
           >
-            <span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
+            <span className="journey-flow-step-node__badge-tooltip">{t('badges?.definedStep')}</span>
             <img
               src={definedIcon}
               alt=""
@@ -269,18 +271,18 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
         {!d.isSubStep && !isCompleted && isCurrentStep && !isFailed && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--in-progress journey-flow-diagram__step-badge--yellow ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Execution in progress"
+            aria-label={t('badges?.executionInProgressShort')}
           >
-            <span className="journey-flow-step-node__badge-tooltip">Execution in Progress</span>
+            <span className="journey-flow-step-node__badge-tooltip">{t('badges?.executionInProgress')}</span>
             <MdOutlineRefresh size={BADGE_ICON_SIZE} />
           </div>
         )}
         {!d.isSubStep && !isCompleted && !isCurrentStep && isReady && !isFailed && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--ready journey-flow-diagram__step-badge--light-blue ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Ready for Execution"
+            aria-label={t('badges?.readyForExecution')}
           >
-            <span className="journey-flow-step-node__badge-tooltip">Ready for Execution</span>
+            <span className="journey-flow-step-node__badge-tooltip">{t('badges?.readyForExecution')}</span>
             <img
               src={readyForExecutionIcon}
               alt=""
@@ -293,9 +295,9 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
         {!d.isSubStep && !isCompleted && !isCurrentStep && isReview && !isFailed && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--not-ready ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Agent Missing"
+            aria-label={t('badges?.agentMissing')}
           >
-            <span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
+            <span className="journey-flow-step-node__badge-tooltip">{t('badges?.agentMissing')}</span>
             <img
               src={agentIcon}
               alt=""
@@ -308,9 +310,9 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
         {!d.isSubStep && isFailed && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--failed journey-flow-diagram__step-badge--failed ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Cannot Be Executed"
+            aria-label={t('badges?.cannotBeExecuted')}
           >
-            <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
+            <span className="journey-flow-step-node__badge-tooltip">{t('badges?.cannotBeExecuted')}</span>
             <img
               src={xCloseIcon}
               alt=""
@@ -323,9 +325,9 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
         {!d.isSubStep && isUnderReview && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--under-review journey-flow-diagram__step-badge--under-review ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Under Review"
+            aria-label={t('badges?.underReview')}
           >
-            <span className="journey-flow-step-node__badge-tooltip">Under Review</span>
+            <span className="journey-flow-step-node__badge-tooltip">{t('badges?.underReview')}</span>
             <img
               src={reviewIcon}
               alt=""
@@ -338,7 +340,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
         {!d.isSubStep && !hasStatusBadge && !isDraftDefinition && !isDefinedDefinition && (
           <div
             className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--info ${DIAGRAM_BADGE_CLASS}`}
-            aria-label="Info"
+            aria-label={t('badges?.info')}
           >
             <MdInfo size={BADGE_ICON_SIZE} />
           </div>
@@ -348,7 +350,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
             <button
               type="button"
               className="journey-flow-diagram__step-node-action journey-flow-diagram__drag-handle"
-              aria-label="Move"
+              aria-label={t('aria?.move')}
               onClick={(e) => e.stopPropagation()}
             >
               <img src={moveIcon} alt="" width={14} height={14} aria-hidden />
@@ -357,7 +359,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
             <button
               type="button"
               className="journey-flow-diagram__step-node-action journey-flow-diagram__step-node-action--more"
-              aria-label="More options"
+              aria-label={t('aria?.moreOptions')}
               aria-haspopup="menu"
               aria-expanded={isDropdownOpen}
               onClick={handleMoreOptionsClick}
@@ -368,7 +370,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
               <button
                 type="button"
                 className="journey-flow-diagram__step-node-action journey-flow-diagram__step-node-action--collapse"
-                aria-label={d.isCollapsed ? 'Expand sub-steps' : 'Collapse sub-steps'}
+                aria-label={d.isCollapsed ? t('aria?.expandSubSteps') : t('aria?.collapseSubSteps')}
                 onClick={(e) => {
                   e.stopPropagation();
                   (
@@ -398,9 +400,9 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data, selected: rfSelected }) =>
           onClick={handleAddStepClick}
           onMouseEnter={showAddStep}
           onMouseLeave={scheduleHideAddStep}
-          aria-label="Add step"
+          aria-label={t('aria?.addStep')}
         >
-          + Add Step
+          {t('actions?.addStep')}
         </button>
       )}
       <StepNodeDropdownMenu

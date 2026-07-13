@@ -1,5 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import AppTooltip from '../AppTooltip';
 
 import type { DiagramPhaseNodeData } from '../../utils/journeyFlowToReactFlow';
@@ -29,6 +30,7 @@ function GitBranchIcon({ className }: { className?: string }) {
 }
 
 const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
+  const { t } = useTranslation('journey');
   const d = data as DiagramPhaseNodeData;
   const label = d.phaseName ?? d.title ?? '';
   const enableAddPhase = d.enableAddPhase !== false;
@@ -88,9 +90,9 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
           onClick={handleAddPhaseClick}
           onMouseEnter={showAddPhase}
           onMouseLeave={scheduleHideAddPhase}
-          aria-label="Add phase"
+          aria-label={t('aria?.addPhase')}
         >
-          + Add Phase
+          {t('actions?.addPhase')}
         </button>
       )}
     </div>

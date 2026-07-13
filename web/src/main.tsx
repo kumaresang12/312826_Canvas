@@ -5,7 +5,9 @@ import "./monaco-env";
 import "./stores/canvasHostStore";
 import App from "./App";
 import { AuthProvider } from "./auth/context/AuthProvider";
+import { LocaleProvider } from "./contexts/LocaleProvider";
 import { ProjectsProvider } from "./contexts/ProjectsContext";
+import "./i18n/config";
 import { ThemeProvider } from "./theme";
 
 import "./styles/index.scss";
@@ -98,13 +100,15 @@ const rootElement = document.getElementById("root");
 if (rootElement) {
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
-      <ThemeProvider initialTenant="default" initialMode="light">
-        <AuthProvider>
-          <ProjectsProvider>
-            <App />
-          </ProjectsProvider>
-        </AuthProvider>
-      </ThemeProvider>
+      <LocaleProvider>
+        <ThemeProvider initialTenant="default" initialMode="light">
+          <AuthProvider>
+            <ProjectsProvider>
+              <App />
+            </ProjectsProvider>
+          </AuthProvider>
+        </ThemeProvider>
+      </LocaleProvider>
     </React.StrictMode>,
   );
 }

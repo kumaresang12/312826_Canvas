@@ -2,6 +2,9 @@
  * Step Item Interface
  * Matches the JSON structure from the streaming API
  */
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+
 export interface StepItem {
   'Step No.': string;
   'Step Name': string;
@@ -18,6 +21,8 @@ interface StepsRendererProps {
  * Renders structured step data in a clean, readable format
  */
 export default function StepsRenderer({ steps }: StepsRendererProps) {
+  const { t } = useTranslation('chat');
+
   if (!steps || !Array.isArray(steps) || steps.length === 0) {
     return null;
   }
@@ -30,7 +35,9 @@ export default function StepsRenderer({ steps }: StepsRendererProps) {
           <div className="app-chat__step-name">{step['Step Name']}</div>
           <div className="app-chat__step-description">{step.Description}</div>
           {step['Pre-Requisite'] && (
-            <div className="app-chat__step-prerequisite">Pre-req: {step['Pre-Requisite']}</div>
+            <div className="app-chat__step-prerequisite">
+              {t('steps?.prerequisite', { value: step['Pre-Requisite'] })}
+            </div>
           )}
         </div>
       ))}

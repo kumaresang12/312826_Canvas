@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "newTab": "Neuer Tab"
+  },
+  "journey": {
+    "saveActivity": "Aktivität speichern",
+    "cancel": "Abbrechen",
+    "add": "Hinzufügen",
+    "notAvailableInCollabChat": "In Kollaborations-Chat nicht verfügbar",
+    "projectSettings": "Projekteinstellungen",
+    "save": "Speichern",
+    "moreOptions": "Weitere Optionen",
+    "zoomOut": "Verkleinern",
+    "zoomIn": "Vergrößern",
+    "fitToView": "An Ansicht anpassen",
+    "pan": "Verschieben",
+    "viewOptions": "Ansichtsoptionen",
+    "refresh": "Aktualisieren",
+    "previewAfterRun": "Vorschau verfügbar, nachdem die Journey-Ausführung gestartet wurde",
+    "previewClickJourney": "Vorschau (klicken für Journey)",
+    "journeyClickPreview": "Journey (klicken für Vorschau)",
+    "togglePreviewJourneyAria": "Zwischen Vorschau und Journey umschalten",
+    "viewProject": "Projekt anzeigen",
+    "saveJourney": "Journey speichern",
+    "menu": "Menü"
+  },
+  "chat": {
+    "copyMessage": "Nachricht kopieren",
+    "history": "Verlauf",
+    "copied": "Kopiert",
+    "downloadMarkdown": "Als Markdown herunterladen",
+    "collabLockReason": "Dieser Chat ist nur für die Zusammenarbeit. Das Senden von Nachrichten ist für Kollaborations-Chat-Sitzungen deaktiviert."
+  },
+  "project": {
+    "downloadFile": "Datei herunterladen",
+    "requiredToSave": "Erforderlich zum Speichern des Projekts"
+  }
+}

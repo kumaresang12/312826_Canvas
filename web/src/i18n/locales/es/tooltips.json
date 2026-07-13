@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "newTab": "Nueva pestaña"
+  },
+  "journey": {
+    "saveActivity": "Guardar actividad",
+    "cancel": "Cancelar",
+    "add": "Agregar",
+    "notAvailableInCollabChat": "No disponible en chat de colaboración",
+    "projectSettings": "Configuración del proyecto",
+    "save": "Guardar",
+    "moreOptions": "Más opciones",
+    "zoomOut": "Alejar",
+    "zoomIn": "Acercar",
+    "fitToView": "Ajustar a la vista",
+    "pan": "Desplazar",
+    "viewOptions": "Opciones de vista",
+    "refresh": "Actualizar",
+    "previewAfterRun": "Vista previa disponible después de iniciar la ejecución del journey",
+    "previewClickJourney": "Vista previa (clic para Journey)",
+    "journeyClickPreview": "Journey (clic para vista previa)",
+    "togglePreviewJourneyAria": "Alternar entre vista previa y Journey",
+    "viewProject": "Ver proyecto",
+    "saveJourney": "Guardar journey",
+    "menu": "Menú"
+  },
+  "chat": {
+    "copyMessage": "Copiar mensaje",
+    "history": "Historial",
+    "copied": "Copiado",
+    "downloadMarkdown": "Descargar como Markdown",
+    "collabLockReason": "Este chat es solo de colaboración. El envío de mensajes está deshabilitado para sesiones de chat de colaboración."
+  },
+  "project": {
+    "downloadFile": "Descargar archivo",
+    "requiredToSave": "Requerido para guardar el proyecto"
+  }
+}

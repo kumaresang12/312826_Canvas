@@ -1,0 +1,47 @@
+{
+  "header": {
+    "primaryNavAria": "Navegación principal",
+    "support": "Soporte",
+    "supportAria": "Soporte",
+    "toggleDarkMode": "Alternar modo oscuro",
+    "notifications": "Notificaciones",
+    "unreadNotifications": "{{count}} notificaciones sin leer"
+  },
+  "userMenu": {
+    "aria": "Menú de usuario",
+    "settings": "Configuración",
+    "logout": "Cerrar sesión",
+    "avatarAlt": "Avatar de usuario"
+  },
+  "routes": {
+    "home": "Inicio",
+    "dashboard": "Panel",
+    "worklist": "Lista de trabajo",
+    "marketplace": "Marketplace",
+    "projects": "Proyectos",
+    "projectDetail": "Proyecto",
+    "agents": "Agentes",
+    "favorites": "Favoritos",
+    "collections": "Colecciones",
+    "amsIncidents": "Gestión de incidentes AMS",
+    "support": "Soporte",
+    "enterpriseMemoryAdmin": "Enterprise Memory Admin",
+    "playground": "Canvas",
+    "promptLibrary": "Biblioteca de prompts",
+    "archive": "Archivo",
+    "createAgent": "Crear agente",
+    "reviewAndPublish": "Revisar y publicar"
+  },
+  "canvasTabs": {
+    "dashboard": "Panel",
+    "documentViewer": "Visor de documentos",
+    "document": "Documento",
+    "amsticketdetails": "Detalles del ticket AMS"
+  },
+  "microFrontends": {
+    "enterprise-memory-admin": "Enterprise Memory Admin",
+    "loading": "Cargando {{title}}…",
+    "loadFailed": "No se pudo cargar {{title}}",
+    "retry": "Reintentar"
+  }
+}

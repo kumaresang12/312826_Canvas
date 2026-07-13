@@ -1,61 +1,19 @@
 import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FaArrowLeft, FaArrowRight } from 'react-icons/fa';
 import { MdCheck } from 'react-icons/md';
 
-import type { AgentPreviewResponse } from '../api/session-api';
-import { useGetAgentPreview } from '../api/session-api';
+import { useStepVisualization } from '../hooks/useStepVisualization';
+import { getHtmlFromVisualizationResponse } from '../visualization';
 import { useStepProgress } from '../stores';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
 
-/** Extract HTML from visualization API response (data or raw_output). */
-function getHtmlFromPreviewResponse(
-  response: AgentPreviewResponse | null | undefined
-): string | null {
-  if (!response || typeof response !== 'object') {
-    return null;
-  }
-  const data = response.data as Record<string, unknown> | undefined;
-  const raw = response.raw_output as Record<string, unknown> | undefined;
-
-  // Primary: data.visualization_output (standard API shape)
-  const fromData =
-    (data?.visualization_output as string) ??
-    (data?.html as string) ??
-    (data?.content as string) ??
-    (data?.output as string);
-  if (typeof fromData === 'string' && fromData.length > 0) {
-    return fromData;
-  }
-
-  // Fallback: raw_output (various backend shapes)
-  const result = raw?.result as Record<string, unknown> | undefined;
-  const fromRaw =
-    (raw?.visualization_output as string) ??
-    (raw?.html as string) ??
-    (raw?.content as string) ??
-    (raw?.output as string) ??
-    (raw?.step_output as string) ??
-    (result?.output as string);
-  if (typeof fromRaw === 'string' && fromRaw.length > 0) {
-    return fromRaw;
-  }
-
-  // Fallback: top-level (some APIs return visualization_output or html at root)
-  const fromRoot =
-    (response as Record<string, unknown>)?.visualization_output ??
-    (response as Record<string, unknown>)?.html ??
-    (response as Record<string, unknown>)?.content;
-  if (typeof fromRoot === 'string' && fromRoot.length > 0) {
-    return fromRoot;
-  }
-
-  return null;
-}
-
 export interface PreviewProps {
   document: StrategyFlowDocument | null;
+  /** Journey the steps belong to — forwarded to the visualization fetch layer. */
+  journeyId?: string | null;
 }
 
 interface StepperStepItem {
@@ -77,23 +35,13 @@ const SCROLL_STEPS_PER_CLICK = 2;
 const STEP_CONTENT_WIDTH_PX = STEP_WIDTH_PX - 2 * STEP_PADDING_X_PX;
 const MAX_VISIBLE_STEPS_WITHOUT_ARROWS = 4;
 
-const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
+const Preview: React.FC<PreviewProps> = ({ document: doc, journeyId }) => {
+  const { t } = useTranslation('chat');
   const steps = doc?.steps ?? [];
-  const getAgentPreview = useGetAgentPreview();
   const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
 
   const [selectedStepIndex, setSelectedStepIndex] = useState<number>(-1);
-
-  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
-  /** Which step UUID the current previewHtml belongs to (so we can show it when that step is selected) */
-  const previewStepIdRef = useRef<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-
-  const [isFetchingPreview, setIsFetchingPreview] = useState(false);
-
-  const visualizationCache = useRef<Record<string, string>>({});
-  const attemptedFetchRef = useRef<Set<string>>(new Set());
-  const failedFetchCount = useRef<Record<string, number>>({});
   const userHasSelectedRef = useRef(false);
   const stepperScrollRef = useRef<HTMLDivElement>(null);
 
@@ -118,19 +66,10 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       return;
     }
 
-    visualizationCache.current = {};
-    attemptedFetchRef.current = new Set();
-    failedFetchCount.current = {};
     userHasSelectedRef.current = false;
-
-    // Do not reset step progress here: when opening a different session, runResumeSession
-    // already sets progress from journey_step_statuses (or resets if none). Resetting here
-    // would wipe that and hide badges on the second session's diagram.
-    prevWorkflowIdRef.current = currentWorkflowId;
+    prevWorkflowIdRef.current = doc?.workflow?.id;
 
     setSelectedStepIndex(-1);
-    setPreviewHtml(null);
-    previewStepIdRef.current = null;
     setPreviewError(null);
     setStepperOverflowed(false);
     setCanScrollLeft(false);
@@ -214,145 +153,59 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
     }
   }, [lastCompletedStepIndex]);
 
-  /* -------------------- Fetch preview (NO LOOP) -------------------- */
-
-  useEffect(() => {
-    if (!currentStepId) return;
-    if (!isUuid(currentStepId)) return;
-
-    // already fetched or attempted
-    if (visualizationCache.current[currentStepId] || attemptedFetchRef.current.has(currentStepId)) {
-      return;
+  const selectedItem =
+    selectedStepIndex >= 0 ? stepperItems[selectedStepIndex] : undefined;
+  const displayStepUuid = useMemo(() => {
+    const selectedUuid = selectedItem?.stepUuid ?? selectedItem?.id ?? null;
+    if (selectedUuid && isUuid(selectedUuid)) {
+      return selectedUuid;
     }
-
-    // Max retry limit: prevent excessive API calls for consistently failing requests
-    const MAX_RETRIES = 3;
-    const retryCount = failedFetchCount.current[currentStepId] || 0;
-    if (retryCount >= MAX_RETRIES) {
-      return;
+    if (currentStepId && isUuid(currentStepId)) {
+      return currentStepId;
     }
+    return null;
+  }, [selectedItem, currentStepId]);
 
-    attemptedFetchRef.current.add(currentStepId);
+  const {
+    resolved: resolvedVisualization,
+    isLoading: isFetchingPreview,
+    error: visualizationLoadError,
+    isEmpty: hasNoVisualization,
+  } = useStepVisualization(displayStepUuid, "html", {
+    enabled: Boolean(displayStepUuid),
+    journeyId,
+  });
 
-    const fetchData = async () => {
-      try {
-        setIsFetchingPreview(true);
-        setPreviewError(null);
+  const displayedHtml = useMemo(() => {
+    const html = getHtmlFromVisualizationResponse(
+      resolvedVisualization?.primary ?? null,
+    );
+    return html && html.length > 0 ? html : null;
+  }, [resolvedVisualization]);
 
-        const response = await getAgentPreview(currentStepId);
-        const html = getHtmlFromPreviewResponse(response);
+  const handleStepClick = useCallback((item: StepperStepItem, index: number) => {
+    if (!item.isCompleted) return;
 
-        if (!html) {
-          throw new Error('Visualization failed');
-        }
-
-        visualizationCache.current[currentStepId] = html;
-        previewStepIdRef.current = currentStepId;
-        setPreviewHtml(html);
-        // Reset retry count on success
-        failedFetchCount.current[currentStepId] = 0;
-      } catch (err) {
-        attemptedFetchRef.current.delete(currentStepId);
-        previewStepIdRef.current = null;
-        setPreviewHtml(null);
-        setPreviewError(err instanceof Error ? err.message : 'Unable to load visualization');
-        // Increment retry count on failure
-        failedFetchCount.current[currentStepId] = retryCount + 1;
-      } finally {
-        setIsFetchingPreview(false);
-      }
-    };
-
-    fetchData();
-  }, [currentStepId, getAgentPreview]);
-
-  /* -------------------- Step click (navigate back to previous steps) -------------------- */
-
-  const fetchVisualizationForStep = useCallback(
-    async (stepUuid: string) => {
-      if (!stepUuid || !isUuid(stepUuid)) return;
-      // Always prefer cache: avoid API call when we already have HTML for this step
-      const cached = visualizationCache.current[stepUuid];
-      if (cached) {
-        previewStepIdRef.current = stepUuid;
-        setPreviewHtml(cached);
-        setPreviewError(null);
-        return;
-      }
-      try {
-        setIsFetchingPreview(true);
-        setPreviewError(null);
-
-        const response = await getAgentPreview(stepUuid);
-        const html = getHtmlFromPreviewResponse(response);
-
-        if (!html) {
-          throw new Error('Visualization not available');
-        }
-
-        // Always update state when fetch succeeds
-        visualizationCache.current[stepUuid] = html;
-        previewStepIdRef.current = stepUuid;
-        setPreviewHtml(html);
-      } catch (err) {
-        setPreviewError(
-          err instanceof Error ? err.message : 'Unable to load visualization for this step'
-        );
-        setPreviewHtml(null);
-      } finally {
-        setIsFetchingPreview(false);
-      }
-    },
-    [getAgentPreview]
-  );
-
-  const handleStepClick = useCallback(
-    (item: StepperStepItem, index: number) => {
-      if (!item.isCompleted) return;
-
-      userHasSelectedRef.current = true;
-      setSelectedStepIndex(index);
-      setPreviewError(null);
-
-      const stepUuid = item.stepUuid ?? item.id;
-      const cached = visualizationCache.current[stepUuid];
-
-      if (cached) {
-        previewStepIdRef.current = stepUuid;
-        setPreviewHtml(cached);
-      } else if (stepUuid && isUuid(stepUuid)) {
-        fetchVisualizationForStep(stepUuid);
-      } else {
-        setPreviewHtml(null);
-      }
-    },
-    [fetchVisualizationForStep]
-  );
+    userHasSelectedRef.current = true;
+    setSelectedStepIndex(index);
+    setPreviewError(null);
+  }, []);
 
   /* -------------------- Render -------------------- */
 
-  // Resolve displayed HTML for the *selected* step: prefer cache, then previewHtml if it's for this step
-  const selectedItem = selectedStepIndex >= 0 ? stepperItems[selectedStepIndex] : undefined;
-  const selectedStepUuid = selectedItem?.stepUuid ?? selectedItem?.id;
-  const displayedHtml =
-    selectedStepUuid && isUuid(selectedStepUuid)
-      ? (visualizationCache.current[selectedStepUuid] ??
-        (previewStepIdRef.current === selectedStepUuid ? previewHtml : null))
-      : null;
-
   const renderContent = () => {
-    // Error: show failure message (prioritized over loader so failed fetches are visible)
-    if (previewError) {
+    const activeError = previewError ?? visualizationLoadError;
+    if (activeError) {
       return (
         <div className="preview__error">
           <Typography variant="h4" as="p" className="preview__error-title">
-            Visualization failed
+            {t('stepPreview?.visualizationFailed')}
           </Typography>
           <Typography variant="body-md" as="p" className="preview__error-detail">
-            {previewError}
+            {activeError}
           </Typography>
           <Typography variant="caption" as="p" className="preview__error-hint">
-            Select another step or try again later.
+            {t('stepPreview?.selectAnotherStep')}
           </Typography>
         </div>
       );
@@ -363,7 +216,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       return (
         <div
           className="preview__visualization"
-          key={selectedStepUuid ?? 'viz'}
+          key={displayStepUuid ?? 'viz'}
           dangerouslySetInnerHTML={{ __html: displayedHtml }}
         />
       );
@@ -398,7 +251,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
               className="preview__stepper-arrow preview__stepper-arrow--left"
               onClick={() => scrollStepper('left')}
               disabled={!canScrollLeft}
-              aria-label="Scroll steps left"
+              aria-label={t('stepPreview?.scrollStepsLeft')}
             >
               <FaArrowLeft size={16} aria-hidden />
             </button>
@@ -469,7 +322,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
               className="preview__stepper-arrow preview__stepper-arrow--right"
               onClick={() => scrollStepper('right')}
               disabled={!canScrollRight}
-              aria-label="Scroll steps right"
+              aria-label={t('stepPreview?.scrollStepsRight')}
             >
               <FaArrowRight size={16} aria-hidden />
             </button>

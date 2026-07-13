@@ -1,0 +1,56 @@
+{
+  "fieldFallback": {
+    "unsupportedType": "Nicht unterstützter Feldtyp: {{type}}"
+  },
+  "button": {
+    "submit": "Absenden",
+    "noThanks": "Nein, danke"
+  },
+  "documentViewer": {
+    "preview": "Dokumentvorschau",
+    "documentNumber": "Dokument {{number}}",
+    "loadingPreview": "Vorschau wird geladen…",
+    "previewUnavailable": "Vorschau ist für dieses Dokument nicht verfügbar. Verwenden Sie die Links unten, um es zu öffnen oder herunterzuladen.",
+    "download": "Herunterladen",
+    "editInWord": "In Word bearbeiten",
+    "editInExcel": "In Excel bearbeiten",
+    "editInPowerPoint": "In PowerPoint bearbeiten"
+  },
+  "renderer": {
+    "loadError": "MCP-Inhalt konnte nicht geladen werden.",
+    "continue": "Fortfahren",
+    "unsupportedType": "Nicht unterstützter MCP-UI-Typ: {{type}}."
+  },
+  "cellValue": {
+    "empty": "—"
+  },
+  "amsTicketDetails": {
+    "title": "Ticketdetails",
+    "sections": {
+      "status": "Status",
+      "context": "Kontext",
+      "description": "Beschreibung",
+      "serviceLevel": "Servicelevel",
+      "relatedIncidents": "Verwandte Incidents"
+    },
+    "fields": {
+      "assignmentGroup": "Zuweisungsgruppe",
+      "assignee": "Zugewiesen an",
+      "businessService": "Business Service",
+      "affectedUsers": "Betroffene Benutzer",
+      "linkedChange": "Verknüpfte Änderung",
+      "firstReported": "Erstmals gemeldet"
+    },
+    "sla": {
+      "response": "Reaktions-SLA",
+      "resolution": "Lösungs-SLA"
+    },
+    "opened": "Geöffnet {{date}}",
+    "emptyValue": "-"
+  },
+  "canvasPanel": {
+    "regionLabel": "Canvas-Komponenten",
+    "tabPanelLabel": "Canvas-Inhalt",
+    "selectTab": "Wählen Sie einen Tab aus, um Inhalte anzuzeigen"
+  }
+}

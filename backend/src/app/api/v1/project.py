@@ -86,6 +86,7 @@ from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, Proje
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
 from app.helpers.notification_helper import (
+    fire_project_role_changed,
     fire_project_archived,
     fire_project_details_updated,
     fire_project_restored,
@@ -835,6 +836,7 @@ async def create(
                     actor_name=actor_name,
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
+                    project_role=_curr_idx[_mid]["role"],
                     owner_user_id=str(user_id),
                     access_token=credentials.credentials if credentials else None,
                 )
@@ -1096,6 +1098,7 @@ async def create_project_handler(
                     actor_name=actor_name,
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
+                    project_role=_curr_idx[_mid]["role"],
                     owner_user_id=str(user_id),
                     access_token=credentials.credentials if credentials else None,
                 )
@@ -1581,6 +1584,7 @@ async def edit_project_handler(
                     actor_name=actor_name,
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
+                    project_role=_curr_idx[_mid]["role"],
                     owner_user_id=_owner_id,
                     access_token=credentials.credentials if credentials else None,
                 )
@@ -1616,6 +1620,22 @@ async def edit_project_handler(
                     removed_user_id=_mid,
                     removed_user_name=_prev_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
+            for _mid in sorted(set(_curr_idx.keys()) & set(_prev_idx.keys())):
+                _old_role = _sanitize_team_role(_prev_idx[_mid].get("role"))
+                _new_role = _sanitize_team_role(_curr_idx[_mid].get("role"))
+                if _old_role == _new_role:
+                    continue
+                fire_project_role_changed(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    affected_user_id=_mid,
+                    old_role=_old_role,
+                    new_role=_new_role,
                     access_token=credentials.credentials if credentials else None,
                 )
         # ─────────────────────────────────────────────────────────────────
@@ -2510,6 +2530,7 @@ async def update_project_by_id(
                     actor_name=actor_name,
                     added_user_id=_mid,
                     added_user_name=_curr_idx[_mid]["display_name"],
+                    project_role=_curr_idx[_mid]["role"],
                     owner_user_id=_owner_id,
                     access_token=credentials.credentials if credentials else None,
                 )
@@ -2545,6 +2566,22 @@ async def update_project_by_id(
                     removed_user_id=_mid,
                     removed_user_name=_prev_idx[_mid]["display_name"],
                     owner_user_id=_owner_id,
+                    access_token=credentials.credentials if credentials else None,
+                )
+            for _mid in sorted(set(_curr_idx.keys()) & set(_prev_idx.keys())):
+                _old_role = _sanitize_team_role(_prev_idx[_mid].get("role"))
+                _new_role = _sanitize_team_role(_curr_idx[_mid].get("role"))
+                if _old_role == _new_role:
+                    continue
+                fire_project_role_changed(
+                    tenant_id=tenant_id,
+                    project_id=str(updated_project_id),
+                    project_name=_proj_name,
+                    actor_id=str(user_id),
+                    actor_name=actor_name,
+                    affected_user_id=_mid,
+                    old_role=_old_role,
+                    new_role=_new_role,
                     access_token=credentials.credentials if credentials else None,
                 )
         # ─────────────────────────────────────────────────────────────────

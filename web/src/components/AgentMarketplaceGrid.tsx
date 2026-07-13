@@ -6,6 +6,7 @@ import {
   type FC,
   type KeyboardEvent,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import { BsArrowsAngleExpand } from "react-icons/bs";
 import { HiOutlineChartBar } from "react-icons/hi";
@@ -55,11 +56,7 @@ type MarketplaceAgentDetails = {
   configureOutputs: ConfigureItem[];
 };
 
-const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string }[] = [
-  { id: "all", label: "All Agents" },
-  { id: "tenants", label: "By Tenant" },
-  { id: "mine", label: "Recommended" },
-];
+const MARKETPLACE_TAB_IDS: MarketplaceTabId[] = ["all", "tenants", "mine"];
 
 const INSTALLED_STATUS = "installed";
 const isInstalledAgent = (agent: Pick<MarketplaceAgent, "status">) =>
@@ -360,11 +357,13 @@ const MARKETPLACE_DETAILS_TITLE_ID = "marketplace-details-title";
 const MarketplaceDetailsTabs: FC<{
   activeTab: MarketplaceDetailsTab;
   onChange: (tab: MarketplaceDetailsTab) => void;
-}> = ({ activeTab, onChange }) => (
+}> = ({ activeTab, onChange }) => {
+  const { t } = useTranslation("pages");
+  return (
   <div
     className="flex gap-spacing-md border-b border-border-muted"
     role="tablist"
-    aria-label="Agent details tabs"
+    aria-label={t("marketplace?.aria?.detailsTabs")}
   >
     <button
       type="button"
@@ -380,7 +379,7 @@ const MarketplaceDetailsTabs: FC<{
           : "text-text-secondary"
       }`}
     >
-      Profile
+      {t("marketplace?.profile")}
     </button>
     <button
       type="button"
@@ -396,23 +395,26 @@ const MarketplaceDetailsTabs: FC<{
           : "text-text-secondary"
       }`}
     >
-      Configure
+      {t("marketplace?.configure")}
     </button>
   </div>
-);
+  );
+};
 
 const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({
   details,
-}) => (
+}) => {
+  const { t } = useTranslation("pages");
+  return (
   <div className="mt-spacing-md space-y-spacing-md text-left">
     <div>
-      <p className="text-body-sm text-text-caption">About</p>
+      <p className="text-body-sm text-text-caption">{t("marketplace?.about")}</p>
       <p className="mt-spacing-xs text-body-sm text-text-primary">
         {details.about}
       </p>
     </div>
     <div>
-      <p className="text-body-sm text-text-caption">Capabilities</p>
+      <p className="text-body-sm text-text-caption">{t("marketplace?.capabilities")}</p>
       <div className="mt-spacing-xs flex flex-wrap gap-spacing-sm">
         {details.capabilities.map((capability) => (
           <MarketplaceChip key={capability} label={capability} />
@@ -420,7 +422,7 @@ const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({
       </div>
     </div>
     <div>
-      <p className="text-body-sm text-text-caption">Use Cases</p>
+      <p className="text-body-sm text-text-caption">{t("marketplace?.useCases")}</p>
       <ul className="mt-spacing-xs list-disc pl-spacing-md text-body-sm text-text-secondary">
         {details.useCases.map((useCase) => (
           <li key={useCase}>{useCase}</li>
@@ -428,7 +430,7 @@ const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({
       </ul>
     </div>
     <div>
-      <p className="text-body-sm text-text-caption">Performance</p>
+      <p className="text-body-sm text-text-caption">{t("marketplace?.performance")}</p>
       <div className="mt-spacing-xs grid gap-spacing-sm sm:grid-cols-3">
         {details.performanceStats.map((stat) => (
           <div
@@ -444,7 +446,7 @@ const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({
       </div>
     </div>
     <div>
-      <p className="text-body-sm text-text-caption">Integrations</p>
+      <p className="text-body-sm text-text-caption">{t("marketplace?.integrations")}</p>
       <div className="mt-spacing-xs flex flex-wrap gap-spacing-sm">
         {details.integrations.map((integration) => (
           <MarketplaceChip key={integration} label={integration} />
@@ -452,11 +454,13 @@ const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({
       </div>
     </div>
   </div>
-);
+  );
+};
 
 const MarketplaceConfigureTab: FC<{ details: MarketplaceAgentDetails }> = ({
   details,
 }) => {
+  const { t } = useTranslation("pages");
   const [activeSection, setActiveSection] = useState<"inputs" | "outputs">(
     "inputs",
   );
@@ -477,7 +481,7 @@ const MarketplaceConfigureTab: FC<{ details: MarketplaceAgentDetails }> = ({
               : "text-text-secondary"
           }`}
         >
-          Inputs
+          {t("marketplace?.inputs")}
         </button>
         <button
           type="button"
@@ -488,7 +492,7 @@ const MarketplaceConfigureTab: FC<{ details: MarketplaceAgentDetails }> = ({
               : "text-text-secondary"
           }`}
         >
-          Outputs
+          {t("marketplace?.outputs")}
         </button>
       </div>
       <div className="rounded-md border border-border-muted">
@@ -538,7 +542,9 @@ const MarketplaceDetailsPanel: FC<{
   onTabChange,
   onClose,
   onUseAgent,
-}) => (
+}) => {
+  const { t } = useTranslation("pages");
+  return (
   <div
     id={MARKETPLACE_AGENT_DETAILS_PANEL_ID}
     className="flex h-full flex-col bg-bg-default"
@@ -548,7 +554,7 @@ const MarketplaceDetailsPanel: FC<{
         <div className="flex items-start gap-spacing-sm">
           <IconButton
             icon={IoArrowBackOutline}
-            aria-label="Close details"
+            aria-label={t("marketplace?.aria?.closeDetails")}
             size="sm"
             onClick={onClose}
             className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
@@ -558,10 +564,10 @@ const MarketplaceDetailsPanel: FC<{
               id={MARKETPLACE_DETAILS_TITLE_ID}
               className="text-body-md font-medium text-text-primary"
             >
-              Agent Details
+              {t("marketplace?.agentDetails")}
             </p>
             <p className="text-body-sm text-text-secondary">
-              Define the next action
+              {t("marketplace?.defineNextAction")}
             </p>
           </div>
         </div>
@@ -585,7 +591,7 @@ const MarketplaceDetailsPanel: FC<{
           </div>
         </div>
         <span className="rounded-md border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary whitespace-nowrap">
-          {agent.price || "FREE"}
+          {agent.price || t("marketplace?.free")}
         </span>
       </div>
       <div className="mt-spacing-md">
@@ -616,15 +622,15 @@ const MarketplaceDetailsPanel: FC<{
             className="w-full sm:w-auto !rounded-sm"
             onClick={onUseAgent}
           >
-            Use This Agent
+            {t("marketplace?.useThisAgent")}
           </Button>
         </div>
       )}
       <div className="mt-spacing-lg border-t border-border-muted pt-spacing-md">
-        <p className="text-body-sm text-text-caption">Similar Agents</p>
+        <p className="text-body-sm text-text-caption">{t("marketplace?.similarAgents")}</p>
         {similarAgents.length === 0 ? (
           <div className="mt-spacing-sm rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
-            No similar agents available.
+            {t("marketplace?.noSimilarAgents")}
           </div>
         ) : (
           <div className="mt-spacing-sm space-y-spacing-sm">
@@ -662,13 +668,15 @@ const MarketplaceDetailsPanel: FC<{
       </div>
     </div>
   </div>
-);
+  );
+};
 
 const AgentMarketplaceCard: FC<{
   agent: MarketplaceAgent;
   onSelect?: (agent: MarketplaceAgent) => void;
   isSelected?: boolean;
 }> = ({ agent, onSelect, isSelected = false }) => {
+  const { t } = useTranslation("pages");
   const handleSelect = () => {
     if (onSelect) {
       onSelect(agent);
@@ -690,7 +698,7 @@ const AgentMarketplaceCard: FC<{
       } ${onSelect ? "cursor-pointer" : ""}`}
       role={onSelect ? "button" : undefined}
       tabIndex={onSelect ? 0 : undefined}
-      aria-label={onSelect ? `Open ${agent.name} details` : undefined}
+      aria-label={onSelect ? t("marketplace?.aria?.openAgentDetails", { name: agent.name }) : undefined}
       onClick={handleSelect}
       onKeyDown={handleKeyDown}
     >
@@ -713,7 +721,7 @@ const AgentMarketplaceCard: FC<{
         </div>
         <IconButton
           icon={IoEyeOutline}
-          aria-label={`Preview ${agent.name}`}
+          aria-label={t("marketplace?.aria?.previewAgent", { name: agent.name })}
           size="sm"
           onClick={(event) => {
             event.stopPropagation();
@@ -739,6 +747,15 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
   onBack,
   onUseAgent,
 }) => {
+  const { t } = useTranslation("pages");
+  const marketplaceTabs = useMemo(
+    () =>
+      MARKETPLACE_TAB_IDS.map((id) => ({
+        id,
+        label: t(`marketplace?.tabs?.${id}`),
+      })),
+    [t],
+  );
   const getMarketplaceAgents = useGetMarketplaceAgents();
   const marketplaceAgentsData = useMarketplaceAgentsStore(
     (state) => state.records,
@@ -957,15 +974,15 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-heading-lg font-medium text-text-primary">
-                Marketplace
+                {t("marketplace?.title")}
               </h1>
               <p className="mt-spacing-xs text-body-sm text-text-secondary">
-                Discover, deploy, and manage intelligent AI agents
+                {t("marketplace?.subtitle")}
               </p>
             </div>
             <IconButton
               icon={BsArrowsAngleExpand}
-              aria-label="Close marketplace"
+              aria-label={t("marketplace?.aria?.closeMarketplace")}
               size="md"
               onClick={() => setIsExpanded(false)}
               className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
@@ -976,7 +993,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
           <div className="mt-spacing-md flex items-center gap-spacing-sm">
             <Input
               type="text"
-              placeholder="Search"
+              placeholder={t("marketplace?.search")}
               value={searchQuery}
               startIcon={
                 <IoSearchOutline
@@ -989,7 +1006,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
             />
             <IconButton
               icon={MdFilterList}
-              aria-label="Filter agents"
+              aria-label={t("marketplace?.aria?.filterAgents")}
               size="md"
               className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg border border-border-default text-text-secondary transition hover:bg-bg-hover"
             />
@@ -999,7 +1016,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
         {/* Tabs */}
         <div className="border-b border-border-muted bg-bg-elevated px-spacing-lg">
           <div className="flex gap-spacing-lg">
-            {MARKETPLACE_TABS.map((tab) => (
+            {marketplaceTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -1023,7 +1040,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
         <div className="flex-1 overflow-y-auto bg-bg-default px-spacing-lg py-spacing-lg">
           {agentsLoading && marketplaceAgentsData.length === 0 ? (
             <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
-              Loading marketplace agents...
+              {t("marketplace?.loadingAgents")}
             </div>
           ) : agentsError ? (
             <div role="alert" className="flex h-[200px] flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
@@ -1039,7 +1056,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
             </div>
           ) : filteredAgents.length === 0 ? (
             <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
-              No agents match your search.
+              {t("marketplace?.noSearchMatch")}
             </div>
           ) : (
             <div className="grid gap-spacing-md sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -1091,27 +1108,27 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
         <div className="flex items-center gap-spacing-sm">
           <IconButton
             icon={IoArrowBackOutline}
-            aria-label="Back to step configuration"
+            aria-label={t("marketplace?.aria?.backToStepConfig")}
             size="sm"
             onClick={onBack}
             className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
           />
           <div className="flex flex-row gap-spacing-8">
             <img src={GridIcon} alt="grid-icon" />
-            <p className="text-body-md text-text-primary">Project Workspace</p>
+            <p className="text-body-md text-text-primary">{t("marketplace?.projectWorkspace")}</p>
           </div>
         </div>
         <div className="flex items-center gap-spacing-xs">
           <IconButton
             icon={IoSearchOutline}
-            aria-label="Search agents"
+            aria-label={t("marketplace?.aria?.searchAgents")}
             size="sm"
             onClick={() => setIsSearchOpen((prev) => !prev)}
             className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
           />
           <IconButton
             icon={BsArrowsAngleExpand}
-            aria-label="Expand marketplace"
+            aria-label={t("marketplace?.aria?.expandMarketplace")}
             size="sm"
             onClick={() => setIsExpanded(true)}
             className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
@@ -1123,7 +1140,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
         <div className="border-b border-border-muted px-spacing-md py-spacing-sm shrink-0">
           <Input
             type="text"
-            placeholder="Search agents"
+            placeholder={t("marketplace?.searchAgents")}
             value={searchQuery}
             startIcon={
               <IoSearchOutline
@@ -1139,7 +1156,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
 
       <div className="px-spacing-md pt-spacing-md shrink-0">
         <div className="flex flex-wrap gap-spacing-md border-b border-border-muted">
-          {MARKETPLACE_TABS.map((tab) => (
+          {marketplaceTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -1162,7 +1179,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
       <div className="flex-1 overflow-y-auto px-spacing-md py-spacing-md min-h-0">
         {agentsLoading && marketplaceAgentsData.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
-            Loading marketplace agents...
+            {t("marketplace?.loadingAgents")}
           </div>
         ) : agentsError ? (
           <div role="alert" className="flex h-[200px] flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
@@ -1178,7 +1195,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
           </div>
         ) : filteredAgents.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
-            No agents match your search.
+            {t("marketplace?.noSearchMatch")}
           </div>
         ) : (
           <div className="grid gap-spacing-md sm:grid-cols-2 lg:grid-cols-3 pb-spacing-lg">

@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import {
   LuArrowUpRight,
@@ -67,6 +68,8 @@ const getDocumentType = (resource: ResourceCard): 'pdf' | 'pptx' | 'unknown' => 
 };
 
 const HelpSupportPage: React.FC = () => {
+  const { t: tDialog } = useTranslation('dialogs');
+  const { t: tHelp } = useTranslation('help');
   const [activeTab, setActiveTab] = useState<SupportTabId>('user-guide');
   const [activeFaqCategory, setActiveFaqCategory] = useState<FaqCategoryId>('getting-started');
   const [expandedFaqId, setExpandedFaqId] = useState<string>('getting-started-access');
@@ -143,10 +146,10 @@ const HelpSupportPage: React.FC = () => {
         <div className="rounded-t-[28px] border-b border-[var(--color-border-light)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--color-bg-default)_94%,white)_0%,color-mix(in_srgb,var(--color-bg-muted)_72%,var(--color-bg-default))_100%)] px-6 py-16 sm:px-10 lg:px-16">
           <div className="mx-auto max-w-[920px] text-center">
             <h1 className="font-['Graphik'] text-[28px] font-[500] leading-[1.15] text-[var(--color-text-primary)] sm:text-[32px]">
-              Help & Support
+              {tHelp('page?.title')}
             </h1>
             <p className="mt-4 text-[15px] leading-6 text-[var(--color-text-secondary)] sm:whitespace-nowrap">
-              Get assistance with your questions, report issues, and find helpful resources to keep things running smoothly.
+              {tHelp('page?.subtitle')}
             </p>
           </div>
         </div>
@@ -173,9 +176,9 @@ const HelpSupportPage: React.FC = () => {
                 className="flex w-max whitespace-nowrap"
                 style={{ animation: 'support-banner-marquee 24s linear infinite' }}
               >
-                <p className="pr-12"><span className="font-bold">Best practices:</span> {bestPracticesMessage}</p>
+                <p className="pr-12"><span className="font-bold">{tHelp('page?.bestPracticesLabel')}:</span> {bestPracticesMessage}</p>
                 <p className="pr-12" aria-hidden="true">
-                  <span className="font-bold">Best practices:</span> {bestPracticesMessage}
+                  <span className="font-bold">{tHelp('page?.bestPracticesLabel')}:</span> {bestPracticesMessage}
                 </p>
               </div>
             </div>
@@ -212,7 +215,7 @@ const HelpSupportPage: React.FC = () => {
             <div className="max-h-[720px] overflow-y-auto pr-2 pt-9 scrollbar-thin">
               {isLoadingAssets && resources.length === 0 ? (
                 <div className="flex min-h-[240px] items-center justify-center px-6 text-center text-[15px] leading-6 text-[var(--color-text-secondary)]">
-                  Loading support resources...
+                  {tHelp('page?.loadingResources')}
                 </div>
               ) : null}
 
@@ -271,8 +274,8 @@ const HelpSupportPage: React.FC = () => {
                       ) : (
                         <div className="flex h-[136px] items-center justify-center bg-[linear-gradient(180deg,#f6f9f8_0%,#eef6f4_100%)] px-5 text-center">
                           <div>
-                            <p className="text-[15px] font-medium text-[var(--color-text-primary)]">Video unavailable</p>
-                            <p className="mt-1 text-[12px] leading-5 text-[var(--color-text-secondary)]">Use this sample to test missing API source handling.</p>
+                            <p className="text-[15px] font-medium text-[var(--color-text-primary)]">{tHelp('page?.videoUnavailable')}</p>
+                            <p className="mt-1 text-[12px] leading-5 text-[var(--color-text-secondary)]">{tHelp('page?.videoUnavailableHint')}</p>
                           </div>
                         </div>
                       )
@@ -341,7 +344,7 @@ const HelpSupportPage: React.FC = () => {
                         }}
                         className="inline-flex items-center gap-2 rounded-[10px] px-3 py-2 leading-none transition-colors hover:bg-accent-teal hover:text-white focus-visible:bg-accent-teal focus-visible:text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        <span>View</span>
+                        <span>{tHelp('page?.openResource')}</span>
                         <LuArrowUpRight className="h-4 w-4 shrink-0" />
                       </button>
                       <span className="leading-none text-[var(--color-border-default)]">|</span>
@@ -362,7 +365,7 @@ const HelpSupportPage: React.FC = () => {
                         }}
                         className="inline-flex items-center gap-2 rounded-[10px] px-3 py-2 leading-none transition-colors hover:bg-accent-teal hover:text-white focus-visible:bg-accent-teal focus-visible:text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        <span>Download</span>
+                        <span>{tDialog('helpPreview?.download')}</span>
                         <LuDownload className="h-4 w-4 shrink-0" />
                       </button>
                     </div>
@@ -373,7 +376,7 @@ const HelpSupportPage: React.FC = () => {
 
               {!isLoadingAssets && resources.length === 0 ? (
                 <div className="flex min-h-[240px] items-center justify-center px-6 text-center text-[15px] leading-6 text-[var(--color-text-secondary)]">
-                  No support resources are available for this category.
+                  {tHelp('page?.noResources')}
                 </div>
               ) : null}
 
@@ -384,7 +387,7 @@ const HelpSupportPage: React.FC = () => {
                     onClick={() => setVisibleResourceCount(resources.length)}
                     className="inline-flex items-center justify-center px-2 py-2 text-[18px] font-[500] leading-none text-[var(--color-text-primary)] transition-opacity hover:opacity-75"
                   >
-                    Load More
+                    {tHelp('page?.showMore')}
                   </button>
                 </div>
               ) : null}
@@ -394,10 +397,10 @@ const HelpSupportPage: React.FC = () => {
           <section className="pt-16">
             <div className="mx-auto max-w-[720px] text-center">
               <h2 className="font-['Graphik'] text-[28px] font-medium leading-[1.15] text-[var(--color-text-primary)] sm:text-[32px]">
-                Frequently Asked Questions
+                {tHelp('page?.faqTitle')}
               </h2>
               <p className="mt-3 text-[12px] leading-5 text-[var(--color-text-secondary)] sm:text-[13px]">
-                Everything you need to know about the product and other information.
+                {tHelp('page?.faqSubtitle')}
               </p>
             </div>
 
@@ -465,7 +468,7 @@ const HelpSupportPage: React.FC = () => {
 
               <div className="border-t border-[var(--color-border-light)] px-4 py-5 sm:px-5 lg:col-span-2">
                 <p className="text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
-                  Can&apos;t find the answer you&apos;re looking for? For more details, contact{' '}
+                  {tHelp('page?.contactSupport')}{' '}
                   <a
                     href="mailto:reinvention@accenture.com"
                     className="font-medium text-[var(--color-text-primary)] underline-offset-4 hover:underline"
@@ -482,7 +485,7 @@ const HelpSupportPage: React.FC = () => {
 
       <div className="px-5 pt-6 sm:px-8 lg:px-10">
         <p className="text-right text-[13px] leading-6 text-[var(--color-text-secondary)]">
-          © 2026 Accenture. All rights reserved.
+          {tHelp('page?.copyright')}
         </p>
       </div>
 
@@ -504,7 +507,7 @@ const HelpSupportPage: React.FC = () => {
                 <div className="flex items-center justify-between border-b border-[var(--color-border-light)] px-5 py-4 sm:px-6">
                   <div>
                     <p className="text-[12px] uppercase tracking-[0.12em] text-[var(--color-text-tertiary)]">
-                      {previewResourceDocumentType === 'pptx' ? 'Presentation Preview' : 'Document Preview'}
+                      {previewResourceDocumentType === 'pptx' ? tDialog('helpPreview?.presentation') : tDialog('helpPreview?.document')}
                     </p>
                     <h2
                       id="support-resource-preview-title"
@@ -518,7 +521,7 @@ const HelpSupportPage: React.FC = () => {
                     {previewResourceDocumentType === 'pdf' && (activeTab === 'user-guide' || activeTab === 'training') ? (
                       <button
                         type="button"
-                        aria-label={isPreviewFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                        aria-label={isPreviewFullscreen ? tDialog('helpPreview?.exitFullscreen') : tDialog('helpPreview?.enterFullscreen')}
                         onClick={togglePreviewFullscreen}
                         className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
                       >
@@ -537,14 +540,14 @@ const HelpSupportPage: React.FC = () => {
                         }}
                         className="inline-flex items-center gap-2 rounded-[10px] bg-accent-teal px-4 py-2 text-[14px] font-medium text-white transition-colors hover:bg-accent-teal-hover"
                       >
-                        <span>Download</span>
+                        <span>{tDialog('helpPreview?.download')}</span>
                         <LuDownload className="h-4 w-4 shrink-0" />
                       </button>
                     ) : null}
 
                     <button
                       type="button"
-                      aria-label="Close document preview"
+                      aria-label={tDialog('helpPreview?.closeAria')}
                       onClick={closePreview}
                       className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)]"
                     >
@@ -559,7 +562,7 @@ const HelpSupportPage: React.FC = () => {
                       <Suspense
                         fallback={
                           <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
-                            Loading presentation preview...
+                            {tDialog('helpPreview?.loadingPresentation')}
                           </div>
                         }
                       >
@@ -577,7 +580,7 @@ const HelpSupportPage: React.FC = () => {
                       />
                     ) : (
                       <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
-                        Preview unavailable for this document.
+                        {tHelp('page?.previewUnavailable')}
                       </div>
                     )}
                   </div>

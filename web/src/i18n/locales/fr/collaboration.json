@@ -1,0 +1,33 @@
+{
+  "status": {
+    "connected": "Prêt",
+    "connecting": "Chargement…",
+    "reconnecting": "Reconnexion…",
+    "disconnected": "Hors ligne",
+    "error": "Erreur"
+  },
+  "save": {
+    "default": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré ✓",
+    "error": "Échec de l'enregistrement"
+  },
+  "discard": "Annuler",
+  "saveDocumentAria": "Enregistrer le document",
+  "discardChangesAria": "Annuler les modifications",
+  "loadingEditor": "Chargement de l'éditeur…",
+  "invite": {
+    "searchPlaceholder": "Rechercher par nom ou e-mail...",
+    "loadingMembers": "Chargement des membres de l'équipe...",
+    "noMembersFound": "Aucun membre d'équipe trouvé",
+    "noMatchingMembers": "Aucun membre d'équipe correspondant",
+    "selectAll": "Tout sélectionner ({{count}})",
+    "accepted": "✓ Accepté",
+    "cancel": "Annuler",
+    "sending": "Envoi...",
+    "sendInvite_one": "Envoyer l'invitation ({{count}})",
+    "sendInvite_other": "Envoyer les invitations ({{count}})",
+    "invitationSent": "Invitation envoyée avec succès",
+    "sendFailed": "Échec de l'envoi des invitations"
+  }
+}

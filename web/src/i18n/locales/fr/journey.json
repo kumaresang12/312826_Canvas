@@ -1,0 +1,228 @@
+{
+  "popover": {
+    "close": "Fermer",
+    "addPhase": {
+      "title": "Ajouter une phase",
+      "description": "Créez une nouvelle phase pour votre parcours",
+      "label": "Nom de la phase",
+      "confirmAria": "Confirmer et ajouter la phase"
+    },
+    "addStep": {
+      "title": "Ajouter une nouvelle étape",
+      "description": "Créez une nouvelle étape pour votre parcours",
+      "label": "Nom de l'étape",
+      "confirmAria": "Confirmer et ajouter l'étape"
+    }
+  },
+  "labels": {
+    "newActivity": "Nouvelle activité",
+    "newStep": "Nouvelle étape",
+    "newSubStep": "Nouvelle sous-étape",
+    "newPhase": "Nouvelle phase"
+  },
+  "placeholders": {
+    "activityName": "Saisissez le nom de l'activité",
+    "description": "Description",
+    "stepName": "Saisissez le nom de l'étape",
+    "subStepName": "Saisissez le nom de la sous-étape",
+    "phaseName": "Saisissez le nom de la phase"
+  },
+  "menu": {
+    "open": "Ouvrir",
+    "addActivity": "Ajouter une activité",
+    "addSubActivity": "Ajouter une sous-activité",
+    "addSubStep": "Ajouter une sous-étape",
+    "assignMembers": "Assigner des membres",
+    "moveToPhase": "Déplacer vers la phase",
+    "mapAgent": "Associer un agent",
+    "execute": "Exécuter",
+    "copy": "Copier",
+    "deactivate": "Désactiver",
+    "teamMembers": "Membres de l'équipe",
+    "share": "Partager",
+    "download": "Télécharger"
+  },
+  "context": {
+    "run": "Exécuter",
+    "configure": "Configurer",
+    "duplicate": "Dupliquer",
+    "edit": "Modifier",
+    "delete": "Supprimer"
+  },
+  "actions": {
+    "showMore": "Afficher plus",
+    "showLess": "Afficher moins",
+    "addPhase": "+ Ajouter une phase",
+    "addStep": "+ Ajouter une étape",
+    "addStepBelow": "Ajouter une étape en dessous"
+  },
+  "badges": {
+    "executionCompleted": "Exécution terminée",
+    "draftStep": "Étape brouillon",
+    "definedStep": "Étape définie",
+    "executionInProgress": "Exécution en cours",
+    "executionInProgressShort": "Exécution en cours",
+    "readyForExecution": "Prêt pour l'exécution",
+    "readyForExecutionShort": "Prêt pour l'exécution",
+    "agentMissing": "Agent manquant",
+    "cannotBeExecuted": "Ne peut pas être exécuté",
+    "underReview": "En cours de révision",
+    "info": "Info",
+    "journeyExecuted": "Parcours exécuté"
+  },
+  "nodes": {
+    "start": "Début",
+    "finish": "Fin"
+  },
+  "phase": {
+    "label": "Phase {{num}}",
+    "titleAria": "Titre de la phase",
+    "titleEditableAria": "Titre de la phase : {{title}}. Cliquez pour modifier."
+  },
+  "timer": {
+    "durationCompleted": "Durée du parcours terminée",
+    "durationRunning": "Durée du parcours en cours",
+    "completed": "Terminé"
+  },
+  "viewToggle": {
+    "canvasView": "Vue du canevas",
+    "previewAfterRun": "Aperçu disponible après le démarrage du parcours",
+    "previewClickForJourney": "Aperçu (cliquer pour le parcours)",
+    "journeyClickForPreview": "Parcours (cliquer pour l'aperçu)",
+    "toggleAria": "Basculer entre Aperçu et Parcours",
+    "save": "Enregistrer",
+    "users": "Utilisateurs",
+    "share": "Partager",
+    "download": "Télécharger"
+  },
+  "summary": {
+    "defaultTitle": "Votre plan de parcours",
+    "defaultDescription": "Un parcours IA agentique utilisant {{count}}+ agents"
+  },
+  "preview": {
+    "title": "Aperçu",
+    "thisStep": "cette étape",
+    "unsavedChanges": "Vous avez des modifications non enregistrées. Veuillez enregistrer ou ignorer les changements avant de changer d'étape.",
+    "openEditorTitle": "Ouvrir le dépôt dans l'éditeur de code",
+    "goToEditor": "Aller à l'éditeur",
+    "switchToReadOnly": "Passer à l'aperçu en lecture seule",
+    "editCollaboratively": "Modifier en collaboration",
+    "edit": "Modifier",
+    "view": "Voir",
+    "editAfterCompletion": "La modification est activée uniquement après la fin de l'étape",
+    "manageCollaborators": "Gérer les collaborateurs",
+    "manage": "Gérer",
+    "expandPhase": "Développez une phase pour voir la sortie d'exécution.",
+    "codeGenerated": "Votre code a été généré avec succès et est prêt à être revu.",
+    "codeGeneratedHint": "Vous pouvez l'explorer dans la vue éditeur de code.",
+    "applicationDeployed": "Votre application a été déployée avec succès.",
+    "applicationAccess": "Vous pouvez accéder à votre application générée ici :",
+    "executionNotStartedTitle": "L'exécution n'a pas démarré",
+    "failedToLoadContent": "Échec du chargement du contenu.",
+    "selectAnotherStep": "Veuillez sélectionner une autre étape ou réessayer plus tard.",
+    "noStepPreview": "Aucun aperçu trouvé pour cette étape",
+    "selectStepToPreview": "Sélectionnez une étape pour voir son aperçu",
+    "visualizationImageAlt": "Image de visualisation",
+    "badge": {
+      "completed": "Terminé",
+      "inProgress": "En cours",
+      "error": "Erreur",
+      "notStarted": "Non démarré"
+    },
+    "aria": {
+      "phasesSteps": "Phases et étapes du parcours",
+      "stepPanel": "Panneau d'aperçu de l'étape"
+    }
+  },
+  "aria": {
+    "close": "Fermer",
+    "addStep": "Ajouter une étape",
+    "addPhase": "Ajouter une phase",
+    "move": "Déplacer",
+    "moreOptions": "Plus d'options",
+    "expandSubSteps": "Développer les sous-étapes",
+    "collapseSubSteps": "Réduire les sous-étapes",
+    "step": "Étape : {{title}}",
+    "stepActions": "Actions de l'étape",
+    "savingJourney": "Enregistrement du parcours"
+  },
+  "toasts": {
+    "savedTitle": "Parcours enregistré",
+    "savedMessage": "Une nouvelle version de ce parcours a été enregistrée.",
+    "saveFailedTitle": "Échec de l'enregistrement",
+    "saveFailedMessage": "Impossible d'enregistrer le parcours. Veuillez réessayer."
+  },
+  "stepConfig": {
+    "title": "Configuration",
+    "saveStep": "Enregistrer l'étape",
+    "savingStep": "Enregistrement de l'étape",
+    "stepLocked": "L'étape est verrouillée (terminée ou en cours)",
+    "stepLockedTitle": "Impossible de modifier une étape terminée ou en cours",
+    "closeStepConfig": "Fermer la configuration de l'étape",
+    "closeStepList": "Fermer la liste des étapes",
+    "resizeStepsList": "Redimensionner la liste des étapes",
+    "noStepData": "Aucune donnée d'étape disponible. ID d'étape : {{stepId}}",
+    "exploreAgents": "Explorer les agents",
+    "completed": "Terminé",
+    "assignedAgent": "{{agentName}} assigné à l'étape « {{stepName}} »"
+  },
+  "stepTabs": {
+    "overview": "Aperçu",
+    "agent": "Agent",
+    "teamMembers": "Membres de l'équipe",
+    "history": "Historique"
+  },
+  "stepOverview": {
+    "stepName": "Nom de l'étape",
+    "executionMode": "Mode d'exécution",
+    "agent": "Agent",
+    "human": "Humain",
+    "description": "Description",
+    "stepType": "Type d'étape",
+    "executionDateTime": "Date et heure d'exécution",
+    "document": "Document",
+    "uploadDocuments": "Téléverser des documents",
+    "dragDropBrowse": "Glissez-déposez des fichiers ou cliquez pour parcourir",
+    "dragAndDrop": "Glisser-déposer /",
+    "removeFile": "Retirer {{fileName}}",
+    "stepTypes": {
+      "task": "Tâche",
+      "checkpoint": "Point de contrôle",
+      "action": "Action",
+      "independent": "Indépendant",
+      "dependent": "Dépendant",
+      "parallel": "Parallèle",
+      "container": "Conteneur",
+      "subJourney": "Sous-parcours",
+      "prerequisite": "Prérequis",
+      "decision": "Décision",
+      "review": "Révision"
+    }
+  },
+  "stepExecutionHistory": {
+    "status": "Statut",
+    "workflow": "Flux de travail",
+    "started": "Démarré",
+    "mode": "Mode",
+    "actor": "Acteur",
+    "statusValues": {
+      "success": "Succès",
+      "failed": "Échec",
+      "running": "En cours"
+    }
+  },
+  "hierarchy": {
+    "subPhase": "Sous-phase",
+    "activity": "Activité",
+    "activities": "Activités",
+    "inProgress": "En cours",
+    "completed": "Terminé",
+    "yetToStart": "Pas encore commencé",
+    "unableToRunSteps": "Impossible d'exécuter les étapes sélectionnées.",
+    "moveAlt": "Déplacer",
+    "moreOptionsAlt": "Plus d'options",
+    "stepsAlt": "Étapes",
+    "activitiesAlt": "Activités",
+    "phaseAlt": "Phase"
+  }
+}

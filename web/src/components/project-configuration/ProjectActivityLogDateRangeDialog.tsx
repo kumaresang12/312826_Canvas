@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FC, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+
+import { getDateLocale } from '../../i18n/dateLocale';
 
 export interface ActivityLogDateRange {
   startDate: string | null;
@@ -21,31 +24,11 @@ interface DateDialogPosition {
   maxHeight: number;
 }
 
-const WEEKDAY_LABELS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-
-const monthFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'long',
-  year: 'numeric',
-});
-
-const rangeFormatter = new Intl.DateTimeFormat('en-US', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-});
-
 const DIALOG_MARGIN = 16;
 const DIALOG_OFFSET = 12;
 const DIALOG_MAX_WIDTH = 640;
 const DIALOG_MIN_HEIGHT = 320;
 const DIALOG_APPROX_HEIGHT = 560;
-
-const ariaDateFormatter = new Intl.DateTimeFormat('en-US', {
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-  year: 'numeric',
-});
 
 const normalizeMonth = (value: Date): Date => new Date(value.getFullYear(), value.getMonth(), 1);
 
@@ -62,14 +45,6 @@ const toDateKey = (value: Date): string => {
   const month = `${value.getMonth() + 1}`.padStart(2, '0');
   const day = `${value.getDate()}`.padStart(2, '0');
   return `${year}-${month}-${day}`;
-};
-
-const formatRangeLabel = (range: ActivityLogDateRange): string => {
-  if (!range.startDate || !range.endDate) {
-    return 'Select start and end date';
-  }
-
-  return `${rangeFormatter.format(parseDateKey(range.startDate))} - ${rangeFormatter.format(parseDateKey(range.endDate))}`;
 };
 
 const buildMonthCells = (month: Date): Array<Date | null> => {
@@ -169,6 +144,11 @@ interface CalendarMonthProps {
   showNextButton?: boolean;
   onPreviousMonth?: () => void;
   onNextMonth?: () => void;
+  weekdayLabels: string[];
+  monthFormatter: Intl.DateTimeFormat;
+  ariaDateFormatter: Intl.DateTimeFormat;
+  previousMonthAria: string;
+  nextMonthAria: string;
 }
 
 const CalendarMonth: FC<CalendarMonthProps> = ({
@@ -179,6 +159,11 @@ const CalendarMonth: FC<CalendarMonthProps> = ({
   showNextButton = false,
   onPreviousMonth,
   onNextMonth,
+  weekdayLabels,
+  monthFormatter,
+  ariaDateFormatter,
+  previousMonthAria,
+  nextMonthAria,
 }) => {
   const monthCells = useMemo(() => buildMonthCells(month), [month]);
 
@@ -189,7 +174,7 @@ const CalendarMonth: FC<CalendarMonthProps> = ({
           type="button"
           onClick={onPreviousMonth}
           disabled={!showPreviousButton}
-          aria-label="Show previous month"
+          aria-label={previousMonthAria}
           className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
             showPreviousButton ? 'hover:bg-[var(--color-bg-muted)]' : 'invisible'
           }`}
@@ -203,7 +188,7 @@ const CalendarMonth: FC<CalendarMonthProps> = ({
           type="button"
           onClick={onNextMonth}
           disabled={!showNextButton}
-          aria-label="Show next month"
+          aria-label={nextMonthAria}
           className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
             showNextButton ? 'hover:bg-[var(--color-bg-muted)]' : 'invisible'
           }`}
@@ -213,7 +198,7 @@ const CalendarMonth: FC<CalendarMonthProps> = ({
       </div>
 
       <div className="grid grid-cols-7 gap-y-2 text-center">
-        {WEEKDAY_LABELS.map((label) => (
+        {weekdayLabels.map((label) => (
           <span
             key={label}
             className="font-['Graphik'] text-[11px] font-medium uppercase leading-4 tracking-[0.04em] text-[color:var(--color-text-secondary)]"
@@ -270,10 +255,48 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
   onApply,
   onClose,
 }) => {
+  const { t, i18n } = useTranslation('dialogs');
   const [draftRange, setDraftRange] = useState<ActivityLogDateRange>(value);
   const [visibleMonth, setVisibleMonth] = useState<Date>(() => normalizeMonth(new Date()));
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [position, setPosition] = useState<DateDialogPosition | null>(null);
+
+  const dateLocale = getDateLocale(i18n.language);
+  const monthFormatter = useMemo(
+    () => new Intl.DateTimeFormat(dateLocale, { month: 'long', year: 'numeric' }),
+    [dateLocale],
+  );
+  const rangeFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(dateLocale, {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+    [dateLocale],
+  );
+  const ariaDateFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(dateLocale, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    [dateLocale],
+  );
+  const weekdayLabels = useMemo(
+    () => t('dateRange?.weekdays', { returnObjects: true }) as string[],
+    [t, i18n.language],
+  );
+
+  const formatRangeLabel = (range: ActivityLogDateRange): string => {
+    if (!range.startDate || !range.endDate) {
+      return t('dateRange?.selectStartEnd');
+    }
+
+    return `${rangeFormatter.format(parseDateKey(range.startDate))} - ${rangeFormatter.format(parseDateKey(range.endDate))}`;
+  };
 
   useEffect(() => {
     if (!isOpen) {
@@ -380,7 +403,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Select date range"
+        aria-label={t('dateRange?.ariaLabel')}
         className="absolute flex min-w-0 flex-col overflow-hidden rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-[0px_18px_48px_rgba(16,24,40,0.14),0px_6px_18px_rgba(16,24,40,0.08)] sm:min-w-[560px]"
         style={{
           top: position.top,
@@ -393,7 +416,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
         <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border-default)] px-4 py-4 sm:px-5">
           <div className="flex flex-col gap-2">
             <h3 className="font-['Graphik'] text-[17px] font-medium leading-6 text-[#2A2E52]">
-              Select Date Range
+              {t('dateRange?.title')}
             </h3>
             <p className="font-['Graphik'] text-[14px] font-normal leading-5 text-[#667085]">
               {formatRangeLabel(draftRange)}
@@ -402,7 +425,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close date range dialog"
+            aria-label={t('dateRange?.closeAria')}
             className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#667085] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[#2A2E52]"
           >
             <CloseIcon />
@@ -417,6 +440,11 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
             onSelectDate={(dateKey) => setDraftRange((currentRange) => getNextRange(currentRange, dateKey))}
             showPreviousButton
             onPreviousMonth={() => setVisibleMonth((currentMonth) => addMonths(currentMonth, -1))}
+            weekdayLabels={weekdayLabels}
+            monthFormatter={monthFormatter}
+            ariaDateFormatter={ariaDateFormatter}
+            previousMonthAria={t('dateRange?.previousMonth')}
+            nextMonthAria={t('dateRange?.nextMonth')}
           />
           <CalendarMonth
             month={rightMonth}
@@ -424,6 +452,11 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
             onSelectDate={(dateKey) => setDraftRange((currentRange) => getNextRange(currentRange, dateKey))}
             showNextButton
             onNextMonth={() => setVisibleMonth((currentMonth) => addMonths(currentMonth, 1))}
+            weekdayLabels={weekdayLabels}
+            monthFormatter={monthFormatter}
+            ariaDateFormatter={ariaDateFormatter}
+            previousMonthAria={t('dateRange?.previousMonth')}
+            nextMonthAria={t('dateRange?.nextMonth')}
           />
           </div>
         </div>
@@ -437,7 +470,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
             }}
             className="inline-flex h-9 items-center justify-center rounded-[8px] px-3 font-['Graphik'] text-[14px] font-medium leading-5 text-[#667085] transition-colors hover:bg-[var(--color-bg-muted)] hover:text-[#2A2E52]"
           >
-            Clear
+            {t('dateRange?.clear')}
           </button>
           <button
             type="button"
@@ -448,7 +481,7 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
             }}
             className="inline-flex h-10 min-w-[164px] items-center justify-center rounded-[8px] bg-[#4CB7C5] px-5 font-['Graphik'] text-[14px] font-medium leading-5 text-white transition-colors hover:bg-[#41aab7] disabled:cursor-not-allowed disabled:bg-[#BFDDE2]"
           >
-            Apply Filter
+            {t('dateRange?.applyFilter')}
           </button>
         </div>
       </div>

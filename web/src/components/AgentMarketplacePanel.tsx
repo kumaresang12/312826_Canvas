@@ -13,6 +13,7 @@ import {
   type FC,
   type KeyboardEvent,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { EllipseLoader } from "@reinvention-ai/canvas-core";
 import {
   IoAlertCircleOutline,
@@ -502,6 +503,7 @@ const MarketplaceRating: FC<{ value: number }> = ({ value }) => (
 const MarketplaceStatusState: FC<{
   mode: "loading" | "error" | "no-agents";
 }> = ({ mode }) => {
+  const { t } = useTranslation("pages");
   if (mode === "loading") {
     return (
       <div className="flex h-full w-full items-center justify-center">
@@ -518,20 +520,20 @@ const MarketplaceStatusState: FC<{
             <IoAlertCircleOutline className="h-8 w-8" aria-hidden="true" />
           </div>
           <h2 className="mt-spacing-sm text-h3 font-medium text-text-primary">
-            Marketplace Unavailable
+            {t("marketplace?.unavailableTitle")}
           </h2>
           <p className="mt-spacing-sm text-body-md text-text-secondary">
-            The marketplace is currently down. Try again later.
+            {t("marketplace?.unavailableMessage")}
           </p>
         </div>
       )}
       {mode === "no-agents" && (
         <div className="flex h-[200px] w-full flex-col items-center justify-center rounded-xl border border-border-default bg-bg-muted px-spacing-xl text-center">
           <h2 className="text-h3 font-medium text-text-primary">
-            No agent available
+            {t("marketplace?.noAgentAvailable")}
           </h2>
           <p className="mt-spacing-sm text-body-md text-text-secondary">
-            There are no agent to display right now
+            {t("marketplace?.noAgentToDisplay")}
           </p>
         </div>
       )}
@@ -554,11 +556,13 @@ const MARKETPLACE_AGENT_DETAILS_PANEL_ID = "marketplace-agent-details-panel";
 const MarketplaceDetailsTabs: FC<{
   activeTab: MarketplaceDetailsTab;
   onChange: (tab: MarketplaceDetailsTab) => void;
-}> = ({ activeTab, onChange }) => (
+}> = ({ activeTab, onChange }) => {
+  const { t } = useTranslation("pages");
+  return (
   <div
     className="flex gap-spacing-lg border-b border-border-muted"
     role="tablist"
-    aria-label="Agent details tabs"
+    aria-label={t("marketplace?.aria?.detailsTabs")}
   >
     <button
       type="button"
@@ -574,7 +578,7 @@ const MarketplaceDetailsTabs: FC<{
           : "text-text-secondary hover:text-text-primary"
       }`}
     >
-      Profile
+      {t("marketplace?.profile")}
     </button>
     <button
       type="button"
@@ -590,15 +594,17 @@ const MarketplaceDetailsTabs: FC<{
           : "text-text-secondary hover:text-text-primary"
       }`}
     >
-      Model
+      {t("marketplace?.modelTab")}
     </button>
   </div>
-);
+  );
+};
 
 const MarketplaceProfileTab: FC<{
   details: MarketplaceAgentDetails;
   similarAgents: MarketplaceAgent[];
 }> = ({ details, similarAgents }) => {
+  const { t } = useTranslation("pages");
   const [carouselIndex, setCarouselIndex] = useState(0);
   const AGENTS_PER_PAGE = 3;
 
@@ -664,7 +670,7 @@ const MarketplaceProfileTab: FC<{
         </p>
       </div>
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">About</p>
+        <p className="text-body-sm font-normal text-text-secondary">{t("marketplace?.about")}</p>
         <p className="text-body-md text-text-primary">{details.about}</p>
       </div>
       <div>
@@ -824,6 +830,7 @@ const MarketplaceProfileTab: FC<{
 const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
   details,
 }) => {
+  const { t } = useTranslation("pages");
   const [selectedProvider, setSelectedProvider] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
 
@@ -845,7 +852,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
     OpenAI: [
       { id: "gpt-4", label: "GPT-4", value: "GPT-4" },
       { id: "gpt-4-turbo", label: "GPT-4 Turbo", value: "GPT-4 Turbo" },
-      { id: "gpt-3.5", label: "GPT-3.5", value: "GPT-3.5" },
+      { id: "gpt-3?.5", label: "GPT-3?.5", value: "GPT-3?.5" },
       { id: "llama-3", label: "Llama 3", value: "Llama 3" },
     ],
     Anthropic: [
@@ -858,7 +865,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
       { id: "claude-haiku", label: "Claude 3 Haiku", value: "Claude 3 Haiku" },
       { id: "mistral", label: "Mistral", value: "Mistral" },
     ],
-    AWS: [{ id: "claude-3.5", label: "Claude 3.5", value: "Claude 3.5" }],
+    AWS: [{ id: "claude-3?.5", label: "Claude 3.5", value: "Claude 3.5" }],
     Microsoft: [{ id: "gpt-4o", label: "GPT-4o", value: "GPT-4o" }],
     Accenture: [{ id: "bedrock", label: "Bedrock", value: "Bedrock" }],
   };
@@ -925,7 +932,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
           <Dropdown
             options={providerOptionsWithSelected}
             value={selectedProvider}
-            placeholder="Select provider"
+            placeholder={t("marketplace?.selectProvider")}
             onChange={handleProviderChange}
             className="w-full"
           />
@@ -938,7 +945,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({
           <Dropdown
             options={availableModelOptions}
             value={selectedModel}
-            placeholder="Select model"
+            placeholder={t("marketplace?.selectModel")}
             onChange={handleModelChange}
             className="w-full"
           />
@@ -966,6 +973,7 @@ const MarketplaceDetailsPanel: FC<{
   onInstall,
   onUninstall,
 }) => {
+  const { t } = useTranslation("pages");
   const COLLAPSED_DESCRIPTION_HEIGHT_PX = 42;
   const descriptionRef = useRef<HTMLParagraphElement | null>(null);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
@@ -1021,7 +1029,7 @@ const MarketplaceDetailsPanel: FC<{
                     className="h-size-16 w-size-16"
                     aria-hidden="true"
                   />
-                  <span className="text-body-sm font-medium">Installed</span>
+                  <span className="text-body-sm font-medium">{t("marketplace?.installed")}</span>
                 </div>
               )}
               <MarketplaceRating value={agent.rating} />
@@ -1311,6 +1319,7 @@ const AgentMarketplacePanel: FC<{
   showHeader?: boolean;
   headerVariant?: "full" | "compact";
 }> = ({ embedded = false, showHeader = true, headerVariant = "compact" }) => {
+  const { t } = useTranslation("pages");
   const getMarketplaceAgents = useGetMarketplaceAgents();
   const marketplaceAgentsData = useMarketplaceAgentsStore(
     (state) => state.records,
@@ -1543,7 +1552,7 @@ const AgentMarketplacePanel: FC<{
                 <div className="flex-1">
                   <Input
                     type="text"
-                    placeholder="Search"
+                    placeholder={t("marketplace?.search")}
                     value={searchQuery}
                     startIcon={
                       <IoSearchOutline
@@ -1559,7 +1568,7 @@ const AgentMarketplacePanel: FC<{
                 </div>
                 <IconButton
                   icon={() => <IoFilter aria-hidden="true" />}
-                  aria-label="Filter agents"
+                  aria-label={t("marketplace?.aria?.filterAgents")}
                   size="xl"
                   className="flex h-spacing-xl border border-border-default w-spacing-xl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
                 />

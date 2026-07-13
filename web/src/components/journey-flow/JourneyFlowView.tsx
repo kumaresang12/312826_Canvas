@@ -14,8 +14,9 @@ import {
   type NodeChange,
   type NodeTypes,
 } from '@xyflow/react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
 import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../../stores';
 import { img } from '../../utils/assets';
@@ -48,12 +49,7 @@ import '@xyflow/react/dist/style.css';
 const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
 const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
-const TOPBAR_ACTIONS = [
-  { key: 'save', src: img('journey-save.svg'), ariaLabel: 'Save' },
-  { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
-  { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
-  { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
-] as const;
+const TOPBAR_ACTION_KEYS = ['save', 'users', 'share', 'download'] as const;
 
 const nodeTypes: NodeTypes = {
   stepNode: StepNode as NodeTypes['stepNode'],
@@ -282,6 +278,7 @@ function PhaseBackgroundsPortal({
   mountRef: React.RefObject<HTMLDivElement | null>;
   onPhaseSelect?: (phase: PhaseBackgroundItem) => void;
 }) {
+  const { t } = useTranslation('journey');
   const { x, y, zoom } = useViewport();
   const mount = mountRef.current;
   if (!mount || phaseBackgrounds.length === 0) return null;
@@ -338,7 +335,7 @@ function PhaseBackgroundsPortal({
               onClick={() => onPhaseSelect?.(p)}
             >
               <div className="journey-flow-phase-node__label-row">
-                <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
+                <span className="journey-flow-phase-node__label">{t('phase?.label', { num: p.phaseIndex })}</span>
               </div>
               <AppTooltip content={p.phaseName ?? p.title ?? undefined}>
                 <span className="journey-flow-phase-node__title">
@@ -384,7 +381,24 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   onOpenProjectConfig,
   onStepNodeClick,
 }) => {
+  const { t } = useTranslation('journey');
   const { openStepConfig, activeStepId } = useRightPanel();
+  const topbarActions = useMemo(
+    () =>
+      TOPBAR_ACTION_KEYS.map((key) => ({
+        key,
+        src:
+          key === 'save'
+            ? img('journey-save.svg')
+            : key === 'users'
+              ? img('journey-users.svg')
+              : key === 'share'
+                ? img('journey-share.svg')
+                : img('journey-download.svg'),
+        ariaLabel: t(`viewToggle?.${key}`),
+      })),
+    [t]
+  );
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey, failedSteps } = useStepProgress();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
@@ -531,7 +545,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           const index = siblings.findIndex((s) => s.id === stepId);
           if (index < 0) return prev;
           return insertStepAt(prev, step.phaseId, step.parentStepId, index + 1, {
-            title: 'New Step',
+            title: t('labels?.newStep'),
             phaseId: step.phaseId,
             parentStepId: step.parentStepId,
           });
@@ -540,7 +554,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
         }
       });
     },
-    [updateDocument]
+    [updateDocument, t]
   );
 
   const handleAddStepAtEnd = useCallback(() => {
@@ -739,14 +753,14 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
 
   const contentActionsBar = (
     <div className="app-canvas__content-actions">
-      <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+      <div className="app-canvas__view-toggle" role="group" aria-label={t('viewToggle?.canvasView')}>
         <AppTooltip
           content={
             !journeyRunStarted
-              ? 'Preview available after journey run starts'
+              ? t('viewToggle?.previewAfterRun')
               : isPreviewSelected
-                ? 'Preview (click for Journey)'
-                : 'Journey (click for Preview)'
+                ? t('viewToggle?.previewClickForJourney')
+                : t('viewToggle?.journeyClickForPreview')
           }
         >
         <button
@@ -754,7 +768,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           className="app-canvas__view-toggle-pill"
           role="switch"
           aria-checked={!isPreviewSelected}
-          aria-label="Toggle between Preview and Journey"
+          aria-label={t('viewToggle?.toggleAria')}
           onClick={() => {
             if (!journeyRunStarted) return;
             if (isPreviewSelected) {
@@ -804,7 +818,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
         |
       </span>
       <div className="app-canvas__content-actions-right">
-        {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
+        {topbarActions.map(({ key, src, ariaLabel }) => (
           <AppTooltip key={key} content={ariaLabel}>
             <button
               type="button"

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface NotificationFiltersProps {
   projectOptions: { id: string; name: string }[];
@@ -25,17 +26,19 @@ export function NotificationFilters({
   onApply,
   activeCount,
 }: NotificationFiltersProps) {
+  const { t } = useTranslation('notifications');
+
   return (
     <div
       className="w-[240px] sm:w-[260px] bg-[var(--color-bg-white)] border border-[var(--color-border-default)] rounded-lg shadow-dropdown p-4"
       role="dialog"
-      aria-label="Filter notifications"
+      aria-label={t('filters?.dialogAria')}
     >
-      <h3 className="text-notification-body font-semibold text-[var(--color-text-primary)] mb-3">Filters</h3>
+      <h3 className="text-notification-body font-semibold text-[var(--color-text-primary)] mb-3">{t('filters?.title')}</h3>
 
       <div className="mb-4">
           <p className="text-notification-caption font-medium text-[var(--color-text-tertiary)] uppercase tracking-wide mb-2">
-            Projects
+            {t('filters?.projects')}
           </p>
           <div className="space-y-2">
             {projectOptions.map((p) => (
@@ -54,7 +57,7 @@ export function NotificationFilters({
 
       <div className="mb-4">
         <p className="text-notification-caption font-medium text-[var(--color-text-tertiary)] uppercase tracking-wide mb-2">
-          Status
+          {t('filters?.status')}
         </p>
         <div className="space-y-2">
           <label className="flex items-center gap-2 cursor-pointer">
@@ -64,7 +67,7 @@ export function NotificationFilters({
               onChange={() => onStatusReadChange(!selectedStatusRead)}
               className="rounded border-[var(--color-border-default)] text-[var(--color-accent-teal)] focus:ring-border-focus"
             />
-            <span className="text-notification-body text-[var(--color-text-primary)]">Read</span>
+            <span className="text-notification-body text-[var(--color-text-primary)]">{t('filters?.read')}</span>
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
@@ -73,7 +76,7 @@ export function NotificationFilters({
               onChange={() => onStatusUnreadChange(!selectedStatusUnread)}
               className="rounded border-[var(--color-border-default)] text-[var(--color-accent-teal)] focus:ring-border-focus"
             />
-            <span className="text-notification-body text-[var(--color-text-primary)]">Unread</span>
+            <span className="text-notification-body text-[var(--color-text-primary)]">{t('filters?.unread')}</span>
           </label>
         </div>
       </div>
@@ -84,14 +87,14 @@ export function NotificationFilters({
           onClick={onClearAll}
           className="flex-1 py-2 text-notification-body text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
         >
-          Clear All
+          {t('filters?.clearAll')}
         </button>
         <button
           type="button"
           onClick={onApply}
           className="flex-1 py-2 text-notification-body font-medium rounded-md bg-[var(--color-accent-teal)] text-[var(--color-white)] hover:opacity-90"
         >
-          Apply{activeCount > 0 ? ` (${activeCount})` : ''}
+          {t('filters?.apply')}{activeCount > 0 ? ` (${activeCount})` : ''}
         </button>
       </div>
     </div>

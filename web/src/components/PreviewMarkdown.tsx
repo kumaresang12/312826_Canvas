@@ -1,12 +1,15 @@
 import 'github-markdown-css/github-markdown.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
-import { useBackfillCompletedSteps, useGetAgentPreviewInMarkdown } from '../api/session-api';
+import { useBackfillCompletedSteps } from '../api/session-api';
+import { useStepVisualization } from '../hooks/useStepVisualization';
+import { invalidateStepVisualizations } from '../visualization';
 import { useTheme } from '../contexts/ThemeProvider';
 import {
   useRightPanel,
@@ -75,28 +78,19 @@ function getMarkdownFromPreviewResponse(
 
 
 const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
+  const { t } = useTranslation('emptyState');
+  const { t: tStatus } = useTranslation('status');
   const { mode } = useTheme();
-  const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isFetchingPreview, setIsFetchingPreview] = useState(false);
-  const [noPreview, setNoPreview] = useState(false);
-  const lastFetchedStepIdRef = useRef<string | null>(null);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const contentRef = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState<string>('');
   const [isResuming, setIsResuming] = useState(false);
   const [resumeError, setResumeError] = useState<string | null>(null);
 
-  const getAgentPreviewInMarkdown = useGetAgentPreviewInMarkdown();
   const backfillCompletedSteps = useBackfillCompletedSteps();
   const { currentStepId, stepUuidByStepKey, journeyInterrupted, setJourneyInterrupted } = useStepProgress();
   const { activeStepId } = useRightPanel();
   const { document: journeyDocument } = useStrategyFlowStore();
-  const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
-  const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
-  const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
-  const setNoMarkdownPreviewForStep = useTabContentStore((s) => s.setNoMarkdownPreviewForStep);
-  const clearMarkdownPreviewForStep = useTabContentStore((s) => s.clearMarkdownPreviewForStep);
   const journeyId = useTabContentStore((s) =>
     chatSessionId ? (s.contentByChatId[chatSessionId]?.journeyId ?? null) : null
   );
@@ -129,88 +123,23 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
 
   const effectiveStepId = selectedStepUuid || currentStepId || null;
 
+  const {
+    resolved: resolvedVisualization,
+    isLoading: isFetchingPreview,
+    error,
+    isEmpty: noPreview,
+  } = useStepVisualization(effectiveStepId, "markdown", {
+    enabled: Boolean(effectiveStepId),
+    journeyId,
+  });
+
+  const apiMarkdown = resolvedVisualization?.primary ?? null;
+
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
   const markdownSegments = useMemo(
     () => splitMarkdownByMermaid(markdownContent),
     [markdownContent]
   );
-
-  useEffect(() => {
-    if (!effectiveStepId) {
-      _setApiMarkdown(null);
-      setNoPreview(false);
-      setError(null);
-      lastFetchedStepIdRef.current = null;
-      return;
-    }
-
-    if (!chatSessionId) {
-      return;
-    }
-
-    const cachedMarkdown = getMarkdownPreviewForStep(chatSessionId, effectiveStepId);
-    if (cachedMarkdown) {
-      _setApiMarkdown(cachedMarkdown);
-      setNoPreview(false);
-      setError(null);
-      lastFetchedStepIdRef.current = effectiveStepId;
-      return;
-    }
-
-    const cachedNoPreview = getNoMarkdownPreviewForStep(chatSessionId, effectiveStepId);
-    if (cachedNoPreview) {
-      _setApiMarkdown(null);
-      setNoPreview(true);
-      setError(null);
-      lastFetchedStepIdRef.current = effectiveStepId;
-      return;
-    }
-
-    // Avoid refetching the same step repeatedly (prevents infinite loop when the hook function changes identity)
-    if (lastFetchedStepIdRef.current === effectiveStepId && (apiMarkdown || noPreview || error)) {
-      return;
-    }
-
-    lastFetchedStepIdRef.current = effectiveStepId;
-
-    const fetchData = async () => {
-      try {
-        setIsFetchingPreview(true);
-        setError(null);
-        setNoPreview(false);
-        const markdown = await getAgentPreviewInMarkdown(effectiveStepId);
-        _setApiMarkdown(markdown);
-        setMarkdownPreviewForStep(chatSessionId, effectiveStepId, markdown);
-        setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, false);
-        const content = getMarkdownFromPreviewResponse(markdown);
-        if (!content || content.trim().length === 0) {
-          setNoPreview(true);
-          setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, true);
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unable to load markdown';
-        // When backend has no markdown visualization for this step, show a friendly empty state
-        if (message.toLowerCase().includes('no markdown visualization')) {
-          setNoPreview(true);
-          setError(null);
-          setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, true);
-        } else {
-          setError(message);
-        }
-      } finally {
-        setIsFetchingPreview(false);
-      }
-    };
-    fetchData();
-  }, [
-    effectiveStepId,
-    chatSessionId,
-    getAgentPreviewInMarkdown,
-    getMarkdownPreviewForStep,
-    setMarkdownPreviewForStep,
-    getNoMarkdownPreviewForStep,
-    setNoMarkdownPreviewForStep,
-  ]);
 
   const collectHeadings = useCallback(() => {
     if (!contentRef.current) return;
@@ -294,7 +223,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
           if (stepWithMeta.step_id && result.backfilled_steps.includes(stepWithMeta.step_id)) {
             const uuid = stepWithMeta.stepUuid;
             if (uuid) {
-              clearMarkdownPreviewForStep(chatSessionId, uuid);
+              invalidateStepVisualizations(uuid);
             }
           }
         }
@@ -310,7 +239,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
         );
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to resume journey';
+      const msg = err instanceof Error ? err.message : tStatus('preview?.failedToResumeJourney');
       setResumeError(msg);
     } finally {
       setIsResuming(false);
@@ -320,16 +249,16 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   if (isFetchingPreview) {
     return (
       <div className="md-preview-loading">
-        <span>Loading markdown...</span>
+        <span>{tStatus('preview?.loadingMarkdown')}</span>
       </div>
     );
   }
   if (error) {
     return (
       <div className="md-preview-error">
-        <h4>Markdown failed</h4>
+        <h4>{tStatus('preview?.markdownFailed')}</h4>
         <p>{error}</p>
-        <small>Select another step or try again later.</small>
+        <small>{tStatus('preview?.selectAnotherStep')}</small>
       </div>
     );
   }
@@ -342,8 +271,8 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
         </svg>
       </span>
       <div className="flex-1">
-        <p className="font-medium">Journey was interrupted</p>
-        <p className="mt-0.5 text-yellow-800">The connection dropped before the run finished. Click Resume to recover completed step outputs and continue from where it left off.</p>
+        <p className="font-medium">{tStatus('preview?.journeyInterruptedTitle')}</p>
+        <p className="mt-0.5 text-yellow-800">{tStatus('preview?.journeyInterruptedMessage')}</p>
         {resumeError && <p className="mt-1 text-red-600 text-xs">{resumeError}</p>}
       </div>
       <button
@@ -351,7 +280,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
         disabled={isResuming || !journeyId}
         className="shrink-0 rounded-md bg-yellow-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-yellow-800 disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        {isResuming ? 'Resuming…' : 'Resume Journey'}
+        {isResuming ? tStatus('preview?.resuming') : tStatus('preview?.resumeJourney')}
       </button>
     </div>
   ) : null;
@@ -391,7 +320,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
                 </defs>
               </svg>
             </span>
-            <span className="text-base">No preview found for this step</span>
+            <span className="text-base">{t('preview?.noStepPreview')}</span>
           </div>
         </div>
       );
@@ -432,8 +361,8 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
             </span>
             <span className="text-base">
               {effectiveStepId
-                ? 'No preview found for this step'
-                : 'No content has been generated yet'}
+                ? t('preview?.noStepPreview')
+                : tStatus('preview?.noContentYet')}
             </span>
           </div>
         </div>
@@ -447,7 +376,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
       <div className="grid grid-cols-12 gap-4 flex-1 min-h-0">
         {/* Sidebar */}
         <aside className="col-span-3 border-r border-border-light pr-4 h-full min-h-0 flex flex-col">
-          <div className="md-toc-title">Table of Contents</div>
+          <div className="md-toc-title">{tStatus('preview?.tableOfContents')}</div>
 
           <nav className="flex-1 min-h-0 overflow-y-auto">
             <ul className="md-preview-toc-list">

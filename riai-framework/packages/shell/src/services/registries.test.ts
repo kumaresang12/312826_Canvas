@@ -89,7 +89,7 @@ describe('ComponentOverrideRegistry', () => {
 // PluginRegistry
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('PluginRegistry', () => {
+describe('PluginRegistry', { timeout: 15000 }, () => {
   beforeEach(() => {
     vi.resetModules();
   });

@@ -1,5 +1,6 @@
 import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useGetJourneyDraft, useUpdateJourneyDraft } from '../api/session-api';
 import { useCanvasSessionStore, useDraftStreamStore, useStrategyFlowStore } from '../stores';
@@ -47,6 +48,8 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   onClose,
   onExploreMarketplace: _onExploreMarketplace,
 }) => {
+  const { t } = useTranslation('journey');
+  const { t: tCommon } = useTranslation('common');
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
   const sessionJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const journeyId = journeyIdProp ?? sessionJourneyId;
@@ -305,7 +308,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           />
           <div className="flex flex-col leading-4 not-italic">
             <p className="font-graphik font-medium text-text-primary text-body-sm tracking-[-0.14px] h-[16px] mb-[2px]">
-              Configuration
+              {t('stepConfig?.title')}
             </p>
             <p className="font-graphik font-normal text-text-secondary text-helper tracking-[-0.12px] h-[16px]">
               {step ? getStepDisplayTitle(step) : ''}
@@ -356,12 +359,12 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           <button
             type="button"
             onClick={() => onClose?.()}
-            aria-label="Close step configuration"
+            aria-label={t('stepConfig?.closeStepConfig')}
             className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
           >
             <img
               src={xIcon}
-              alt="Close"
+              alt={tCommon('actions?.close')}
               width={18}
               height={18}
               aria-hidden="true"
@@ -393,7 +396,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
             ) : (
               <div style={{ padding: '20px', background: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px' }}>
                 <p style={{ margin: 0, color: '#856404' }}>
-                  No step data available. StepID: {stepId}
+                  {t('stepConfig?.noStepData', { stepId })}
                 </p>
               </div>
             )}

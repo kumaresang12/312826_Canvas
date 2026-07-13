@@ -1,15 +1,16 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
-const MENU_ITEMS = [
-  { id: "open", label: "Open" },
-  { id: "add-sub-step", label: "Add Sub-Step" },
-  { id: "assign-members", label: "Assign Members" },
-  { id: "run", label: "Run" },
-  { id: "delete", label: "Delete" },
+const MENU_ITEM_IDS = [
+  'open',
+  'add-sub-step',
+  'assign-members',
+  'run',
+  'delete',
 ] as const;
 
-export type StepNodeMenuActionId = (typeof MENU_ITEMS)[number]['id'];
+export type StepNodeMenuActionId = (typeof MENU_ITEM_IDS)[number];
 
 export interface StepNodeDropdownMenuProps {
   anchorEl: HTMLElement | null;
@@ -39,7 +40,26 @@ export default function StepNodeDropdownMenu({
   onClose,
   onAction,
 }: StepNodeDropdownMenuProps) {
+  const { t } = useTranslation('journey');
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const menuItems = useMemo(
+    () =>
+      MENU_ITEM_IDS.map((id) => ({
+        id,
+        label:
+          id === 'open'
+            ? t('menu?.open')
+            : id === 'add-sub-step'
+              ? t('menu?.addSubStep')
+              : id === 'assign-members'
+                ? t('menu?.assignMembers')
+                : id === 'run'
+                  ? t('context?.run')
+                  : t('context?.delete'),
+      })),
+    [t]
+  );
 
   const handleAction = useCallback(
     (actionId: StepNodeMenuActionId) => {
@@ -96,7 +116,7 @@ export default function StepNodeDropdownMenu({
         }}
         onKeyDown={handleKeyDown}
       >
-        {MENU_ITEMS.map((item) => (
+        {menuItems.map((item) => (
           <button
             key={item.id}
             type="button"

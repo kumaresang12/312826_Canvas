@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
@@ -13,6 +14,7 @@ interface PdfPreviewProps {
 }
 
 const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
+  const { t } = useTranslation('common');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
@@ -25,7 +27,7 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
   // Load the PDF document
   useEffect(() => {
     if (!src) {
-      setErrorMessage('PDF preview source is missing.');
+      setErrorMessage(t('filePreview?.pdfSourceMissing'));
       setIsLoading(false);
       return;
     }
@@ -51,7 +53,7 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
         setCurrentPage(1);
       } catch (err) {
         if (!cancelled) {
-          setErrorMessage(err instanceof Error ? err.message : 'Unable to load PDF preview.');
+          setErrorMessage(err instanceof Error ? err.message : t('filePreview?.pdfLoadError'));
         }
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -130,7 +132,7 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
   if (isLoading) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
-        Loading PDF preview...
+        {t('filePreview?.pdfLoading')}
       </div>
     );
   }
@@ -139,8 +141,8 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
     return (
       <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
         <div>
-          <p className="font-medium text-[var(--color-text-primary)]">Preview unavailable for this PDF.</p>
-          <p className="mt-2">{errorMessage || `Open ${title} from the download button instead.`}</p>
+          <p className="font-medium text-[var(--color-text-primary)]">{t('filePreview?.pdfUnavailable')}</p>
+          <p className="mt-2">{errorMessage || t('filePreview?.pdfOpenFromDownload', { title })}</p>
         </div>
       </div>
     );
@@ -161,22 +163,22 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
             onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
             disabled={currentPage <= 1}
             className="flex items-center gap-1 rounded px-3 py-1 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] disabled:opacity-40"
-            aria-label="Previous page"
+            aria-label={t('pagination?.previousPage')}
           >
             <LuChevronLeft className="h-4 w-4" />
-            Previous
+            {t('pagination?.previous')}
           </button>
           <span className="text-sm text-[var(--color-text-secondary)]">
-            Page {currentPage} of {totalPages}
+            {t('pagination?.page', { n: `${currentPage} / ${totalPages}` })}
           </span>
           <button
             type="button"
             onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage >= totalPages}
             className="flex items-center gap-1 rounded px-3 py-1 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] disabled:opacity-40"
-            aria-label="Next page"
+            aria-label={t('pagination?.nextPage')}
           >
-            Next
+            {t('pagination?.next')}
             <LuChevronRight className="h-4 w-4" />
           </button>
         </div>

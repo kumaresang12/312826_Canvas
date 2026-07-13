@@ -16,6 +16,7 @@ import type * as Monaco from 'monaco-editor';
 import * as monaco from 'monaco-editor';
 import { MonacoBinding } from 'y-monaco';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useCollaborativeDocument } from '../../collaboration/useCollaborativeDocument';
 import type { CollabConnectionStatus, CollabParticipant, CollabSaveStatus } from '../../collaboration/types';
@@ -104,25 +105,6 @@ const styles = {
   },
 };
 
-function statusLabel(status: CollabConnectionStatus): string {
-  switch (status) {
-    case 'connected': return 'Ready';
-    case 'connecting': return 'Loading…';
-    case 'reconnecting': return 'Reconnecting…';
-    case 'disconnected': return 'Offline';
-    case 'error': return 'Error';
-  }
-}
-
-function saveLabel(s: CollabSaveStatus): string {
-  switch (s) {
-    case 'saving': return 'Saving…';
-    case 'saved': return 'Saved ✓';
-    case 'error': return 'Save failed';
-    default: return 'Save';
-  }
-}
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export interface CollaborativeMonacoEditorProps {
@@ -167,6 +149,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   enableRealtime = false,
   finalSubmitOnSave = false,
 }) => {
+  const { t } = useTranslation('collaboration');
   const { mode } = useTheme();
   const realtimeEnabled = !readOnly && enableRealtime;
   const realtime = useVisualizationCollaboration({
@@ -235,6 +218,11 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
   const displayStatus = !realtimeEnabled && effectiveConnectionStatus === 'disconnected'
     ? 'connected'
     : effectiveConnectionStatus;
+
+  const connectionStatusLabel = t(`status?.${displayStatus}`);
+  const saveStatusLabel = t(
+    collab.saveStatus === 'idle' ? 'save?.default' : `save?.${collab.saveStatus}`,
+  );
 
   const bindMonacoToYjs = useCallback(() => {
     const editor = editorRef.current;
@@ -413,7 +401,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
         {realtimeEnabled && (
           <>
             <span style={styles.statusDot(displayStatus)} aria-hidden />
-            <span style={statusLabelStyle}>{statusLabel(displayStatus)}</span>
+            <span style={statusLabelStyle}>{connectionStatusLabel}</span>
           </>
         )}
 
@@ -437,9 +425,9 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
               style={styles.saveButton(collab.saveStatus)}
               disabled={collab.saveStatus === 'saving'}
               onClick={() => { void handleSave(); }}
-              aria-label="Save document"
+              aria-label={t('saveDocumentAria')}
             >
-              {saveLabel(collab.saveStatus)}
+              {saveStatusLabel}
             </button>
           </>
         )}
@@ -475,7 +463,7 @@ const CollaborativeMonacoEditor: React.FC<CollaborativeMonacoEditorProps> = ({
             fontSize: 14,
             tabSize: 2,
           }}
-          loading={<div style={helperTextStyle}>Loading editor…</div>}
+          loading={<div style={helperTextStyle}>{t('loadingEditor')}</div>}
           onMount={handleEditorMount}
           onChange={handleEditorChange}
         />

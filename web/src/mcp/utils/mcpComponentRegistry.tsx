@@ -7,6 +7,7 @@
 import type { ComponentType } from "react";
 import React from "react";
 
+import { getCanvasTabTitle } from "../../i18n/canvasTabTitles";
 import { MarketplaceDashboard } from "../../components/dashboard/MarketplaceDashboard";
 import AmsTicketDetails from "../components/AmsTicketDetails";
 import { McpDocumentViewer } from "../components/McpDocumentViewer";
@@ -143,7 +144,5 @@ export function resolveCanvasComponent(
 }
 
 export function generateTabTitle(uiKind: string): string {
-  return uiKind
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/^./, (c) => c.toUpperCase());
+  return getCanvasTabTitle(uiKind);
 }

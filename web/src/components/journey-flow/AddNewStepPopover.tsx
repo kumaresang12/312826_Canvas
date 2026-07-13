@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { MdCheck, MdClose } from 'react-icons/md';
 
 export interface AddNewStepPopoverProps {
@@ -46,9 +47,12 @@ export default function AddNewStepPopover({
   isOpen,
   onClose,
   onSubmit,
-  placeholder = 'Enter the step name',
-  defaultStepName = 'New Step',
+  placeholder,
+  defaultStepName,
 }: AddNewStepPopoverProps) {
+  const { t } = useTranslation('journey');
+  const resolvedPlaceholder = placeholder ?? t('placeholders?.stepName');
+  const resolvedDefaultName = defaultStepName ?? t('labels?.newStep');
   const [stepName, setStepName] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const positionRef = useRef<{
@@ -62,17 +66,17 @@ export default function AddNewStepPopover({
   const handleSubmit = useCallback(() => {
     if (submittedRef.current) return;
     submittedRef.current = true;
-    const name = stepName.trim() || defaultStepName;
+    const name = stepName.trim() || resolvedDefaultName;
     if (name) {
       onSubmit(name);
       setStepName('');
       onClose();
     } else {
-      onSubmit(defaultStepName);
+      onSubmit(resolvedDefaultName);
       setStepName('');
       onClose();
     }
-  }, [stepName, defaultStepName, onSubmit, onClose]);
+  }, [stepName, resolvedDefaultName, onSubmit, onClose]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -131,22 +135,22 @@ export default function AddNewStepPopover({
       >
         <div className="add-new-step-popover__header">
           <h2 id="add-new-step-title" className="add-new-step-popover__title">
-            Add New Step
+            {t('popover?.addStep?.title')}
           </h2>
           <button
             type="button"
             className="add-new-step-popover__close"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('popover?.close')}
           >
             <MdClose size={20} />
           </button>
         </div>
         <p id="add-new-step-desc" className="add-new-step-popover__description">
-          Create a new Step for your journey
+          {t('popover?.addStep?.description')}
         </p>
         <label htmlFor="add-new-step-input" className="add-new-step-popover__label">
-          Step name
+          {t('popover?.addStep?.label')}
         </label>
         <div className="add-new-step-popover__input-wrapper">
           <input
@@ -154,7 +158,7 @@ export default function AddNewStepPopover({
             id="add-new-step-input"
             type="text"
             className="add-new-step-popover__input"
-            placeholder={placeholder}
+            placeholder={resolvedPlaceholder}
             value={stepName}
             onChange={(e) => setStepName(e.target.value)}
             onKeyDown={(e) => {
@@ -170,7 +174,7 @@ export default function AddNewStepPopover({
             type="button"
             className="add-new-step-popover__submit"
             onClick={handleSubmit}
-            aria-label="Confirm and add step"
+            aria-label={t('popover?.addStep?.confirmAria')}
           >
             <MdCheck size={20} />
           </button>

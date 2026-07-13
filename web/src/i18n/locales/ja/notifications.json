@@ -1,0 +1,53 @@
+{
+  "panel": {
+    "title": "通知",
+    "label": "通知",
+    "expandedLabel": "通知 (展開)",
+    "markAllRead": "すべて既読にする",
+    "searchPlaceholder": "検索",
+    "unreadCountAria": "{{count}} 未読",
+    "closeAria": "通知を閉じる",
+    "expandAria": "通知を展開",
+    "minimizeAria": "最小化通知",
+    "filterAria": "通知のフィルター",
+    "sortAria": "通知の並べ替え"
+  },
+  "filters": {
+    "dialogAria": "通知のフィルター",
+    "title": "フィルター",
+    "projects": "プロジェクト",
+    "status": "ステータス",
+    "read": "既読",
+    "unread": "未読",
+    "clearAll": "クリアすべて",
+    "apply": "適用"
+  },
+  "sort": {
+    "title": "並べ替え",
+    "newestFirst": "新しい順",
+    "oldestFirst": "古い順"
+  },
+  "item": {
+    "optionsAria": "通知オプション",
+    "markAsRead": "既読としてマーク",
+    "markAsUnread": "未読としてマーク",
+    "viewTask": "表示タスク",
+    "accept": "承諾",
+    "decline": "辞退",
+    "processing": "処理中…",
+    "unreadState": "未読",
+    "readState": "既読"
+  },
+  "detail": {
+    "selectToView": "通知を選択して詳細を表示",
+    "keyDetails": "重要な詳細",
+    "stepLabel": "ステップ",
+    "projectLabel": "プロジェクト"
+  },
+  "time": {
+    "justNow": "ただ今",
+    "minutesAgo": "{{count}}分前",
+    "hoursAgo": "{{count}}時間前",
+    "daysAgo": "{{count}}日前"
+  }
+}

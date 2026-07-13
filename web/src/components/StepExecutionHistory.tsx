@@ -1,4 +1,5 @@
 import React, { type FC } from 'react';
+import { useTranslation } from 'react-i18next';
 
 // Status type for workflow executions
 type ExecutionStatus = 'Success' | 'Failed' | 'Running';
@@ -35,7 +36,7 @@ const mockExecutions: WorkflowExecution[] = [
     workflow: `Session Closed
 — 7R1C (Terminate & Cleanup)`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.7r1c.session.close',
+    mode: 'mcp?.7r1c?.session?.close',
     actor: 'OrchestratorSvc',
   },
   {
@@ -44,7 +45,7 @@ const mockExecutions: WorkflowExecution[] = [
     workflow: `Discover Client Landscape
 — Step Completed`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.workflow.publishArtifacts',
+    mode: 'mcp?.workflow?.publishArtifacts',
     actor: 'CanvasSvc',
   },
   {
@@ -53,7 +54,7 @@ const mockExecutions: WorkflowExecution[] = [
     workflow: `Insights Report
 — Generated`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.7r1c.session.close',
+    mode: 'mcp?.7r1c?.session?.close',
     actor: '7R1C-Agent',
   },
   {
@@ -62,7 +63,7 @@ const mockExecutions: WorkflowExecution[] = [
     workflow: `Generate Insights — Portfolio
 Signals & Recommendations`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.7r1c.session.close',
+    mode: 'mcp?.7r1c?.session?.close',
     actor: '7R1C-Agent',
   },
   {
@@ -71,13 +72,15 @@ Signals & Recommendations`,
     workflow: `Read Inventory
 — Completed (200/200 parsed)`,
     started: getCurrentDateTimeFormatted(),
-    mode: 'mcp.7r1c.session.close',
+    mode: 'mcp?.7r1c?.session?.close',
     actor: '7R1C-Agent',
   },
 ];
 
 // Status indicator component
 const StatusIndicator: FC<{ status: ExecutionStatus }> = ({ status }) => {
+  const { t } = useTranslation('journey');
+
   const getStatusIcon = () => {
     switch (status) {
       case 'Success':
@@ -91,11 +94,18 @@ const StatusIndicator: FC<{ status: ExecutionStatus }> = ({ status }) => {
     }
   };
 
+  const statusLabel =
+    status === 'Success'
+      ? t('stepExecutionHistory?.statusValues?.success')
+      : status === 'Failed'
+        ? t('stepExecutionHistory?.statusValues?.failed')
+        : t('stepExecutionHistory?.statusValues?.running');
+
   return (
     <div className="flex items-center justify-start gap-1 whitespace-nowrap">
       <span className="text-[11px] leading-[23px]">{getStatusIcon()}</span>
       <span className="font-['Graphik'] font-normal text-text-primary text-[14px] leading-[23px] tracking-[-0.42px]">
-        {status}
+        {statusLabel}
       </span>
     </div>
   );
@@ -139,33 +149,34 @@ const FixedTableCell: FC<{ children: React.ReactNode; width: number }> = ({ chil
 const TH_CLASSES = 'text-left py-3 px-4';
 const TR_CLASSES = 'border-b border-border-default';
 
-// Table column headers
-const COLUMN_HEADERS = ['Status', 'Workflow', 'Started', 'Mode', 'Actor'] as const;
+const COLUMN_HEADER_KEYS = ['status', 'workflow', 'started', 'mode', 'actor'] as const;
 
 const StepExecutionHistory: FC = () => {
+  const { t } = useTranslation('journey');
+
   return (
     <div className="w-full">
       <table className="w-full border-collapse table-fixed">
         <thead>
           <tr className={TR_CLASSES}>
-            {COLUMN_HEADERS.map((header) => (
+            {COLUMN_HEADER_KEYS.map((headerKey) => (
               <th
-                key={header}
+                key={headerKey}
                 className={`${TH_CLASSES} ${
-                  header === 'Status'
+                  headerKey === 'status'
                     ? 'w-[107px]'
-                    : header === 'Workflow'
+                    : headerKey === 'workflow'
                       ? 'w-[240px]'
-                      : header === 'Started'
+                      : headerKey === 'started'
                         ? 'w-[146px]'
-                        : header === 'Mode'
+                        : headerKey === 'mode'
                           ? 'w-[225px]'
-                          : header === 'Actor'
+                          : headerKey === 'actor'
                             ? 'w-[105px]'
                             : ''
                 }`}
               >
-                <TableHeader>{header}</TableHeader>
+                <TableHeader>{t(`stepExecutionHistory?.${headerKey}`)}</TableHeader>
               </th>
             ))}
           </tr>

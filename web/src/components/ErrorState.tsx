@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface ErrorStateProps {
   error: Error | null;
@@ -10,6 +11,8 @@ interface ErrorStateProps {
  * Displays error message with retry button
  */
 const ErrorState: React.FC<ErrorStateProps> = ({ error, onRetry }) => {
+  const { t } = useTranslation('common');
+
   return (
     <div className="error-state">
       <div className="error-state__content">
@@ -31,12 +34,12 @@ const ErrorState: React.FC<ErrorStateProps> = ({ error, onRetry }) => {
             />
           </svg>
         </div>
-        <h3 className="error-state__title">Failed to Load Session</h3>
+        <h3 className="error-state__title">{t('error?.failedToLoadSession')}</h3>
         <p className="error-state__message">
-          {error?.message || 'An unexpected error occurred while loading your session.'}
+          {error?.message || t('error?.unexpectedError')}
         </p>
         <button className="error-state__retry-button" onClick={onRetry}>
-          Retry
+          {t('actions?.retry')}
         </button>
       </div>
     </div>

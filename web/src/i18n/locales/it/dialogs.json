@@ -1,0 +1,69 @@
+{
+  "deleteConfirmation": {
+    "closeAria": "Chiudi la finestra di dialogo di conferma",
+    "defaultTitle": "Sei sicuro?",
+    "defaultDescription": "Questa azione non può essere annullata. Questa operazione eliminerà permanentemente il progetto e tutti i dati associati.",
+    "cancel": "No, Annulla",
+    "confirm": "Sì, Procedi",
+    "archiving": "Archiviazione..."
+  },
+  "archiveProject": {
+    "title": "Archivia progetto?",
+    "description": "È in uno stato condiviso e anche i passaggi e le attività associati saranno interessati. Questa azione può essere annullata in seguito."
+  },
+  "deleteChat": {
+    "title": "Eliminare la chat?",
+    "description": "Questa azione non può essere annullata. La chat selezionata verrà rimossa definitivamente."
+  },
+  "duplicateProject": {
+    "closeAria": "Chiudi conferma nome duplicato",
+    "title": "Il nome del progetto esiste già",
+    "existingName": "Un progetto con il nome \"{{name}}\" esiste già. Vuoi continuare?",
+    "continueHintStart": "Selezionando",
+    "continueHintWill": "sarai",
+    "continueLabel": "Continua",
+    "actions": {
+      "saveAs": "salva il progetto con nome",
+      "createAs": "crea il progetto come"
+    },
+    "editName": "Modifica nome",
+    "continue": "Continua"
+  },
+  "hitl": {
+    "title": "Azione richiesta",
+    "step": "Passaggio: {{name}}",
+    "options": {
+      "retry": "Riprova",
+      "skip": "Salta",
+      "abort": "Interrompi"
+    }
+  },
+  "dateRange": {
+    "ariaLabel": "Seleziona intervallo di date",
+    "title": "Seleziona intervallo di date",
+    "selectStartEnd": "Seleziona data di inizio e fine",
+    "closeAria": "Chiudi finestra di dialogo intervallo di date",
+    "previousMonth": "Mostra precedente mese",
+    "nextMonth": "Mostra mese successivo",
+    "clear": "Cancella",
+    "applyFilter": "Applica filtro",
+    "weekdays": [
+      "SU",
+      "MO",
+      "TU",
+      "WE",
+      "TH",
+      "FR",
+      "SA"
+    ]
+  },
+  "helpPreview": {
+    "presentation": "Anteprima presentazione",
+    "document": "Anteprima documento",
+    "enterFullscreen": "Entra a schermo intero",
+    "exitFullscreen": "Esci a schermo intero",
+    "download": "Scarica",
+    "closeAria": "Chiudi documento preview",
+    "loadingPresentation": "Loading presentation preview..."
+  }
+}

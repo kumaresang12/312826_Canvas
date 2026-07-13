@@ -1,0 +1,47 @@
+{
+  "header": {
+    "primaryNavAria": "メインナビゲーション",
+    "support": "サポート",
+    "supportAria": "サポート",
+    "toggleDarkMode": "ダークモードの切り替え",
+    "notifications": "通知",
+    "unreadNotifications": "{{count}} 未読通知"
+  },
+  "userMenu": {
+    "aria": "ユーザーメニュー",
+    "settings": "設定",
+    "logout": "ログアウト",
+    "avatarAlt": "ユーザーアバター"
+  },
+  "routes": {
+    "home": "ホーム",
+    "dashboard": "ダッシュボード",
+    "worklist": "ワークリスト",
+    "marketplace": "マーケットプレイス",
+    "projects": "プロジェクト",
+    "projectDetail": "プロジェクト",
+    "agents": "エージェント",
+    "favorites": "お気に入り",
+    "collections": "コレクション",
+    "amsIncidents": "AMSインシデント管理",
+    "support": "サポート",
+    "enterpriseMemoryAdmin": "エンタープライズメモリ管理",
+    "playground": "キャンバス",
+    "promptLibrary": "プロンプトライブラリ",
+    "archive": "アーカイブ",
+    "createAgent": "エージェントの作成",
+    "reviewAndPublish": "レビューと公開"
+  },
+  "canvasTabs": {
+    "dashboard": "ダッシュボード",
+    "documentViewer": "ドキュメント閲覧者",
+    "document": "ドキュメント",
+    "amsticketdetails": "AMS チケットの詳細"
+  },
+  "microFrontends": {
+    "enterprise-memory-admin": "エンタープライズ メモリ管理者",
+    "loading": "{{title}} をロード中…",
+    "loadFailed": "{{title}} をロードできません",
+    "retry": "再試行"
+  }
+}

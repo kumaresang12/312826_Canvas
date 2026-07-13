@@ -1,0 +1,202 @@
+{
+  "tabs": {
+    "user-guide": "Guide utilisateur",
+    "product-walkthrough": "Parcours produit",
+    "training": "Formation"
+  },
+  "categories": {
+    "getting-started": "Prise en main",
+    "chat": "Chat",
+    "projects": "Projets",
+    "journeys": "Parcours",
+    "agent-mapping-execution": "Affectation des agents et exécution",
+    "human-in-the-loop-hitl": "Humain dans la boucle (HITL)",
+    "execution-history-audit": "Historique d'exécution et audit",
+    "marketplace-favorites": "Marketplace et favoris",
+    "what-is-coming-after-mvp": "Ce qui arrive après le MVP"
+  },
+  "bestPractices": "En raison des images haute résolution dans les documents en ligne, veuillez effectuer un rafraîchissement complet (Ctrl + F5 sous Windows ou Commande + Option + R sur Mac) et utiliser Google Chrome pour une expérience d'affichage optimale.",
+  "page": {
+    "title": "Aide et support",
+    "subtitle": "Obtenez de l'aide pour vos questions, signalez des problèmes et trouvez des ressources utiles pour assurer un fonctionnement fluide.",
+    "bestPracticesLabel": "Bonnes pratiques",
+    "resourcesTitle": "Ressources",
+    "faqTitle": "Questions frequemment posees",
+    "faqSubtitle": "Tout ce que vous devez savoir sur le produit et les informations associees.",
+    "contactSupport": "Vous ne trouvez pas la réponse recherchée ? Pour plus de détails, contactez",
+    "showMore": "Afficher plus",
+    "loadingResources": "Chargement des ressources⬦",
+    "noResources": "Aucune ressource disponible pour le moment.",
+    "watchVideo": "Regarder la video",
+    "openResource": "Ouvrir la ressource",
+    "openResourceAria": "Ouvrir l'aperçu de {{title}}",
+    "videoUnavailable": "Vidéo indisponible",
+    "videoUnavailableHint": "Utilisez cet exemple pour tester la gestion d'une source API manquante.",
+    "previewUnavailable": "Aperçu indisponible pour ce document.",
+    "copyright": "© 2026 Accenture. Tous droits reserves."
+  },
+  "faq": {
+    "items": {
+      "getting-started-access": {
+        "question": "Comment accéder à Reinvention.AI ?",
+        "answer": "Ouvrez l'URL de l'application Reinvention.AI dans votre navigateur, cliquez sur la connexion SSO et authentifiez-vous avec vos identifiants d'entreprise. Une vérification complémentaire (OTP/MFA) peut être demandée. Une fois authentifié, vous êtes redirigé vers votre page d'accueil selon votre rôle et vos autorisations."
+      },
+      "getting-started-who-can-use": {
+        "question": "Qui peut utiliser Reinvention.AI ?",
+        "answer": "La plateforme est disponible pour les équipes internes Accenture (vente, conseil, ingénierie, sécurité, opérations), ainsi que pour les organisations clientes où la plateforme a été déployée et configurée. L'accès est basé sur les rôles : ce que vous voyez et faites dépend des permissions attribuées par votre administrateur."
+      },
+      "getting-started-login-trouble": {
+        "question": "Que se passe-t-il si j'ai des problèmes de connexion ?",
+        "answer": "Utilisez l'option Contact IT Support sur l'écran de connexion. Vérifiez que vos identifiants d'entreprise sont valides et que l'accès à Reinvention.AI est bien activé pour votre compte."
+      },
+      "getting-started-landing-screen": {
+        "question": "Que trouve-t-on sur l'écran d'accueil après connexion ?",
+        "answer": "L'écran d'accueil donne un accès rapide au Chat comme point d'entrée principal, des suggestions de prompts pour démarrer, un panneau de navigation pour les fonctionnalités de la plateforme, un panneau de notifications affichant les tâches par priorité et votre profil en bas à gauche. Vous pouvez aussi basculer entre mode clair et sombre."
+      },
+      "chat-primary-entry-point": {
+        "question": "Qu'est-ce que le Chat et pourquoi commencer par là ?",
+        "answer": "Le Chat est le point d'entrée principal pour tout travail dans Reinvention.AI. Il capture votre intention en langage naturel et la replace immédiatement dans le contexte entreprise et projet, afin de passer rapidement de l'idée à l'insight, à la planification ou à l'exécution complète sans changer d'outil."
+      },
+      "chat-three-modes": {
+        "question": "Quels sont les trois modes de Chat et quand les utiliser ?",
+        "answer": "Le mode Ask sert aux questions rapides, clarifications et exploration, sans déclencher de workflow. Le mode Plan sert à la stratégie et à la réflexion structurée, et génère un brouillon de parcours ou de plan d'exécution à revoir. Le mode Agent sert à l'exécution de bout en bout : il interprète votre intention, crée ou sélectionne un parcours, mappe des agents aux activités et fait avancer le travail. Vous choisissez le mode avant d'envoyer votre saisie."
+      },
+      "chat-automatic-execution": {
+        "question": "Le Chat exécute-t-il automatiquement le travail quand j'envoie un prompt ?",
+        "answer": "Non. Même en mode Agent, rien n'est exécuté automatiquement. Les réponses et workflows proposés sont d'abord présentés pour revue. L'exécution ne démarre que lorsque vous promouvez explicitement une sortie dans un projet ou un parcours et que vous l'approuvez."
+      },
+      "chat-session-context": {
+        "question": "Le Chat mémorise-t-il le contexte de mes sessions précédentes ?",
+        "answer": "Le Chat conserve un contexte propre à une session au sein d'une conversation. Si vous travaillez dans un projet, le contexte projet (client, industrie, description) est appliqué automatiquement aux nouvelles sessions de ce projet. En revanche, les historiques de chat individuels restent privés à chaque session et ne sont pas partagés entre sessions."
+      },
+      "chat-structured-forms": {
+        "question": "Que sont les formulaires structurés dans Chat ?",
+        "answer": "En mode Plan ou Agent, le système peut afficher un formulaire structuré dans le chat pour collecter les entrées requises (objectifs, paramètres, contraintes). L'envoi d'un formulaire ne déclenche pas l'exécution : il améliore simplement l'exhaustivité et la qualité de la réponse générée."
+      },
+      "chat-model-selection": {
+        "question": "Puis-je changer le modèle IA utilisé dans une session Chat ?",
+        "answer": "Oui. En mode Auto, le système choisit le modèle le plus adapté. En mode Manuel, vous pouvez choisir explicitement le modèle pour la session. Le modèle sélectionné s'applique à toute la session jusqu'à ce que vous le modifiiez."
+      },
+      "projects-what-is-project": {
+        "question": "Qu'est-ce qu'un Projet et quand en ai-je besoin ?",
+        "answer": "Un projet est un conteneur structuré qui regroupe des sessions de chat liées, des parcours, des activités d'exécution, des informations de contexte (client, industrie, description) et les membres de l'équipe. Vous avez besoin d'un projet dès que vous souhaitez persister et partager du travail sur plusieurs sessions, collaborer avec d'autres ou conserver gouvernance et traçabilité."
+      },
+      "projects-work-without-project": {
+        "question": "Puis-je travailler sans créer de projet ?",
+        "answer": "Oui, pour des travaux simples ou exploratoires. Les sessions de chat autonomes conviennent aux tâches ponctuelles. Toutefois, si le travail devient plus complexe, si vous voulez collaborer, ou si vous souhaitez conserver parcours et livrables au-delà d'une session, un projet est nécessaire. Le système recommandera d'en créer un lorsqu'il détecte une complexité accrue."
+      },
+      "projects-how-created": {
+        "question": "Comment créer un Projet ?",
+        "answer": "Trois moyens existent : création manuelle via Projets > Créer un projet ; acceptation d'une recommandation système apparaissant en cours de chat lorsque la session devient complexe ; conversion d'une session de chat existante en projet via l'option Créer un projet."
+      },
+      "projects-team-members": {
+        "question": "Faut-il un projet avant d'ajouter des membres d'équipe ?",
+        "answer": "Oui. Le système impose la création d'un projet dès qu'il y a collaboration. Si vous essayez d'assigner un membre à une activité de parcours sans projet, vous serez invité à en créer un. Cela garantit que toute exécution collaborative se déroule dans un cadre gouverné et auditable."
+      },
+      "projects-chat-history-access": {
+        "question": "Ajouter quelqu'un à un projet lui donne-t-il accès à mon historique de chat ?",
+        "answer": "Non. L'appartenance au projet donne accès au contexte partagé du projet, aux parcours et aux sorties, pas aux historiques de chat individuels. Les conversations restent privées à chaque session."
+      },
+      "projects-removed-member-work": {
+        "question": "Que devient le travail assigné à un membre supprimé du projet ?",
+        "answer": "Lors de la suppression d'un utilisateur, le système identifie les travaux actifs dont il est propriétaire et vous propose de les réassigner ou de les laisser non assignés. Son accès est révoqué immédiatement."
+      },
+      "journeys-what-is-journey": {
+        "question": "Qu'est-ce qu'un Parcours ?",
+        "answer": "Un parcours est le plan d'exécution qui transforme un objectif métier en travail structuré, traçable et gouvernable. Il se compose de phases, d'activités, de dépendances et d'une configuration d'exécution. Le Chat capte l'intention, les Projets organisent le travail, et les Parcours permettent de l'exécuter réellement."
+      },
+      "journeys-how-created": {
+        "question": "Comment un Parcours est-il créé ?",
+        "answer": "Les parcours peuvent être générés automatiquement à partir de votre saisie Chat, sélectionnés depuis des modèles de la bibliothèque de parcours, ou créés manuellement. Vous pouvez aussi parcourir et filtrer une bibliothèque unifiée de prompts pour démarrer rapidement des workflows structurés."
+      },
+      "journeys-lifecycle-states": {
+        "question": "Quels sont les états du cycle de vie d'une Activité de parcours ?",
+        "answer": "Chaque activité suit un cycle défini : Brouillon (nom uniquement, non exécutable), Défini (description ajoutée, éligible au mapping d'agent), Prêt pour revue (agent mappé, en attente d'approbation), Approuvé pour exécution (autorisé dès que déclencheurs et dépendances sont satisfaits), En cours d'exécution, puis Terminé ou �0choué."
+      },
+      "journeys-modify-after-start": {
+        "question": "Puis-je modifier un parcours après son démarrage ?",
+        "answer": "Vous pouvez modifier les activités qui n'ont pas encore démarré (réordonnancement, découpage, changement de description, mise à jour d'affectation). Les activités déjà exécutées ou terminées ne peuvent pas être modifiées, afin de préserver l'intégrité et l'auditabilité de l'historique d'exécution."
+      },
+      "journeys-execution-triggers": {
+        "question": "Quels déclencheurs d'exécution sont disponibles pour les Activités ?",
+        "answer": "Automatique : exécution dès approbation et dépendances satisfaites. Manuel : exécution uniquement lorsque vous la lancez explicitement. Planifié : exécution à une date/heure définie avec éventuelle récurrence. Les déclencheurs s'appliquent uniquement aux exécutions futures."
+      },
+      "journeys-parallel-activities": {
+        "question": "Les Activités d'un parcours peuvent-elles s'exécuter en même temps ?",
+        "answer": "Oui. Les parcours prennent en charge l'enchaînement sériel (une après l'autre), l'exécution parallèle (activités sans dépendances entre elles) et le branching (chemins d'exécution différents selon résultats ou décisions)."
+      },
+      "agent-mapping-what-is": {
+        "question": "Qu'est-ce que le mapping d'agent ?",
+        "answer": "Le mapping d'agent consiste à affecter une capacité exécutable (un agent) à une activité de parcours, ce qui transforme une activité de planification en activité exécutable. Un agent peut analyser, invoquer des outils/systèmes, interagir avec des utilisateurs ou générer des sorties structurées."
+      },
+      "agent-mapping-how": {
+        "question": "Comment le système mappe-t-il les agents aux Activités ?",
+        "answer": "Deux modes existent. Mapping piloté par le système : la plateforme recommande et assigne automatiquement un agent adapté selon le type d'activité et l'intention, ce qui fait progresser vers l'état Prêt pour revue. Mapping piloté par l'utilisateur : vous choisissez et assignez vous-même l'agent quand la recommandation automatique ne convient pas."
+      },
+      "agent-mapping-sources": {
+        "question": "D'où viennent les agents ? Puis-je apporter les miens ?",
+        "answer": "Les agents peuvent provenir de la plateforme, de bibliothèques construites par Accenture ou l'entreprise, de partenaires/écosystème, ou, lorsque c'est activé, d'agents créés par les utilisateurs. Tous les agents doivent être installés depuis la Marketplace dans le Registry avant d'être mappés à une activité."
+      },
+      "agent-mapping-marketplace-vs-registry": {
+        "question": "Quelle différence entre Marketplace et Registry ?",
+        "answer": "La Marketplace affiche tous les agents et capacités disponibles pour votre tenant. Le Registry contient uniquement les agents déjà installés et prêts à l'emploi dans les parcours. Un agent doit être dans le Registry avant d'être assigné. Tous les utilisateurs n'ont pas le droit d'installer des agents, selon la configuration du tenant."
+      },
+      "agent-mapping-execution-modes": {
+        "question": "Quels modes d'exécution sont disponibles ?",
+        "answer": "Agent-led : entièrement automatisé, l'agent exécute l'activité de façon autonome. Human-led : exécution manuelle par un utilisateur sans agent mappé. Hybrid/HITL : l'agent exécute mais s'arrête à des points de contrôle, d'approbation ou de saisie humaine définis."
+      },
+      "agent-mapping-failure": {
+        "question": "Que se passe-t-il si une Activité échoue pendant l'exécution ?",
+        "answer": "L'activité passe à l'état �0chec. Les détails d'échec sont enregistrés et visibles sur le canvas du parcours. Le parcours se met en pause sur l'activité échouée. Selon vos permissions et la configuration, vous pouvez corriger les entrées, relancer l'activité ou poursuivre le parcours sans redémarrer depuis le début. Tous les essais de relance sont conservés dans l'historique."
+      },
+      "hitl-what-is-task": {
+        "question": "Qu'est-ce qu'une tâche HITL et quand est-elle créée ?",
+        "answer": "Une tâche Human-in-the-Lead est créée lorsqu'une activité requiert explicitement une décision ou une saisie humaine avant de poursuivre. Cela peut se produire lorsqu'une activité exige une approbation/validation, lorsqu'un agent a besoin d'un input utilisateur, lorsque des seuils de confiance ou règles métier imposent une supervision humaine, ou lorsque l'utilisateur assigné est hors ligne."
+      },
+      "hitl-how-will-i-know": {
+        "question": "Comment saurai-je qu'une tâche HITL m'attend ?",
+        "answer": "La plateforme envoie une notification avec un lien direct vers l'activité et le contexte de tâche exacts. En ouvrant la tâche, vous voyez les détails de l'activité, les entrées/sorties pertinentes, l'action requise (approuver, rejeter, fournir une saisie) ainsi que le contexte et l'historique."
+      },
+      "hitl-journey-while-pending": {
+        "question": "Que se passe-t-il pour le parcours pendant qu'une tâche HITL est en attente ?",
+        "answer": "Le parcours se met en pause sur l'activité en attente d'une intervention humaine. Une fois la tâche HITL complétée, votre action est enregistrée, le cycle de vie de l'activité est mis à jour et l'exécution du parcours reprend automatiquement lorsque cela est approprié."
+      },
+      "execution-history-where-to-see": {
+        "question": "Où puis-je voir ce qui a été exécuté ?",
+        "answer": "L'historique d'exécution est disponible au niveau activité (tentatives, entrées utilisées, sorties générées, erreurs, actions humaines) et au niveau parcours (séquence de bout en bout, durée globale, résultats finaux). Aucun logging supplémentaire n'est nécessaire : il est capturé automatiquement."
+      },
+      "execution-history-full-audit-trail": {
+        "question": "Existe-t-il une piste d'audit complète de qui a fait quoi ?",
+        "answer": "Oui. Reinvention.AI maintient une piste d'audit immuable qui enregistre qui a initié l'exécution, quels agents ont tourné et quand, quelles approbations/revues ont été réalisées, quels changements ont été faits avant/pendant l'exécution, et quand des relances ont eu lieu. Cette piste est conservée même si les parcours sont modifiés après coup."
+      },
+      "execution-history-monitor-running": {
+        "question": "Puis-je suivre un parcours pendant son exécution ?",
+        "answer": "Oui. Les états d'activité se mettent à jour dynamiquement en temps réel sur le canvas du parcours. Les activités actives affichent des indicateurs animés, les activités terminées/échouées sont visuellement distinguées, et les pauses HITL sont clairement marquées."
+      },
+      "execution-history-output-lineage": {
+        "question": "Les sorties sont-elles traçables jusqu'à leur origine ?",
+        "answer": "Oui. Chaque sortie conserve sa filiation complète : session Chat d'origine, parcours et activité associés, agent ou action humaine ayant produit la sortie, et horodatage d'exécution. Cette filiation est conservée même après édition, revue ou réutilisation."
+      },
+      "marketplace-what-is": {
+        "question": "Qu'est-ce que la Marketplace ?",
+        "answer": "La Marketplace est un catalogue curé d'agents et de capacités disponibles pour votre tenant. Elle fonctionne comme un store d'applications où vous parcourez, évaluez et installez ce dont vous avez besoin. Seuls les éléments installés apparaissent dans le Registry et deviennent disponibles pour le mapping, ce qui garantit la gouvernance."
+      },
+      "favorites-how-to-save": {
+        "question": "Comment enregistrer les éléments que j'utilise souvent ?",
+        "answer": "Utilisez les Favoris. Vous pouvez marquer des projets et sessions Chat depuis la liste des projets, la page de détails ou la vue Favoris. Les favoris apparaissent dans votre espace personnel et restent privés à votre compte ; ils ne sont pas partagés et n'impactent pas la configuration des projets ni l'exécution des parcours."
+      },
+      "coming-after-mvp-dashboard": {
+        "question": "Y aura-t-il un Tableau de bord avec visibilité sur tous mes projets et parcours ? [Bientôt disponible]",
+        "answer": "Oui. Une vue Tableau de bord dédiée est prévue après le MVP. Elle présentera le statut d'exécution, des métriques de performance et le suivi des KPI sur l'ensemble des projets. Pour l'instant, le suivi d'exécution est disponible au niveau de chaque parcours."
+      },
+      "coming-after-mvp-structured-content": {
+        "question": "Le Contenu structuré aura-t-il des capacités d'édition enrichies ? [Bientôt disponible]",
+        "answer": "Le MVP actuel expose le contenu structuré (documents, plans et sorties générés via chat et parcours) dans un éditeur dédié avec suivi de filiation. Des fonctions de collaboration enrichies (commentaires, suggestions, coédition multi-utilisateur) sont prévues dans une version future."
+      },
+      "coming-after-mvp-worklist": {
+        "question": "Y aura-t-il une vue Worklist pour gérer toutes mes tâches au même endroit ? [Bientôt disponible]",
+        "answer": "Une Worklist unifiée affichant toutes les tâches qui vous sont assignées (actions HITL, approbations, affectations d'activités) sur l'ensemble des parcours et projets est prévue après le MVP."
+      }
+    }
+  }
+}

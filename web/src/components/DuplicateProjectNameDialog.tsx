@@ -1,11 +1,14 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+
+export type DuplicateProjectContinueAction = 'saveAs' | 'createAs';
 
 interface DuplicateProjectNameDialogProps {
   isOpen: boolean;
   enteredName: string;
   suggestedName: string;
-  continueLabelPrefix: string;
+  continueAction: DuplicateProjectContinueAction;
   onEditName: () => void;
   onContinue: () => void;
 }
@@ -14,10 +17,12 @@ export default function DuplicateProjectNameDialog({
   isOpen,
   enteredName,
   suggestedName,
-  continueLabelPrefix,
+  continueAction,
   onEditName,
   onContinue,
 }: DuplicateProjectNameDialogProps) {
+  const { t } = useTranslation('dialogs');
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -33,6 +38,8 @@ export default function DuplicateProjectNameDialog({
 
   if (!isOpen || typeof document === 'undefined') return null;
 
+  const actionLabel = t(`duplicateProject?.actions?.${continueAction}`);
+
   return createPortal(
     <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
       <div className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]" onClick={onEditName} />
@@ -44,7 +51,7 @@ export default function DuplicateProjectNameDialog({
       >
         <button
           type="button"
-          aria-label="Close duplicate name confirmation"
+          aria-label={t('duplicateProject?.closeAria')}
           className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary sm:right-4 sm:top-4 sm:size-[2rem]"
           onClick={onEditName}
         >
@@ -65,18 +72,21 @@ export default function DuplicateProjectNameDialog({
             id="duplicate-project-name-dialog-title"
             className="mt-3 text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]"
           >
-            Project Name Already Exists
+            {t('duplicateProject?.title')}
           </h2>
 
           <p className="mt-2 max-w-[22rem] text-[0.8125rem] leading-[1.5] text-text-secondary">
-            A project with the name{' '}
-            <span className="font-medium text-text-primary">&ldquo;{enteredName}&rdquo;</span>{' '}
-            already exists. Do you want to continue?
+            {t('duplicateProject?.existingName', { name: enteredName })}
           </p>
 
           <p className="mt-1.5 max-w-[22rem] text-[0.75rem] leading-[1.45] text-text-secondary">
-            Selecting <span className="font-medium">Continue</span> will {continueLabelPrefix}{' '}
-            <span className="font-medium text-text-primary">&ldquo;{suggestedName}&rdquo;</span>.
+            {t('duplicateProject?.continueHintStart')}{' '}
+            <span className="font-medium">{t('duplicateProject?.continueLabel')}</span>{' '}
+            {t('duplicateProject?.continueHintWill')} {actionLabel}{' '}
+            <span className="font-medium text-text-primary">
+              &ldquo;{suggestedName}&rdquo;
+            </span>
+            .
           </p>
 
           <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
@@ -85,14 +95,14 @@ export default function DuplicateProjectNameDialog({
               className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] border border-text-primary bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted sm:h-[2.125rem] sm:text-[0.8125rem]"
               onClick={onEditName}
             >
-              Edit Name
+              {t('duplicateProject?.editName')}
             </button>
             <button
               type="button"
               className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover sm:h-[2.125rem] sm:text-[0.8125rem]"
               onClick={onContinue}
             >
-              Continue
+              {t('duplicateProject?.continue')}
             </button>
           </div>
         </div>

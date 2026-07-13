@@ -1,10 +1,12 @@
 import { Button, Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { ROUTE_PATHS } from '../router/paths';
 
 export const AuthLogoutPage: React.FC = () => {
+  const { t: tPages } = useTranslation('pages');
   const navigate = useNavigate();
 
   const handleBackToLogin = () => {
@@ -36,13 +38,13 @@ export const AuthLogoutPage: React.FC = () => {
               </div>
             </div>
             <Typography variant="h3" className="mb-2 text-[var(--color-success)]">
-              Successfully Logged Out
+              {tPages('logout?.title')}
             </Typography>
             <Typography variant="body-md" className="text-text-secondary mb-6">
-              You have been successfully logged out of your account.
+              {tPages('logout?.description')}
             </Typography>
             <Button variant="primary" onClick={handleBackToLogin} className="mt-4">
-              Back to Login
+              {tPages('logout?.backToLogin')}
             </Button>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { MdCheck, MdClose } from 'react-icons/md';
 
 export interface AddNewPhasePopoverProps {
@@ -46,9 +47,12 @@ export default function AddNewPhasePopover({
   isOpen,
   onClose,
   onSubmit,
-  placeholder = 'Enter the phase name',
-  defaultPhaseName = 'New Phase',
+  placeholder,
+  defaultPhaseName,
 }: AddNewPhasePopoverProps) {
+  const { t } = useTranslation('journey');
+  const resolvedPlaceholder = placeholder ?? t('placeholders?.phaseName');
+  const resolvedDefaultName = defaultPhaseName ?? t('labels?.newPhase');
   const [phaseName, setPhaseName] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const positionRef = useRef<{
@@ -62,17 +66,17 @@ export default function AddNewPhasePopover({
   const handleSubmit = useCallback(() => {
     if (submittedRef.current) return;
     submittedRef.current = true;
-    const name = phaseName.trim() || defaultPhaseName;
+    const name = phaseName.trim() || resolvedDefaultName;
     if (name) {
       onSubmit(name);
       setPhaseName('');
       onClose();
     } else {
-      onSubmit(defaultPhaseName);
+      onSubmit(resolvedDefaultName);
       setPhaseName('');
       onClose();
     }
-  }, [phaseName, defaultPhaseName, onSubmit, onClose]);
+  }, [phaseName, resolvedDefaultName, onSubmit, onClose]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -131,22 +135,22 @@ export default function AddNewPhasePopover({
       >
         <div className="add-new-phase-popover__header">
           <h2 id="add-new-phase-title" className="add-new-phase-popover__title">
-            Add Phase
+            {t('popover?.addPhase?.title')}
           </h2>
           <button
             type="button"
             className="add-new-phase-popover__close"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('popover?.close')}
           >
             <MdClose size={20} />
           </button>
         </div>
         <p id="add-new-phase-desc" className="add-new-phase-popover__description">
-          Create a new Phase for your journey
+          {t('popover?.addPhase?.description')}
         </p>
         <label htmlFor="add-new-phase-input" className="add-new-phase-popover__label">
-          Phase name
+          {t('popover?.addPhase?.label')}
         </label>
         <div className="add-new-phase-popover__input-wrapper">
           <input
@@ -154,7 +158,7 @@ export default function AddNewPhasePopover({
             id="add-new-phase-input"
             type="text"
             className="add-new-phase-popover__input"
-            placeholder={placeholder}
+            placeholder={resolvedPlaceholder}
             value={phaseName}
             onChange={(e) => setPhaseName(e.target.value)}
             onKeyDown={(e) => {
@@ -170,7 +174,7 @@ export default function AddNewPhasePopover({
             type="button"
             className="add-new-phase-popover__submit"
             onClick={handleSubmit}
-            aria-label="Confirm and add phase"
+            aria-label={t('popover?.addPhase?.confirmAria')}
           >
             <MdCheck size={20} />
           </button>

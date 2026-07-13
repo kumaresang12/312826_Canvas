@@ -1,0 +1,56 @@
+{
+  "fieldFallback": {
+    "unsupportedType": "Unsupported field type: {{type}}"
+  },
+  "button": {
+    "submit": "Submit",
+    "noThanks": "No, Thanks"
+  },
+  "documentViewer": {
+    "preview": "Document preview",
+    "documentNumber": "Document {{number}}",
+    "loadingPreview": "Loading preview…",
+    "previewUnavailable": "Preview is unavailable for this document. Use the links below to open or download it.",
+    "download": "Download",
+    "editInWord": "Edit in Word",
+    "editInExcel": "Edit in Excel",
+    "editInPowerPoint": "Edit in PowerPoint"
+  },
+  "renderer": {
+    "loadError": "Unable to load MCP content.",
+    "continue": "Continue",
+    "unsupportedType": "Unsupported MCP UI type: {{type}}."
+  },
+  "cellValue": {
+    "empty": "—"
+  },
+  "amsTicketDetails": {
+    "title": "Ticket details",
+    "sections": {
+      "status": "Status",
+      "context": "Context",
+      "description": "Description",
+      "serviceLevel": "Service level",
+      "relatedIncidents": "Related incidents"
+    },
+    "fields": {
+      "assignmentGroup": "Assignment group",
+      "assignee": "Assignee",
+      "businessService": "Business service",
+      "affectedUsers": "Affected users",
+      "linkedChange": "Linked change",
+      "firstReported": "First reported"
+    },
+    "sla": {
+      "response": "Response SLA",
+      "resolution": "Resolution SLA"
+    },
+    "opened": "Opened {{date}}",
+    "emptyValue": "-"
+  },
+  "canvasPanel": {
+    "regionLabel": "Canvas components",
+    "tabPanelLabel": "Canvas content",
+    "selectTab": "Select a tab to view content"
+  }
+}

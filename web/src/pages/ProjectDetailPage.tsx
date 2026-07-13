@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import { MdClose } from "react-icons/md";
 import { RiAttachment2 } from "react-icons/ri";
@@ -102,6 +103,42 @@ interface ContextItem {
   };
   /** Attachment metadata with document_ids */
   attachments?: ContextAttachment[];
+  /** Files staged during edit mode; persisted only when Save is clicked */
+  pendingFiles?: File[];
+  /** document_list payload for edit API; set when context files/metadata change in edit mode */
+  pendingDocumentList?: Array<{ filename: string; document_id?: string }>;
+}
+
+function cloneContextItems(items: ContextItem[]): ContextItem[] {
+  return items.map((item) => ({
+    ...item,
+    original: item.original ? { ...item.original } : undefined,
+    attachments: item.attachments
+      ? item.attachments.map((att) => ({ ...att }))
+      : undefined,
+    pendingFiles: item.pendingFiles ? [...item.pendingFiles] : undefined,
+    pendingDocumentList: item.pendingDocumentList
+      ? item.pendingDocumentList.map((doc) => ({ ...doc }))
+      : undefined,
+  }));
+}
+
+function contextItemsHaveChanges(
+  current: ContextItem[],
+  baseline: ContextItem[],
+): boolean {
+  if (current.length !== baseline.length) return true;
+  const baselineById = new Map(baseline.map((item) => [item.id, item]));
+  return current.some((item) => {
+    const base = baselineById.get(item.id);
+    if (!base) return true;
+    return (
+      item.title !== base.title ||
+      item.description !== base.description ||
+      item.attachment !== base.attachment ||
+      (item.pendingFiles?.length ?? 0) > 0
+    );
+  });
 }
 
 function formatFileSize(bytes: number): string {
@@ -774,6 +811,9 @@ interface ProjectDetailLocationState {
 }
 
 export default function ProjectDetailPage() {
+  const { t } = useTranslation("status");
+  const { t: tDialog } = useTranslation("dialogs");
+  const { t: tProject } = useTranslation("project");
   const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -903,6 +943,10 @@ export default function ProjectDetailPage() {
   );
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
+  const contextItemsBaselineRef = useRef<ContextItem[] | null>(null);
+  const contextTogglesBaselineRef = useRef<Record<string, boolean> | null>(
+    null,
+  );
   const hasAppliedEditOnLoadRef = useRef(false);
   const isReadOnlyArchive = location.pathname.includes("/archive/");
   const locationState = (
@@ -1165,6 +1209,8 @@ export default function ProjectDetailPage() {
       setEditForm(nextEditForm);
       editFormBaselineRef.current = nextEditForm;
       teamMembersBaselineRef.current = cloneTeamMembers(teamMembers);
+      contextItemsBaselineRef.current = cloneContextItems(contextItems);
+      contextTogglesBaselineRef.current = { ...contextToggles };
       setActiveTab("overview");
       setExpandedSections((prev) => ({
         ...prev,
@@ -1174,7 +1220,7 @@ export default function ProjectDetailPage() {
       }));
       setIsGeneralEditing(true);
     }
-  }, [loading, project, locationState]);
+  }, [loading, project, locationState, contextItems, contextToggles]);
 
   useEffect(() => {
     if (
@@ -1202,12 +1248,14 @@ export default function ProjectDetailPage() {
     navigate(`${ROUTE_PATHS.HOME}/projects`, {
       state: {
         archiveToast: {
-          title: `${project?.title} project moved to archive.`,
+          title: tProject("detail?.messages?.projectArchived", {
+            name: project?.title ?? tProject("detail?.messages?.projectNotFound"),
+          }),
           variant: "info",
         },
       },
     });
-  }, [location.pathname, projectId, project, lastProjectUpdate, navigate]);
+  }, [location.pathname, projectId, project, lastProjectUpdate, navigate, tProject]);
 
   useEffect(() => {
     const isRestoredCurrentArchivedProject =
@@ -1333,7 +1381,6 @@ export default function ProjectDetailPage() {
           return;
         }
 
-        // New files the user wants to upload (add or replace)
         const newFiles =
           addContextForm.files.length > 0
             ? addContextForm.files
@@ -1341,16 +1388,11 @@ export default function ProjectDetailPage() {
               ? [addContextForm.attachment]
               : [];
 
-        // Retained existing docs: those not being replaced by a new file with the same filename
         const newFileNames = new Set(newFiles.map((f) => f.name));
         const retainedExisting = (
           addContextForm.existingAttachments ?? []
         ).filter((att) => !newFileNames.has(att.filename));
 
-        // document_list = retained existing (with document_id) + new files (no document_id)
-        // Scenario 1 (Amend):  retained=[existing] + newFiles=[new]  → both in list
-        // Scenario 2 (Remove): retained=[subset]   + newFiles=[]      → only retained
-        // Scenario 3 (Replace):retained=[]          + newFiles=[same-name] → just new entry
         const documentList: Array<{ filename: string; document_id?: string }> =
           [
             ...retainedExisting.map((att) => ({
@@ -1365,56 +1407,36 @@ export default function ProjectDetailPage() {
           return;
         }
 
-        // Build display string for the tile after save
-        setIsSaving(true);
-        setSaveError(null);
-        try {
-          const projectIdForApi = project?.id ?? projectId ?? "";
+        const attachmentLabels = [
+          ...retainedExisting.map(
+            (att) => att.displayLabel ?? att.filename,
+          ),
+          ...newFiles.map((f) => `${f.name} (${formatFileSize(f.size)})`),
+        ];
+        const attachmentFromList =
+          attachmentLabels.length > 0 ? attachmentLabels.join(", ") : null;
 
-          const originalContext = contextItems.find((c) => c.id === contextId);
-          const titleChanged = originalContext?.original?.title !== title;
-          const descriptionChanged =
-            originalContext?.original?.description !== description;
-
-          const payload: {
-            project_id: string;
-            context_title?: string;
-            context_description?: string;
-            document_list: Array<{ filename: string; document_id?: string }>;
-            files: File[];
-          } = {
-            project_id: projectIdForApi,
-            document_list: documentList,
-            files: newFiles,
-          };
-
-          if (titleChanged) payload.context_title = title;
-          if (descriptionChanged) payload.context_description = description;
-
-          await editProjectContext(rawContextId, payload);
-
-          closeAddContextModal();
-
-          // Refresh from server so item.attachments (document_id list) is always up-to-date
-          if (projectId) {
-            try {
-              const fresh = await getProject(projectId);
-              applyProjectApiToDetailState(fresh);
-            } catch (refreshErr) {
-              console.warn(
-                "[ProjectDetailPage] Failed to refresh project after context edit",
-                refreshErr,
-              );
-            }
-          }
-        } catch (err: unknown) {
-          setSaveError(err instanceof Error ? err.message : String(err));
-          return;
-        } finally {
-          setIsSaving(false);
-        }
+        setContextItems((prev) =>
+          prev.map((item) =>
+            item.id === contextId
+              ? {
+                  ...item,
+                  title,
+                  description,
+                  attachment: attachmentFromList,
+                  attachments: documentList.map((doc) => ({
+                    filename: doc.filename,
+                    document_id: doc.document_id,
+                    displayLabel: doc.filename,
+                  })),
+                  pendingFiles: newFiles.length > 0 ? newFiles : undefined,
+                  pendingDocumentList: documentList,
+                }
+              : item,
+          ),
+        );
+        closeAddContextModal();
       } else {
-        // Create new context: if we have a projectId and files, call POST /v1/projects/context
         const filesToUpload =
           addContextForm.files.length > 0
             ? addContextForm.files
@@ -1422,66 +1444,20 @@ export default function ProjectDetailPage() {
               ? [addContextForm.attachment]
               : [];
 
-        if (projectId && filesToUpload.length > 0) {
-          setIsSaving(true);
-          setSaveError(null);
-          try {
-            const contextsPayload = [
-              {
-                name: title,
-                desc: description,
-                files: filesToUpload.map((_, idx) => String(idx)).join(","),
-              },
-            ];
-
-            await createBatchContexts({
-              project_id: projectId,
-              contexts: contextsPayload,
-              files: filesToUpload,
-            });
-
-            closeAddContextModal();
-
-            // Refresh project data from server and update UI
-            try {
-              const fresh = await getProject(projectId);
-              applyProjectApiToDetailState(fresh);
-            } catch (refreshErr) {
-              console.warn(
-                "[ProjectDetailPage] Failed to refresh project after context create",
-                refreshErr,
-              );
-            }
-          } catch (err: unknown) {
-            setSaveError(err instanceof Error ? err.message : String(err));
-            return;
-          } finally {
-            setIsSaving(false);
-          }
-        } else {
-          const newItem: ContextItem = {
-            id: `context-${Date.now()}`,
-            title,
-            date: dateStr,
-            description,
-            attachment: attachmentFromFile,
-          };
-          setContextItems((prev) => [...prev, newItem]);
-          setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
-          closeAddContextModal();
-        }
+        const newItem: ContextItem = {
+          id: `context-draft-${Date.now()}`,
+          title,
+          date: dateStr,
+          description,
+          attachment: attachmentFromFile,
+          pendingFiles: filesToUpload,
+        };
+        setContextItems((prev) => [...prev, newItem]);
+        setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
+        closeAddContextModal();
       }
     },
-    [
-      addContextForm,
-      contextItems,
-      editProjectContext,
-      createBatchContexts,
-      getProject,
-      applyProjectApiToDetailState,
-      project,
-      projectId,
-    ],
+    [addContextForm, contextItems.length, closeAddContextModal],
   );
 
   const clientDropdownOptions: DropdownOption[] = useMemo(
@@ -1554,6 +1530,8 @@ export default function ProjectDetailPage() {
     setEditForm(nextEditForm);
     editFormBaselineRef.current = nextEditForm;
     teamMembersBaselineRef.current = cloneTeamMembers(teamMembers);
+    contextItemsBaselineRef.current = cloneContextItems(contextItems);
+    contextTogglesBaselineRef.current = { ...contextToggles };
     setActiveTab("overview");
     setExpandedSections((prev) => ({
       ...prev,
@@ -1563,7 +1541,7 @@ export default function ProjectDetailPage() {
     }));
     setIsGeneralEditing(true);
     closeMenu();
-  }, [project, teamMembers, closeMenu]);
+  }, [project, teamMembers, contextItems, contextToggles, closeMenu]);
 
   const handleSaveEdits = useCallback(async () => {
     if (!projectId || !project || isSaving) return;
@@ -1670,11 +1648,20 @@ export default function ProjectDetailPage() {
       }));
     }
 
-    if (Object.keys(payload).length === 0) {
+    const contextBaseline = contextItemsBaselineRef.current ?? [];
+    const hasContextChanges = contextItemsHaveChanges(
+      contextItems,
+      contextBaseline,
+    );
+    const hasProjectFieldChanges = Object.keys(payload).length > 0;
+
+    if (!hasProjectFieldChanges && !hasContextChanges) {
       setSaveError(null);
       setIsGeneralEditing(false);
       editFormBaselineRef.current = null;
       teamMembersBaselineRef.current = [];
+      contextItemsBaselineRef.current = null;
+      contextTogglesBaselineRef.current = null;
       return;
     }
 
@@ -1687,14 +1674,97 @@ export default function ProjectDetailPage() {
           ? cloneTeamMembers(teamMembers)
           : undefined;
 
-      await updateProject(projectId, payload);
-      if (payload.project_name !== undefined) {
-        markProjectUpdated({
-          projectId,
-          project_name: payload.project_name,
-          previous_project_name: previousProjectName || undefined,
-          kind: "renamed",
-        });
+      if (hasContextChanges) {
+        const baselineById = new Map(
+          contextBaseline.map((item) => [item.id, item]),
+        );
+        const newItems = contextItems.filter((item) => !baselineById.has(item.id));
+        if (newItems.length > 0) {
+          const allFiles: File[] = [];
+          const contextsPayload: Array<{
+            name: string;
+            desc: string;
+            files: string;
+          }> = [];
+
+          for (const item of newItems) {
+            const files = item.pendingFiles ?? [];
+            if (files.length === 0) continue;
+            const indices: number[] = [];
+            files.forEach((file) => {
+              indices.push(allFiles.length);
+              allFiles.push(file);
+            });
+            contextsPayload.push({
+              name: item.title,
+              desc: item.description,
+              files: indices.join(","),
+            });
+          }
+
+          if (contextsPayload.length > 0 && allFiles.length > 0) {
+            await createBatchContexts({
+              project_id: projectId,
+              contexts: contextsPayload,
+              files: allFiles,
+            });
+          }
+        }
+
+        for (const item of contextItems) {
+          const baseline = baselineById.get(item.id);
+          if (!baseline || !item.id.startsWith("context-entity-")) continue;
+
+          const titleChanged = baseline.title !== item.title;
+          const descriptionChanged = baseline.description !== item.description;
+          const filesChanged =
+            (item.pendingFiles?.length ?? 0) > 0 ||
+            item.attachment !== baseline.attachment;
+          if (!titleChanged && !descriptionChanged && !filesChanged) continue;
+
+          const rawContextId = item.id.replace(/^context-entity-/, "");
+          const newFiles = item.pendingFiles ?? [];
+          const documentList =
+            item.pendingDocumentList ??
+            (item.attachments ?? []).map((att) => ({
+              filename: att.filename,
+              ...(att.document_id ? { document_id: att.document_id } : {}),
+            }));
+
+          if (documentList.length === 0) {
+            throw new Error(
+              "At least one document is required to update context.",
+            );
+          }
+
+          await editProjectContext(rawContextId, {
+            project_id: projectId,
+            ...(titleChanged ? { context_title: item.title } : {}),
+            ...(descriptionChanged
+              ? { context_description: item.description }
+              : {}),
+            document_list: documentList,
+            files: newFiles,
+          });
+        }
+      }
+
+      if (hasProjectFieldChanges) {
+        await updateProject(projectId, payload);
+        if (payload.project_name !== undefined) {
+          markProjectUpdated({
+            projectId,
+            project_name: payload.project_name,
+            previous_project_name: previousProjectName || undefined,
+            kind: "renamed",
+          });
+        } else {
+          markProjectUpdated({
+            projectId,
+            project_name: (project.title ?? "").trim(),
+            kind: "updated",
+          });
+        }
       } else {
         markProjectUpdated({
           projectId,
@@ -1702,20 +1772,28 @@ export default function ProjectDetailPage() {
           kind: "updated",
         });
       }
+
       const fresh = await getProject(projectId);
       applyProjectApiToDetailState(fresh, optimisticTeamMembers);
       setActivityLogRefreshKey((value) => value + 1);
       setIsGeneralEditing(false);
       editFormBaselineRef.current = null;
       teamMembersBaselineRef.current = [];
+      contextItemsBaselineRef.current = null;
+      contextTogglesBaselineRef.current = null;
       window.dispatchEvent(
         new CustomEvent("project-saved", {
-          detail: { projectId, message: "Project saved successfully." },
+          detail: {
+            projectId,
+            message: tProject("detail?.messages?.projectSavedSuccessfully"),
+          },
         }),
       );
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Failed to save project";
+        err instanceof Error
+          ? err.message
+          : tProject("detail?.messages?.saveProjectFailed");
       setSaveError(message);
       console.error("[ProjectDetailPage] Failed to save:", err);
     } finally {
@@ -1733,10 +1811,14 @@ export default function ProjectDetailPage() {
     project,
     editForm,
     teamMembers,
+    contextItems,
     updateProject,
     markProjectUpdated,
     getProject,
     applyProjectApiToDetailState,
+    createBatchContexts,
+    editProjectContext,
+    isSaving,
   ]);
 
   const handleCancelEdits = useCallback(() => {
@@ -1774,8 +1856,18 @@ export default function ProjectDetailPage() {
         patToken: "",
       });
     }
+    const contextBaseline = contextItemsBaselineRef.current;
+    if (contextBaseline) {
+      setContextItems(cloneContextItems(contextBaseline));
+    }
+    const togglesBaseline = contextTogglesBaselineRef.current;
+    if (togglesBaseline) {
+      setContextToggles({ ...togglesBaseline });
+    }
     editFormBaselineRef.current = null;
     teamMembersBaselineRef.current = [];
+    contextItemsBaselineRef.current = null;
+    contextTogglesBaselineRef.current = null;
     setIsGeneralEditing(false);
   }, [project]);
 
@@ -1813,7 +1905,10 @@ export default function ProjectDetailPage() {
         entityType: "chat_session",
         entityId: chatId,
         currentIsFavorite: favoritedChatSessionIds.has(chatId),
-        title: getChatSessionDisplayTitle(session.title),
+        title: getChatSessionDisplayTitle(
+          session.title,
+          tProject("detail?.messages?.chatTitleFallback"),
+        ),
         projectId: project?.id ?? projectId,
         readOnly: isReadOnlyArchive,
       });
@@ -1828,6 +1923,7 @@ export default function ProjectDetailPage() {
       isReadOnlyArchive,
       project?.id,
       projectId,
+      tProject,
       toggleFavorite,
     ],
   );
@@ -1835,7 +1931,7 @@ export default function ProjectDetailPage() {
   const handleRestoreProject = useCallback(async () => {
     if (!projectId || isRestoringProject || !isCurrentUserProjectOwner) return;
 
-    const displayProjectName = project?.title?.trim() || "Untitled";
+      const displayProjectName = project?.title?.trim() || t("untitled");
     try {
       const restored = await restoreProjectById({
         projectId,
@@ -1847,7 +1943,9 @@ export default function ProjectDetailPage() {
         replace: true,
         state: {
           restoreToast: {
-            title: `${displayProjectName} project restored successfully.`,
+            title: tProject("detail?.messages?.projectRestored", {
+              name: displayProjectName,
+            }),
             variant: "success",
           },
         },
@@ -1856,7 +1954,7 @@ export default function ProjectDetailPage() {
       const message =
         err instanceof Error && err.message.trim() !== ""
           ? err.message
-          : "Could not restore project. Please try again.";
+          : tProject("detail?.messages?.projectRestoreFailed");
       setFavoriteToast({
         title: message,
         variant: "error",
@@ -1868,6 +1966,8 @@ export default function ProjectDetailPage() {
     project?.title,
     projectId,
     restoreProjectById,
+    t,
+    tProject,
   ]);
 
   const performProjectArchive = useCallback(
@@ -1881,7 +1981,9 @@ export default function ProjectDetailPage() {
         navigate(`${ROUTE_PATHS.HOME}/projects`, {
           state: {
             archiveToast: {
-              title: `${project?.title?.trim() || "Untitled"} project moved to archive.`,
+              title: tProject("detail?.messages?.projectArchived", {
+                name: project?.title?.trim() || t("untitled"),
+              }),
               variant: "info",
             },
           },
@@ -1890,7 +1992,7 @@ export default function ProjectDetailPage() {
         const message =
           err instanceof Error && err.message.trim() !== ""
             ? err.message
-            : "Failed to delete project";
+            : tProject("detail?.messages?.projectDeleteFailed");
         setFavoriteToast({
           title: message,
           variant: "error",
@@ -1898,7 +2000,7 @@ export default function ProjectDetailPage() {
         throw err;
       }
     },
-    [archiveProject, navigate, project],
+    [archiveProject, navigate, project, t, tProject],
   );
 
   const {
@@ -1926,7 +2028,9 @@ export default function ProjectDetailPage() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center p-12">
-        <p className="text-text-secondary">Loading project...</p>
+        <p className="text-text-secondary">
+          {tProject("detail?.messages?.loadingProject")}
+        </p>
       </div>
     );
   }
@@ -1935,14 +2039,14 @@ export default function ProjectDetailPage() {
     return (
       <div className="flex flex-col items-center justify-center p-12">
         <p className="text-text-secondary mb-4">
-          {error ?? "Project not found"}
+          {error ?? tProject("detail?.messages?.projectNotFound")}
         </p>
         <button
           type="button"
           onClick={handleBack}
           className="text-primary hover:underline"
         >
-          Back to All Projects
+          {tProject("detail?.messages?.backToAllProjects")}
         </button>
       </div>
     );
@@ -1973,7 +2077,7 @@ export default function ProjectDetailPage() {
               strokeLinejoin="round"
             />
           </svg>
-          All Projects
+          {tProject("detail?.labels?.allProjects")}
         </button>
 
         {/* Card: px-6 py-6 (project header) */}
@@ -2006,7 +2110,9 @@ export default function ProjectDetailPage() {
                   >
                     <img src={FolderIcon} className="w-4 h-4" alt="folder" />
                     <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
-                      {isRestoringProject ? "Restoring..." : "Restore"}
+                      {isRestoringProject
+                        ? tProject("detail?.actions?.restoring")
+                        : tProject("detail?.actions?.restore")}
                     </div>
                   </button>
                 </>
@@ -2017,8 +2123,8 @@ export default function ProjectDetailPage() {
                     className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
                     aria-label={
                       isProjectFavorite
-                        ? "Remove from favorites"
-                        : "Add to favorites"
+                        ? tProject("detail?.aria?.projectFavoriteRemove")
+                        : tProject("detail?.aria?.projectFavoriteAdd")
                     }
                     onClick={() => {
                       void handleProjectFavoriteToggle();
@@ -2029,8 +2135,8 @@ export default function ProjectDetailPage() {
                       className="w-5 h-5"
                       alt={
                         isProjectFavorite
-                          ? "Remove from favorites"
-                          : "Add to favorites"
+                          ? tProject("detail?.aria?.projectFavoriteRemove")
+                          : tProject("detail?.aria?.projectFavoriteAdd")
                       }
                     />
                   </button>
@@ -2038,7 +2144,7 @@ export default function ProjectDetailPage() {
                     ref={menuButtonRef}
                     type="button"
                     className="flex size-9 items-center justify-center rounded-xl border border-[var(--color-border-default)] hover:bg-bg-muted"
-                    aria-label="More options"
+                    aria-label={tProject("detail?.aria?.moreOptions")}
                     aria-expanded={isMenuOpen}
                     aria-haspopup="menu"
                     onClick={(e) => {
@@ -2154,7 +2260,7 @@ export default function ProjectDetailPage() {
               />
             </svg>
             <span className="font-medium text-[color:var(--color-text-primary)]">
-              Created on
+              {tProject("detail?.labels?.createdOn")}
             </span>
             <span>{project.createdFormatted || project.date}</span>
           </div>
@@ -2176,7 +2282,7 @@ export default function ProjectDetailPage() {
                     : "text-[color:var(--color-text-secondary)] font-normal hover:text-[color:var(--color-text-primary)]"
                 }`}
               >
-                Overview
+                {tProject("detail?.labels?.overview")}
               </button>
               <button
                 type="button"
@@ -2187,7 +2293,7 @@ export default function ProjectDetailPage() {
                     : "text-[color:var(--color-text-secondary)] font-normal hover:text-[color:var(--color-text-primary)]"
                 }`}
               >
-                Chat Sessions
+                {tProject("detail?.labels?.chatSessions")}
               </button>
             </div>
           </div>
@@ -2219,18 +2325,18 @@ export default function ProjectDetailPage() {
             return overviewSections.map((section, idx) => {
               const label =
                 section === "general"
-                  ? "General"
+                  ? tProject("detail?.labels?.general")
                   : section === "team-members"
-                    ? "Team members"
+                    ? tProject("detail?.labels?.teamMembers")
                     : section === "activity-log"
-                      ? "Activity log"
+                      ? tProject("detail?.labels?.activityLog")
                       : section === "context"
                         ? isGeneralEditing && isAddContextModalOpen
                           ? editingContextId
-                            ? "Update Context"
-                            : "Add New Context"
-                          : "Context"
-                        : "Policies";
+                            ? tProject("detail?.labels?.updateContext")
+                            : tProject("detail?.labels?.addNewContext")
+                          : tProject("detail?.labels?.context")
+                        : tProject("detail?.labels?.policies");
               const isOpen = expandedSections[section] ?? true;
 
               return (
@@ -2260,7 +2366,7 @@ export default function ProjectDetailPage() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  Project Name
+                                  {tProject("detail?.labels?.projectName")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
@@ -2274,7 +2380,7 @@ export default function ProjectDetailPage() {
                                         title: e.target.value,
                                       }))
                                     }
-                                    placeholder="Enter Project Name"
+                                    placeholder={tProject("detail?.placeholders?.projectName")}
                                     className={INPUT_STYLE}
                                   />
                                 ) : (
@@ -2285,7 +2391,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  Project Type
+                                  {tProject("detail?.labels?.projectType")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <Dropdown
@@ -2297,7 +2403,7 @@ export default function ProjectDetailPage() {
                                         projectType: value,
                                       }))
                                     }
-                                    placeholder="Select project type"
+                                    placeholder={tProject("detail?.placeholders?.projectType")}
                                     className="w-full"
                                   />
                                 ) : (
@@ -2308,7 +2414,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  Industry
+                                  {tProject("detail?.labels?.industry")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <Dropdown
@@ -2320,7 +2426,7 @@ export default function ProjectDetailPage() {
                                         industry: value,
                                       }))
                                     }
-                                    placeholder="Select industry"
+                                    placeholder={tProject("detail?.placeholders?.industry")}
                                     className="w-full"
                                   />
                                 ) : (
@@ -2331,7 +2437,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div className="md:col-span-3">
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  Description
+                                  {tProject("detail?.labels?.description")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <textarea
@@ -2342,7 +2448,7 @@ export default function ProjectDetailPage() {
                                         description: e.target.value,
                                       }))
                                     }
-                                    placeholder="Add short description about the project"
+                                    placeholder={tProject("detail?.placeholders?.description")}
                                     className={`${INPUT_STYLE} h-[69px] min-h-[69px] resize-none`}
                                   />
                                 ) : (
@@ -2353,7 +2459,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  Client
+                                  {tProject("detail?.labels?.client")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <Dropdown
@@ -2365,7 +2471,7 @@ export default function ProjectDetailPage() {
                                         associatedEntity: value,
                                       }))
                                     }
-                                    placeholder="Select client"
+                                    placeholder={tProject("detail?.placeholders?.client")}
                                     className="w-full"
                                   />
                                 ) : (
@@ -2380,7 +2486,7 @@ export default function ProjectDetailPage() {
                                 <>
                                   <div className="md:col-span-1">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      GitHub Repository Link
+                                      {tProject("detail?.labels?.githubRepositoryLink")}
                                     </label>
                                     {isGeneralEditing ? (
                                       <input
@@ -2403,7 +2509,7 @@ export default function ProjectDetailPage() {
                                   </div>
                                   <div className="md:col-span-1">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      Branch Name
+                                      {tProject("detail?.labels?.branchName")}
                                     </label>
                                     {isGeneralEditing ? (
                                       <input
@@ -2426,7 +2532,7 @@ export default function ProjectDetailPage() {
                                   </div>
                                   <div className="md:col-span-1">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      PAT Token
+                                      {tProject("detail?.labels?.patToken")}
                                     </label>
                                     {isGeneralEditing ? (
                                       <input
@@ -2438,7 +2544,7 @@ export default function ProjectDetailPage() {
                                             patToken: e.target.value,
                                           }))
                                         }
-                                        placeholder="Personal Access Token"
+                                        placeholder={tProject("detail?.placeholders?.patToken")}
                                         className={INPUT_STYLE}
                                       />
                                     ) : (
@@ -2451,7 +2557,7 @@ export default function ProjectDetailPage() {
                               )}
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  Start date
+                                  {tProject("detail?.labels?.startDate")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
@@ -2477,7 +2583,7 @@ export default function ProjectDetailPage() {
                               </div>
                               <div>
                                 <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                  End date
+                                  {tProject("detail?.labels?.endDate")}
                                 </label>
                                 {isGeneralEditing ? (
                                   <input
@@ -2511,7 +2617,7 @@ export default function ProjectDetailPage() {
                                 <div className="flex flex-col gap-6 w-full">
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      Context Name
+                                      {tProject("detail?.labels?.contextName")}
                                     </label>
                                     <input
                                       type="text"
@@ -2527,7 +2633,7 @@ export default function ProjectDetailPage() {
                                             name: undefined,
                                           }));
                                       }}
-                                      placeholder="Enter context name"
+                                      placeholder={tProject("detail?.placeholders?.contextName")}
                                       className={`${INPUT_STYLE} ${contextFormErrors.name ? "border-[var(--color-danger)] focus:ring-[var(--color-danger)]" : ""}`}
                                     />
                                     {contextFormErrors.name && (
@@ -2539,7 +2645,7 @@ export default function ProjectDetailPage() {
                                   </div>
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      Description
+                                      {tProject("detail?.labels?.description")}
                                     </label>
                                     <textarea
                                       value={addContextForm.description}
@@ -2549,13 +2655,15 @@ export default function ProjectDetailPage() {
                                           description: e.target.value,
                                         }))
                                       }
-                                      placeholder="Enter description"
+                                      placeholder={tProject("detail?.placeholders?.contextDescription")}
                                       className={`${INPUT_STYLE} h-[69px] min-h-[69px] resize-none`}
                                     />
                                   </div>
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[color:var(--color-text-secondary)] mb-1">
-                                      Document{editingContextId ? "s" : ""}
+                                      {editingContextId
+                                        ? tProject("detail?.labels?.documents")
+                                        : tProject("detail?.labels?.document")}
                                     </label>
                                     {editingContextId ? (
                                       <div className="flex flex-col gap-3">
@@ -2564,7 +2672,7 @@ export default function ProjectDetailPage() {
                                           .length > 0 && (
                                           <div className="flex flex-col gap-1.5">
                                             <p className="text-[11px] font-medium text-[color:var(--color-text-secondary)] uppercase tracking-wide">
-                                              Existing Documents
+                                              {tProject("detail?.labels?.existingDocuments")}
                                             </p>
                                             <div className="flex flex-wrap gap-2">
                                               {addContextForm.existingAttachmentLabels.map(
@@ -2736,7 +2844,7 @@ export default function ProjectDetailPage() {
                                     className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     {isSaving
-                                      ? "Saving..."
+                                      ? t("saving")
                                       : editingContextId
                                         ? "Submit"
                                         : "Add"}
@@ -2778,8 +2886,7 @@ export default function ProjectDetailPage() {
                                 >
                                   {contextItems.length === 0 && (
                                     <div className="flex min-h-[80px] items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-sm text-[color:var(--color-text-secondary)]">
-                                      No contexts available for this project
-                                      yet.
+                                      {tProject("detail?.messages?.noContextsAvailable")}
                                     </div>
                                   )}
                                   {contextItems.map((item) => (
@@ -2863,7 +2970,7 @@ export default function ProjectDetailPage() {
                                           type="button"
                                           disabled={!isGeneralEditing}
                                           className="flex size-8 items-center justify-center rounded hover:bg-[var(--color-bg-muted-alt)] text-[color:var(--color-text-secondary)] disabled:cursor-not-allowed"
-                                          aria-label="Edit"
+                                          aria-label={tProject("detail?.aria?.edit")}
                                           onClick={() =>
                                             isGeneralEditing &&
                                             handleEditContext(item)
@@ -2925,7 +3032,7 @@ export default function ProjectDetailPage() {
                                     <div className="flex items-center gap-2">
                                       <div className="w-2 h-2 rounded-full bg-[var(--color-success)]" />
                                       <span className="text-[14px] text-[color:var(--color-text-primary)]">
-                                        Available
+                                        {tProject("detail?.actions?.available")}
                                       </span>
                                     </div>
                                   </div>
@@ -2936,7 +3043,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === "policies" && (
                           <div className="py-4 text-[color:var(--color-text-secondary)]">
-                            No Policy Available
+                            {tProject("detail?.messages?.noPolicyAvailable")}
                           </div>
                         )}
                         {section === "activity-log" && (
@@ -2966,7 +3073,7 @@ export default function ProjectDetailPage() {
             className="fixed inset-0 z-[1000] flex flex-col items-center justify-center bg-bg-default"
             aria-busy="true"
             role="status"
-            aria-label="Updating project"
+            aria-label={tProject("detail?.aria?.updatingProject")}
           >
             <div className="flex flex-col items-center gap-4">
               <EllipseLoader size={102} speed={2} />
@@ -2974,7 +3081,7 @@ export default function ProjectDetailPage() {
                 variant="body-lg"
                 className="text-[color:var(--color-text-primary)]"
               >
-                Updating project...
+                {tProject("configurationTabs?.saving?.updatingProject")}
               </Typography>
             </div>
           </div>,
@@ -2986,7 +3093,7 @@ export default function ProjectDetailPage() {
         createPortal(
           <div
             className="fixed bottom-0 left-0 right-0 z-[997] flex flex-col justify-end gap-3 px-6 py-4 bg-[var(--color-bg-white)] shadow-[var(--shadow-card)]"
-            aria-label="Edit actions"
+            aria-label={tProject("detail?.aria?.editActions")}
           >
             {saveError && (
               <p
@@ -3002,7 +3109,7 @@ export default function ProjectDetailPage() {
                 onClick={handleCancelEdits}
                 className="h-10 px-6 rounded-full border border-[var(--color-border-default-alt)] bg-transparent text-[color:var(--color-text-primary)] text-[14px] font-medium hover:bg-[var(--color-bg-muted)] transition-colors"
               >
-                Cancel
+                {tProject("detail?.actions?.cancel")}
               </button>
               <button
                 type="button"
@@ -3011,7 +3118,7 @@ export default function ProjectDetailPage() {
                 className="h-10 px-6 rounded-full text-white text-[14px] font-medium transition-opacity hover:opacity-95 disabled:opacity-60 shadow-[var(--shadow-md)]"
                 style={{ background: "var(--gradient-reinvent)" }}
               >
-                {isSaving ? "Saving..." : "Save"}
+                {isSaving ? t("saving") : t("save")}
               </button>
             </div>
           </div>,
@@ -3030,7 +3137,7 @@ export default function ProjectDetailPage() {
         isOpen={showDuplicateNameModal}
         enteredName={duplicateEnteredName}
         suggestedName={duplicateSuggestedName}
-        continueLabelPrefix="save the project as"
+        continueAction="saveAs"
         onEditName={() => {
           duplicateNameResolveRef.current?.(false);
           setShowDuplicateNameModal(false);
@@ -3050,8 +3157,8 @@ export default function ProjectDetailPage() {
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
-        promptTitle="Archive project?"
-        promptDescription="It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
+        promptTitle={tDialog('archiveProject?.title')}
+        promptDescription={tDialog('archiveProject?.description')}
         onConfirm={() => {
           void confirmProjectDelete();
         }}
@@ -3059,8 +3166,6 @@ export default function ProjectDetailPage() {
     </>
   );
 }
-
-const CHAT_TITLE_FALLBACK = "Chat Title";
 
 function formatLastAccessed(dateStr: string | null | undefined): string {
   if (!dateStr) return "—";
@@ -3078,9 +3183,12 @@ function formatLastAccessed(dateStr: string | null | undefined): string {
   }
 }
 
-function getChatSessionDisplayTitle(title: string | null | undefined): string {
+function getChatSessionDisplayTitle(
+  title: string | null | undefined,
+  fallback: string,
+): string {
   const t = (title ?? "").trim();
-  return t || CHAT_TITLE_FALLBACK;
+  return t || fallback;
 }
 
 function ChatSessionCardIcon() {
@@ -3118,11 +3226,12 @@ function ChatSessionsList({
   ) => void | Promise<void>;
   readOnly?: boolean;
 }) {
+  const { t: tProject } = useTranslation("project");
   const navigate = useNavigate();
 
   const handleOpenChat = useCallback(
     (chatId: string) => {
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           conversationTitle:
@@ -3141,7 +3250,7 @@ function ChatSessionsList({
   if (!chatSessions || chatSessions.length === 0) {
     return (
       <div className="flex flex-col w-full border-t border-[var(--color-border-default)] px-6 py-12 text-center text-[color:var(--color-text-secondary)]">
-        No chat sessions for this project.
+        {tProject("detail?.messages?.noChatSessions")}
       </div>
     );
   }
@@ -3164,7 +3273,10 @@ function ChatSessionsList({
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="truncate text-[15px] font-semibold leading-5 text-[color:var(--color-text-primary)]">
-                  {getChatSessionDisplayTitle(session.title)}
+                  {getChatSessionDisplayTitle(
+                    session.title,
+                    tProject("detail?.messages?.chatTitleFallback"),
+                  )}
                 </h2>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[color:var(--color-text-secondary)]">
                   <svg
@@ -3183,7 +3295,7 @@ function ChatSessionsList({
                     />
                   </svg>
                   <span className="font-medium text-[color:var(--color-text-primary)]">
-                    Last accessed
+                    {tProject("detail?.labels?.lastAccessed")}
                   </span>
                   <span>{formatLastAccessed(session.last_accessed)}</span>
                 </div>
@@ -3197,8 +3309,8 @@ function ChatSessionsList({
                     className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                     aria-label={
                       isChatSessionFavorite
-                        ? "Remove from favorites"
-                        : "Add to favorites"
+                        ? tProject("detail?.aria?.chatFavoriteRemove")
+                        : tProject("detail?.aria?.chatFavoriteAdd")
                     }
                     disabled={readOnly}
                     onClick={() => {
@@ -3212,15 +3324,15 @@ function ChatSessionsList({
                       className="w-4 h-4"
                       alt={
                         isChatSessionFavorite
-                          ? "Remove from favorites"
-                          : "Add to favorites"
+                          ? tProject("detail?.aria?.chatFavoriteRemove")
+                          : tProject("detail?.aria?.chatFavoriteAdd")
                       }
                     />
                   </button>
                   <button
                     type="button"
                     className="flex size-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] hover:bg-bg-muted"
-                    aria-label="More options"
+                    aria-label={tProject("detail?.aria?.moreOptions")}
                   >
                     <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
                   </button>
@@ -3231,7 +3343,7 @@ function ChatSessionsList({
                 onClick={() => handleOpenChat(session.chat_id)}
                 className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
                 style={{ background: "var(--gradient-reinvent)" }}
-                aria-label="Open chat"
+                aria-label={tProject("detail?.aria?.openChat")}
               >
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                   <path

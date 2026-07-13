@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { LuFileText } from 'react-icons/lu';
 import EditIcon from '../../icons/edit.svg';
 import BotIcon from '../../icons/bot.png';
@@ -19,9 +20,11 @@ interface ReviewAndPublishProps {
 
 const SectionCard: React.FC<{
   title: string;
+  editLabel: string;
+  editAria: string;
   onEdit: () => void;
   children: React.ReactNode;
-}> = ({ title, onEdit, children }) => (
+}> = ({ title, editLabel, editAria, onEdit, children }) => (
   <div className="w-full bg-white dark:bg-[#111827] rounded-xl border border-border-default dark:border-[#334155] p-4 md:p-5">
     <div className="flex items-center justify-between mb-2">
       <h2 className="text-[#1F2937] dark:text-[#E5E7EB] text-[16px] font-medium font-['Inter'] leading-6 break-words">
@@ -31,8 +34,8 @@ const SectionCard: React.FC<{
         onClick={onEdit}
         className="flex items-center gap-1.5 text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter'] hover:text-text-primary dark:hover:text-[#E5E7EB] transition-colors"
       >
-        <img src={EditIcon} alt="Edit" className="w-[18px] h-[18px] opacity-60" />
-        Edit
+        <img src={EditIcon} alt={editAria} className="w-[18px] h-[18px] opacity-60" />
+        {editLabel}
       </button>
     </div>
     <div className="w-full h-px bg-border-default dark:bg-[#334155] mb-3" />
@@ -73,8 +76,10 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
   onNavigateTo,
   publishError,
 }) => {
+  const { t } = useTranslation('agentCreation');
   const selectedModel = MODEL_OPTIONS.find(m => m.value === agentState.intelligenceModel);
   const knowledgeFiles = agentState.knowledgeFiles?.filter(f => f.status === 'success') ?? [];
+  const emptyValue = t('common?.emptyValue');
 
   return (
     <div className="w-full h-full overflow-y-auto px-1 py-4 bg-[var(--color-bg-canvas)]">
@@ -94,10 +99,10 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <h1 className="text-text-primary dark:text-[#F8FAFC] text-base font-semibold font-['Inter']">
-              Review & Publish
+              {t('publish?.title')}
             </h1>
             <p className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">
-              Everything looks good? Hit publish to deploy your agent to the workspace.
+              {t('publish?.subtitle')}
             </p>
           </div>
           {/* Download Manifest — temporarily hidden
@@ -113,7 +118,12 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
         </div>
 
         {/* Identity */}
-        <SectionCard title="Identity" onEdit={() => onNavigateTo('identity')}>
+        <SectionCard
+          title={t('steps?.identity')}
+          editLabel={t('publish?.edit')}
+          editAria={t('publish?.editAria')}
+          onEdit={() => onNavigateTo('identity')}
+        >
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-bg-muted rounded-lg inline-flex justify-center items-center text-2xl flex-shrink-0">
               {agentState.agentIcon ? (
@@ -128,33 +138,43 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             </div>
             <div className="flex flex-col gap-0.5 min-w-0">
               <span className="text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter'] truncate">
-                {agentState.agentName || '—'}
+                {agentState.agentName || emptyValue}
               </span>
               <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter'] line-clamp-2">
-                {agentState.agentDescription || '—'}
+                {agentState.agentDescription || emptyValue}
               </span>
             </div>
           </div>
         </SectionCard>
 
         {/* Instructions */}
-        <SectionCard title="Instructions" onEdit={() => onNavigateTo('instructions')}>
+        <SectionCard
+          title={t('steps?.instructions')}
+          editLabel={t('publish?.edit')}
+          editAria={t('publish?.editAria')}
+          onEdit={() => onNavigateTo('instructions')}
+        >
           <div className="flex flex-col gap-1">
             <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-semibold font-['Inter']">
-              {agentState.instruction_template || 'Custom Template'}
+              {agentState.instruction_template || t('publish?.customTemplate')}
             </span>
             <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter'] line-clamp-3">
-              {agentState.instructions || '—'}
+              {agentState.instructions || emptyValue}
             </span>
           </div>
         </SectionCard>
 
         {/* Intelligence Model */}
-        <SectionCard title="Intelligence Model" onEdit={() => onNavigateTo('intelligence')}>
+        <SectionCard
+          title={t('publish?.intelligenceModel')}
+          editLabel={t('publish?.edit')}
+          editAria={t('publish?.editAria')}
+          onEdit={() => onNavigateTo('intelligence')}
+        >
           <div className="flex items-center justify-between gap-3">
             <div className="flex flex-col gap-0.5">
               <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-semibold font-['Inter']">
-                {selectedModel?.label ?? agentState.intelligenceModel ?? '—'}
+                {selectedModel?.label ?? agentState.intelligenceModel ?? emptyValue}
               </span>
               {selectedModel?.description && (
                 <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">
@@ -165,14 +185,19 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
             {selectedModel?.recommended && (
               <span className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 bg-white dark:bg-[#1E293B] rounded border border-border-default dark:border-[#334155]">
                 <span className="w-1.5 h-1.5 bg-accent-teal rounded-full" />
-                <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-['Inter']">Recommended</span>
+                <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-['Inter']">{t('intelligence?.recommended')}</span>
               </span>
             )}
           </div>
         </SectionCard>
 
         {/* Knowledge */}
-        <SectionCard title="Knowledge" onEdit={() => onNavigateTo('knowledge')}>
+        <SectionCard
+          title={t('steps?.knowledge')}
+          editLabel={t('publish?.edit')}
+          editAria={t('publish?.editAria')}
+          onEdit={() => onNavigateTo('knowledge')}
+        >
           {knowledgeFiles.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               {knowledgeFiles.map((kf) => (
@@ -185,111 +210,19 @@ export const ReviewAndPublish: React.FC<ReviewAndPublishProps> = ({
               ))}
             </div>
           ) : (
-            <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">No knowledge files uploaded</span>
+            <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{t('publish?.noKnowledgeFiles')}</span>
           )}
         </SectionCard>
 
         {/* Catalog Info — temporarily hidden
         <SectionCard title="Catalog Info" onEdit={() => onNavigateTo('catalog')}>
-          <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              <Field label="Version" value={agentState.version} />
-              <Field label="License" value={agentState.license} />
-              <Field label="Publisher" value={agentState.publisher} />
-              <Field label="Department" value={agentState.department} />
-            </div>
-            <TagList label="Domain" items={agentState.domain} />
-            <TagList label="Capabilities" items={agentState.capabilities} />
-            <TagList label="Integration" items={agentState.integration} />
-            <TagList label="Audience" items={agentState.audience} />
-            {(agentState.category ?? []).filter(c => c.name).length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">Category</span>
-                <div className="flex flex-col gap-1">
-                  {(agentState.category ?? []).filter(c => c.name).map((cat, i) => (
-                    <div key={i} className="flex items-start gap-2">
-                      <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-medium font-['Inter'] min-w-[80px]">{cat.name}:</span>
-                      <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{cat.values.filter(Boolean).join(', ') || '—'}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            {(agentState.usecases ?? []).filter(u => u.title).length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">Use Cases</span>
-                <div className="flex flex-col gap-1">
-                  {(agentState.usecases ?? []).filter(u => u.title).map((uc, i) => (
-                    <div key={i} className="flex flex-col gap-0.5">
-                      <span className="text-text-primary dark:text-[#E5E7EB] text-xs font-medium font-['Inter']">{uc.title}</span>
-                      {uc.description && (
-                        <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter'] line-clamp-2">{uc.description}</span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            {agentState.catalogMetaData?.tagsAndkeywords && (
-              <Field label="Tags & Keywords" value={agentState.catalogMetaData.tagsAndkeywords} />
-            )}
-            {agentState.catalogMetaData?.ownerContact && (
-              <Field label="Owner Contact" value={agentState.catalogMetaData.ownerContact} />
-            )}
-            {agentState.catalogMetaData?.supportChannel && (
-              <Field label="Support Channel" value={agentState.catalogMetaData.supportChannel} />
-            )}
-          </div>
+          ...
         </SectionCard>
         */}
 
         {/* ROI & Value — temporarily hidden
         <SectionCard title="ROI & Value" onEdit={() => onNavigateTo('roi')}>
-          <div className="flex flex-col gap-3">
-            {agentState.roiBusinessOutcomes?.expectedBusinessOutcome && (
-              <Field label="Expected Business Outcome" value={agentState.roiBusinessOutcomes.expectedBusinessOutcome} />
-            )}
-            {agentState.roiBusinessOutcomes?.problemBeingSolved && (
-              <Field label="Problem Being Solved" value={agentState.roiBusinessOutcomes.problemBeingSolved} />
-            )}
-            {agentState.roiPricing?.pricingModel && (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                <Field label="Pricing Model" value={agentState.roiPricing.pricingModel} />
-                <Field label="Price Per Run" value={agentState.roiPricing.pricePerRun} />
-                <Field label="Time Saved / Run" value={agentState.roiPricing.timeSavedPerRun} />
-                <Field label="Est. Runs / Month" value={agentState.roiPricing.estimatedRunsPerMonth} />
-                <Field label="Est. Monthly Price" value={agentState.roiPricing.estimatedMonthlyPrice} />
-              </div>
-            )}
-            {agentState.roiImpactSummary && (
-              <Field label="ROI Impact Summary" value={agentState.roiImpactSummary} />
-            )}
-            {(agentState.roiErrorReduction || agentState.roiPaybackPeriod) && (
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Error Reduction" value={agentState.roiErrorReduction} />
-                <Field label="Payback Period" value={agentState.roiPaybackPeriod} />
-              </div>
-            )}
-            {(agentState.performanceStats ?? []).length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">Performance Stats</span>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {(agentState.performanceStats ?? []).map((stat, i) => (
-                    <div key={i} className="flex flex-col gap-0.5 px-2.5 py-1.5 rounded-lg bg-bg-muted dark:bg-[#1E293B] border border-border-default dark:border-[#334155]">
-                      <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">{stat.label}</span>
-                      <span className="text-text-primary dark:text-[#E5E7EB] text-sm font-semibold font-['Inter']">{stat.value}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            {!agentState.roiBusinessOutcomes?.expectedBusinessOutcome &&
-             !agentState.roiPricing?.pricingModel &&
-             !agentState.roiImpactSummary &&
-             !(agentState.performanceStats ?? []).length && (
-              <span className="text-text-secondary dark:text-[#94A3B8] text-xs font-['Inter']">No ROI data provided</span>
-            )}
-          </div>
+          ...
         </SectionCard>
         */}
 

@@ -1,0 +1,33 @@
+{
+  "status": {
+    "connected": "Bereit",
+    "connecting": "Wird geladen…",
+    "reconnecting": "Verbindung wird wiederhergestellt…",
+    "disconnected": "Offline",
+    "error": "Fehler"
+  },
+  "save": {
+    "default": "Speichern",
+    "saving": "Wird gespeichert…",
+    "saved": "Gespeichert ✓",
+    "error": "Speichern fehlgeschlagen"
+  },
+  "discard": "Verwerfen",
+  "saveDocumentAria": "Dokument speichern",
+  "discardChangesAria": "Änderungen verwerfen",
+  "loadingEditor": "Editor wird geladen…",
+  "invite": {
+    "searchPlaceholder": "Nach Name oder E-Mail suchen...",
+    "loadingMembers": "Teammitglieder werden geladen...",
+    "noMembersFound": "Keine Teammitglieder gefunden",
+    "noMatchingMembers": "Keine passenden Teammitglieder",
+    "selectAll": "Alle auswählen ({{count}})",
+    "accepted": "✓ Akzeptiert",
+    "cancel": "Abbrechen",
+    "sending": "Wird gesendet...",
+    "sendInvite_one": "Einladung senden ({{count}})",
+    "sendInvite_other": "Einladungen senden ({{count}})",
+    "invitationSent": "Einladung erfolgreich gesendet",
+    "sendFailed": "Einladungen konnten nicht gesendet werden"
+  }
+}

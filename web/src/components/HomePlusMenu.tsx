@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   LuBot,
   LuChevronRight,
@@ -26,6 +27,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
   onStartNewProject,
   onCreateAgent,
 }) => {
+  const { t } = useTranslation("chat");
   const [open, setOpen] = useState(false);
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -68,7 +70,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
       <button
         type="button"
         className="home-plus-menu__trigger"
-        aria-label="Attach file"
+        aria-label={t("homePlusMenu?.attachFile")}
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => {
@@ -89,7 +91,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
             onClick={() => handleItemClick(onAddFiles)}
           >
             <LuFileImage className="home-plus-menu__icon" />
-            <span>Add files or photos</span>
+            <span>{t("homePlusMenu?.addFilesOrPhotos")}</span>
           </button>
 
           {/* Add to project — with submenu on click */}
@@ -105,7 +107,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
               onClick={() => setSubmenuOpen((prev) => !prev)}
             >
               <LuFolderOpen className="home-plus-menu__icon" />
-              <span>Add to project</span>
+              <span>{t("homePlusMenu?.addToProject")}</span>
               <LuChevronRight className="home-plus-menu__chevron" />
             </button>
 
@@ -137,7 +139,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
                   onClick={() => handleItemClick(onStartNewProject)}
                 >
                   <LuPlus className="home-plus-menu__icon" />
-                  <span>Start a new project</span>
+                  <span>{t("homePlusMenu?.startNewProject")}</span>
                 </button>
               </div>
             )}
@@ -151,7 +153,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
             onClick={() => handleItemClick(onCreateAgent)}
           >
             <LuBot className="home-plus-menu__icon" />
-            <span>Create Agent</span>
+            <span>{t("homePlusMenu?.createAgent")}</span>
           </button>
         </div>
       )}

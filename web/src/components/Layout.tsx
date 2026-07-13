@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
+import { formatDocumentTitle, resolveRouteTitleKey } from '../i18n/routeTitle';
 import { ROUTE_PATHS } from '../router/paths';
+import { clearCanvasTabPersistence } from '../stores/canvasSessionStore';
 import { useNotificationStore } from '../stores/notificationStore';
 
 import { BackgroundGradient } from './BackgroundGradient';
@@ -30,11 +33,11 @@ const NOTIFICATION_EXPANDED_ROOT_ID = 'notification-expanded-root';
 
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
+  const { t } = useTranslation('navigation');
   const isExpanded = useNotificationStore((s) => s.isExpanded);
   const isHomeRoute = pathname === ROUTE_PATHS.HOME;
   const isPromptLibraryRoute = pathname === ROUTE_PATHS.PROMPT_LIBRARY;
-  const isPlaygroundRoute =
-    pathname === ROUTE_PATHS.PLAYGROUND || pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const isPlaygroundRoute = pathname === ROUTE_PATHS.PLAYGROUND;
   const isDashboardRoute = pathname === ROUTE_PATHS.DASHBOARD || pathname.endsWith('/dashboard');
   const isAmsIncidentsRoute =
     pathname === ROUTE_PATHS.AMS_INCIDENTS || pathname.endsWith('/ams-incidents');
@@ -45,6 +48,15 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const { logout } = useAuth();
+
+  useEffect(() => {
+    if (!app || isPublicRoute(pathname)) {
+      return;
+    }
+
+    const routeTitleKey = resolveRouteTitleKey(pathname);
+    document.title = formatDocumentTitle(routeTitleKey, t);
+  }, [app, pathname, t]);
 
   // Public routes: Header (logo only, no right icons) + main content.
   // overflow-y-auto so content (e.g. AuthLogoutPage with min-h-screen) can scroll.
@@ -85,6 +97,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   const handleLogout = () => {
     setIsUserMenuOpen(false);
+    clearCanvasTabPersistence();
     logout();
   };
 

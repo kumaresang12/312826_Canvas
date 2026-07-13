@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
 import expandIcon from '../../icons/expand.png';
 import minimizeIcon from '../../icons/minimize.png';
@@ -15,6 +16,9 @@ import { NotificationItem } from './NotificationItem';
 import { NotificationSortDropdown } from './NotificationSortDropdown';
 
 export function NotificationCenter() {
+  const { t } = useTranslation('status');
+  const { t: tEmpty } = useTranslation('emptyState');
+  const { t: tNotifications } = useTranslation('notifications');
   useNotificationRealtime();
 
   const isOpen = useNotificationStore((s) => s.isOpen);
@@ -214,18 +218,18 @@ export function NotificationCenter() {
         ref={panelRef}
         className="notification-center-expanded-panel overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-notification-panel)] shadow-lg"
         role="dialog"
-        aria-label="Notifications (expanded)"
+        aria-label={tNotifications('panel?.expandedLabel')}
       >
           {/* Header (no border below) */}
           <div className="flex-shrink-0 flex items-center justify-between gap-2 bg-[var(--color-bg-notification-panel)] px-5 py-5">
             <div className="flex items-center gap-1.5">
               <h2 className="text-notification-title font-semibold text-[var(--color-text-primary)]">
-                Notifications
+                {tNotifications('panel?.title')}
               </h2>
               {unreadCount > 0 && (
                 <span
                   className="flex-shrink-0 min-w-notification-badge h-notification-badge px-1.5 flex items-center justify-center rounded bg-[var(--color-bg-notification-badge)] text-[var(--color-text-primary)] text-notification-caption font-medium"
-                  aria-label={`${unreadCount} unread`}
+                  aria-label={tNotifications('panel?.unreadCountAria', { count: unreadCount })}
                 >
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
@@ -238,14 +242,14 @@ export function NotificationCenter() {
                   onClick={markAllAsRead}
                   className="text-notification-body font-medium text-[var(--color-accent-teal)] hover:underline mr-2"
                 >
-                  Mark all read
+                  {tNotifications('panel?.markAllRead')}
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
                 className="flex h-5 w-5 items-center justify-center rounded text-[var(--color-icon-default)] hover:bg-bg-hover"
-                aria-label="Minimize notifications"
+                aria-label={tNotifications('panel?.minimizeAria')}
               >
                 <img src={minimizeIcon} alt="" width={16} height={16} className="object-contain" />
               </button>
@@ -253,7 +257,7 @@ export function NotificationCenter() {
                 type="button"
                 onClick={() => { setExpanded(false); closePanel(); }}
                 className="flex items-center justify-center w-5 h-5 rounded ml-1 text-[var(--color-icon-default)] hover:bg-bg-hover"
-                aria-label="Close notifications"
+                aria-label={tNotifications('panel?.closeAria')}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M18 6L6 18M6 6l12 12" />
@@ -275,7 +279,7 @@ export function NotificationCenter() {
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search"
+                placeholder={tNotifications('panel?.searchPlaceholder')}
                 className="notification-center-search-input w-full pl-9 pr-3 text-notification-body leading-normal rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] focus:outline-none focus:ring-2 focus:ring-border-focus focus:border-transparent"
               />
             </div>
@@ -285,7 +289,7 @@ export function NotificationCenter() {
                 type="button"
                 onClick={() => setFilterOpen((o) => !o)}
                 className={`notification-center-action-btn h-10 w-10 flex items-center justify-center rounded-lg ${filterOpen ? 'text-[var(--color-accent-teal)]' : 'text-[var(--color-icon-default)]'} hover:opacity-90`}
-                aria-label="Filter notifications"
+                aria-label={tNotifications('panel?.filterAria')}
                 aria-expanded={filterOpen}
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -318,11 +322,11 @@ export function NotificationCenter() {
             <div className="flex h-full min-h-0 w-[380px] shrink-0 flex-col self-stretch border-r border-[var(--color-border-default)] bg-[var(--color-bg-notification-panel)]">
               {loading && notifications.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center py-12 text-[var(--color-text-tertiary)] text-notification-body">
-                  Loading…
+                  {t('loading?.default')}
                 </div>
               ) : notifications.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center">
-                  <p className="text-[var(--color-text-secondary)] text-notification-body">No notifications yet.</p>
+                  <p className="text-[var(--color-text-secondary)] text-notification-body">{tEmpty('notifications?.title')}</p>
                 </div>
               ) : (
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -338,7 +342,7 @@ export function NotificationCenter() {
                       ))}
                       {hasMore && (
                         <div className="w-full border-t border-[var(--color-border-default)] bg-[var(--color-bg-white)] py-3 px-4 text-notification-body text-[var(--color-text-tertiary)]">
-                          {loadingMore ? 'Loading…' : 'Scroll to load more'}
+                          {loadingMore ? t('loading?.default') : t('loading?.scrollToLoadMore')}
                         </div>
                       )}
                     </div>
@@ -364,7 +368,7 @@ export function NotificationCenter() {
       <button
         type="button"
         className="fixed inset-0 z-[calc(var(--z-modal)-1)] bg-transparent"
-        aria-label="Close notifications"
+        aria-label={tNotifications('panel?.closeAria')}
         onClick={closePanel}
       />
       <div
@@ -376,18 +380,18 @@ export function NotificationCenter() {
           width: 'var(--size-notification-panel-width)',
         }}
         role="dialog"
-        aria-label="Notifications"
+        aria-label={tNotifications('panel?.label')}
       >
       {/* Header: title; count badge; expand (diagonal arrows) & close */}
       <div className="flex-shrink-0 flex items-center justify-between gap-2 px-5 py-5 bg-[var(--color-bg-notification-panel)]">
         <div className="flex items-center gap-1.5">
           <h2 className="text-notification-title font-semibold text-[var(--color-text-primary)]">
-            Notifications
+            {tNotifications('panel?.title')}
           </h2>
           {unreadCount > 0 && (
               <span
                 className="flex-shrink-0 min-w-notification-badge h-notification-badge px-1.5 flex items-center justify-center rounded bg-[var(--color-bg-notification-badge)] text-[var(--color-text-primary)] text-notification-caption font-medium"
-                aria-label={`${unreadCount} unread`}
+                aria-label={tNotifications('panel?.unreadCountAria', { count: unreadCount })}
               >
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
@@ -400,14 +404,14 @@ export function NotificationCenter() {
               onClick={markAllAsRead}
               className="text-notification-body font-medium text-[var(--color-accent-teal)] hover:underline mr-2"
             >
-              Mark all read
+              {tNotifications('panel?.markAllRead')}
             </button>
           )}
           <button
             type="button"
             onClick={() => setExpanded(true)}
             className="flex items-center justify-center w-5 h-5 rounded text-[var(--color-icon-default)] hover:bg-bg-hover"
-            aria-label="Expand notifications"
+            aria-label={tNotifications('panel?.expandAria')}
           >
             <img src={expandIcon} alt="" width={16} height={16} className="object-contain" />
           </button>
@@ -415,7 +419,7 @@ export function NotificationCenter() {
             type="button"
             onClick={closePanel}
             className="flex items-center justify-center w-5 h-5 rounded ml-1 text-[var(--color-icon-default)] hover:bg-bg-hover"
-            aria-label="Close notifications"
+            aria-label={tNotifications('panel?.closeAria')}
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -437,7 +441,7 @@ export function NotificationCenter() {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search"
+            placeholder={tNotifications('panel?.searchPlaceholder')}
             className="notification-center-search-input w-full pl-9 pr-3 text-notification-body leading-normal rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)] focus:outline-none focus:ring-2 focus:ring-border-focus focus:border-transparent"
           />
         </div>
@@ -447,7 +451,7 @@ export function NotificationCenter() {
             type="button"
             onClick={() => setFilterOpen((o) => !o)}
             className={`notification-center-action-btn h-10 w-10 flex items-center justify-center rounded-lg ${filterOpen ? 'text-[var(--color-accent-teal)]' : 'text-[var(--color-icon-default)]'} hover:opacity-90`}
-            aria-label="Filter notifications"
+            aria-label={tNotifications('panel?.filterAria')}
             aria-expanded={filterOpen}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -488,13 +492,13 @@ export function NotificationCenter() {
       >
         {loading && notifications.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-[var(--color-text-tertiary)] text-notification-body">
-            Loading…
+            {t('loading?.default')}
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-            <p className="text-[var(--color-text-secondary)] text-notification-body">No notifications yet.</p>
+            <p className="text-[var(--color-text-secondary)] text-notification-body">{tEmpty('notifications?.title')}</p>
             <p className="text-[var(--color-text-tertiary)] text-notification-caption mt-1">
-              Notifications for your projects will appear here.
+              {tEmpty('notifications?.subtitle')}
             </p>
           </div>
         ) : (
@@ -513,7 +517,7 @@ export function NotificationCenter() {
                   disabled={loadingMore}
                   className="notification-center-load-more w-full border-t border-[var(--color-border-default)] bg-[var(--color-bg-white)] py-3 px-4 text-notification-body font-medium text-[var(--color-text-secondary)] disabled:opacity-60 hover:bg-[var(--color-bg-hover)]"
                 >
-                  {loadingMore ? 'Loading…' : 'Load Older Notifications'}
+                  {loadingMore ? t('loading?.default') : t('loading?.loadOlderNotifications')}
                 </button>
               )}
             </div>

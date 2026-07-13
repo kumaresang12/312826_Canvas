@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { LuPlus, LuX, LuChevronDown, LuChevronRight } from "react-icons/lu";
 import type { AgentCreationState } from "./types";
 
@@ -8,7 +9,13 @@ interface Props {
 }
 
 const LICENSE_OPTIONS = ["Proprietary", "MIT", "Apache 2.0", "GPL-3.0", "BSD-3-Clause", "Other"];
-const AUDIENCE_OPTIONS = ["Internal", "Consumer Facing", "Both"];
+const AUDIENCE_OPTIONS = ["Internal", "Consumer Facing", "Both"] as const;
+
+const AUDIENCE_LABEL_KEYS: Record<(typeof AUDIENCE_OPTIONS)[number], string> = {
+  Internal: "catalog?.audience?.internal",
+  "Consumer Facing": "catalog?.audience?.consumerFacing",
+  Both: "catalog?.audience?.both",
+};
 
 function SectionHeader({ title, open, onToggle }: { title: string; open: boolean; onToggle: () => void }) {
   return (
@@ -23,11 +30,19 @@ function SectionHeader({ title, open, onToggle }: { title: string; open: boolean
   );
 }
 
-function FieldLabel({ children, optional }: { children: React.ReactNode; optional?: boolean }) {
+function FieldLabel({
+  children,
+  optional,
+  optionalLabel,
+}: {
+  children: React.ReactNode;
+  optional?: boolean;
+  optionalLabel: string;
+}) {
   return (
     <label className="block text-xs font-medium text-text-primary mb-1">
       {children}
-      {optional && <span className="ml-1 text-text-secondary font-normal">(optional)</span>}
+      {optional && <span className="ml-1 text-text-secondary font-normal">{optionalLabel}</span>}
     </label>
   );
 }
@@ -89,12 +104,13 @@ function TagInput({ tags, onChange, placeholder }: { tags: string[]; onChange: (
 }
 
 const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
+  const { t } = useTranslation("agentCreation");
+  const optionalLabel = t("common?.optional");
   const [sections, setSections] = useState({ basic: true, capabilities: true, category: true, usecases: true, media: false, docs: false, meta: true });
   const toggle = (k: keyof typeof sections) => setSections(s => ({ ...s, [k]: !s[k] }));
 
   const set = (patch: Partial<AgentCreationState>) => onStateChange({ ...state, ...patch });
 
-  // Category helpers
   const addCategory = () => set({ category: [...(state.category ?? []), { name: "", values: [] }] });
   const updateCategory = (i: number, patch: Partial<{ name: string; values: string[] }>) => {
     const cat = [...(state.category ?? [])];
@@ -103,7 +119,6 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
   };
   const removeCategory = (i: number) => set({ category: (state.category ?? []).filter((_, idx) => idx !== i) });
 
-  // Usecase helpers
   const addUsecase = () => set({ usecases: [...(state.usecases ?? []), { title: "", description: "" }] });
   const updateUsecase = (i: number, patch: Partial<{ title: string; description: string }>) => {
     const uc = [...(state.usecases ?? [])];
@@ -117,40 +132,42 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
   return (
     <div className="w-full h-full overflow-y-auto px-1 py-6">
       <div className="w-full px-2 flex flex-col gap-1">
-        <h1 className="text-base md:text-lg font-medium text-text-primary">Catalog Info</h1>
-        <p className="text-xs md:text-sm text-text-secondary mb-4">Provide publishing metadata so your agent can be discovered and used across the catalog.</p>
+        <h1 className="text-base md:text-lg font-medium text-text-primary">{t("catalog?.title")}</h1>
+        <p className="text-xs md:text-sm text-text-secondary mb-4">{t("catalog?.subtitle")}</p>
 
-        {/* Basic Info */}
         <div className="bg-white dark:bg-[#111827] rounded-xl border border-border-default p-4">
-          <SectionHeader title="Basic Information" open={sections.basic} onToggle={() => toggle("basic")} />
+          <SectionHeader title={t("catalog?.sections?.basicInfo")} open={sections.basic} onToggle={() => toggle("basic")} />
           {sections.basic && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
               <div>
-                <FieldLabel>Version</FieldLabel>
-                <TextInput value={state.version ?? ""} onChange={v => set({ version: v })} placeholder="1.0.0" />
+                <FieldLabel optionalLabel={optionalLabel}>{t("catalog?.fields?.version")}</FieldLabel>
+                <TextInput value={state.version ?? ""} onChange={v => set({ version: v })} placeholder={t("catalog?.placeholders?.version")} />
               </div>
               <div>
-                <FieldLabel>License</FieldLabel>
+                <FieldLabel optionalLabel={optionalLabel}>{t("catalog?.fields?.license")}</FieldLabel>
                 <select
                   value={state.license ?? ""}
                   onChange={e => set({ license: e.target.value })}
                   className="w-full rounded-lg border border-border-default bg-bg-default px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
-                  <option value="">Select license...</option>
+                  <option value="">{t("catalog?.selectLicense")}</option>
                   {LICENSE_OPTIONS.map(l => <option key={l} value={l}>{l}</option>)}
                 </select>
               </div>
               <div>
-                <FieldLabel>Publisher</FieldLabel>
-                <TextInput value={state.publisher ?? ""} onChange={v => set({ publisher: v })} placeholder="e.g. AI Platform Team" />
+                <FieldLabel optionalLabel={optionalLabel}>{t("catalog?.fields?.publisher")}</FieldLabel>
+                <TextInput value={state.publisher ?? ""} onChange={v => set({ publisher: v })} placeholder={t("catalog?.placeholders?.publisher")} />
               </div>
               <div>
-                <FieldLabel>Department</FieldLabel>
-                <TextInput value={state.department ?? "Canvas"} onChange={v => set({ department: v })} placeholder="Canvas" />
+                <FieldLabel optionalLabel={optionalLabel}>{t("catalog?.fields?.department")}</FieldLabel>
+                <TextInput value={state.department ?? "Canvas"} onChange={v => set({ department: v })} placeholder={t("catalog?.placeholders?.department")} />
               </div>
               <div className="md:col-span-2">
-                <FieldLabel>Domain <span className="text-text-secondary font-normal">(press Enter to add)</span></FieldLabel>
-                <TagInput tags={state.domain ?? []} onChange={v => set({ domain: v })} placeholder="e.g. GenWizard, Finance..." />
+                <FieldLabel optionalLabel={optionalLabel}>
+                  {t("catalog?.fields?.domain")}{" "}
+                  <span className="text-text-secondary font-normal">{t("catalog?.pressEnterToAdd")}</span>
+                </FieldLabel>
+                <TagInput tags={state.domain ?? []} onChange={v => set({ domain: v })} placeholder={t("catalog?.placeholders?.domain")} />
               </div>
             </div>
           )}
@@ -158,21 +175,26 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
 
         {divider}
 
-        {/* Capabilities & Integrations */}
         <div className="bg-white dark:bg-[#111827] rounded-xl border border-border-default p-4">
-          <SectionHeader title="Capabilities & Integrations" open={sections.capabilities} onToggle={() => toggle("capabilities")} />
+          <SectionHeader title={t("catalog?.sections?.capabilitiesIntegrations")} open={sections.capabilities} onToggle={() => toggle("capabilities")} />
           {sections.capabilities && (
             <div className="flex flex-col gap-4 pt-2">
               <div>
-                <FieldLabel>Capabilities / Tags <span className="text-text-secondary font-normal">(press Enter)</span></FieldLabel>
-                <TagInput tags={state.capabilities ?? []} onChange={v => set({ capabilities: v })} placeholder="e.g. Security, Audit Enabled..." />
+                <FieldLabel optionalLabel={optionalLabel}>
+                  {t("catalog?.fields?.capabilitiesTags")}{" "}
+                  <span className="text-text-secondary font-normal">{t("catalog?.pressEnter")}</span>
+                </FieldLabel>
+                <TagInput tags={state.capabilities ?? []} onChange={v => set({ capabilities: v })} placeholder={t("catalog?.placeholders?.capabilities")} />
               </div>
               <div>
-                <FieldLabel>Integrations <span className="text-text-secondary font-normal">(press Enter)</span></FieldLabel>
-                <TagInput tags={state.integration ?? []} onChange={v => set({ integration: v })} placeholder="e.g. GitHub, Azure DevOps..." />
+                <FieldLabel optionalLabel={optionalLabel}>
+                  {t("catalog?.fields?.integrations")}{" "}
+                  <span className="text-text-secondary font-normal">{t("catalog?.pressEnter")}</span>
+                </FieldLabel>
+                <TagInput tags={state.integration ?? []} onChange={v => set({ integration: v })} placeholder={t("catalog?.placeholders?.integrations")} />
               </div>
               <div>
-                <FieldLabel>Audience</FieldLabel>
+                <FieldLabel optionalLabel={optionalLabel}>{t("catalog?.fields?.audience")}</FieldLabel>
                 <div className="flex flex-wrap gap-3">
                   {AUDIENCE_OPTIONS.map(opt => (
                     <label key={opt} className="flex items-center gap-2 cursor-pointer">
@@ -185,7 +207,7 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
                         }}
                         className="w-4 h-4 rounded border-border-default accent-primary"
                       />
-                      <span className="text-sm text-text-primary">{opt}</span>
+                      <span className="text-sm text-text-primary">{t(AUDIENCE_LABEL_KEYS[opt])}</span>
                     </label>
                   ))}
                 </div>
@@ -196,21 +218,20 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
 
         {divider}
 
-        {/* Category */}
         <div className="bg-white dark:bg-[#111827] rounded-xl border border-border-default p-4">
-          <SectionHeader title="Category" open={sections.category} onToggle={() => toggle("category")} />
+          <SectionHeader title={t("catalog?.sections?.category")} open={sections.category} onToggle={() => toggle("category")} />
           {sections.category && (
             <div className="flex flex-col gap-3 pt-2">
               {(state.category ?? []).map((cat, i) => (
                 <div key={i} className="flex flex-col gap-2 p-3 rounded-lg border border-border-default bg-bg-muted/30">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-text-secondary">Category {i + 1}</span>
+                    <span className="text-xs font-medium text-text-secondary">{t("catalog?.categoryN", { n: i + 1 })}</span>
                     <button type="button" onClick={() => removeCategory(i)} className="text-text-secondary hover:text-red-500">
                       <LuX size={14} />
                     </button>
                   </div>
-                  <TextInput value={cat.name} onChange={v => updateCategory(i, { name: v })} placeholder="Category name (e.g. Industry, Tools)" />
-                  <TagInput tags={cat.values} onChange={v => updateCategory(i, { values: v })} placeholder="Add values (press Enter)..." />
+                  <TextInput value={cat.name} onChange={v => updateCategory(i, { name: v })} placeholder={t("catalog?.categoryNamePlaceholder")} />
+                  <TagInput tags={cat.values} onChange={v => updateCategory(i, { values: v })} placeholder={t("catalog?.categoryValuesPlaceholder")} />
                 </div>
               ))}
               <button
@@ -218,7 +239,7 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
                 onClick={addCategory}
                 className="flex items-center gap-1.5 text-sm text-primary hover:opacity-80 transition-opacity"
               >
-                <LuPlus size={14} /> Add Category
+                <LuPlus size={14} /> {t("catalog?.addCategory")}
               </button>
             </div>
           )}
@@ -226,21 +247,20 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
 
         {divider}
 
-        {/* Use Cases */}
         <div className="bg-white dark:bg-[#111827] rounded-xl border border-border-default p-4">
-          <SectionHeader title="Use Cases" open={sections.usecases} onToggle={() => toggle("usecases")} />
+          <SectionHeader title={t("catalog?.sections?.useCases")} open={sections.usecases} onToggle={() => toggle("usecases")} />
           {sections.usecases && (
             <div className="flex flex-col gap-3 pt-2">
               {(state.usecases ?? []).map((uc, i) => (
                 <div key={i} className="flex flex-col gap-2 p-3 rounded-lg border border-border-default bg-bg-muted/30">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-text-secondary">Use Case {i + 1}</span>
+                    <span className="text-xs font-medium text-text-secondary">{t("catalog?.useCaseN", { n: i + 1 })}</span>
                     <button type="button" onClick={() => removeUsecase(i)} className="text-text-secondary hover:text-red-500">
                       <LuX size={14} />
                     </button>
                   </div>
-                  <TextInput value={uc.title} onChange={v => updateUsecase(i, { title: v })} placeholder="Use case title" />
-                  <TextArea value={uc.description} onChange={v => updateUsecase(i, { description: v })} placeholder="Describe the use case..." rows={2} />
+                  <TextInput value={uc.title} onChange={v => updateUsecase(i, { title: v })} placeholder={t("catalog?.useCaseTitlePlaceholder")} />
+                  <TextArea value={uc.description} onChange={v => updateUsecase(i, { description: v })} placeholder={t("catalog?.useCaseDescriptionPlaceholder")} rows={2} />
                 </div>
               ))}
               <button
@@ -248,7 +268,7 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
                 onClick={addUsecase}
                 className="flex items-center gap-1.5 text-sm text-primary hover:opacity-80 transition-opacity"
               >
-                <LuPlus size={14} /> Add Use Case
+                <LuPlus size={14} /> {t("catalog?.addUseCase")}
               </button>
             </div>
           )}
@@ -256,22 +276,21 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
 
         {divider}
 
-        {/* Metadata */}
         <div className="bg-white dark:bg-[#111827] rounded-xl border border-border-default p-4">
-          <SectionHeader title="Metadata & Contact" open={sections.meta} onToggle={() => toggle("meta")} />
+          <SectionHeader title={t("catalog?.sections?.metadataContact")} open={sections.meta} onToggle={() => toggle("meta")} />
           {sections.meta && (
             <div className="flex flex-col gap-3 pt-2">
               <div>
-                <FieldLabel optional>Tags & Keywords</FieldLabel>
-                <TextInput value={state.catalogMetaData?.tagsAndkeywords ?? ""} onChange={v => set({ catalogMetaData: { ...state.catalogMetaData, tagsAndkeywords: v } })} placeholder="code review, automation, PR (comma-separated)" />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.tagsKeywords")}</FieldLabel>
+                <TextInput value={state.catalogMetaData?.tagsAndkeywords ?? ""} onChange={v => set({ catalogMetaData: { ...state.catalogMetaData, tagsAndkeywords: v } })} placeholder={t("catalog?.placeholders?.tagsKeywords")} />
               </div>
               <div>
-                <FieldLabel optional>Owner Contact</FieldLabel>
-                <TextInput value={state.catalogMetaData?.ownerContact ?? ""} onChange={v => set({ catalogMetaData: { ...state.catalogMetaData, ownerContact: v } })} placeholder="e.g. team@company.com" />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.ownerContact")}</FieldLabel>
+                <TextInput value={state.catalogMetaData?.ownerContact ?? ""} onChange={v => set({ catalogMetaData: { ...state.catalogMetaData, ownerContact: v } })} placeholder={t("catalog?.placeholders?.ownerContact")} />
               </div>
               <div>
-                <FieldLabel optional>Support Channel</FieldLabel>
-                <TextInput value={state.catalogMetaData?.supportChannel ?? ""} onChange={v => set({ catalogMetaData: { ...state.catalogMetaData, supportChannel: v } })} placeholder="e.g. https://support.company.com or slack channel" />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.supportChannel")}</FieldLabel>
+                <TextInput value={state.catalogMetaData?.supportChannel ?? ""} onChange={v => set({ catalogMetaData: { ...state.catalogMetaData, supportChannel: v } })} placeholder={t("catalog?.placeholders?.supportChannel")} />
               </div>
             </div>
           )}
@@ -279,22 +298,21 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
 
         {divider}
 
-        {/* Documentation */}
         <div className="bg-white dark:bg-[#111827] rounded-xl border border-border-default p-4">
-          <SectionHeader title="Documentation" open={sections.docs} onToggle={() => toggle("docs")} />
+          <SectionHeader title={t("catalog?.sections?.documentation")} open={sections.docs} onToggle={() => toggle("docs")} />
           {sections.docs && (
             <div className="flex flex-col gap-3 pt-2">
               <div>
-                <FieldLabel optional>Wiki URL</FieldLabel>
-                <TextInput value={state.catalogDocumentation?.wiki ?? ""} onChange={v => set({ catalogDocumentation: { ...state.catalogDocumentation, wiki: v } })} placeholder="https://..." />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.wikiUrl")}</FieldLabel>
+                <TextInput value={state.catalogDocumentation?.wiki ?? ""} onChange={v => set({ catalogDocumentation: { ...state.catalogDocumentation, wiki: v } })} placeholder={t("catalog?.placeholders?.url")} />
               </div>
               <div>
-                <FieldLabel optional>User Guide URL</FieldLabel>
-                <TextInput value={state.catalogDocumentation?.userGuide ?? ""} onChange={v => set({ catalogDocumentation: { ...state.catalogDocumentation, userGuide: v } })} placeholder="https://..." />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.userGuideUrl")}</FieldLabel>
+                <TextInput value={state.catalogDocumentation?.userGuide ?? ""} onChange={v => set({ catalogDocumentation: { ...state.catalogDocumentation, userGuide: v } })} placeholder={t("catalog?.placeholders?.url")} />
               </div>
               <div>
-                <FieldLabel optional>API Documentation URL</FieldLabel>
-                <TextInput value={state.catalogDocumentation?.apiDocumentation ?? ""} onChange={v => set({ catalogDocumentation: { ...state.catalogDocumentation, apiDocumentation: v } })} placeholder="https://..." />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.apiDocumentationUrl")}</FieldLabel>
+                <TextInput value={state.catalogDocumentation?.apiDocumentation ?? ""} onChange={v => set({ catalogDocumentation: { ...state.catalogDocumentation, apiDocumentation: v } })} placeholder={t("catalog?.placeholders?.url")} />
               </div>
             </div>
           )}
@@ -302,22 +320,21 @@ const CreateAgentCatalog: React.FC<Props> = ({ state, onStateChange }) => {
 
         {divider}
 
-        {/* Media */}
         <div className="bg-white dark:bg-[#111827] rounded-xl border border-border-default p-4">
-          <SectionHeader title="Media" open={sections.media} onToggle={() => toggle("media")} />
+          <SectionHeader title={t("catalog?.sections?.media")} open={sections.media} onToggle={() => toggle("media")} />
           {sections.media && (
             <div className="flex flex-col gap-3 pt-2">
               <div>
-                <FieldLabel optional>Cover Image URL</FieldLabel>
-                <TextInput value={state.catalogMedia?.coverImage ?? ""} onChange={v => set({ catalogMedia: { ...state.catalogMedia, coverImage: v } })} placeholder="s3://... or https://..." />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.coverImageUrl")}</FieldLabel>
+                <TextInput value={state.catalogMedia?.coverImage ?? ""} onChange={v => set({ catalogMedia: { ...state.catalogMedia, coverImage: v } })} placeholder={t("catalog?.placeholders?.mediaUrl")} />
               </div>
               <div>
-                <FieldLabel optional>Demo Video URL</FieldLabel>
-                <TextInput value={state.catalogMedia?.demoVideo ?? ""} onChange={v => set({ catalogMedia: { ...state.catalogMedia, demoVideo: v } })} placeholder="s3://... or https://..." />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.demoVideoUrl")}</FieldLabel>
+                <TextInput value={state.catalogMedia?.demoVideo ?? ""} onChange={v => set({ catalogMedia: { ...state.catalogMedia, demoVideo: v } })} placeholder={t("catalog?.placeholders?.mediaUrl")} />
               </div>
               <div>
-                <FieldLabel optional>Architectural Diagram URL</FieldLabel>
-                <TextInput value={state.catalogMedia?.architecturalDiagram ?? ""} onChange={v => set({ catalogMedia: { ...state.catalogMedia, architecturalDiagram: v } })} placeholder="s3://... or https://..." />
+                <FieldLabel optional optionalLabel={optionalLabel}>{t("catalog?.fields?.architecturalDiagramUrl")}</FieldLabel>
+                <TextInput value={state.catalogMedia?.architecturalDiagram ?? ""} onChange={v => set({ catalogMedia: { ...state.catalogMedia, architecturalDiagram: v } })} placeholder={t("catalog?.placeholders?.mediaUrl")} />
               </div>
             </div>
           )}

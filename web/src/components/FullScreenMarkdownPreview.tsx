@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
@@ -15,12 +16,13 @@ import type {
   CollabStepAccessFromApi,
   VisualizationApiResponse,
 } from "../api/session-api";
-import { useTheme } from "../contexts/ThemeProvider";
 import {
   useCanEditVisualization,
-  useGetAllVisualizationsByStepId,
   type PublishedCodeSource,
 } from "../api/session-api";
+import { useTheme } from "../contexts/ThemeProvider";
+import { useStepVisualization } from "../hooks/useStepVisualization";
+import { normalizeVisualizationType } from "../visualization";
 import {
   useRightPanel,
   useStepProgress,
@@ -31,7 +33,10 @@ import {
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import AppTooltip from "./AppTooltip";
 import CollaborativeMonacoEditor from "./collaboration/CollaborativeMonacoEditor";
-import InviteTeamDropdown from "./InviteTeamDropdown";
+import {
+  CollaborateModal,
+  type CollaborateModalCollaborator,
+} from "./collaboration/CollaborateModal";
 import MermaidDiagram from "./markdown/MermaidDiagram";
 import "../styles/FullScreenMarkdownPreview.scss";
 import { getMarkdownFromVisualizationResponse } from "../utils/getMarkdownFromVisualizationResponse";
@@ -49,6 +54,7 @@ import type {
   StrategyFlowStep,
 } from "../utils/journeyFlowTypes";
 import { isUuid } from "../utils/journeyFlowTypes";
+import { resolveCollaboratorCollabId } from "../utils/collaboratorIdentity";
 
 interface Heading {
   id: string;
@@ -85,8 +91,6 @@ const IMAGE_FETCH_START_DELAY_MS = 80;
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
-
-const inFlightVisualizationFetchKeys = new Set<string>();
 
 function isCollabStepAccessible(status: string | null | undefined): boolean {
   if (typeof status !== "string" || status.trim().length === 0) {
@@ -182,12 +186,6 @@ function buildPublishedCodeLaunchRequest(
     phaseTitle: phaseTitle.trim() || "Phase",
     stepTitle: stepTitle.trim() || "Step",
   };
-}
-
-function normalizeVisualizationType(value: unknown): string {
-  return typeof value === "string"
-    ? value.trim().toLowerCase().replace(/_/g, "-")
-    : "";
 }
 
 function buildAppUrlLaunchRequest(
@@ -607,6 +605,8 @@ export interface FullScreenMarkdownPreviewProps {
   chatSessionId?: string;
   projectId?: string;
   onOpenPublishedCode?: (request: PublishedCodeLaunchRequest) => void;
+  onShareLink?: () => void;
+  contentTitle?: string;
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
@@ -614,7 +614,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   chatSessionId,
   projectId: _projectId,
   onOpenPublishedCode,
+  onShareLink,
+  contentTitle,
 }) => {
+  const { t } = useTranslation("status");
+  const { t: tJourney } = useTranslation("journey");
   const { mode } = useTheme();
   const { document: journeyDocument } = useStrategyFlowStore();
   const rawProgress = useStepProgress();
@@ -632,13 +636,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const currentStepId = sessionProgressMatch ? rawProgress.currentStepId : null;
   const { activeStepId } = useRightPanel();
 
-  // ── Invite dropdown state ────────────────────────────────────────────────
-  const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
+  // ── Collaborate modal state ────────────────────────────────────────────────
+  const [isCollaborateModalOpen, setIsCollaborateModalOpen] = useState(false);
   const [stepCollaborators, setStepCollaborators] = useState<
     StepCollaborator[]
   >([]);
-  const inviteButtonRef = useRef<HTMLButtonElement>(null);
-  const prevInviteDropdownOpenRef = useRef(false);
 
   const orderedJourneySteps = useMemo(
     () =>
@@ -663,6 +665,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     chatSessionId ? state.contentByChatId[chatSessionId] : undefined,
   );
   const isCollabChatSession = activeTabSnapshot?.chatType === "collab-chat";
+  const sessionJourneyId = activeTabSnapshot?.journeyId ?? null;
   const collabStepAccess = activeTabSnapshot?.collab;
   const allowedCollabStepIds = useMemo(() => {
     if (!isCollabChatSession) return null;
@@ -779,43 +782,17 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     setStepCollaborators([]);
   }, [selectedStepId]);
 
-  // ── Markdown fetch state ───────────────────────────────────────────────────
-  const [apiMarkdown, _setApiMarkdown] =
+  // ── Markdown display state (editor save may override fetched content) ─────
+  const [savedMarkdownOverride, setSavedMarkdownOverride] =
     useState<VisualizationApiResponse | null>(null);
-  /**
-   * Non-null when the step has a source-code visualization row alongside a
-   * markdown row (reverse-engineering mode). In that case apiMarkdown holds the
-   * markdown report and sourceCodeVisualization holds the repo metadata used to
-   * build the "Go to editor" launch request.
-   */
-  const [sourceCodeVisualization, setSourceCodeVisualization] =
-    useState<VisualizationApiResponse | null>(null);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [isFetching, setIsFetching] = useState(false);
-  const [noPreview, setNoPreview] = useState(false);
-  const lastFetchAttemptKeyRef = useRef<string | null>(null);
-  const inFlightMarkdownFetchKeyRef = useRef<string | null>(null);
+
+  const canEditVisualization = useCanEditVisualization();
+  const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
 
   // ── Heading / scroll-spy state ─────────────────────────────────────────────
   const [headings, setHeadings] = useState<Heading[]>([]);
   const [activeHeadingId, setActiveHeadingId] = useState<string>("");
   const contentRef = useRef<HTMLDivElement>(null);
-
-  const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
-  const canEditVisualization = useCanEditVisualization();
-  const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
-  const getMarkdownPreviewForStep = useTabContentStore(
-    (s) => s.getMarkdownPreviewForStep,
-  );
-  const setMarkdownPreviewForStep = useTabContentStore(
-    (s) => s.setMarkdownPreviewForStep,
-  );
-  const getNoMarkdownPreviewForStep = useTabContentStore(
-    (s) => s.getNoMarkdownPreviewForStep,
-  );
-  const setNoMarkdownPreviewForStep = useTabContentStore(
-    (s) => s.setNoMarkdownPreviewForStep,
-  );
 
   // ── Resolve UUID for the selected step (used for API call) ─────────────────
   const selectedStepUuid = useMemo(() => {
@@ -857,6 +834,49 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const canEditCacheKey = selectedStepUuid
     ? `${selectedStepUuid}:${projectSyncVersion}`
     : null;
+
+  const isVisualizationFetchEnabled =
+    Boolean(selectedStepUuid) &&
+    (selectedStepProgressTrigger === "completed" ||
+      selectedStepProgressTrigger === "error" ||
+      isCollabChatSession);
+
+  const {
+    resolved: resolvedVisualization,
+    isLoading: isVisualizationLoading,
+    error: visualizationError,
+    isEmpty: hasNoVisualization,
+    refetch: refetchVisualization,
+  } = useStepVisualization(selectedStepUuid, "journey", {
+    enabled: isVisualizationFetchEnabled,
+    journeyId: sessionJourneyId,
+  });
+
+  useEffect(() => {
+    setSavedMarkdownOverride(null);
+  }, [selectedStepId]);
+
+  const sourceCodeVisualization = resolvedVisualization?.sourceCode ?? null;
+
+  const apiMarkdown = useMemo(() => {
+    if (savedMarkdownOverride) {
+      return savedMarkdownOverride;
+    }
+    if (!resolvedVisualization) {
+      return null;
+    }
+    if (
+      resolvedVisualization.markdown &&
+      resolvedVisualization.sourceCode
+    ) {
+      return resolvedVisualization.markdown;
+    }
+    return resolvedVisualization.primary;
+  }, [resolvedVisualization, savedMarkdownOverride]);
+
+  const isFetching = isVisualizationLoading;
+  const fetchError = visualizationError;
+  const noPreview = hasNoVisualization;
 
   useEffect(() => {
     if (!canEditCacheKey) return;
@@ -1021,164 +1041,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   );
 
   useEffect(() => {
-    _setApiMarkdown(null);
-    setSourceCodeVisualization(null);
     setHeadings([]);
     setActiveHeadingId("");
-    setNoPreview(false);
-    setFetchError(null);
-    lastFetchAttemptKeyRef.current = null;
-    inFlightMarkdownFetchKeyRef.current = null;
   }, [selectedStepId]);
-
-  useEffect(() => {
-    if (!selectedStepUuid) return;
-
-    if (!chatSessionId) return;
-
-    const cachedMarkdown = getMarkdownPreviewForStep(
-      chatSessionId,
-      selectedStepUuid,
-    );
-    if (cachedMarkdown) {
-      _setApiMarkdown(cachedMarkdown);
-      setNoPreview(false);
-      setFetchError(null);
-      // For markdown-type cached results, a paired source-code visualization may
-      // also exist (reverse-engineering steps). Don't short-circuit — let the
-      // full fetch below run so sourceCodeVisualization is hydrated correctly.
-      if (cachedMarkdown.visualization_type !== "markdown") {
-        return;
-      }
-    }
-
-    const cachedNoPreview = getNoMarkdownPreviewForStep(
-      chatSessionId,
-      selectedStepUuid,
-    );
-    if (cachedNoPreview) {
-      setNoPreview(true);
-    }
-
-    const fetchAttemptKey = `${chatSessionId}:${selectedStepUuid}:${selectedStepProgressTrigger}`;
-
-    // Dedup: avoid duplicate calls for the same step at the same progress state.
-    if (
-      lastFetchAttemptKeyRef.current === fetchAttemptKey &&
-      (apiMarkdown || noPreview || fetchError)
-    ) {
-      return;
-    }
-    lastFetchAttemptKeyRef.current = fetchAttemptKey;
-
-    const fetchKey = fetchAttemptKey;
-    if (
-      inFlightMarkdownFetchKeyRef.current === fetchKey ||
-      inFlightVisualizationFetchKeys.has(fetchKey)
-    ) {
-      return;
-    }
-
-    const fetchData = async () => {
-      inFlightMarkdownFetchKeyRef.current = fetchKey;
-      inFlightVisualizationFetchKeys.add(fetchKey);
-      try {
-        setIsFetching(true);
-        setFetchError(null);
-        setNoPreview(false);
-
-        const allViz = await getAllVisualizationsByStepId(selectedStepUuid);
-        const vizList = allViz.visualizations ?? [];
-
-        const mdViz =
-          vizList.find((v) => v?.visualization_type === "markdown") ?? null;
-        const scViz =
-          vizList.find((v) => v?.visualization_type === "source-code") ?? null;
-        const otherViz =
-          vizList.find((v) => {
-            const t = v?.visualization_type
-              ?.trim()
-              .toLowerCase()
-              .replace(/_/g, "-");
-            return t === "app-url" || t === "html";
-          }) ?? null;
-
-        // Reverse engineering: both markdown report AND source-code repo metadata exist.
-        // Show the markdown report as main content; store source-code for "Go to editor".
-        if (mdViz && scViz) {
-          _setApiMarkdown(mdViz);
-          setSourceCodeVisualization(scViz);
-          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, mdViz);
-          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
-          const content = getMarkdownFromVisualizationResponse(mdViz);
-          if (!content || content.trim().length === 0) {
-            setNoPreview(true);
-            setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
-          }
-          return;
-        }
-
-        // Forward engineering (source-code only) or app-url: show existing banner behaviour.
-        const primaryViz = scViz ?? otherViz ?? mdViz;
-        if (primaryViz) {
-          _setApiMarkdown(primaryViz);
-          setSourceCodeVisualization(null);
-          setMarkdownPreviewForStep(
-            chatSessionId,
-            selectedStepUuid,
-            primaryViz,
-          );
-          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
-          const content = getMarkdownFromVisualizationResponse(primaryViz);
-          if (
-            primaryViz.visualization_type === "markdown" &&
-            (!content || content.trim().length === 0)
-          ) {
-            setNoPreview(true);
-            setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
-          }
-          return;
-        }
-
-        // Nothing found
-        setNoPreview(true);
-        setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
-      } catch (err) {
-        const message =
-          err instanceof Error ? err.message : "Unable to load preview";
-        if (
-          message.toLowerCase().includes("no markdown visualization") ||
-          message.toLowerCase().includes("visualizations not found") ||
-          message.toLowerCase().includes("not found for the given step_id")
-        ) {
-          setNoPreview(true);
-          setFetchError(null);
-          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
-        } else {
-          setFetchError(message);
-        }
-      } finally {
-        inFlightVisualizationFetchKeys.delete(fetchKey);
-        if (inFlightMarkdownFetchKeyRef.current === fetchKey) {
-          inFlightMarkdownFetchKeyRef.current = null;
-        }
-        setIsFetching(false);
-      }
-    };
-    void fetchData();
-  }, [
-    selectedStepUuid,
-    selectedStepProgressTrigger,
-    chatSessionId,
-    apiMarkdown,
-    noPreview,
-    fetchError,
-    getAllVisualizationsByStepId,
-    getMarkdownPreviewForStep,
-    setMarkdownPreviewForStep,
-    getNoMarkdownPreviewForStep,
-    setNoMarkdownPreviewForStep,
-  ]);
 
   const refreshStepCollaborators = useCallback(async () => {
     if (!selectedStepUuid || !canEditCacheKey) {
@@ -1244,20 +1109,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       cancelled = true;
     };
   }, [canEditVisualization, selectedStepUuid, canEditCacheKey]);
-
-  useEffect(() => {
-    const opened = isInviteDropdownOpen && !prevInviteDropdownOpenRef.current;
-    prevInviteDropdownOpenRef.current = isInviteDropdownOpen;
-    if (!opened || !selectedStepUuid || !canEditCacheKey) {
-      return;
-    }
-    void refreshStepCollaborators();
-  }, [
-    isInviteDropdownOpen,
-    selectedStepUuid,
-    canEditCacheKey,
-    refreshStepCollaborators,
-  ]);
 
   // ── Collect headings after content renders ─────────────────────────────────
   // Walk every heading level (h1–h6) so deep document outlines like
@@ -1382,9 +1233,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       }
 
       if (isEditMode && hasUnsavedEdits) {
-        window.alert(
-          "You have unsaved changes. Please Save or Discard the changes before proceeding.",
-        );
+        window.alert(tJourney("preview?.unsavedChanges"));
         return;
       }
 
@@ -1427,9 +1276,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       }
 
       if (isEditMode && hasUnsavedEdits && stepId !== selectedStepId) {
-        window.alert(
-          "You have unsaved changes. Please Save or Discard the changes before proceeding.",
-        );
+        window.alert(tJourney("preview?.unsavedChanges"));
         return;
       }
       if (!isStepSelectable(stepId)) {
@@ -1510,8 +1357,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
   const selectedStepLabel = useMemo(() => {
     const title = selectedStep?.title?.trim();
-    return title && title.length > 0 ? title : "this step";
-  }, [selectedStep]);
+    return title && title.length > 0 ? title : tJourney("preview?.thisStep");
+  }, [selectedStep, t]);
 
   const expandedVisiblePhaseCount = useMemo(
     () =>
@@ -1622,23 +1469,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     stepKeyByStepId,
   ]);
 
-  const workflowTitle = "Preview";
+  const workflowTitle = tJourney("preview?.title");
 
   const badgeLabel =
     selectedStepStatus === "completed"
-      ? "Completed"
+      ? tJourney("preview?.badge?.completed")
       : selectedStepStatus === "in_progress"
-        ? "In Progress"
+        ? tJourney("preview?.badge?.inProgress")
         : selectedStepStatus === "error"
-          ? "Error"
-          : "Not Started";
-
-  const isCanEditLoading =
-    Boolean(selectedStepUuid) && canEditSelectedStep === null;
+          ? tJourney("preview?.badge?.error")
+          : tJourney("preview?.badge?.notStarted");
 
   const shouldShowLoadingState =
     isFetching ||
-    isCanEditLoading ||
     (selectedStepStatus === "in_progress" && !apiMarkdown && !noPreview);
   const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
   // For reverse engineering, the "Go to editor" button lives in the action bar
@@ -1655,36 +1498,60 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const shouldUseCollaborativeRealtime =
     canEditSelectedStep === true && selectedStepEditMode === "collab";
   const shouldShowManageButton =
-    shouldShowEditButton && canManageSelectedStep === true;
+    (shouldShowEditButton && canManageSelectedStep === true) 
+
+  const collaborateModalCollaborators = useMemo<CollaborateModalCollaborator[]>(
+    () =>
+      stepCollaborators.map((collaborator) => {
+        const displayName =
+          (typeof collaborator.user_name === "string"
+            ? collaborator.user_name
+            : undefined) ??
+          (typeof collaborator.name === "string" ? collaborator.name : undefined);
+
+        return {
+          collab_id: resolveCollaboratorCollabId(collaborator),
+          user_id: collaborator.user_id,
+          user_name: displayName,
+          name: displayName,
+          email:
+            typeof collaborator.email === "string"
+              ? collaborator.email
+              : undefined,
+          collab_role:
+            typeof collaborator.collab_role === "string"
+              ? collaborator.collab_role
+              : undefined,
+          collab_status: collaborator.collab_status,
+        };
+      }),
+    [stepCollaborators],
+  );
   const finalSubmitOnSave =
     selectedStepEditMode === "non-collab" ||
     (selectedStepEditMode === "collab" && canManageSelectedStep === true);
 
   const handleEditorSaved = useCallback(
     (savedContent: string) => {
-      _setApiMarkdown((prev) => {
-        if (!prev) return prev;
+      setSavedMarkdownOverride((prev) => {
+        const base = prev ?? apiMarkdown;
+        if (!base) return prev;
 
-        const next = {
-          ...prev,
+        return {
+          ...base,
           data: {
-            ...(prev.data as Record<string, unknown>),
+            ...(base.data as Record<string, unknown>),
             visualization_output: savedContent,
             content: savedContent,
           },
         };
-
-        if (chatSessionId && selectedStepUuid) {
-          setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, next);
-        }
-
-        return next;
       });
 
       setHasUnsavedEdits(false);
       setIsEditMode(false);
+      void refetchVisualization();
     },
-    [chatSessionId, selectedStepUuid, setMarkdownPreviewForStep],
+    [apiMarkdown, refetchVisualization],
   );
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -1718,13 +1585,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         </div>
       </header>
 
-      {/* ── Invite team/collaborators dropdown ────────────────────────────────────────── */}
-      <InviteTeamDropdown
-        collaborators={stepCollaborators}
-        isOpen={isInviteDropdownOpen}
-        onClose={() => setIsInviteDropdownOpen(false)}
-        triggerRef={inviteButtonRef}
+      {/* ── Collaborate modal ───────────────────────────────────────────── */}
+      <CollaborateModal
+        isOpen={isCollaborateModalOpen}
+        onClose={() => setIsCollaborateModalOpen(false)}
         stepId={selectedStepUuid ?? undefined}
+        contentTitle={contentTitle?.trim() || workflowTitle}
+        collaborators={collaborateModalCollaborators}
+        onCopyLink={onShareLink}
         onInviteSent={() => {
           void refreshStepCollaborators();
         }}
@@ -1733,7 +1601,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
       {/* ── Body ────────────────────────────────────────────────────────── */}
       <div className="fmp-body">
         {/* ── Sidebar ─────────────────────────────────────────────────── */}
-        <aside className="fmp-sidebar" aria-label="Journey phases and steps">
+        <aside className="fmp-sidebar" aria-label={tJourney("preview?.aria?.phasesSteps")}>
           {phases.map((phase) => {
             const isExpanded = expandedPhaseIds.has(phase.id);
             const phaseSteps = stepsByPhaseId[phase.id] ?? [];
@@ -1899,8 +1767,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           })}
         </aside>
 
-        <section className="fmp-main-pane" aria-label="Step preview panel">
+        <section className="fmp-main-pane" aria-label={tJourney("preview?.aria?.stepPanel")}>
           {shouldShowEditButton ||
+          (isCollabChatSession && selectedStepUuid) ||
           (isReverseEngineering &&
             sourceCodeLaunchRequest &&
             onOpenPublishedCode) ? (
@@ -1913,45 +1782,42 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   type="button"
                   className="fmp-edit-toggle"
                   onClick={() => onOpenPublishedCode(sourceCodeLaunchRequest)}
-                  title="Open repository in code editor"
+                  title={tJourney("preview?.openEditorTitle")}
                 >
-                  Go to editor
+                  {tJourney("preview?.goToEditor")}
                 </button>
               ) : null}
 
-              {shouldShowEditButton && (
-                <>
-                  <button
-                    type="button"
-                    className="fmp-edit-toggle"
-                    onClick={() => setIsEditMode((v) => !v)}
-                    aria-pressed={isEditMode}
-                    title={
-                      canEditSelectedStep
-                        ? isEditMode
-                          ? "Switch to read-only preview"
-                          : shouldUseCollaborativeRealtime
-                            ? "Edit collaboratively"
-                            : "Edit"
-                        : "Edit is enabled only after the step is completed"
-                    }
-                    disabled={!canEditSelectedStep}
-                  >
-                    {isEditMode ? "View" : "Edit"}
-                  </button>
-                  {shouldShowManageButton ? (
-                    <button
-                      ref={inviteButtonRef}
-                      type="button"
-                      className="fmp-edit-toggle"
-                      onClick={() => setIsInviteDropdownOpen((v) => !v)}
-                      title="Manage collaborators"
-                    >
-                      Manage
-                    </button>
-                  ) : null}
-                </>
-              )}
+              {shouldShowEditButton ? (
+                <button
+                  type="button"
+                  className="fmp-edit-toggle"
+                  onClick={() => setIsEditMode((v) => !v)}
+                  aria-pressed={isEditMode}
+                  title={
+                    canEditSelectedStep
+                      ? isEditMode
+                        ? "Switch to read-only preview"
+                        : shouldUseCollaborativeRealtime
+                          ? "Edit collaboratively"
+                          : "Edit"
+                      : "Edit is enabled only after the step is completed"
+                  }
+                  disabled={!canEditSelectedStep}
+                >
+                  {isEditMode ? "View" : "Edit"}
+                </button>
+              ) : null}
+              {shouldShowManageButton ? (
+                <button
+                  type="button"
+                  className="fmp-edit-toggle"
+                  onClick={() => setIsCollaborateModalOpen(true)}
+                  title="Manage collaborators"
+                >
+                  Manage
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -1962,9 +1828,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 docId={selectedStepUuid}
                 initialContent={markdownContent}
                 journeyId={
-                  typeof apiMarkdown?.journey_id === "string"
+                  sessionJourneyId ??
+                  (typeof apiMarkdown?.journey_id === "string"
                     ? apiMarkdown.journey_id
-                    : undefined
+                    : undefined)
                 }
                 messageId={
                   typeof apiMarkdown?.message_id === "string"
@@ -1996,19 +1863,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   <span aria-hidden>
                     <WarningIcon />
                   </span>
-                  <span>Expand a phase to view execution output.</span>
+                  <span>{tJourney("preview?.expandPhase")}</span>
                 </div>
               </div>
             ) : shouldShowSourceCodeBanner && sourceCodeLaunchRequest ? (
               <div className="fmp-content-banner">
                 <div className="fmp-content-banner__body">
                   <p className="fmp-content-banner__text">
-                    Your code has been successfully generated and is ready for
-                    review.
+                    {tJourney("preview?.codeGenerated")}
                   </p>
                   <div className="fmp-content-banner__line">
                     <span className="fmp-content-banner__text">
-                      You can explore it in the code editor view.
+                      {tJourney("preview?.codeGeneratedHint")}
                     </span>
                     {onOpenPublishedCode ? (
                       <button
@@ -2018,7 +1884,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                           onOpenPublishedCode(sourceCodeLaunchRequest)
                         }
                       >
-                        Go to editor
+                        {tJourney("preview?.goToEditor")}
                       </button>
                     ) : null}
                   </div>
@@ -2028,10 +1894,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
               <div className="fmp-content-banner">
                 <div className="fmp-content-banner__body">
                   <p className="fmp-content-banner__text">
-                    Your application has been successfully deployed.
+                    {tJourney("preview?.applicationDeployed")}
                   </p>
                   <p className="fmp-content-banner__text">
-                    You can access your generated application here:{" "}
+                    {tJourney("preview?.applicationAccess")}{" "}
                     <a
                       href={appUrlLaunchRequest.appUrl}
                       target="_blank"
@@ -2048,15 +1914,14 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
             {isAllPhasesCollapsed ? null : shouldShowLoadingState ? (
               selectedStepStatus === "in_progress" ? (
                 <div className="fmp-state-error" aria-live="polite">
-                  <h4>Execution in progress</h4>
+                  <h4>{t("executing?.inProgressTitle")}</h4>
                   <p>
-                    Please wait while {selectedStepLabel} is being executed. The
-                    output will be displayed here shortly.
+                    {t("executing?.stepWait", { step: selectedStepLabel })}
                   </p>
                 </div>
               ) : (
                 <div className="fmp-loading" aria-live="polite">
-                  Loading content for {selectedStepLabel}, please wait...
+                  {t("loading?.stepContent", { step: selectedStepLabel })}
                 </div>
               )
             ) : shouldShowErrorState ? (
@@ -2068,17 +1933,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   ?.toLowerCase()
                   .includes("not found for the given step_id") ? (
                   <>
-                    <h4>Execution is not started</h4>
-                    <p>
-                      Please wait while this step is picked up for execution
-                    </p>
+                    <h4>{tJourney("preview?.executionNotStartedTitle")}</h4>
+                    <p>{t("executing?.stepPickup")}</p>
                   </>
                 ) : (
                   <>
-                    <h4>Failed to load content.</h4>
+                    <h4>{tJourney("preview?.failedToLoadContent")}</h4>
                     <p>{fetchError}</p>
                     <small>
-                      Please select another step or try again later.
+                      {tJourney("preview?.selectAnotherStep")}
                     </small>
                   </>
                 )}
@@ -2093,8 +1956,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   </span>
                   <span>
                     {selectedStepId
-                      ? "No preview found for this step"
-                      : "Select a step to view its preview"}
+                      ? tJourney("preview?.noStepPreview")
+                      : tJourney("preview?.selectStepToPreview")}
                   </span>
                 </div>
               </div>
@@ -2113,7 +1976,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                   <div className="mb-4">
                     <img
                       src={resolvedImageUrl}
-                      alt="Visualization Image"
+                      alt={tJourney("preview?.visualizationImageAlt")}
                       loading="eager"
                       onError={handleResolvedImageError}
                       style={{

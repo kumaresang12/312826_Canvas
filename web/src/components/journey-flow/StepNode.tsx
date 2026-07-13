@@ -1,5 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   MdAdd,
   MdCheck,
@@ -25,17 +26,6 @@ import {
 
 const JOURNEY_STEPS_ICON = img('journey-steps.svg');
 
-const STEP_MENU_OPTIONS = [
-  { key: 'open', label: 'Open' },
-  { key: 'move-to-phase', label: 'Move to Phase', hasChevron: true },
-  { key: 'map-agent', label: 'Map Agent' },
-  { key: 'execute', label: 'Execute' },
-  { key: 'copy', label: 'Copy' },
-  { key: 'duplicate', label: 'Duplicate' },
-  { key: 'deactivate', label: 'Deactivate' },
-  { key: 'delete', label: 'Delete' },
-] as const;
-
 /** Set to true to show the 3-dots menu when a step node is selected. */
 const SHOW_STEP_MENU = false;
 
@@ -49,7 +39,22 @@ const SHOW_ADD_STEP_BELOW = false;
 const BADGE_ICON_SIZE = 10;
 
 const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
+  const { t } = useTranslation('journey');
   const data = dataProp as StepNodeData;
+  const stepMenuOptions = useMemo(
+    () =>
+      [
+        { key: 'open', label: t('menu?.open') },
+        { key: 'move-to-phase', label: t('menu?.moveToPhase'), hasChevron: true },
+        { key: 'map-agent', label: t('menu?.mapAgent') },
+        { key: 'execute', label: t('menu?.execute') },
+        { key: 'copy', label: t('menu?.copy') },
+        { key: 'duplicate', label: t('context?.duplicate') },
+        { key: 'deactivate', label: t('menu?.deactivate') },
+        { key: 'delete', label: t('context?.delete') },
+      ] as const,
+    [t]
+  );
   const [hovered, setHovered] = useState(false);
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
@@ -161,18 +166,18 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {isCompleted && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
-              aria-label="Journey Executed"
+              aria-label={t('badges?.journeyExecuted')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">Journey Executed</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.journeyExecuted')}</span>
               <MdCheck size={BADGE_ICON_SIZE} />
             </div>
           )}
           {!isCompleted && !isCurrentStep && !isFailed && isDraftDefinition && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--draft"
-              aria-label="Draft Step"
+              aria-label={t('badges?.draftStep')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.draftStep')}</span>
               <img
                 src={draftIcon}
                 alt=""
@@ -185,9 +190,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {!isCompleted && !isCurrentStep && !isFailed && !isDraftDefinition && isDefinedDefinition && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--defined"
-              aria-label="Defined Step"
+              aria-label={t('badges?.definedStep')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.definedStep')}</span>
               <img
                 src={definedIcon}
                 alt=""
@@ -200,18 +205,18 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {!isCompleted && isCurrentStep && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--in-progress"
-              aria-label="Execution in progress"
+              aria-label={t('badges?.executionInProgressShort')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">Execution in progress</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.executionInProgressShort')}</span>
               <MdOutlineRefresh size={BADGE_ICON_SIZE} />
             </div>
           )}
           {!isCompleted && !isCurrentStep && isReady && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
-              aria-label="Ready for execution"
+              aria-label={t('badges?.readyForExecutionShort')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">Ready for execution</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.readyForExecutionShort')}</span>
               <img
                 src={readyForExecutionIcon}
                 alt=""
@@ -224,9 +229,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {!isCompleted && !isCurrentStep && isReview && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
-              aria-label="Agent Missing"
+              aria-label={t('badges?.agentMissing')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.agentMissing')}</span>
               <img
                 src={agentIcon}
                 alt=""
@@ -239,9 +244,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {!isCompleted && !isCurrentStep && isUnderReview && !isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--under-review"
-              aria-label="Under Review"
+              aria-label={t('badges?.underReview')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">Under Review</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.underReview')}</span>
               <img
                 src={reviewIcon}
                 alt=""
@@ -254,9 +259,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           {isFailed && (
             <div
               className="journey-flow-step-node__badge journey-flow-step-node__badge--failed"
-              aria-label="Cannot Be Executed"
+              aria-label={t('badges?.cannotBeExecuted')}
             >
-              <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
+              <span className="journey-flow-step-node__badge-tooltip">{t('badges?.cannotBeExecuted')}</span>
               <img
                 src={xCloseIcon}
                 alt=""
@@ -275,7 +280,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
                   e.stopPropagation();
                   setMenuOpen((open) => !open);
                 }}
-                aria-label="Step actions"
+                aria-label={t('aria?.stepActions')}
                 aria-expanded={menuOpen}
                 aria-haspopup="true"
               >
@@ -283,10 +288,10 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               </button>
               <span
                 className="journey-flow-step-node__move-icon"
-                title="Move"
+                title={t('aria?.move')}
                 onClick={(e) => e.stopPropagation()}
               >
-                <img src={img('move.svg')} alt="Move" width={16} height={16} />
+                <img src={img('move.svg')} alt={t('aria?.move')} width={16} height={16} />
               </span>
             </div>
           )}
@@ -302,7 +307,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
       </div>
       <div className="journey-flow-step-node__label-below-wrap">
         <div className="journey-flow-step-node__label-below">
-          {isFailed ? 'Cannot Be Executed' : displayLabel}
+          {isFailed ? t('badges?.cannotBeExecuted') : displayLabel}
         </div>
       </div>
       {menuOpen && SHOW_STEP_MENU && (
@@ -311,7 +316,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           role="menu"
           onClick={(e) => e.stopPropagation()}
         >
-          {STEP_MENU_OPTIONS.map((opt) => (
+          {stepMenuOptions.map((opt) => (
             <button
               key={opt.key}
               type="button"
@@ -337,7 +342,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               data.id
             );
           }}
-          aria-label="Add step below"
+          aria-label={t('actions?.addStepBelow')}
         >
           <MdAdd className="journey-flow-step-node__add-below-icon" aria-hidden />
         </button>

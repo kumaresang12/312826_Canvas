@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import JSZip from 'jszip';
 import { init } from 'pptx-preview';
 
@@ -144,6 +145,7 @@ const sanitizePptxForPreview = async (fileBuffer: ArrayBuffer): Promise<ArrayBuf
 };
 
 const PptxPreview: React.FC<PptxPreviewProps> = ({ src, title }) => {
+  const { t } = useTranslation('common');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string>('');
@@ -235,7 +237,7 @@ const PptxPreview: React.FC<PptxPreviewProps> = ({ src, title }) => {
       } catch (error) {
         if (!isCancelled) {
           setStatus('error');
-          setErrorMessage(error instanceof Error ? error.message : 'Unable to load presentation preview.');
+          setErrorMessage(error instanceof Error ? error.message : t('filePreview?.pptLoadError'));
         }
       }
     };
@@ -267,15 +269,15 @@ const PptxPreview: React.FC<PptxPreviewProps> = ({ src, title }) => {
     <div className="relative h-full min-h-[70vh] overflow-hidden bg-[#eef3f7]">
       {status === 'loading' ? (
         <div className="absolute inset-0 z-[1] flex items-center justify-center bg-[#eef3f7] text-[15px] text-[var(--color-text-secondary)]">
-          Loading presentation preview...
+          {t('filePreview?.pptLoading')}
         </div>
       ) : null}
 
       {status === 'error' ? (
         <div className="flex min-h-[70vh] items-center justify-center p-8 text-center text-[16px] leading-7 text-[var(--color-text-secondary)]">
           <div>
-            <p className="font-medium text-[var(--color-text-primary)]">Preview unavailable for this presentation.</p>
-            <p className="mt-2">{errorMessage || `Open ${title} from the download button instead.`}</p>
+            <p className="font-medium text-[var(--color-text-primary)]">{t('filePreview?.pptUnavailable')}</p>
+            <p className="mt-2">{errorMessage || t('filePreview?.pdfOpenFromDownload', { title })}</p>
           </div>
         </div>
       ) : null}

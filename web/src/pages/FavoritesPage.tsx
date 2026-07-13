@@ -1,5 +1,6 @@
 import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useGetFavorites, useUnfavorite, type UnfavoritePayload } from '../api/session-api';
 import { useOpenFavoriteNavigation } from '../hooks/useOpenFavoriteNavigation';
@@ -43,18 +44,7 @@ const GRID_GAP_PX = 20;
 const ESTIMATED_CARD_HEIGHT_PX = 320;
 const VIRTUAL_OVERSCAN_ROWS = 2;
 
-const SORT_OPTIONS: Record<FavoritesSortOption, string> = {
-  'most-recently-favorited': 'Most recently favorited',
-  'last-accessed': 'Last accessed',
-};
-
 const SORT_OPTION_ORDER: FavoritesSortOption[] = ['most-recently-favorited', 'last-accessed'];
-const MARKETPLACE_FILTER_OPTIONS: Record<MarketplaceFilterOption, string> = {
-  all: 'All',
-  agents: 'Agents',
-  tools: 'Tools',
-  mcps: 'MCPs',
-};
 const MARKETPLACE_FILTER_ORDER: MarketplaceFilterOption[] = ['all', 'agents', 'tools', 'mcps'];
 
 function parseDateValue(value?: string): number {
@@ -94,10 +84,9 @@ const ALL_TAB_ENTITY_ORDER: Record<FavoriteKind, number> = {
 };
 
 const TAB_LABELS = {
-  all: 'All',
-  project: 'Projects',
-  chat_session: 'Chat Sessions',
-  // marketplace: 'Marketplace',
+  all: 'all',
+  project: 'project',
+  chat_session: 'chatSession',
 } as const;
 
 function hasText(value?: string | null): value is string {
@@ -105,13 +94,14 @@ function hasText(value?: string | null): value is string {
 }
 
 function getMetadataBadges(
-  item: FavoriteItem
+  item: FavoriteItem,
+  tPages: (key: string) => string
 ): Array<{ label: string; value: string; style: React.CSSProperties }> {
   const badges: Array<{ label: string; value: string; style: React.CSSProperties }> = [];
 
   if (hasText(item.agent_name)) {
     badges.push({
-      label: 'Agent Name',
+      label: tPages('favorites?.metadata?.agentName'),
       value: item.agent_name.trim(),
       style: {
         backgroundColor: 'rgb(218, 241, 239)',
@@ -122,7 +112,7 @@ function getMetadataBadges(
 
   if (hasText(item.project_name)) {
     badges.push({
-      label: 'Project Name',
+      label: tPages('favorites?.metadata?.projectName'),
       value: item.project_name.trim(),
       style: {
         backgroundColor: 'rgb(250, 233, 209)',
@@ -133,7 +123,7 @@ function getMetadataBadges(
 
   if (hasText(item.client_name)) {
     badges.push({
-      label: 'Client Name',
+      label: tPages('favorites?.metadata?.clientName'),
       value: item.client_name.trim(),
       style: {
         backgroundColor: 'rgb(235, 224, 245)',
@@ -144,7 +134,7 @@ function getMetadataBadges(
 
   if (hasText(item.tool_name)) {
     badges.push({
-      label: 'Tool Name',
+      label: tPages('favorites?.metadata?.toolName'),
       value: item.tool_name.trim(),
       style: {
         backgroundColor: 'rgb(249 220 220)',
@@ -155,8 +145,8 @@ function getMetadataBadges(
 
   if (!hasText(item.project_id)) {
     badges.push({
-      label: 'Standalone',
-      value: 'Independent',
+      label: tPages('favorites?.metadata?.standalone'),
+      value: tPages('favorites?.metadata?.independent'),
       style: {
         backgroundColor: 'rgb(243, 245, 247)',
         color: 'rgb(117 120 122)',
@@ -168,6 +158,9 @@ function getMetadataBadges(
 }
 
 const FavoritesPage: React.FC = () => {
+  const { t } = useTranslation('status');
+  const { t: tEmpty } = useTranslation('emptyState');
+  const { t: tPages } = useTranslation('pages');
   const { openFavorite } = useOpenFavoriteNavigation();
   const [activeTab, setActiveTab] = useState<FavoritesTab>('all');
   const [query, setQuery] = useState('');
@@ -233,7 +226,10 @@ const FavoritesPage: React.FC = () => {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          const message = err instanceof Error ? err.message : 'Failed to load favorites';
+          const message =
+            err instanceof Error
+              ? err.message
+              : tPages('favorites?.messages?.failedToLoadFavorites');
           console.info('[FavoritesPage] Failed to fetch favorites:', message);
         }
       }).finally(() => {
@@ -272,7 +268,10 @@ const FavoritesPage: React.FC = () => {
         if (!cancelled) setFavorites(items as FavoriteItem[]);
       })
       .catch((error) => {
-        const message = error instanceof Error ? error.message : 'Failed to refresh favorites';
+        const message =
+          error instanceof Error
+            ? error.message
+            : tPages('favorites?.messages?.failedToRefreshFavorites');
         console.error('[FavoritesPage] Error refreshing favorites:', message);
       }).finally(() => {
         if (!cancelled) setLoading(false);
@@ -284,14 +283,14 @@ const FavoritesPage: React.FC = () => {
 
   const removeFavorite = async (item: FavoriteItem) => {
     const labelByEntityType: Record<FavoriteKind, string> = {
-      project: 'Project',
-      chat_session: 'Chat session',
-      agent: 'Agent',
-      tool: 'Tool',
-      marketplace: 'Marketplace',
+      project: tPages('favorites?.entityLabel?.project'),
+      chat_session: tPages('favorites?.entityLabel?.chatSession'),
+      agent: tPages('favorites?.entityLabel?.agent'),
+      tool: tPages('favorites?.entityLabel?.tool'),
+      marketplace: tPages('favorites?.entityLabel?.marketplace'),
     };
-    const label = labelByEntityType[item.entity_type] ?? 'Favorite item';
-    const displayTitle = item.title?.trim() || 'Untitled';
+    const label = labelByEntityType[item.entity_type] ?? tPages('favorites?.entityLabel?.default');
+    const displayTitle = item.title?.trim() || tPages('favorites?.messages?.untitled');
     const truncatedTitle =
       displayTitle.length > 28 ? `${displayTitle.slice(0, 28)}...` : displayTitle;
 
@@ -316,7 +315,7 @@ const FavoritesPage: React.FC = () => {
         setFavorites((prev) => prev.filter((i) => i.id !== item.id));
         setRemoveToast({
           title: `${label}: ${truncatedTitle}`,
-          message: 'Removed from favorites list',
+          message: tPages('favorites?.messages?.removedFromFavorites'),
           variant: 'info',
         });
         return;
@@ -332,7 +331,7 @@ const FavoritesPage: React.FC = () => {
       setFavorites((prev) => prev.filter((i) => i.id !== item.id));
       setRemoveToast({
         title: `${label}: ${truncatedTitle}`,
-        message: 'Removed from favorites list',
+        message: tPages('favorites?.messages?.removedFromFavorites'),
         variant: 'info',
       });
       if (payload?.entity_type === 'project' && payload.project_id) {
@@ -341,11 +340,14 @@ const FavoritesPage: React.FC = () => {
         useFavoritesStore.getState().toggle('chat_session', payload.chat_session_id, false);
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to remove favorite';
+      const message =
+        error instanceof Error
+          ? error.message
+          : tPages('favorites?.messages?.failedToRemoveFavorite');
       console.error('[FavoritesPage] Failed to unfavorite:', message);
       setRemoveToast({
         title: `${label}: ${truncatedTitle}`,
-        message: 'Failed to remove from favorites',
+        message: tPages('favorites?.messages?.failedToRemoveFavorites'),
         variant: 'error',
       });
     }
@@ -355,6 +357,16 @@ const FavoritesPage: React.FC = () => {
   const [isMarketplaceMenuOpen, setIsMarketplaceMenuOpen] = useState(false);
   const marketplaceMenuRef = useRef<HTMLDivElement>(null);
   const isMarketplaceTabActive = activeTab === 'marketplace';
+  const sortOptions: Record<FavoritesSortOption, string> = {
+    'most-recently-favorited': tPages('favorites?.sortOptions?.mostRecentlyFavorited'),
+    'last-accessed': tPages('favorites?.sortOptions?.lastAccessed'),
+  };
+  const marketplaceFilterOptions: Record<MarketplaceFilterOption, string> = {
+    all: tPages('favorites?.marketplaceFilterOptions?.all'),
+    agents: tPages('favorites?.marketplaceFilterOptions?.agents'),
+    tools: tPages('favorites?.marketplaceFilterOptions?.tools'),
+    mcps: tPages('favorites?.marketplaceFilterOptions?.mcps'),
+  };
 
   useEffect(() => {
     if (!isSortMenuOpen) {
@@ -597,7 +609,7 @@ const FavoritesPage: React.FC = () => {
         <button
           type="button"
           className="inline-flex items-center justify-center rounded-md p-1.5 text-accent-teal hover:bg-bg-muted transition-colors"
-          aria-label="Remove from favorites"
+          aria-label={tPages('favorites?.aria?.removeFromFavorites')}
           onClick={(event) => {
             event.stopPropagation();
             removeFavorite(item);
@@ -700,14 +712,14 @@ const FavoritesPage: React.FC = () => {
       </div>
 
       <h3 className="mb-2 text-[14px] font-normal leading-tight tracking-[-0.16px] text-text-primary">
-        {item.title?.trim() || 'Untitled'}
+        {item.title?.trim() || tPages('favorites?.messages?.untitledFallback')}
       </h3>
       <p className="mb-2 line-clamp-2 truncate text-[12px] leading-relaxed text-text-secondary">
-        {item.description?.trim() || 'No description available.'}
+        {item.description?.trim() || tPages('favorites?.messages?.noDescriptionAvailable')}
       </p>
       {item.favorite_created_at && (
         <p className="mb-4 text-[12px] text-text-tertiary">
-          Last access date:{' '}
+          {tPages('favorites?.messages?.lastAccessDate')}{' '}
           {new Date(item.favorite_created_at).toLocaleDateString('en-GB', {
             day: '2-digit',
             month: 'short',
@@ -718,7 +730,7 @@ const FavoritesPage: React.FC = () => {
 
       <div className="mt-auto flex items-center justify-between gap-3 sm:flex-row sm:gap-0">
         <div className="min-w-0 flex flex-wrap items-center gap-2">
-          {getMetadataBadges(item).map(({ label, value, style }) => (
+          {getMetadataBadges(item, tPages).map(({ label, value, style }) => (
             <span key={`${label}-${value}`} className="group relative inline-flex" tabIndex={0}>
               <span
                 className="inline-flex max-w-[131px] max-h-[24px] items-center rounded-md px-3 py-1 text-[11px] font-normal"
@@ -770,10 +782,10 @@ const FavoritesPage: React.FC = () => {
         <div className="flex items-start justify-between px-8 pt-5">
           <header>
             <h1 className="text-[28px] font-normal text-text-primary">
-              Favorites
+              {tPages('favorites?.title')}
             </h1>
             <p className="text-sm leading-5 text-text-secondary">
-              Your most-used items, all in one place
+              {tPages('favorites?.subtitle')}
             </p>
           </header>
         </div>
@@ -791,7 +803,7 @@ const FavoritesPage: React.FC = () => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search your favourited..."
+              placeholder={tPages('favorites?.searchPlaceholder')}
               className="w-full rounded-lg border border-border-default bg-bg-white py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
@@ -799,7 +811,7 @@ const FavoritesPage: React.FC = () => {
             <button
               type="button"
               className="h-[42px] w-[42px] inline-flex items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-              aria-label="Sort by"
+              aria-label={tPages('favorites?.aria?.sortBy')}
               aria-haspopup="menu"
               aria-expanded={isSortMenuOpen}
               onClick={() => setIsSortMenuOpen((prev) => !prev)}
@@ -825,10 +837,10 @@ const FavoritesPage: React.FC = () => {
               <div
                 className="absolute left-0 top-[calc(100%+8px)] z-20 min-w-[210px] rounded-lg border border-border-default bg-bg-white p-2 shadow-card"
                 role="menu"
-                aria-label="Sort options"
+                  aria-label={tPages('favorites?.aria?.sortOptions')}
               >
                 <p className="px-2 pb-2 pt-1 text-[14px] font-medium text-text-primary">
-                  Sort by
+                  {tPages('favorites?.sortBy')}
                 </p>
                 {SORT_OPTION_ORDER.map((option) => {
                   const isSelected = option === sortBy;
@@ -844,7 +856,7 @@ const FavoritesPage: React.FC = () => {
                       }}
                       className="flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-[12px] text-text-primary hover:bg-bg-muted"
                     >
-                      <span>{SORT_OPTIONS[option]}</span>
+                      <span>{sortOptions[option]}</span>
                       {isSelected && (
                         <svg
                           viewBox="0 0 24 24"
@@ -894,7 +906,7 @@ const FavoritesPage: React.FC = () => {
                     isActive ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'
                   }`}
                 >
-                  {TAB_LABELS[tab]}{' '}
+                  {tPages(`favorites?.tabs?.${TAB_LABELS[tab]}`)}{' '}
                   <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
                     <span
                       className={`text-center text-[12px] font-medium leading-4 ${isActive ? 'text-text-primary' : 'text-text-secondary'}`}
@@ -915,12 +927,12 @@ const FavoritesPage: React.FC = () => {
               <button
                 type="button"
                 className="h-[36px] min-w-[138px] inline-flex items-center justify-between gap-3 rounded-lg border border-border-default bg-bg-white px-4 text-[14px] leading-none text-text-primary hover:bg-bg-muted transition-colors"
-                aria-label="Marketplace type filter"
+                aria-label={tPages('favorites?.marketplaceFilterLabel')}
                 aria-haspopup="menu"
                 aria-expanded={isMarketplaceMenuOpen}
                 onClick={() => setIsMarketplaceMenuOpen((prev) => !prev)}
               >
-                <span>{MARKETPLACE_FILTER_OPTIONS[marketplaceFilter]}</span>
+                <span>{marketplaceFilterOptions[marketplaceFilter]}</span>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
                   <path
                     d="M7 10l5 5 5-5"
@@ -936,7 +948,7 @@ const FavoritesPage: React.FC = () => {
                 <div
                   className="absolute right-0 top-[100%] z-20 min-w-[150px] rounded-lg border border-border-default bg-bg-white p-1.5 shadow-card"
                   role="menu"
-                  aria-label="Marketplace filter options"
+                  aria-label={tPages('favorites?.aria?.marketplaceFilterOptions')}
                 >
                   {MARKETPLACE_FILTER_ORDER.map((option) => {
                     const isSelected = option === marketplaceFilter;
@@ -953,7 +965,7 @@ const FavoritesPage: React.FC = () => {
                         }}
                         className={`flex w-full items-center justify-between rounded-md px-2 py-2 text-left text-[12px] leading-none text-text-primary hover:bg-bg-muted ${isSelected ? 'bg-bg-muted' : ''}`}
                       >
-                        <span>{MARKETPLACE_FILTER_OPTIONS[option]}</span>
+                        <span>{marketplaceFilterOptions[option]}</span>
                         {isSelected && (
                           <svg
                             viewBox="0 0 24 24"
@@ -997,10 +1009,10 @@ const FavoritesPage: React.FC = () => {
               className="flex min-h-full flex-col items-center justify-center py-16"
               role="status"
               aria-busy="true"
-              aria-label="Loading Favorites"
+              aria-label={t('loading?.favoritesAria')}
             >
               <EllipseLoader />
-              <p className="mt-4 text-[13px] text-text-secondary">Loading Favorites...</p>
+              <p className="mt-4 text-[13px] text-text-secondary">{t('loading?.favorites')}</p>
             </div>
           ) :
           visibleItems.length === 0 ? (
@@ -1019,9 +1031,9 @@ const FavoritesPage: React.FC = () => {
                   </svg>
                 </div>
                 <h3 className="mb-2 text-[15px] font-medium leading-tight text-text-primary">
-                  No favorites yet
+                  {tEmpty('favorites?.title')}
                 </h3>
-                <p className="text-[13px] text-text-secondary">Bookmark items to see them here</p>
+                <p className="text-[13px] text-text-secondary">{tEmpty('favorites?.subtitle')}</p>
               </div>
             </div>
           ) : (

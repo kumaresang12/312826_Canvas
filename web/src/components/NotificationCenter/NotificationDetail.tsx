@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { downloadNotificationArtifact } from '../../api/artifacts-api';
@@ -12,17 +13,17 @@ import { handleNotificationInviteResponse } from './inviteResponse';
 import { formatNotificationKeyDetailValue } from './notificationDetailDisplay';
 import { NotificationIcon } from './notificationIcons';
 
-function formatRelativeTime(createdAt: string | number): string {
+function formatRelativeTime(createdAt: string | number, t: (key: string, options?: Record<string, unknown>) => string): string {
   const d = typeof createdAt === 'number' ? new Date(createdAt) : new Date(createdAt);
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
   const diffMins = Math.floor(diffMs / 60000);
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
-  if (diffMins < 1) return 'Just now';
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffMins < 1) return t('time?.justNow');
+  if (diffMins < 60) return t('time?.minutesAgo', { count: diffMins });
+  if (diffHours < 24) return t('time?.hoursAgo', { count: diffHours });
+  if (diffDays < 7) return t('time?.daysAgo', { count: diffDays });
   return d.toLocaleDateString();
 }
 
@@ -35,6 +36,8 @@ interface NotificationDetailProps {
 }
 
 export function NotificationDetail({ notification }: NotificationDetailProps) {
+  const { t } = useTranslation('status');
+  const { t: tNotifications } = useTranslation('notifications');
   const closePanel = useNotificationStore((s) => s.closePanel);
   const markAsRead = useNotificationStore((s) => s.markAsRead);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
@@ -50,7 +53,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
   if (!notification) {
     return (
       <div className="flex flex-1 items-center justify-center p-8 text-[var(--color-text-tertiary)] text-notification-body">
-        Select a notification to view details
+        {tNotifications('detail?.selectToView')}
       </div>
     );
   }
@@ -103,7 +106,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
       if (notification.status === 'unread') markAsRead(notification.id);
       closePanel();
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           conversationTitle: projectName ?? notification.relatedObject?.name,
@@ -201,7 +204,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
         )}
         <div className="mt-4 flex min-w-0 items-center justify-between gap-3">
           <span className="flex min-w-0 items-center gap-1 text-notification-caption text-[var(--color-text-tertiary)]">
-            <span className="shrink-0">{formatRelativeTime(notification.createdAt)}</span>
+            <span className="shrink-0">{formatRelativeTime(notification.createdAt, tNotifications)}</span>
             {relatedLabel && (
               <>
                 <span className="shrink-0"> · </span>
@@ -219,7 +222,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               onClick={handleViewTask}
               className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline"
             >
-              View Task <span className="notification-view-task-arrow" aria-hidden>→</span>
+              {tNotifications('item?.viewTask')} <span className="notification-view-task-arrow" aria-hidden>→</span>
             </button>
           )}
           {hasExportAction && (
@@ -229,7 +232,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               disabled={isDownloading}
               className="notification-download-btn shrink-0 px-2 py-1 text-notification-caption font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
+              {isDownloading ? t('downloading') : t('download')}{' '}<span className="notification-download-arrow" aria-hidden>↓</span>
             </button>
           )}
           {hasCollabInviteAction && (
@@ -240,7 +243,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
                 disabled={isSubmittingInviteResponse}
                 className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubmittingInviteResponse ? 'Processing…' : 'Accept'}
+                {isSubmittingInviteResponse ? tNotifications('item?.processing') : tNotifications('item?.accept')}
               </button>
               <button
                 type="button"
@@ -248,7 +251,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
                 disabled={isSubmittingInviteResponse}
                 className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
+                {isSubmittingInviteResponse ? tNotifications('item?.processing') : tNotifications('item?.decline')}
               </button>
             </div>
           )}
@@ -258,7 +261,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
       {(hasKeyDetails || notification.taskContext) && (
         <div className="min-w-0 flex-1 px-6 py-5">
           <h4 className="mb-2 text-notification-body font-semibold text-[var(--color-text-primary)]">
-            Key details
+            {tNotifications('detail?.keyDetails')}
           </h4>
           <ul className="list-inside list-disc space-y-1 text-notification-body text-[var(--color-text-secondary)]">
             {hasKeyDetails
@@ -270,10 +273,10 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               : (
                   <>
                     {notification.taskContext?.stepName && (
-                      <li>Step: {notification.taskContext.stepName}</li>
+                      <li>{tNotifications('detail?.stepLabel')}: {notification.taskContext.stepName}</li>
                     )}
                     {notification.taskContext?.projectName && (
-                      <li>Project: {notification.taskContext.projectName}</li>
+                      <li>{tNotifications('detail?.projectLabel')}: {notification.taskContext.projectName}</li>
                     )}
                   </>
                 )}

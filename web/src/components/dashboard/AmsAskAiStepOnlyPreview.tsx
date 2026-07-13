@@ -6,18 +6,21 @@ import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import AmsTicketDetails from "../../mcp/components/AmsTicketDetails";
 import type { AmsTicketDetailsPayload } from "../../mcp/components/AmsTicketDetails";
 import CommitDiffViewer from "../../components/CommitDiffViewer";
+import { tryConvertJsonToMarkdown } from "../../utils/jsonToMarkdown";
 import { getMarkdownFromVisualizationResponse } from "../../utils/getMarkdownFromVisualizationResponse";
 import {
   type JourneyStepStatusFromApi,
-  useGetAllVisualizationsByStepId,
   type ServiceNowDashboardTicketItem,
   type VisualizationApiResponse,
 } from "../../api/session-api";
 import { useJourneyStatusSync } from "../../hooks/useJourneyStatusSync";
+import { useStepVisualization } from "../../hooks/useStepVisualization";
 import { backfillCompletedSteps } from "../../api/session-api";
+import { normalizeVisualizationType } from "../../visualization";
 
 type StepVisualStatus = "completed" | "in_progress" | "error" | "default";
 
@@ -64,16 +67,6 @@ const getVisualizationRequestIds = (step: AmsIncidentJourneyStep): string[] => {
   const secondary = step.stepId.trim();
   return Array.from(new Set([primary, secondary])).filter(
     (value) => value.length > 0 && UUID_REGEX.test(value),
-  );
-};
-
-const isVisualizationNotFoundMessage = (message: string): boolean => {
-  const normalized = message.toLowerCase();
-  return (
-    normalized.includes("visualizations not found") ||
-    normalized.includes("not found for the given step_id") ||
-    normalized.includes("no markdown visualization") ||
-    normalized.includes("http error 404")
   );
 };
 
@@ -190,11 +183,6 @@ const mergeStepStatusesForRealtimePersistence = (
   });
 };
 
-const normalizeVisualizationType = (value: unknown): string =>
-  typeof value === "string"
-    ? value.trim().toLowerCase().replace(/_/g, "-")
-    : "";
-
 const getVisualizationContent = getMarkdownFromVisualizationResponse;
 
 const getPullRequestInfoFromVisualization = (
@@ -304,43 +292,23 @@ export function AmsAskAiStepOnlyPreview({
   stepStatuses: initialStepStatuses,
   journeyId,
 }: AmsAskAiStepOnlyPreviewProps) {
+  const { t } = useTranslation("status");
+  const { t: tEmpty } = useTranslation("emptyState");
   const chatSessionId =
     typeof incident?.chat_id === "string" && incident.chat_id.trim()
       ? incident.chat_id.trim()
       : undefined;
   const [stepStatuses, setStepStatuses] = useState(initialStepStatuses);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
-  const [selectedVisualization, setSelectedVisualization] =
-    useState<VisualizationApiResponse | null>(null);
-  const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
   const [isPrDiffOpen, setIsPrDiffOpen] = useState(false);
   const [isPrDiffFullscreen, setIsPrDiffFullscreen] = useState(false);
-  const [visualizationError, setVisualizationError] = useState<string | null>(
-    null,
-  );
-  const [hasNoVisualization, setHasNoVisualization] = useState(false);
   const [journeyPrepMessage, setJourneyPrepMessage] = useState<string>("");
-  const getAllVisualizationsByStepId = useGetAllVisualizationsByStepId();
   const { checkAndUpdateStatus } = useJourneyStatusSync(chatSessionId);
-  const getAllVisualizationsByStepIdRef = useRef(getAllVisualizationsByStepId);
-  const selectedStepIdRef = useRef<string | null>(null);
   const prevStepStatusesRef = useRef<typeof initialStepStatuses>(undefined);
   const userHasManuallySelectedRef = useRef(false);
-  // Tracks whether the one-time mount status check has already run for the
-  // current chatSessionId so we never poll in a loop.
   const mountCheckDoneRef = useRef<string | null>(null);
   const checkAndUpdateStatusRef = useRef(checkAndUpdateStatus);
   const stepStatusesRef = useRef(stepStatuses);
-  const visualizationCacheRef = useRef<
-    Map<
-      string,
-      {
-        visualization: VisualizationApiResponse | null;
-        hasNoVisualization: boolean;
-      }
-    >
-  >(new Map());
-  const visualizationInFlightRef = useRef<Set<string>>(new Set());
 
   const orderedSteps = useMemo<AmsIncidentJourneyStep[]>(() => {
     const source = Array.isArray(stepStatuses) ? stepStatuses : [];
@@ -385,6 +353,28 @@ export function AmsAskAiStepOnlyPreview({
     );
   }, [orderedSteps, selectedStepId, defaultSelectableStep]);
 
+  const selectedVisualizationStepUuid = useMemo(() => {
+    if (!selectedStep) return null;
+    const requestIds = getVisualizationRequestIds(selectedStep);
+    return requestIds[0] ?? null;
+  }, [selectedStep]);
+
+  const isVisualizationFetchEnabled = Boolean(
+    selectedStep && isStepSelectable(selectedStep.status),
+  );
+
+  const {
+    resolved: resolvedVisualization,
+    isLoading: isVisualizationLoading,
+    error: visualizationError,
+    isEmpty: hasNoVisualization,
+  } = useStepVisualization(selectedVisualizationStepUuid, "ams", {
+    enabled: isVisualizationFetchEnabled,
+    journeyId,
+  });
+
+  const selectedVisualization = resolvedVisualization?.primary ?? null;
+
   useEffect(() => {
     checkAndUpdateStatusRef.current = checkAndUpdateStatus;
   }, [checkAndUpdateStatus]);
@@ -392,11 +382,6 @@ export function AmsAskAiStepOnlyPreview({
   useEffect(() => {
     stepStatusesRef.current = stepStatuses;
   }, [stepStatuses]);
-
-  useEffect(() => {
-    selectedStepIdRef.current =
-      selectedStep != null ? getStepSelectionKey(selectedStep) : null;
-  }, [selectedStep]);
 
   // Sync selectedStepId when the steps list changes
   useEffect(() => {
@@ -407,189 +392,7 @@ export function AmsAskAiStepOnlyPreview({
     }
   }, [selectedStep, selectedStepId]);
 
-  // Fetch visualization only for selectable (completed/error) steps
-  useEffect(() => {
-    const selectedId =
-      selectedStep != null ? getStepSelectionKey(selectedStep) : null;
-    const selectedStatus = selectedStep?.status ?? "";
-    const canFetch = Boolean(selectedId && isStepSelectable(selectedStatus));
-
-    if (!canFetch || !selectedId) {
-      setSelectedVisualization(null);
-      setHasNoVisualization(false);
-      setVisualizationError(null);
-      setIsVisualizationLoading(false);
-      return;
-    }
-
-    const cacheKey = selectedId;
-    const requestIds =
-      selectedStep != null ? getVisualizationRequestIds(selectedStep) : [];
-    if (requestIds.length === 0) {
-      setSelectedVisualization(null);
-      setHasNoVisualization(true);
-      setVisualizationError(null);
-      setIsVisualizationLoading(false);
-      return;
-    }
-
-    const cached = visualizationCacheRef.current.get(cacheKey);
-    if (cached) {
-      setSelectedVisualization(cached.visualization);
-      setHasNoVisualization(cached.hasNoVisualization);
-      setVisualizationError(null);
-      setIsVisualizationLoading(false);
-      return;
-    }
-
-    if (visualizationInFlightRef.current.has(cacheKey)) {
-      setIsVisualizationLoading(true);
-      return;
-    }
-
-    let cancelled = false;
-    visualizationInFlightRef.current.add(cacheKey);
-
-    const loadVisualization = async () => {
-      try {
-        setIsVisualizationLoading(true);
-        setVisualizationError(null);
-        setHasNoVisualization(false);
-        setSelectedVisualization(null);
-
-        let resolved: VisualizationApiResponse | null = null;
-        let lastFetchError: Error | null = null;
-
-        for (const requestId of requestIds) {
-          try {
-            const response =
-              await getAllVisualizationsByStepIdRef.current(requestId);
-            if (cancelled && selectedStepIdRef.current !== cacheKey) {
-              return;
-            }
-
-            const vizList = response.visualizations ?? [];
-
-            const mcpUiViz =
-              vizList.find(
-                (v) =>
-                  normalizeVisualizationType(v.visualization_type) ===
-                  "amsticketdetails",
-              ) ?? null;
-            const mdViz =
-              vizList.find(
-                (v) =>
-                  normalizeVisualizationType(v.visualization_type) ===
-                  "markdown",
-              ) ?? null;
-            const scViz =
-              vizList.find(
-                (v) =>
-                  normalizeVisualizationType(v.visualization_type) ===
-                  "source-code",
-              ) ?? null;
-            const otherViz =
-              vizList.find((v) => {
-                const t = normalizeVisualizationType(v.visualization_type);
-                return t === "app-url" || t === "html";
-              }) ?? null;
-
-            const fallbackViz = vizList.length > 0 ? vizList[0] : null;
-            const candidate =
-              mcpUiViz ?? mdViz ?? scViz ?? otherViz ?? fallbackViz;
-            if (!candidate) {
-              continue;
-            }
-
-            const isMcpUi =
-              normalizeVisualizationType(candidate.visualization_type) ===
-              "amsticketdetails";
-            const content = isMcpUi
-              ? "__mcp-ui__"
-              : getVisualizationContent(candidate);
-            if (!content || content.trim().length === 0) {
-              continue;
-            }
-
-            resolved = candidate;
-            break;
-          } catch (error) {
-            if (cancelled && selectedStepIdRef.current !== cacheKey) {
-              return;
-            }
-            const message =
-              error instanceof Error
-                ? error.message
-                : "Failed to load visualization";
-            if (isVisualizationNotFoundMessage(message)) {
-              continue;
-            }
-            lastFetchError =
-              error instanceof Error
-                ? error
-                : new Error("Failed to load visualization");
-            break;
-          }
-        }
-
-        if (!resolved) {
-          if (lastFetchError) {
-            throw lastFetchError;
-          }
-          visualizationCacheRef.current.set(cacheKey, {
-            visualization: null,
-            hasNoVisualization: true,
-          });
-          setHasNoVisualization(true);
-          return;
-        }
-
-        visualizationCacheRef.current.set(cacheKey, {
-          visualization: resolved,
-          hasNoVisualization: false,
-        });
-        setSelectedVisualization(resolved);
-      } catch (error) {
-        if (cancelled && selectedStepIdRef.current !== cacheKey) {
-          return;
-        }
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to load visualization";
-        if (isVisualizationNotFoundMessage(message)) {
-          visualizationCacheRef.current.set(cacheKey, {
-            visualization: null,
-            hasNoVisualization: true,
-          });
-          setHasNoVisualization(true);
-          setVisualizationError(null);
-        } else {
-          setVisualizationError(message);
-        }
-      } finally {
-        visualizationInFlightRef.current.delete(cacheKey);
-        if (!cancelled || selectedStepIdRef.current === cacheKey) {
-          setIsVisualizationLoading(false);
-        }
-      }
-    };
-
-    void loadVisualization();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedStep?.id, selectedStep?.stepId, selectedStep?.status]);
-
-  useEffect(() => {
-    getAllVisualizationsByStepIdRef.current = getAllVisualizationsByStepId;
-  }, [getAllVisualizationsByStepId]);
-
-  // Auto-select and fetch viz when a step transitions to completed (or
-  // errored) in real-time. We deliberately do NOT auto-jump to in_progress
-  // steps — the sidebar already highlights the running step, and we want the
-  // main pane to keep showing the most recently completed step's content
-  // (rather than a "Step in progress" placeholder) while the next step runs.
+  // Auto-select when a step transitions to completed (or errored) in real-time.
   useEffect(() => {
     const prev = prevStepStatusesRef.current;
     prevStepStatusesRef.current = stepStatuses ?? undefined;
@@ -616,8 +419,6 @@ export function AmsAskAiStepOnlyPreview({
         );
         const stepId = String(target.step_uuid ?? target.step_id ?? "").trim();
         if (stepId) {
-          // Evict the cache so we always fetch a fresh visualization.
-          visualizationCacheRef.current.delete(stepId);
           setSelectedStepId(stepId);
         }
       }
@@ -787,22 +588,6 @@ export function AmsAskAiStepOnlyPreview({
           // ignore errors
         }
       }
-      const idx = orderedSteps.findIndex(
-        (s) => getStepSelectionKey(s) === selectionKey,
-      );
-      if (idx >= 0) {
-        const stepsToCheck = orderedSteps.slice(0, idx + 1);
-        for (const s of stepsToCheck) {
-          const sNorm = toPreviewStepStatus(s.status);
-          if (sNorm === "completed" || sNorm === "error") {
-            try {
-              await getAllVisualizationsByStepId(s.id);
-            } catch (_e) {
-              // ignore errors
-            }
-          }
-        }
-      }
     }
   };
 
@@ -838,7 +623,7 @@ export function AmsAskAiStepOnlyPreview({
             className="text-sm font-normal text-center"
             style={{ color: "#74777A", letterSpacing: "0.01em" }}
           >
-            {journeyPrepMessage || "Preparing journey..."}
+            {journeyPrepMessage || t("preparing?.journey")}
           </span>
         </div>
       </div>
@@ -998,10 +783,10 @@ export function AmsAskAiStepOnlyPreview({
               />
             </svg>
             <h3 className="mb-2 text-lg font-semibold text-text-secondary">
-              No visualization available
+              {tEmpty('visualization?.title')}
             </h3>
             <p className="text-center text-sm text-text-secondary">
-              This step does not have a visualization yet.
+              {tEmpty('visualization?.subtitle')}
             </p>
           </div>
         ) : selectedVisualization &&

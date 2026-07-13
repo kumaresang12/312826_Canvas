@@ -95,54 +95,95 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
     except (ValueError, TypeError):
         return
 
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=_STALE_BUILD_MINUTES)
+    deployment = rc.get("deployment", "lambda")
+    stale_minutes = 20 if deployment == "ecs" else _STALE_BUILD_MINUTES
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=stale_minutes)
     if updated_at >= cutoff:
         return
 
     agent_id = agent["agent_id"]
-    function_name = f"canvas-agent-{agent_id[:8]}"
     new_status = "FAILED"
     deploy_url = None
     build_error = "Build process was interrupted — please retry."
 
-    # Check Lambda — if the function is Active the deploy completed successfully.
-    try:
-        from app.services.lambda_agent_service import _get_lambda_client
-        lambda_client = _get_lambda_client()
-        config = lambda_client.get_function(FunctionName=function_name)["Configuration"]
+    if deployment == "ecs":
+        # Probe the deterministic ECS URL — if the container is up, recover as PREPARED.
+        from app.core.config import settings as _cfg
+        protocol = rc.get("protocol") or agent.get("protocol") or "http"
+        application = f"{protocol}-{agent_id[:8]}"
+        tenant_id = agent.get("tenant_id") or ""
+        ecs_user = (tenant_id or "default").lower().replace(" ", "-")
 
-        if config.get("State") == "Active":
-            # Retrieve the function URL.
+        if _cfg.ecs_base_domain:
+            expected_url = f"https://{_cfg.ecs_base_domain}/{ecs_user}/{application}"
             try:
-                url_resp = lambda_client.get_function_url_config(FunctionName=function_name)
-                deploy_url = url_resp.get("FunctionUrl")
-            except ClientError:
-                pass
-
-            if deploy_url:
-                new_status = "PREPARED"
-                build_error = None
-                logger.info(
-                    "Stale build recovered: agent %s Lambda is Active → PREPARED (url: %s)",
-                    agent_id, deploy_url,
-                )
-            else:
+                import httpx as _httpx
+                resp = _httpx.get(f"{expected_url}/health", timeout=2.0, follow_redirects=True)
+                if resp.status_code == 200:
+                    new_status = "PREPARED"
+                    deploy_url = expected_url
+                    build_error = None
+                    logger.info(
+                        "Stale ECS build recovered: agent %s health probe passed → PREPARED (url: %s)",
+                        agent_id, expected_url,
+                    )
+                else:
+                    logger.warning(
+                        "Stale ECS build: agent %s health probe returned %s → FAILED",
+                        agent_id, resp.status_code,
+                    )
+            except Exception as probe_exc:
                 logger.warning(
-                    "Stale build: agent %s Lambda is Active but no function URL found → FAILED",
-                    agent_id,
+                    "Stale ECS build: health probe failed for %s (%s) → FAILED", agent_id, probe_exc,
                 )
         else:
             logger.warning(
-                "Stale build: agent %s Lambda state=%s → FAILED",
-                agent_id, config.get("State"),
+                "Stale ECS build: ECS_BASE_DOMAIN not configured — marking agent %s FAILED", agent_id,
             )
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
-            logger.warning("Stale build: agent %s Lambda not found → FAILED", agent_id)
-        else:
-            logger.warning("Stale build: Lambda check failed for %s (%s) → FAILED", agent_id, exc)
-    except Exception as exc:
-        logger.warning("Stale build: Lambda check error for %s (%s) → FAILED", agent_id, exc)
+        # Fall through to the shared DB update block below (same as Lambda path).
+        # When deploy_url is set it restores runtime_config and marks PREPARED.
+
+    else:
+        function_name = f"canvas-agent-{agent_id[:8]}"
+
+        # Check Lambda — if the function is Active the deploy completed successfully.
+        try:
+            from app.services.lambda_agent_service import _get_lambda_client
+            lambda_client = _get_lambda_client()
+            config = lambda_client.get_function(FunctionName=function_name)["Configuration"]
+
+            if config.get("State") == "Active":
+                # Retrieve the function URL.
+                try:
+                    url_resp = lambda_client.get_function_url_config(FunctionName=function_name)
+                    deploy_url = url_resp.get("FunctionUrl")
+                except ClientError:
+                    pass
+
+                if deploy_url:
+                    new_status = "PREPARED"
+                    build_error = None
+                    logger.info(
+                        "Stale build recovered: agent %s Lambda is Active → PREPARED (url: %s)",
+                        agent_id, deploy_url,
+                    )
+                else:
+                    logger.warning(
+                        "Stale build: agent %s Lambda is Active but no function URL found → FAILED",
+                        agent_id,
+                    )
+            else:
+                logger.warning(
+                    "Stale build: agent %s Lambda state=%s → FAILED",
+                    agent_id, config.get("State"),
+                )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+                logger.warning("Stale build: agent %s Lambda not found → FAILED", agent_id)
+            else:
+                logger.warning("Stale build: Lambda check failed for %s (%s) → FAILED", agent_id, exc)
+        except Exception as exc:
+            logger.warning("Stale build: Lambda check error for %s (%s) → FAILED", agent_id, exc)
 
     try:
         with Session(engine) as session:
@@ -164,7 +205,7 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
                         }
                     else:
                         existing_rc["http_config"] = {
-                            "url": f"{deploy_url}execute",
+                            "url": f"{deploy_url.rstrip('/')}/execute",
                             "http_method": "POST",
                             "auth": {"type": "none"},
                             "headers": {},

@@ -1,0 +1,87 @@
+{
+  "nav": {
+    "newChat": "Nouvelle discussion",
+    "dashboard": "Tableau de bord",
+    "worklist": "Liste de travail",
+    "marketplace": "Marketplace",
+    "projects": "Projets",
+    "agents": "Agents",
+    "favorites": "Favoris"
+  },
+  "sections": {
+    "projects": "Projets",
+    "recentChats": "Discussions récentes",
+    "serviceNowChats": "Discussions ServiceNow",
+    "collabChats": "Discussions collaboratives",
+    "archive": "Archives"
+  },
+  "actions": {
+    "createProject": "Créer un projet",
+    "openingPanel": "Ouverture du panneau...",
+    "startNewChat": "Démarrer une discussion",
+    "expand": "Développer",
+    "collapse": "Réduire",
+    "createNewChat": "Créer une discussion",
+    "creating": "Création...",
+    "addToFavorites": "Ajouter aux favoris",
+    "adding": "Ajout...",
+    "rename": "Renommer",
+    "share": "Partager",
+    "archive": "Archiver",
+    "delete": "Supprimer",
+    "restore": "Restaurer",
+    "restoring": "Restauration..."
+  },
+  "status": {
+    "loading": "Chargement...",
+    "loadingArchived": "Chargement des éléments archivés...",
+    "noRecentChats": "Aucune discussion récente",
+    "noServiceNowChats": "Aucune discussion ServiceNow",
+    "noCollabChats": "Aucune discussion collaborative",
+    "noArchivedItems": "Aucun élément archivé",
+    "untitled": "Sans titre"
+  },
+  "errors": {
+    "failedLoadArchived": "Échec du chargement des projets archivés",
+    "failedLoadRecentChats": "Échec du chargement des discussions récentes",
+    "generic": "Une erreur s'est produite. Veuillez réessayer."
+  },
+  "toast": {
+    "projectArchived": "Le projet {{name}} a été déplacé vers les archives.",
+    "couldntArchiveProject": "Impossible d'archiver le projet",
+    "chatDeletedTitle": "Discussion supprimée",
+    "chatDeletedMessage": "La discussion sélectionnée a été supprimée.",
+    "couldntDeleteChat": "Impossible de supprimer la discussion",
+    "projectRenamed": "Projet renommé avec succès",
+    "couldntRenameProject": "Impossible de renommer le projet",
+    "chatRenamed": "Discussion renommée avec succès",
+    "couldntRenameChat": "Impossible de renommer la discussion",
+    "projectRestored": "Le projet {{name}} a été restauré avec succès.",
+    "couldntRestoreProject": "Impossible de restaurer le projet",
+    "couldntAddChatToFavorites": "Impossible d'ajouter la discussion aux favoris",
+    "couldntAddProjectToFavorites": "Impossible d'ajouter le projet aux favoris",
+    "chatAddedToFavorites": "Discussion : {{name}} ajoutée aux favoris.",
+    "projectAddedToFavorites": "Projet : {{name}} ajouté aux favoris."
+  },
+  "aria": {
+    "expandSidebar": "Développer la barre latérale",
+    "collapseSidebar": "Réduire la barre latérale",
+    "toggleRecentProjects": "Afficher ou masquer les projets récents",
+    "toggleRecentChats": "Afficher ou masquer les discussions récentes",
+    "toggleServiceNowChats": "Afficher ou masquer les discussions ServiceNow",
+    "toggleCollabChats": "Afficher ou masquer les discussions collaboratives",
+    "toggleArchive": "Afficher ou masquer les archives",
+    "projectName": "Nom du projet",
+    "chatName": "Nom de la discussion",
+    "collapseProjectChats": "Réduire les discussions du projet",
+    "expandProjectChats": "Développer les discussions du projet",
+    "projectOptions": "Options du projet",
+    "moreOptions": "Plus d'options",
+    "archivedProjectOptions": "Options du projet archivé",
+    "userProfile": "Profil utilisateur",
+    "userAvatar": "Avatar utilisateur"
+  },
+  "profile": {
+    "fallbackDisplayName": "Utilisateur"
+  }
+}

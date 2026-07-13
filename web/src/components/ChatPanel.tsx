@@ -11,6 +11,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { BsCheck } from "react-icons/bs";
 import { LuChevronRight } from "react-icons/lu";
 
@@ -85,7 +86,10 @@ import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
 
-function formatVersionDate(dateStr: string): string {
+function formatVersionDate(
+  dateStr: string,
+  tChat: (key: string, options?: Record<string, unknown>) => string,
+): string {
   // Parse date string as UTC - if no timezone indicator, treat as UTC
   // by appending Z to ensure consistent interpretation across browsers
   let d = new Date(dateStr);
@@ -104,18 +108,18 @@ function formatVersionDate(dateStr: string): string {
   }
 
   if (isNaN(d.getTime())) {
-    return "Invalid date";
+    return tChat("invalidDate");
   }
 
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
   const diffDays = Math.floor(diffHours / 24);
-  if (diffHours < 1) return "Just now";
+  if (diffHours < 1) return tChat("justNow");
   if (diffHours < 24)
-    return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays} days ago`;
+    return tChat("hoursAgo", { count: diffHours });
+  if (diffDays === 1) return tChat("yesterday");
+  if (diffDays < 7) return tChat("daysAgo", { count: diffDays });
 
   // For older dates, show localized date and time in user's local timezone
   const localDate = d.toLocaleDateString(undefined, {
@@ -128,16 +132,8 @@ function formatVersionDate(dateStr: string): string {
     minute: "2-digit",
     hour12: true,
   });
-  return `${localDate} at ${localTime}`;
+  return tChat("atTime", { date: localDate, time: localTime });
 }
-
-const AGENT_OPTIONS: DropdownOption[] = [
-  { id: "Agent", label: "Agent", value: "Agent" },
-  { id: "Plan", label: "Plan", value: "Plan", disabled: true },
-  { id: "Ask", label: "Ask", value: "Ask" },
-];
-
-
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -149,11 +145,6 @@ function normalizeMessageText(value: string): string {
   return value.trim().replace(/\s+/g, " ");
 }
 
-const COLLAB_CHAT_LOCK_REASON =
-  "This chat is collaboration-only. Sending messages is disabled for collab-chat sessions.";
-const COLLAB_CHAT_LOCK_PLACEHOLDER =
-  "Messaging is disabled for collaboration chat";
-
 function resolveDocExportTool(toolName?: string): "ppt" | "word" | null {
   if (!toolName) return null;
   const lower = toolName.toLowerCase();
@@ -162,12 +153,15 @@ function resolveDocExportTool(toolName?: string): "ppt" | "word" | null {
   return null;
 }
 
-function getDocExportThinkingText(toolName?: string): string {
+function getDocExportThinkingText(
+  toolName: string | undefined,
+  tChat: (key: string) => string,
+): string {
   const exportTool = resolveDocExportTool(toolName);
   if (exportTool === "word") {
-    return "Your Document is getting ready. Once it's done, we'll notify you.";
+    return tChat("docPreparing");
   }
-  return "Your PPT is getting ready. Once it's done, we'll notify you.";
+  return tChat("pptPreparing");
 }
 
 function getFileTypeLabel(ext: string): string {
@@ -259,6 +253,8 @@ const ArtifactCard: React.FC<{
   chatSessionId,
   projectId,
 }) => {
+  const { t: tStatus } = useTranslation("status");
+  const { t: tChat } = useTranslation("chat");
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
   const [openingViewer, setOpeningViewer] = useState(false);
@@ -364,7 +360,7 @@ const ArtifactCard: React.FC<{
               }}
               disabled={openingViewer}
             >
-              {openingViewer ? "Opening..." : "View file"}
+              {openingViewer ? tChat("opening") : tChat("viewFile")}
             </button>
           )}
         </div>
@@ -382,7 +378,7 @@ const ArtifactCard: React.FC<{
               <div
                 className="pptCard__download-spinner"
                 role="status"
-                aria-label="Downloading"
+                aria-label={tStatus("aria?.downloading")}
               />
             </div>
           ) : (
@@ -411,6 +407,7 @@ const FileBubbleWithDownload: React.FC<{
   chatSessionId?: string;
   projectId?: string;
 }> = ({ file: f, chatSessionId, projectId }) => {
+  const { t: tChat } = useTranslation("chat");
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
   const [openingViewer, setOpeningViewer] = useState(false);
@@ -529,7 +526,7 @@ const FileBubbleWithDownload: React.FC<{
       <div className="fileBubble__meta">
         <span className="fileBubble__name">{f.fileName}</span>
         {f.uploading ? (
-          <span className="fileBubble__status">Capturing...</span>
+          <span className="fileBubble__status">{tChat("capturing")}</span>
         ) : (
           <span className="fileBubble__type">
             {getFileTypeLabel(f.fileName.split(".").pop() || "")}
@@ -545,7 +542,7 @@ const FileBubbleWithDownload: React.FC<{
             }}
             disabled={openingViewer}
           >
-            {openingViewer ? "Opening..." : "View file"}
+            {openingViewer ? tChat("opening") : tChat("viewFile")}
           </button>
         )}
       </div>
@@ -553,7 +550,7 @@ const FileBubbleWithDownload: React.FC<{
         <button
           type="button"
           className="fileBubble__download"
-          aria-label={`Download ${f.fileName}`}
+          aria-label={tChat("downloadAria", { fileName: f.fileName })}
           onClick={async (e) => {
             e.stopPropagation();
             if (f.downloadUrl) {
@@ -572,7 +569,7 @@ const FileBubbleWithDownload: React.FC<{
         <button
           type="button"
           className="fileBubble__download"
-          aria-label={`Download ${f.fileName}`}
+          aria-label={tChat("downloadAria", { fileName: f.fileName })}
           disabled={downloading}
           onClick={(e) => {
             e.stopPropagation();
@@ -678,6 +675,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isReadOnly = false,
   initialBoundaryMessageId,
 }) => {
+  const { t: tChat } = useTranslation("chat");
+  const { t: tTooltip } = useTranslation("tooltips");
+  const agentOptions: DropdownOption[] = useMemo(
+    () => [
+      { id: "Agent", label: tChat("agentOptions?.agent"), value: "Agent" },
+      { id: "Plan", label: tChat("agentOptions?.plan"), value: "Plan", disabled: true },
+      { id: "Ask", label: tChat("agentOptions?.ask"), value: "Ask" },
+    ],
+    [tChat],
+  );
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
   const {
@@ -757,10 +764,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } | null>(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
   const [isDocExportThinking, setIsDocExportThinking] = useState(false);
-  const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
+  const [thinkingLoaderText, setThinkingLoaderText] = useState(() =>
+    tChat("thinkingLoader"),
+  );
   const [isJourneyExecutionPaused, setIsJourneyExecutionPaused] = useState(false);
   // Stores the last active executing label so it can be restored on resume.
-  const lastExecutingLabelRef = useRef("Executing...");
+  const lastExecutingLabelRef = useRef(tChat("thinkingLoader"));
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
@@ -792,6 +801,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Agent");
+  // Prevent cross-tab bleed: only persist selected agent after this tab has
+  // resolved its own initial value from history/store.
+  const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -813,6 +825,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     (s) => s.setMetadataFormValues,
   );
   const setBoundaryMessageId = useTabContentStore((s) => s.setBoundaryMessageId);
+  const setBoundaryUiMessageId = useTabContentStore((s) => s.setBoundaryUiMessageId);
+  const getBoundaryUiMessageId = useTabContentStore((s) => s.getBoundaryUiMessageId);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -840,6 +854,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const nextAgent = initialAgent?.trim() || "Agent";
     if (!chatSessionId) {
       setSelectedAgent(nextAgent);
+      selectedAgentHydratedChatIdRef.current = null;
       return;
     }
     const persistedAgent = getTabSelectedAgent(chatSessionId)?.trim();
@@ -849,10 +864,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const resolvedAgent =
       initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
     setSelectedAgent(resolvedAgent);
+    selectedAgentHydratedChatIdRef.current = chatSessionId;
   }, [chatSessionId, initialAgent, getTabSelectedAgent]);
 
   useEffect(() => {
     if (!chatSessionId) {
+      return;
+    }
+    if (selectedAgentHydratedChatIdRef.current !== chatSessionId) {
       return;
     }
     setTabSelectedAgent(chatSessionId, selectedAgent);
@@ -991,7 +1010,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       setIsThinkingFromTools(true);
       setIsDocExportThinking(docExportTool != null);
       if (docExportTool) {
-        setThinkingLoaderText(getDocExportThinkingText(detail?.toolName));
+        setThinkingLoaderText(getDocExportThinkingText(detail?.toolName, tChat));
       }
     };
     const stop = (event: Event) => {
@@ -1019,7 +1038,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const formatThinkingLoaderLabel = useCallback(
     (eventStatus: unknown): string => {
       if (typeof eventStatus !== "string" || !eventStatus.trim()) {
-        return "Thinking...";
+        return tChat("thinkingLoader");
       }
       const t = eventStatus.trim();
       if (t.endsWith("...") || t.endsWith("…")) {
@@ -1134,7 +1153,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
           const res = await authFetch(url, { method: "POST" });
           if (!res.ok) {
-            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+            setPptErrorToast({
+              title: tChat("pptErrorTitle"),
+              message: tChat("pptErrorMessage"),
+            });
             return;
           }
           const data = (await res.json()) as {
@@ -1148,10 +1170,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           if (presignedUrl && onAppendPPTArtifact) {
             onAppendPPTArtifact(presignedUrl, key);
           } else {
-            setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+            setPptErrorToast({
+              title: tChat("pptErrorTitle"),
+              message: tChat("pptErrorMessage"),
+            });
           }
         } catch {
-          setPptErrorToast({ title: "Error", message: "Failed to generate PPT" });
+          setPptErrorToast({
+            title: tChat("pptErrorTitle"),
+            message: tChat("pptErrorMessage"),
+          });
         } finally {
           emitAssistantThinkingStop(chatSessionId, { toolName });
           autoPptInFlightRef.current = false;
@@ -1160,7 +1188,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
     window.addEventListener("llm-system-event", handler);
     return () => window.removeEventListener("llm-system-event", handler);
-  }, [chatSessionId, projectId, onAppendPPTArtifact]);
+  }, [chatSessionId, projectId, onAppendPPTArtifact, tChat]);
 
   const prevActiveStreamsRef = useRef<number>(0);
   useEffect(() => {
@@ -1169,22 +1197,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       activeStreamsProp > 0 &&
       !isDocExportThinking
     ) {
-      setThinkingLoaderText("Thinking...");
+      setThinkingLoaderText(tChat("thinkingLoader"));
     }
     prevActiveStreamsRef.current = activeStreamsProp;
   }, [activeStreamsProp, isDocExportThinking]);
 
   useEffect(() => {
     if (activeStreamsProp === 0 && !isThinkingFromTools) {
-      setThinkingLoaderText("Thinking...");
+      setThinkingLoaderText(tChat("thinkingLoader"));
     }
   }, [activeStreamsProp, isThinkingFromTools]);
 
   useEffect(() => {
-    setThinkingLoaderText("Thinking...");
+    setThinkingLoaderText(tChat("thinkingLoader"));
     setIsJourneyExecutionPaused(false);
-    lastExecutingLabelRef.current = "Executing...";
-  }, [chatSessionId]);
+    lastExecutingLabelRef.current = tChat("thinkingLoader");
+  }, [chatSessionId, tChat]);
 
   // Fix 3: reset version panel when switching tabs
   useEffect(() => {
@@ -1252,11 +1280,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const applyBoundaryId = (boundaryId: string) => {
       // Always persist to store so reopen-tab path can read it from cache.
       setBoundaryMessageId(chatSessionId, boundaryId);
+      // Prefer persisted per-tab UI selection when available.
+      const persistedUiId = getBoundaryUiMessageId(chatSessionId);
+      if (persistedUiId) {
+        setChatContextBoundaryMessageId(boundaryId);
+        setChatContextBoundaryUiMessageId(persistedUiId);
+        boundaryUiIdCacheRef.current[chatSessionId] = persistedUiId;
+        return;
+      }
       // Direct UUID match — history messages always use real UUIDs as ids.
       const directMatch = messagesRef.current.some((m) => m.id === boundaryId);
       if (directMatch) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(boundaryId);
+        setBoundaryUiMessageId(chatSessionId, boundaryId);
         return;
       }
       // Cached UI ID from same-page session (temp frontend IDs path).
@@ -1264,6 +1301,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (cachedUiId) {
         setChatContextBoundaryMessageId(boundaryId);
         setChatContextBoundaryUiMessageId(cachedUiId);
+        setBoundaryUiMessageId(chatSessionId, cachedUiId);
         return;
       }
       // Messages not yet loaded — defer UUID direct match.
@@ -1283,7 +1321,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!boundaryId) return;
       applyBoundaryId(boundaryId);
     });
-  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory]);
+  }, [chatSessionId, projectId, initialBoundaryMessageId, getChatSessionHistory, getBoundaryUiMessageId, setBoundaryMessageId, setBoundaryUiMessageId]);
 
   // Resolve the pending boundary UI-ID once messages have loaded.
   useEffect(() => {
@@ -1295,8 +1333,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (directMatch) {
       setChatContextBoundaryUiMessageId(pending.boundaryId);
       boundaryUiIdCacheRef.current[pending.chatSessionId] = pending.boundaryId;
+      setBoundaryUiMessageId(pending.chatSessionId, pending.boundaryId);
     }
-  }, [messages, chatSessionId]);
+  }, [messages, chatSessionId, setBoundaryUiMessageId]);
 
   useEffect(() => {
     const handleBoundaryRemoved = (e: Event) => {
@@ -1307,11 +1346,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setChatContextBoundaryUiMessageId(null);
         delete boundaryUiIdCacheRef.current[detail.chatSessionId];
         setBoundaryMessageId(detail.chatSessionId, null);
+        setBoundaryUiMessageId(detail.chatSessionId, null);
       }
     };
     window.addEventListener("project-context-boundary-removed", handleBoundaryRemoved);
     return () => window.removeEventListener("project-context-boundary-removed", handleBoundaryRemoved);
-  }, [chatSessionId]);
+  }, [chatSessionId, setBoundaryMessageId, setBoundaryUiMessageId]);
 
   const resolvePersistedBoundaryMessageId = useCallback(
     async (assistantMsg: ChatMessage): Promise<string | null> => {
@@ -1397,7 +1437,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           if (!markdown) continue;
 
           return {
-            title: (parsed.title || "").trim() || "Canvas Document",
+            title: (parsed.title || "").trim() || tChat("canvasDocument"),
             markdown,
           };
         } catch {
@@ -1548,6 +1588,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           if (chatSessionId) {
             delete boundaryUiIdCacheRef.current[chatSessionId];
             setBoundaryMessageId(chatSessionId, null);
+            setBoundaryUiMessageId(chatSessionId, null);
           }
           window.dispatchEvent(new CustomEvent("project-saved", { detail: { projectId } }));
           if (contextActionToastTimeoutRef.current) clearTimeout(contextActionToastTimeoutRef.current);
@@ -1561,9 +1602,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         );
         if (!boundaryMessageId) {
           setCopyToast({
-            title: "Message syncing",
-            message:
-              "This response is still syncing. Please try again in a moment.",
+            title: tChat("messageSyncing"),
+            message: tChat("messageSyncingDescription"),
             variant: "info",
           });
           return;
@@ -1592,7 +1632,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           contextTitle =
             historyCanvas?.title ||
             fallbackCanvasMsg?.canvasData?.title ||
-            "Canvas Document";
+            tChat("canvasDocument");
           contextDescription = extractContextDescriptionFromMarkdown(md);
           const fileName = `${contextTitle.replace(/[^a-z0-9_\- ]/gi, "_")}.md`;
           markdownFile = new File([md], fileName, { type: "text/markdown" });
@@ -1603,7 +1643,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           chatSessionId,
           boundaryMessageId,
           {
-            contextTitle: contextTitle ?? "Ask Mode Chat History",
+            contextTitle: contextTitle ?? tChat("askModeChatHistory"),
             contextDescription,
             markdownFile,
           },
@@ -1615,6 +1655,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (chatSessionId) {
           boundaryUiIdCacheRef.current[chatSessionId] = assistantMsg.id;
           setBoundaryMessageId(chatSessionId, response.boundary_message_id);
+          setBoundaryUiMessageId(chatSessionId, assistantMsg.id);
         }
         // Notify the Project Details panel to re-fetch so the new context appears.
         window.dispatchEvent(
@@ -1627,9 +1668,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         const message =
           error instanceof Error
             ? error.message
-            : "Failed to update chat history context.";
+            : tChat("contextUpdateFailedMessage");
         setCopyToast({
-          title: "Context update failed",
+          title: tChat("contextUpdateFailed"),
           message,
           variant: "error",
         });
@@ -1649,6 +1690,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       resolvePersistedBoundaryMessageId,
       projectId,
       removeChatHistoryProjectContext,
+      setBoundaryMessageId,
+      setBoundaryUiMessageId,
     ],
   );
 
@@ -1940,8 +1983,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         );
         if (isToolIntent) {
           setToolLockToast({
-            title: "Use the action button",
-            message: "Please click 'Yes, Generate PPT' to continue.",
+            title: tChat("useActionButton"),
+            message: tChat("useActionButtonDescription"),
           });
           return;
         }
@@ -1951,8 +1994,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const tripleBacktickXmlRegex = /```\s*xml/i;
       if (tripleBacktickXmlRegex.test(inputText)) {
         setToolLockToast({
-          title: "Pattern not allowed",
-          message: "The ```xml pattern is not allowed in chat messages.",
+          title: tChat("patternNotAllowed"),
+          message: tChat("patternNotAllowedTripleBacktickXml"),
         });
         return;
       }
@@ -1968,9 +2011,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
         if (!hasMetadata) {
           setToolLockToast({
-            title: "Pattern not allowed",
-            message:
-              "The '''xml pattern is not allowed in chat messages unless it contains <metadata>.",
+            title: tChat("patternNotAllowed"),
+            message: tChat("patternNotAllowedTripleQuoteXml"),
           });
           return;
         }
@@ -2105,8 +2147,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const text = getAssistantMessageCopyText(assistantMsg);
       if (!text) {
         setCopyToast({
-          title: "Nothing to copy",
-          message: "This message has no text content to copy.",
+          title: tChat("nothingToCopy"),
+          message: tChat("nothingToCopyDescription"),
           variant: "info",
         });
         return;
@@ -2114,8 +2156,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       try {
         await navigator.clipboard.writeText(text);
         setCopyToast({
-          title: "Copied",
-          message: "Assistant message copied to clipboard.",
+          title: tChat("copied"),
+          message: tChat("copiedDescription"),
           variant: "success",
         });
         if (copySuccessTimeoutRef.current) {
@@ -2128,14 +2170,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }, 3000);
       } catch {
         setCopyToast({
-          title: "Copy failed",
-          message:
-            "Could not access the clipboard. Check your browser permissions.",
+          title: tChat("copyFailed"),
+          message: tChat("copyFailedDescription"),
           variant: "error",
         });
       }
     },
-    [],
+    [tChat],
   );
 
   const handleThumbVote = useCallback(
@@ -2171,10 +2212,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           : startNewChatIcon;
 
     const contextTooltip = isContextUpdating
-      ? "Updating project context..."
+      ? tChat("updatingProjectContext")
       : isBoundarySelected
-        ? "Remove from project context"
-        : "Add chat history to project context";
+        ? tChat("removeProjectContext")
+        : tChat("addProjectContext");
     const durationSeconds = assistantMsg.timeTakenSeconds;
     const showDuration =
       typeof durationSeconds === "number" && durationSeconds > 0;
@@ -2184,7 +2225,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         <span
           className={`reactionTime${showDuration ? "" : " reactionTime--icon-only"}`}
           aria-label={
-            showDuration ? `Response time ${durationSeconds}s` : "Response time"
+            showDuration
+              ? tChat("responseTimeWithSeconds", { seconds: durationSeconds })
+              : tChat("responseTime")
           }
         >
           <img src={timeIcon} alt="" width="16" height="16" aria-hidden />
@@ -2192,11 +2235,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             <span className="reactionTime__text">{durationSeconds}s</span>
           )}
         </span>
-        <AppTooltip content={showCopied ? "Copied" : "Copy message"}>
+        <AppTooltip content={showCopied ? tTooltip("chat?.copied") : tTooltip("chat?.copyMessage")}>
           <button
             type="button"
             className={`reactionBtn${showCopied ? " reactionBtn--copied" : ""}`}
-            aria-label={showCopied ? "Copied" : "Copy message"}
+            aria-label={showCopied ? tTooltip("chat?.copied") : tTooltip("chat?.copyMessage")}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -2215,12 +2258,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           </button>
         </AppTooltip>
         <AppTooltip
-          content={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
+          content={
+            thumbVote === "up" ? tChat("removeThumbsUp") : tChat("thumbsUp")
+          }
         >
           <button
             type="button"
             className={`reactionBtn${thumbVote === "up" ? " reactionBtn--thumb-selected" : ""}`}
-            aria-label={thumbVote === "up" ? "Remove thumbs up" : "Thumbs up"}
+            aria-label={
+              thumbVote === "up" ? tChat("removeThumbsUp") : tChat("thumbsUp")
+            }
             aria-pressed={thumbVote === "up"}
             onClick={(e) => {
               e.preventDefault();
@@ -2238,13 +2285,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           </button>
         </AppTooltip>
         <AppTooltip
-          content={thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"}
+          content={
+            thumbVote === "down"
+              ? tChat("removeThumbsDown")
+              : tChat("thumbsDown")
+          }
         >
           <button
             type="button"
             className={`reactionBtn${thumbVote === "down" ? " reactionBtn--thumb-selected" : ""}`}
             aria-label={
-              thumbVote === "down" ? "Remove thumbs down" : "Thumbs down"
+              thumbVote === "down"
+                ? tChat("removeThumbsDown")
+                : tChat("thumbsDown")
             }
             aria-pressed={thumbVote === "down"}
             onClick={(e) => {
@@ -2269,8 +2322,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               className={`reactionBtn${isBoundarySelected ? " reactionBtn--context-selected" : ""}`}
               aria-label={
                 isBoundarySelected
-                  ? "Remove chat history from project context"
-                  : "Add chat history to project context"
+                  ? tChat("removeChatHistoryProjectContext")
+                  : tChat("addChatHistoryProjectContext")
               }
               aria-pressed={isBoundarySelected}
               disabled={isContextUpdating}
@@ -2294,7 +2347,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       </div>
       {(isContextJustAdded || isContextJustRemoved) && (
         <div className="reactionBar__contextToast">
-          {isContextJustAdded ? "✓ Added to project source" : "Removed from project source"}
+          {isContextJustAdded
+            ? `✓ ${tChat("addedToProjectSource")}`
+            : tChat("removedFromProjectSource")}
         </div>
       )}
       </>
@@ -2338,7 +2393,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
 
     const subLabel =
-      cd.kind === "ask" ? "Canvas · Markdown" : "Canvas · Journey";
+      cd.kind === "ask" ? tChat("canvasMarkdown") : tChat("canvasJourney");
 
     return (
       <div key={`canvas-btn-${message.id}`} className="canvasRefBtn">
@@ -2356,7 +2411,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         </div>
         <div className="canvasRefBtn__actions">
           {cd.kind === "ask" && (
-            <AppTooltip content="Download as Markdown">
+            <AppTooltip content={tTooltip("chat?.downloadMarkdown")}>
               <span
                 className="canvasRefBtn__action"
                 role="button"
@@ -2410,8 +2465,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             onAppendPPTArtifact={onAppendPPTArtifact}
             onGeneratePPTFailed={() =>
               setPptErrorToast({
-                title: "Error",
-                message: "Failed to generate PPT",
+                title: tChat("pptErrorTitle"),
+                message: tChat("pptErrorMessage"),
               })
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
@@ -2596,8 +2651,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           onAppendPPTArtifact={onAppendPPTArtifact}
           onGeneratePPTFailed={() =>
             setPptErrorToast({
-              title: "Error",
-              message: "Failed to generate PPT",
+              title: tChat("pptErrorTitle"),
+              message: tChat("pptErrorMessage"),
             })
           }
           onAddUserMessageOnly={onAddUserMessageOnly}
@@ -2703,8 +2758,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     onAppendPPTArtifact={onAppendPPTArtifact}
                     onGeneratePPTFailed={() =>
                       setPptErrorToast({
-                        title: "Error",
-                        message: "Failed to generate PPT",
+                        title: tChat("pptErrorTitle"),
+                        message: tChat("pptErrorMessage"),
                       })
                     }
                     onActivateGeneratePPTLock={(msgId: string) =>
@@ -2843,8 +2898,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           onAppendPPTArtifact={onAppendPPTArtifact}
           onGeneratePPTFailed={() =>
             setPptErrorToast({
-              title: "Error",
-              message: "Failed to generate PPT",
+              title: tChat("pptErrorTitle"),
+              message: tChat("pptErrorMessage"),
             })
           }
           onAddUserMessageOnly={onAddUserMessageOnly}
@@ -2959,7 +3014,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [showVersionHistory, journeyId, getJourneyVersions]);
 
   // Get header title
-  const headerTitle = "Chat";
+  const headerTitle = tChat("headerTitle");
 
   return (
     <aside
@@ -2983,7 +3038,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               showVersionHistory ? " app-chat__header-icon-btn--active" : ""
             }`}
             aria-label={
-              showVersionHistory ? "Show chat" : "Show version history"
+              showVersionHistory
+                ? tChat("showChat")
+                : tChat("showVersionHistory")
             }
             aria-pressed={showVersionHistory}
             onClick={() => {
@@ -3000,7 +3057,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <button
             type="button"
             className="app-chat__header-icon-btn"
-            aria-label="Close chat"
+            aria-label={tChat("closeChat")}
             onClick={() => onCloseChat?.()}
           >
             <img src={arrowClose} alt="" width="12" />
@@ -3013,7 +3070,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         {showVersionHistory ? (
           <div className="flex flex-col gap-2 p-2">
             <p className="text-xs font-medium uppercase tracking-wider text-text-secondary mb-4">
-              Version History
+              {tChat("versionHistory")}
             </p>
             {versionsLoading ? (
               <div className="flex items-center justify-center py-8">
@@ -3021,7 +3078,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               </div>
             ) : versions.length === 0 ? (
               <p className="py-8 text-center text-sm text-text-primary">
-                No versions saved yet.
+                {tChat("noVersionsSaved")}
               </p>
             ) : (
               versions.map((v) => (
@@ -3029,7 +3086,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   key={v.journey_version_id}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Restore Version ${v.version_number}`}
+                  aria-label={tChat("restoreVersion", {
+                    version: v.version_number,
+                  })}
                   className={`flex cursor-pointer items-center gap-3 rounded-xl bg-bg-elevated border border-border-default px-3 py-3 transition-colors hover:bg-bg-muted${
                     restoringVersionId === v.journey_version_id
                       ? " opacity-60 pointer-events-none"
@@ -3051,10 +3110,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-text-primary">
-                      Version {v.version_number}
+                      {tChat("versionLabel", { version: v.version_number })}
                     </p>
                     <p className="mt-0.5 text-xs text-text-secondary">
-                      {formatVersionDate(v.created_at)}
+                      {formatVersionDate(v.created_at, tChat)}
                     </p>
                   </div>
                   <span
@@ -3134,7 +3193,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             className="app-chat__file-input"
             onChange={handleFileSelect}
             accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
-            aria-label="File upload"
+            aria-label={tChat("fileUpload")}
             disabled={areChatControlsDisabled}
           />
           {selectedFiles.length > 0 && (
@@ -3169,7 +3228,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             ref={textareaRef}
             className="chatTextarea"
             placeholder={
-              isCollabChat ? COLLAB_CHAT_LOCK_PLACEHOLDER : "Ask anything"
+              isCollabChat ? tChat("collabPlaceholder") : tChat("askAnything")
             }
             value={inputText}
             onChange={(e) => {
@@ -3190,7 +3249,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <div className="chatUtilityRow">
             <div className="leftUtilities">
               <Dropdown
-                options={AGENT_OPTIONS}
+                options={agentOptions}
                 value={selectedAgent}
                 onChange={(value) => setSelectedAgent(value)}
                 disabled={areChatControlsDisabled}
@@ -3213,9 +3272,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             <div className="chatUtilityRow__spacer" aria-hidden="true" />
             <div className="rightUtilities">
               {isCollabChat && (
-                <AppTooltip content={COLLAB_CHAT_LOCK_REASON}>
+                <AppTooltip content={tTooltip("chat?.collabLockReason")}>
                   <span
-                    aria-label="Why messaging is disabled"
+                    aria-label={tChat("whyMessagingDisabled")}
                     style={{
                       fontSize: "11px",
                       color: "var(--color-text-secondary)",
@@ -3228,14 +3287,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       whiteSpace: "nowrap",
                     }}
                   >
-                    Collab chat locked
+                    {tChat("collabChatLocked")}
                   </span>
                 </AppTooltip>
               )}
               <button
                 type="button"
                 className="bubbleIcon"
-                aria-label="Attach file"
+                aria-label={tChat("attachFile")}
                 onClick={handleFileUploadClick}
                 disabled={areChatControlsDisabled}
               >
@@ -3244,7 +3303,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <button
                 type="button"
                 className={`bubbleIcon sendBubble sendBtn ${canSend ? "active" : ""}`}
-                aria-label="Send"
+                aria-label={tChat("send")}
                 onClick={handleSend}
                 disabled={areChatControlsDisabled || !canSend}
               >

@@ -6,6 +6,7 @@
  * reads to render the active MCP component inside the preview content area.
  */
 
+import { getCanvasTabTitle } from "../../i18n/canvasTabTitles";
 import type { McpCanvasPayload, TabMode } from "../types/canvasTypes";
 import { useCanvasTabStore } from "../../stores/useCanvasTabStore";
 import { resolveCanvasComponent } from "./mcpComponentRegistry";
@@ -20,12 +21,6 @@ function resolveTabMode(
 ): TabMode {
   if (explicit && explicit !== "auto") return explicit;
   return TAB_MODE_HEURISTICS[uiKind] ?? "new";
-}
-
-function generateTabTitle(uiKind: string): string {
-  return uiKind
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/^./, (c) => c.toUpperCase());
 }
 
 export function handleCanvasPayload(
@@ -43,7 +38,7 @@ export function handleCanvasPayload(
   const component = resolveCanvasComponent(uiKind);
   const tab = {
     id: tabId,
-    title: title ?? generateTabTitle(uiKind),
+    title: title ?? getCanvasTabTitle(uiKind),
     component,
     data,
     active: true,

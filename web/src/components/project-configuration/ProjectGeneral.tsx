@@ -1,5 +1,6 @@
 import { Dropdown, type DropdownOption } from "@reinvention-ai/canvas-core";
 import type { FC } from "react";
+import { useTranslation } from "react-i18next";
 import React, { useMemo, useRef } from "react";
 
 import type {
@@ -112,6 +113,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
   onBranchNameChange,
   onPatTokenChange,
 }) => {
+  const { t: tTooltip } = useTranslation("tooltips");
+  const { t: tProject } = useTranslation("project");
   const startDateInputRef = useRef<HTMLInputElement>(null);
   const endDateInputRef = useRef<HTMLInputElement>(null);
 
@@ -189,8 +192,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             htmlFor="project-name"
             className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
           >
-            Project Name
-            <AppTooltip content="Required to save project">
+            {tProject("general?.labels?.projectName")}
+            <AppTooltip content={tTooltip("project?.requiredToSave")}>
               <span
                 aria-hidden
                 className="text-[color:var(--color-text-primary)]"
@@ -198,14 +201,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
                 *
               </span>
             </AppTooltip>
-            <span className="sr-only"> (required)</span>
+            <span className="sr-only">{tProject("general?.requiredSrOnly")}</span>
           </label>
           <input
             id="project-name"
             type="text"
             value={projectName}
             onChange={(e) => onProjectNameChange?.(e.target.value)}
-            placeholder="Enter project name"
+            placeholder={tProject("general?.placeholders?.projectName")}
             required
             aria-required="true"
             className={`w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
@@ -225,13 +228,13 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             htmlFor="project-type"
             className="text-xs text-[color:var(--color-text-secondary)] mb-1"
           >
-            Project Type
+            {tProject("general?.labels?.projectType")}
           </label>
           <Dropdown
             options={projectTypeDropdownOptions}
             value={projectType}
             onChange={(value) => onProjectTypeChange?.(value)}
-            placeholder="Select type"
+            placeholder={tProject("general?.placeholders?.projectType")}
             className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
           />
         </div>
@@ -243,14 +246,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           htmlFor="project-description"
           className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
         >
-          Description
-          <span className="sr-only"> (required)</span>
+          {tProject("general?.labels?.description")}
+          <span className="sr-only">{tProject("general?.requiredSrOnly")}</span>
         </label>
         <textarea
           id="project-description"
           value={description}
           onChange={(e) => onDescriptionChange?.(e.target.value)}
-          placeholder="Enter project description"
+          placeholder={tProject("general?.placeholders?.description")}
           rows={3}
           required
           aria-required="true"
@@ -271,14 +274,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
       <div className="flex flex-row gap-4 w-full">
         <div className="flex flex-col flex-1 min-w-0">
           <label className="text-xs text-[color:var(--color-text-secondary)] mb-1">
-            Client
+            {tProject("general?.labels?.client")}
           </label>
           <div className="w-full">
             <Dropdown
               options={clientDropdownOptions}
               value={client}
               onChange={(value) => onClientChange?.(value)}
-              placeholder="Select client"
+              placeholder={tProject("general?.placeholders?.client")}
               className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
             />
           </div>
@@ -286,14 +289,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
 
         <div className="flex flex-col flex-1 min-w-0">
           <label className="text-xs text-[color:var(--color-text-secondary)] mb-1">
-            Industry
+            {tProject("general?.labels?.industry")}
           </label>
           <div className="w-full">
             <Dropdown
               options={industryDropdownOptions}
               value={industry}
               onChange={(value) => onIndustryChange?.(value)}
-              placeholder="Select industry"
+              placeholder={tProject("general?.placeholders?.industry")}
               className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
             />
           </div>
@@ -308,14 +311,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               htmlFor="github-repo-link"
               className="text-xs text-[color:var(--color-text-secondary)] mb-1"
             >
-              GitHub Repository Link
+              {tProject("general?.labels?.githubRepositoryLink")}
             </label>
             <input
               id="github-repo-link"
               type="text"
               value={githubRepoLink}
               onChange={(e) => onGithubRepoLinkChange?.(e.target.value)}
-              placeholder="https://github.com/owner/repo"
+              placeholder={tProject("general?.placeholders?.githubRepositoryLink")}
               className="w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
             />
           </div>
@@ -325,14 +328,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
                 htmlFor="branch-name"
                 className="text-xs text-[color:var(--color-text-secondary)] mb-1"
               >
-                Branch Name
+                {tProject("general?.labels?.branchName")}
               </label>
               <input
                 id="branch-name"
                 type="text"
                 value={branchName}
                 onChange={(e) => onBranchNameChange?.(e.target.value)}
-                placeholder="main"
+                placeholder={tProject("general?.placeholders?.branchName")}
                 className="w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
               />
             </div>
@@ -341,14 +344,14 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
                 htmlFor="pat-token"
                 className="text-xs text-[color:var(--color-text-secondary)] mb-1"
               >
-                PAT Token
+                {tProject("general?.labels?.patToken")}
               </label>
               <input
                 id="pat-token"
                 type="password"
                 value={patToken}
                 onChange={(e) => onPatTokenChange?.(e.target.value)}
-                placeholder="Personal Access Token"
+                placeholder={tProject("general?.placeholders?.patToken")}
                 className="w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]"
               />
             </div>
@@ -364,7 +367,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             htmlFor="start-date"
             className="text-xs text-[color:var(--color-text-secondary)] mb-1"
           >
-            Start date
+            {tProject("general?.labels?.startDate")}
           </label>
           <div className="relative">
             <input
@@ -383,7 +386,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               type="text"
               value={startDate}
               readOnly
-              placeholder="DD/MM/YYYY"
+              placeholder={tProject("general?.placeholders?.date")}
               onClick={openStartDatePicker}
               onKeyDown={(e) => onDateFieldKeyDown(e, openStartDatePicker)}
               className={`w-full h-10 border rounded-md px-3 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
@@ -412,7 +415,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             htmlFor="end-date"
             className="text-xs text-[color:var(--color-text-secondary)] mb-1"
           >
-            End date
+            {tProject("general?.labels?.endDate")}
           </label>
           <div className="relative">
             <input
@@ -431,7 +434,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               type="text"
               value={endDate}
               readOnly
-              placeholder="DD/MM/YYYY"
+              placeholder={tProject("general?.placeholders?.date")}
               onClick={openEndDatePicker}
               onKeyDown={(e) => onDateFieldKeyDown(e, openEndDatePicker)}
               className={`w-full h-10 border rounded-md px-3 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${

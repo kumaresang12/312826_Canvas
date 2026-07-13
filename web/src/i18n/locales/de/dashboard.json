@@ -1,0 +1,170 @@
+{
+  "header": {
+    "title": "Alle Dashboards",
+    "subtitle": "Sammlung Ihrer bevorzugten Dashboards aus all Ihren Tools.",
+    "showMore": "Mehr anzeigen"
+  },
+  "filters": {
+    "recent": "Zuletzt",
+    "ownedByMe": "Mir zugeordnet",
+    "sharedWithMe": "Mit mir geteilt"
+  },
+  "emptyState": {
+    "noDashboards": "In diesem Bereich wurden keine Dashboards gefunden."
+  },
+  "items": {
+    "amsIncidentManagement": "AMS Incident management",
+    "worklist": "Arbeitsliste",
+    "userDashboard": "Benutzer-Dashboard",
+    "enterpriseMemoryAdmin": "Enterprise Memory Admin"
+  },
+  "thumbnail": {
+    "active": "Aktiv",
+    "previewAlt": "Miniaturvorschau von {{title}}"
+  },
+  "overview": {
+    "welcomeBack": "Willkommen zurück, {{name}} 👋",
+    "welcome": "Willkommen 👋",
+    "snapshotLine": "Hier ist Ihre Echtzeit-Workspace-Übersicht.",
+    "viewAll": "Alle anzeigen",
+    "openProject": "Projekt öffnen: {{title}}",
+    "openFavorite": "Favorit öffnen: {{label}}",
+    "untitledProject": "Projekt ohne Titel",
+    "emptyDash": "—",
+    "summaryNone": "{{label}}: keine",
+    "summaryCount": "{{label}}: {{count}}",
+    "sections": {
+      "marketplace": "Marketplace",
+      "activeOpportunities": "Aktive Opportunities",
+      "preOpportunities": "Vor-Opportunities",
+      "activeProjects": "Aktive Projekte",
+      "keyTasks": "Wichtige Aufgaben",
+      "favorites": "Favoriten"
+    },
+    "stats": {
+      "activeOpportunities": "Aktive Opportunities",
+      "activeProjects": "Aktive Projekte",
+      "keyTasks": "Wichtige Aufgaben",
+      "favorites": "Favoriten"
+    },
+    "marketplaceStats": {
+      "aiAgents": "KI-Agents",
+      "industries": "Branchen",
+      "newAgents": "Neue Agents",
+      "inLast30Days": "In den letzten 30 Tagen"
+    },
+    "empty": {
+      "opportunities": "Derzeit gibt es keine aktiven Opportunities.",
+      "preOpportunities": "Derzeit gibt es keine Vor-Opportunities.",
+      "projects": "Es gibt keine aktiven Projekte anzuzeigen.",
+      "tasks": "Derzeit gibt es keine wichtigen Aufgaben.",
+      "favorites": "Noch keine Favoriten."
+    },
+    "errors": {
+      "marketplace": "Marketplace-Daten konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
+      "opportunities": "Opportunities konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
+      "preOpportunities": "Vor-Opportunities konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
+      "projects": "Projekte konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
+      "tasks": "Aufgaben konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
+      "favorites": "Favoriten konnten nicht geladen werden. Bitte versuchen Sie es später erneut."
+    },
+    "marketplaceExplore": "Entdecken Sie Agents, Tools und mehr im Marketplace.",
+    "loadingTasks": "Aufgaben werden geladen…",
+    "favoriteLabels": {
+      "project": "Projekt:",
+      "chat": "Chat:",
+      "agent": "Agent:",
+      "tool": "Tool:",
+      "favorite": "Favorit:",
+      "projectFallback": "Projekt ({{id}}…)"
+    }
+  },
+  "ams": {
+    "title": "AMS Incident management",
+    "subtitle": "Ein Echtzeit-Incident-Management-Dashboard, synchronisiert aus ServiceNow.",
+    "openInServiceNow": "In ServiceNow öffnen",
+    "tabs": {
+      "dashboard": "Dashboard",
+      "askAi": "Ask AI"
+    },
+    "askAiDisabledHint": "Beheben Sie einen Incident, um Ask AI zu aktivieren",
+    "cards": {
+      "incidentsAssigned": "Ihnen zugewiesene Incidents",
+      "meanTimeToResponse": "Durchschnittliche Reaktionszeit",
+      "ticketsByPriority": "Tickets nach Priorität",
+      "total": "Gesamt",
+      "open": "Offen",
+      "pending": "Ausstehend",
+      "onHold": "Zurückgestellt",
+      "hours": "Std.",
+      "responseTrend": "Reaktionstrend"
+    },
+    "trend": {
+      "vsLastWeek": "{{value}} % gegenüber letzter Woche",
+      "naVsLastWeek": "N/V gegenüber letzter Woche"
+    },
+    "allTickets": "Alle Tickets",
+    "filters": "Filter",
+    "statusFilter": {
+      "title": "Status",
+      "selectedCount": "{{count}} Filter ausgewählt",
+      "clearAll": "Alle löschen"
+    },
+    "status": {
+      "resolved": "Gelöst",
+      "inProgress": "In Bearbeitung",
+      "new": "Neu",
+      "onHold": "Zurückgestellt"
+    },
+    "table": {
+      "idAndSummary": "ID und Zusammenfassung",
+      "status": "Status",
+      "application": "Anwendung",
+      "assignedTo": "Zugewiesen an",
+      "priority": "Priorität",
+      "completion": "Abschluss",
+      "lastUpdated": "Zuletzt aktualisiert",
+      "ownedBy": "Verantwortlich",
+      "action": "Aktion",
+      "noTickets": "Keine Tickets verfügbar.",
+      "completed": "Abgeschlossen",
+      "unassigned": "Nicht zugewiesen",
+      "emptyValue": "-"
+    },
+    "actions": {
+      "remediate": "Beheben",
+      "starting": "Wird gestartet…",
+      "execute": "Ausführen",
+      "open": "Öffnen"
+    },
+    "pagination": {
+      "noResults": "Keine Ergebnisse",
+      "showing": "Anzeige {{from}}–{{to}} von {{total}}",
+      "previousPage": "Vorherige Seite",
+      "nextPage": "Nächste Seite"
+    },
+    "askAi": {
+      "loadingContext": "Incident-Kontext für Ask AI wird geladen...",
+      "selectIncident": "Wählen Sie einen Incident im Dashboard aus, um die Vorschau in Ask AI zu laden.",
+      "backToDashboard": "Zurück zum Dashboard",
+      "owner": "Verantwortlich {{name}}"
+    },
+    "ticketTypes": {
+      "changeRequest": "Change Request",
+      "incident": "Incident",
+      "problem": "Problem",
+      "task": "Aufgabe",
+      "ticket": "Ticket"
+    },
+    "toast": {
+      "unableExecutePlan": "Plan konnte nicht ausgeführt werden",
+      "missingChatOrJourney": "Chat- oder Journey-Referenz für diesen Incident fehlt.",
+      "couldNotLoadSteps": "Journey-Schritte konnten nicht geladen werden.",
+      "failedStartExecution": "Ausführung konnte nicht gestartet werden",
+      "remediationStarted": "Behebung gestartet",
+      "journeyKickedOff": "Journey für {{incidentId}} gestartet.",
+      "unableStartRemediation": "Behebung konnte nicht gestartet werden",
+      "failedStartRemediation": "Behebung konnte nicht gestartet werden"
+    }
+  }
+}

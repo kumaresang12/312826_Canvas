@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import type { PendingHitlRequest } from '../../stores/useHitlStore';
 
 interface HitlActionModalProps {
@@ -20,6 +21,7 @@ const DEFAULT_OPTION_STYLE =
   'bg-[var(--color-bg-subtle)] hover:bg-[var(--color-bg-hover)] text-[var(--color-text-primary)] border border-[var(--color-border-default)]';
 
 export const HitlActionModal: React.FC<HitlActionModalProps> = ({ request, onDecision }) => {
+  const { t } = useTranslation('dialogs');
   const [submitting, setSubmitting] = useState<string | null>(null);
 
   const handleClick = async (option: string) => {
@@ -30,6 +32,12 @@ export const HitlActionModal: React.FC<HitlActionModalProps> = ({ request, onDec
     } finally {
       setSubmitting(null);
     }
+  };
+
+  const getOptionLabel = (option: string): string => {
+    const key = `hitl.options.${option.toLowerCase()}`;
+    const translated = t(key, { defaultValue: '' });
+    return translated || option;
   };
 
   return createPortal(
@@ -43,7 +51,6 @@ export const HitlActionModal: React.FC<HitlActionModalProps> = ({ request, onDec
         aria-modal="true"
         aria-labelledby="hitl-modal-title"
       >
-        {/* Header */}
         <div className="flex items-start gap-3">
           <span className="mt-0.5 shrink-0 text-yellow-500">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -61,22 +68,20 @@ export const HitlActionModal: React.FC<HitlActionModalProps> = ({ request, onDec
               id="hitl-modal-title"
               className="font-semibold text-[var(--color-text-primary)] text-sm leading-snug"
             >
-              Action Required
+              {t('hitl?.title')}
             </p>
             {request.step_name && (
               <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                Step: {request.step_name}
+                {t('hitl?.step', { name: request.step_name })}
               </p>
             )}
           </div>
         </div>
 
-        {/* Message */}
         <p className="text-sm text-[var(--color-text-primary)] leading-relaxed">
           {request.message}
         </p>
 
-        {/* Options */}
         <div className="flex flex-wrap gap-2 pt-1">
           {request.options.map((option) => {
             const styleClass = OPTION_STYLES[option.toLowerCase()] ?? DEFAULT_OPTION_STYLE;
@@ -93,7 +98,7 @@ export const HitlActionModal: React.FC<HitlActionModalProps> = ({ request, onDec
                   ${styleClass}
                 `}
               >
-                {isSubmitting ? '…' : option}
+                {isSubmitting ? '…' : getOptionLabel(option)}
               </button>
             );
           })}

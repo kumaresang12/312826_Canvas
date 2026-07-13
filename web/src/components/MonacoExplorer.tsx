@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import Editor, { loader } from '@monaco-editor/react';
 import * as monaco from 'monaco-editor';
 import {
@@ -128,6 +129,7 @@ const TreeNodeView: React.FC<TreeNodeViewProps> = ({
   onOpenFile,
   depth = 0,
 }) => {
+  const { t } = useTranslation('status');
   if (node.type === 'directory') {
     const isExpanded = expandedPaths.has(node.path);
     const isLoading = loadingDirectoryPath === node.path;
@@ -143,7 +145,7 @@ const TreeNodeView: React.FC<TreeNodeViewProps> = ({
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
           aria-expanded={isExpanded}
           aria-busy={isLoading}
-          aria-label={`${isExpanded ? 'Collapse' : 'Expand'} folder ${node.name}`}
+          aria-label={isExpanded ? t('explorer?.collapseFolderAria', { name: node.name }) : t('explorer?.expandFolderAria', { name: node.name })}
         >
           {isExpanded ? (
             <MdKeyboardArrowDown className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden />
@@ -160,12 +162,12 @@ const TreeNodeView: React.FC<TreeNodeViewProps> = ({
 
         {isExpanded && isLoading && !node.children ? (
           <div className="ml-4 border-l border-[var(--color-border-default)] pl-2">
-            <div className="px-2 py-1 text-xs text-[var(--color-text-secondary)]">Loading folder contents...</div>
+            <div className="px-2 py-1 text-xs text-[var(--color-text-secondary)]">{t('explorer?.loadingFolderContents')}</div>
           </div>
         ) : null}
 
         {isExpanded && node.children && node.children.length > 0 ? (
-          <div className="ml-4 border-l border-[var(--color-border-default)] pl-2" role="group" aria-label={`Contents of ${node.name}`}>
+          <div className="ml-4 border-l border-[var(--color-border-default)] pl-2" role="group" aria-label={t('explorer?.contentsOfFolder', { name: node.name })}>
             {node.children.map((child) => (
               <TreeNodeView
                 key={child.path}
@@ -206,15 +208,16 @@ interface OpenTabBarProps {
   activePath: string | null;
   onSelectTab: (path: string) => void;
   onCloseTab: (path: string) => void;
+  t: (key: string, options?: Record<string, unknown>) => string;
 }
 
-const OpenTabBar: React.FC<OpenTabBarProps> = ({ openFiles, activePath, onSelectTab, onCloseTab }) => {
+const OpenTabBar: React.FC<OpenTabBarProps> = ({ openFiles, activePath, onSelectTab, onCloseTab, t }) => {
   if (openFiles.length === 0) {
     return null;
   }
 
   return (
-    <div className="flex items-center overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-bg-muted)]" role="tablist" aria-label="Open files">
+    <div className="flex items-center overflow-x-auto border-b border-[var(--color-border-default)] bg-[var(--color-bg-muted)]" role="tablist" aria-label={t('explorer?.openFilesAria')}>
       {openFiles.map((file) => {
         const isActive = file.path === activePath;
         return (
@@ -234,7 +237,7 @@ const OpenTabBar: React.FC<OpenTabBarProps> = ({ openFiles, activePath, onSelect
           >
             <span className="max-w-[220px] truncate">{file.name}</span>
             {file.isDirty && (
-              <span className="text-emerald-400" aria-label="Unsaved changes">
+              <span className="text-emerald-400" aria-label={t('explorer?.unsavedChangesAria')}>
                 •
               </span>
             )}
@@ -245,7 +248,7 @@ const OpenTabBar: React.FC<OpenTabBarProps> = ({ openFiles, activePath, onSelect
                 onCloseTab(file.path);
               }}
               className="rounded px-1 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-default)] hover:text-[var(--color-text-primary)]"
-              aria-label={`Close ${file.name}`}
+              aria-label={t('explorer?.closeTabAria', { name: file.name })}
             >
               ×
             </button>
@@ -314,6 +317,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   publishedHeaderTitle,
   publishedHeaderSubtitle,
 }) => {
+  const { t } = useTranslation('status');
   const folderInputRef = useRef<HTMLInputElement>(null);
   const explorerSource = source;
   const publishedResourceId =
@@ -343,7 +347,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
   const [activePath, setActivePath] = useState<string | null>(shouldRestoreSnapshot ? snapshot?.activePath ?? null : null);
   const [isLoadingTree, setIsLoadingTree] = useState(shouldRestoreSnapshot ? snapshot?.isLoadingTree ?? false : false);
   const [isLoadingFile, setIsLoadingFile] = useState(shouldRestoreSnapshot ? snapshot?.isLoadingFile ?? false : false);
-  const [statusText, setStatusText] = useState(shouldRestoreSnapshot ? snapshot?.statusText ?? 'Choose a folder to begin' : 'Choose a folder to begin');
+  const [statusText, setStatusText] = useState(shouldRestoreSnapshot ? snapshot?.statusText ?? t('explorer?.chooseFolderToBegin') : t('explorer?.chooseFolderToBegin'));
   const [previewModeByPath, setPreviewModeByPath] = useState<Record<string, boolean>>({});
 
   // Resizable file explorer sidebar
@@ -450,21 +454,21 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       const loadPublishedCode = async () => {
         if (publishedSource === 'minio' && !publishedFolderPath) {
           setIsLoadingTree(false);
-          setStatusText('Published code folder is not available');
+          setStatusText(t('explorer?.publishedFolderUnavailable'));
           return;
         }
         if (publishedSource === 'gitlab' && (!publishedRepoId || !publishedRef)) {
           setIsLoadingTree(false);
-          setStatusText('Published code repo is not available');
+          setStatusText(t('explorer?.publishedRepoUnavailable'));
           return;
         }
         if (publishedSource === 'github' && (!publishedRepoId || !publishedRef || !publishedStepId)) {
           setIsLoadingTree(false);
-          setStatusText('Published code repo is not available');
+          setStatusText(t('explorer?.publishedRepoUnavailable'));
           return;
         }
         setIsLoadingTree(true);
-        setStatusText('Loading published code...');
+        setStatusText(t('loading?.publishedCode'));
         try {
           const tree = await fetchPublishedCodeTree(
             publishedSource === 'github'
@@ -482,10 +486,10 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
           setFileCount(tree.fileCount);
           setOpenFiles({});
           setActivePath(null);
-          setStatusText('Opened published code preview');
+          setStatusText(t('explorer?.openedPublishedPreview'));
         } catch (error) {
           console.error('[MonacoExplorer] loadPublishedCode failed', error);
-          setStatusText(error instanceof Error ? error.message : 'Unable to load published code');
+          setStatusText(error instanceof Error ? error.message : t('explorer?.unableToLoadPublishedCode'));
         } finally {
           if (!cancelled) {
             setIsLoadingTree(false);
@@ -509,7 +513,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
     setActivePath(null);
     setIsLoadingTree(false);
     setIsLoadingFile(false);
-    setStatusText('Choose a folder to begin');
+    setStatusText(t('explorer?.chooseFolderToBegin'));
   }, [explorerSource, publishedFolderPath, publishedRepoId, publishedRef, publishedSource, publishedStepId, sessionStorageKey]);
 
   useEffect(() => {
@@ -535,7 +539,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       preserveOpenFiles: options?.preserveOpenFiles === true,
     });
     setIsLoadingTree(true);
-    setStatusText('Loading folder structure...');
+    setStatusText(t('loading?.folderStructure'));
     try {
       const tree = await buildShallowLocalFolderTreeFromDirectoryHandle(_dirHandle);
       console.log('[MonacoExplorer] loadDirectoryTree result', {
@@ -558,7 +562,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       });
     } catch (error) {
       console.error('[MonacoExplorer] loadDirectoryTree failed', error);
-      setStatusText('Unable to load folder structure');
+      setStatusText(t('explorer?.unableToLoadFolderStructure'));
     } finally {
       setIsLoadingTree(false);
     }
@@ -574,7 +578,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
       name: directoryNode.name,
     });
     setLoadingDirectoryPath(directoryNode.path);
-    setStatusText(`Loading ${directoryNode.name}...`);
+    setStatusText(t('loading?.directory', { name: directoryNode.name }));
     try {
       const subtree = await buildShallowLocalFolderTreeFromDirectoryHandle(directoryNode.directoryHandle, directoryNode.path);
       console.log('[MonacoExplorer] loadChildrenForDirectory result', {
@@ -589,10 +593,10 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
           children: subtree.nodes,
         }))
       );
-      setStatusText(`Loaded ${directoryNode.name}`);
+      setStatusText(t('explorer?.loadedDirectory', { name: directoryNode.name }));
     } catch (error) {
       console.error('[MonacoExplorer] loadChildrenForDirectory failed', error);
-      setStatusText(`Unable to load ${directoryNode.name}`);
+      setStatusText(t('explorer?.unableToLoadDirectory', { name: directoryNode.name }));
     } finally {
       setLoadingDirectoryPath(null);
     }
@@ -608,12 +612,12 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
     }
 
     setIsLoadingFile(true);
-    setStatusText(`Opening ${node.name}...`);
+      setStatusText(t('explorer?.openingFile', { name: node.name }));
     try {
       if (explorerSource === 'local' && node.handle) {
         const permitted = await verifyFilePermission(node.handle);
         if (!permitted) {
-          setStatusText(`Permission denied for ${node.name}`);
+          setStatusText(t('explorer?.permissionDenied', { name: node.name }));
           return;
         }
       }
@@ -665,10 +669,10 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
 
       setOpenFiles((prev) => ({ ...prev, [node.path]: nextTab }));
       setActivePath(node.path);
-      setStatusText(`Opened ${node.name}`);
+      setStatusText(t('explorer?.openedFile', { name: node.name }));
     } catch (error) {
       console.error('Failed to open file', error);
-      setStatusText(`Unable to open ${node.name}`);
+      setStatusText(t('explorer?.unableToOpenFile', { name: node.name }));
     } finally {
       setIsLoadingFile(false);
     }
@@ -756,7 +760,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
             <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
               {explorerSource === 'published'
                 ? publishedHeaderTitle || folderName || 'Published code'
-                : 'Explorer'}
+                : t('explorer?.title')}
             </h3>
             {explorerSource === 'published' && publishedHeaderTitle ? (
               <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
@@ -776,7 +780,7 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                 onClick={onClose}
                 className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-muted)]"
               >
-                Close
+                {t('explorer?.close')}
               </button>
             ) : null}
           </div>
@@ -794,22 +798,24 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
             <div className="min-h-0 flex-1 overflow-auto p-2">
               {isLoadingTree ? (
                 <div className="rounded-lg border border-dashed border-[var(--color-border-default)] bg-[var(--color-bg-muted)] p-4 text-sm text-[var(--color-text-secondary)]">
-                  {explorerSource === 'published' ? 'Loading published code...' : 'Loading folder structure...'}
+                  {explorerSource === 'published'
+                    ? t('loading?.publishedCode')
+                    : t('loading?.folderStructure')}
                 </div>
               ) : !hasFolder ? (
                 <div className="rounded-lg border border-dashed border-[var(--color-border-default)] bg-[var(--color-bg-muted)] p-4 text-sm text-[var(--color-text-secondary)]">
                   {explorerSource === 'published' ? (
-                    <p>Published code tree is still loading.</p>
+                    <p>{t('explorer?.publishedTreeLoading')}</p>
                   ) : (
                     <>
-                      <p>Open a local folder to render the project structure here.</p>
+                      <p>{t('explorer?.openLocalFolderPrompt')}</p>
                       <button
                         type="button"
                         onClick={() => void handleOpenFolder()}
                         className="mt-3 inline-flex items-center gap-2 rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
                       >
                         <MdFolderOpen className="h-4 w-4" aria-hidden />
-                        Open local folder
+                        {t('explorer?.openLocalFolder')}
                       </button>
                     </>
                   )}
@@ -851,13 +857,14 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                 activePath={activePath}
                 onSelectTab={setActivePath}
                 onCloseTab={closeTab}
+                t={t}
               />
 
               {!activeFile ? (
                 <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-[var(--color-text-secondary)]">
                   <div>
-                    <div className="text-base font-medium text-[var(--color-text-primary)]">Open a file to view its contents</div>
-                    <p className="mt-2 text-sm">Select any file from the tree to load it into the editor.</p>
+                    <div className="text-base font-medium text-[var(--color-text-primary)]">{t('explorer?.openFileToViewTitle')}</div>
+                    <p className="mt-2 text-sm">{t('explorer?.openFileToViewSubtitle')}</p>
                   </div>
                 </div>
               ) : (
@@ -875,14 +882,14 @@ const MonacoExplorer: React.FC<MonacoExplorerProps> = ({
                         }}
                         className={`rounded-md border border-[var(--color-border-default)] px-2 py-1 text-xs hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] ${isPreviewMode ? 'bg-[var(--color-bg-muted)] text-[var(--color-text-primary)]' : ''}`}
                       >
-                        {isPreviewMode ? 'Markdown' : 'Preview'}
+                        {isPreviewMode ? t('explorer?.markdownTab') : t('explorer?.previewTab')}
                       </button>
                     )}
                   </div>
                   <div className="relative min-h-0 flex-1 overflow-auto">
                     {isLoadingFile ? (
                       <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--color-bg-default)]/80 text-[var(--color-text-primary)]">
-                        Opening file...
+                        {t('explorer?.openingFileGeneric')}
                       </div>
                     ) : null}
                     {isPreviewMode && isMarkdownFile ? (

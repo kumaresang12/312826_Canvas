@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { MdCheck } from "react-icons/md";
 
 
@@ -34,7 +35,9 @@ import {
 } from "../../api/session-api";
 import { useAuth } from "../../auth/hooks/useAuth";
 import type { User } from "../../auth/types";
-import DuplicateProjectNameDialog from "../../components/DuplicateProjectNameDialog";
+import DuplicateProjectNameDialog, {
+  type DuplicateProjectContinueAction,
+} from "../../components/DuplicateProjectNameDialog";
 import { useProjects } from "../../contexts/ProjectsContext";
 import arrowNarrowRightIcon from "../../icons/arrow-narrow-right.svg";
 import saveIcon from "../../icons/save-02.svg";
@@ -78,16 +81,16 @@ function isTabId(value: string): value is TabId {
 
 interface TabDef {
   id: TabId;
-  label: string;
+  key: string;
   disabled?: boolean;
 }
 
 const TABS: TabDef[] = [
-  { id: "general", label: "General" },
-  { id: "context", label: "Context" },
-  { id: "team-members", label: "Team members" },
-  { id: "properties", label: "Policies", disabled: true },
-  { id: "activity-log", label: "Activity log" },
+  { id: "general", key: "general" },
+  { id: "context", key: "context" },
+  { id: "team-members", key: "teamMembers" },
+  { id: "properties", key: "policies", disabled: true },
+  { id: "activity-log", key: "activityLog" },
 ];
 
 interface ProjectConfigurationTabsProps {
@@ -536,6 +539,34 @@ function resolveTeamMembersForApi(
   return [];
 }
 
+function extractApiErrorMessage(
+  err: unknown,
+  tProject: (key: string) => string,
+): string {
+  const defaultMsg = tProject("configurationTabs?.messages?.saveFailedDefault");
+  if (err instanceof Error) {
+    const raw = err.message;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.detail === "string") return parsed.detail;
+        if (
+          parsed.detail &&
+          typeof parsed.detail === "object" &&
+          typeof parsed.detail.detail === "string"
+        )
+          return parsed.detail.detail;
+        if (typeof parsed.message === "string") return parsed.message;
+      }
+      return raw || defaultMsg;
+    } catch {
+      return raw || defaultMsg;
+    }
+  }
+  if (typeof err === "string") return err;
+  return defaultMsg;
+}
+
 const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   className = "",
   onSave,
@@ -546,6 +577,11 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   initialTabVersion,
   existingProjectId,
 }) => {
+  const { t: tProject } = useTranslation("project");
+  const getTabLabel = useCallback(
+    (tabKey: string) => tProject(`configurationTabs?.tabs?.${tabKey}`),
+    [tProject],
+  );
   const tabStorageKey = `project-config-active-tab:${chatSessionId ?? "default"}:${existingProjectId ?? "new"}`;
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     if (typeof window === "undefined") return "general";
@@ -1045,7 +1081,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       ]
         .filter(Boolean)
         .join(" ");
-      setSaveError(msg || "Please fix the fields on the General tab.");
+      setSaveError(msg || tProject("configurationTabs?.messages?.fixGeneralFields"));
       setActiveTab("general");
       return false;
     }
@@ -1200,7 +1236,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           allFiles.push(file);
         });
         contextsPayload.push({
-          name: context.name || "Context",
+          name:
+            context.name || tProject("configurationTabs?.messages?.contextDefaultName"),
           desc: context.desc ?? "",
           files: indices.join(","),
         });
@@ -1318,7 +1355,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         }
         if (indices.length > 0) {
           contextsPayload.push({
-            name: ctx.name || "Context",
+            name:
+              ctx.name || tProject("configurationTabs?.messages?.contextDefaultName"),
             desc: ctx.desc ?? "",
             files: indices.join(","),
           });
@@ -1327,7 +1365,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
       if (contextsPayload.length === 0 && attachments.length > 0) {
         contextsPayload.push({
-          name: finalProjectName || "Project context",
+          name:
+            finalProjectName ||
+            tProject("configurationTabs?.messages?.projectContextDefaultName"),
           desc: formData.description || "",
           files: attachments.map((_, index) => index).join(","),
         });
@@ -1353,7 +1393,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       });
 
       if (current === editBaselineRef.current) {
-        setSaveError("No changes to update.");
+        setSaveError(tProject("configurationTabs?.messages?.noChangesToUpdate"));
         return;
       }
     }
@@ -1544,8 +1584,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         window.dispatchEvent(
           new CustomEvent("project-saved-send-to-chat", {
             detail: {
-              message: "The project has been successfully updated.",
-              ihMessage: `The project '${refreshedProjectName}' has been successfully updated.`,
+              message: tProject("configurationTabs?.messages?.projectUpdated"),
+              ihMessage: tProject("configurationTabs?.messages?.projectUpdatedWithName",
+                { name: refreshedProjectName },
+              ),
               chatSessionId,
             },
           }),
@@ -1647,6 +1689,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         }
 
         pendingAttachmentsRef.current = [];
+        setContextData((prev) => ({ ...prev, attachments: [] }));
         refreshProjects();
         onSave?.(res.project_id);
         onClose?.();
@@ -1661,15 +1704,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         window.dispatchEvent(
           new CustomEvent("project-saved-send-to-chat", {
             detail: {
-              message: "The project has been successfully saved.",
-              ihMessage: `The project '${finalProjectName}' has been successfully saved.`,
+              message: tProject("configurationTabs?.messages?.projectSaved"),
+              ihMessage: tProject("configurationTabs?.messages?.projectSavedWithName",
+                { name: finalProjectName },
+              ),
               chatSessionId,
             },
           }),
         );
       }
     } catch (err) {
-      setSaveError(getApiErrorMessage(err));
+      setSaveError(getApiErrorMessage(err, tProject));
       console.error("[ProjectConfigurationTabs] Failed to save project", err);
     } finally {
       setIsSaving(false);
@@ -1718,7 +1763,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         : null;
       if (baselinePartial && currentSnapshot === baselinePartial) {
         // Truly no changes — emit the informational message.
-        emitCustomChatMessage("No changes have been made to the project", {
+        emitCustomChatMessage(tProject("configurationTabs?.messages?.noChangesMade"), {
           addToChat: true,
         });
       }
@@ -1785,9 +1830,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     };
   }, [handlePointerMove, handlePointerUp]);
 
-  const duplicateContinueActionLabel = isEditMode
-    ? "save the project as"
-    : "create the project as";
+  const duplicateContinueAction: DuplicateProjectContinueAction = isEditMode
+    ? "saveAs"
+    : "createAs";
 
   return (
     <div
@@ -1805,7 +1850,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         onPointerDown={handleDragStart}
         onKeyDown={handleKeyDown}
         role="separator"
-        aria-label="Resize project configuration panel"
+        aria-label={tProject("configurationTabs?.aria?.resizePanel")}
         tabIndex={0}
       />
 
@@ -1818,14 +1863,22 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             aria-hidden
             className="project-config-icon w-5 h-5"
           />
-          <span>{isEditMode ? "Project Details" : "Create Project"}</span>
+          <span>
+            {isEditMode
+              ? tProject("configurationTabs?.header?.projectDetails")
+              : tProject("configurationTabs?.header?.createProject")}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleSaveClick}
             disabled={loadingProject || isSaving}
-            aria-label={isEditMode ? "Update project" : "Save project"}
+            aria-label={
+              isEditMode
+                ? tProject("configurationTabs?.aria?.updateProject")
+                : tProject("configurationTabs?.aria?.saveProject")
+            }
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <MdCheck
@@ -1837,7 +1890,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             type="button"
             onClick={handleCloseClick}
             disabled={isSaving}
-            aria-label="Close"
+            aria-label={tProject("configurationTabs?.aria?.close")}
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <img
@@ -1880,14 +1933,16 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                       : "text-text-secondary font-normal hover:bg-bg-muted focus-visible:bg-bg-muted active:bg-bg-muted"
                 }`}
                 aria-pressed={isActive}
-                aria-label={`${tab.label} tab`}
+                aria-label={tProject("configurationTabs?.aria?.tab", {
+                  tab: getTabLabel(tab.key),
+                })}
               >
                 {isActive ? (
                   <div className="justify-start text-[color:var(--color-text-primary)] text-sm font-medium font-['Graphik'] leading-6">
-                    {tab.label}
+                    {getTabLabel(tab.key)}
                   </div>
                 ) : (
-                  <span className="truncate">{tab.label}</span>
+                  <span className="truncate">{getTabLabel(tab.key)}</span>
                 )}
                 {isActive && (
                   <img
@@ -2009,7 +2064,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         isOpen={showDuplicateModal}
         enteredName={duplicateEnteredName}
         suggestedName={duplicateSuggestedName}
-        continueLabelPrefix={duplicateContinueActionLabel}
+        continueAction={duplicateContinueAction}
         onEditName={() => {
           duplicateNameResolveRef.current?.(false);
           setShowDuplicateModal(false);
@@ -2026,7 +2081,11 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       {isSaving && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/20 bg-bg-default rounded-md z-50">
           <SaveLoader
-            text={isEditMode ? "Updating Project..." : "Saving Project..."}
+            text={
+              isEditMode
+                ? tProject("configurationTabs?.saving?.updatingProject")
+                : tProject("configurationTabs?.saving?.savingProject")
+            }
           />
         </div>
       )}
