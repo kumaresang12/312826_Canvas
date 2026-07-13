@@ -2517,14 +2517,61 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
         - Edit step "{Step Name}" at {Step Number} in phase "{Phase Title}" / subphase "{Subphase Title}": changed description from "..." to "..."
         - Reorder step "{Step Name}" from {OldPos} to {NewPos} in phase "{Phase Title}" / subphase "{Subphase Title}"
     """
-    try:
-        existing_steps = list((existing_flow or {}).get("steps") or [])
-    except Exception:
-        existing_steps = []
-    try:
-        incoming_steps = list((incoming_flow or {}).get("steps") or [])
-    except Exception:
-        incoming_steps = []
+    def _flow_steps(flow: dict | None) -> list[dict]:
+        """Return a de-duplicated flat view of a hierarchical canvas flow.
+
+        Template drafts persist activities under ``phases[].subPhases[].steps``.
+        The draft PUT sent by the canvas also contains a top-level ``steps``
+        index.  Comparing only that index made every existing template activity
+        look newly added, because the persisted draft often has no top-level
+        list.  Include both representations and de-duplicate their overlap.
+        """
+        if not isinstance(flow, dict):
+            return []
+
+        candidates: list[dict] = []
+        candidates.extend(
+            step for step in (flow.get("steps") or []) if isinstance(step, dict)
+        )
+        for phase in flow.get("phases") or []:
+            if not isinstance(phase, dict):
+                continue
+            for subphase in phase.get("subPhases") or []:
+                if not isinstance(subphase, dict):
+                    continue
+                for step in subphase.get("steps") or []:
+                    if not isinstance(step, dict):
+                        continue
+                    # Preserve the hierarchy location for newly-created steps
+                    # whose compact draft representation has no explicit ids.
+                    candidates.append(
+                        {
+                            **step,
+                            "phaseId": step.get("phaseId") or phase.get("id"),
+                            "subPhaseId": step.get("subPhaseId") or subphase.get("id"),
+                        }
+                    )
+
+        result: list[dict] = []
+        seen: set[str] = set()
+        for step in candidates:
+            step_id = str(step.get("id") or "").strip()
+            if step_id:
+                key = f"id:{step_id}"
+            else:
+                key = "new:{subphase}:{order}:{title}".format(
+                    subphase=step.get("subPhaseId") or "",
+                    order=step.get("stepIndex", step.get("order", "")),
+                    title=step.get("stepName") or step.get("title") or "",
+                )
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append(step)
+        return result
+
+    existing_steps = _flow_steps(existing_flow)
+    incoming_steps = _flow_steps(incoming_flow)
 
     def step_name(s: dict | None) -> str:
         if not isinstance(s, dict):

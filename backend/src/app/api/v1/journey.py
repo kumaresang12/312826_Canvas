@@ -65,8 +65,9 @@ from app.services.journey_service import (
     list_journey_versions_for_user,
     get_journey_version_for_user,
     backfill_pending_step_outputs_for_draft_response,
-    prepare_template_journey,
-    run_template_journey_background,
+    build_ih_phases_from_flow_json,
+    build_template_execution_payload,
+    create_template_journey_from_ih,
     publish_template_for_review,
     cancel_template_review,
     discard_template,
@@ -85,6 +86,7 @@ from app.helpers.streaming_event_handlers import process_ih_sse_lines
 from app.helpers import event_helper
 from app.utils.keycloak import exchange_token_for_access
 from app.services.ih_service import (
+    create_ih_journey,
     get_ih_journey_status,
     get_ih_step_output,
 )
@@ -101,6 +103,34 @@ from app.db.models import JourneyChatSession, JourneyDraft, JourneyTemplateMetad
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
+
+
+def _notify_template_submission_failure(
+    *,
+    request: JourneyTemplateRequest,
+    tenant_id: str | None,
+    user_id: str | None,
+    access_token: str | None,
+) -> None:
+    """Best-effort creator notification for any failed journey-template phase."""
+    if (
+        request.template_type != TemplateType.JOURNEY
+        or not tenant_id
+        or not user_id
+    ):
+        return
+    try:
+        from app.helpers.notification_helper import fire_template_submission_failed
+
+        fire_template_submission_failed(
+            tenant_id=tenant_id,
+            template_name=request.template_name,
+            creator_id=user_id,
+            source_draft_id=str(request.draft_id),
+            access_token=access_token,
+        )
+    except Exception:
+        logger.exception("Failed to send template submission failure notification")
 security_optional = HTTPBearer(auto_error=False)
 router = APIRouter()
 
@@ -1209,6 +1239,41 @@ async def api_save_promptlibrary_template(
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
+        # IH is the creation gate for journey templates. Resolve and validate
+        # the source draft first, then obtain the copied workflow id before
+        # creating any template/local/worklist/notification rows.
+        ih_workflow_id: str | None = None
+        authored_flow_json: dict = {}
+        copied_execution_payload: dict = {}
+        if request.template_type == TemplateType.JOURNEY:
+            with Session(engine) as db_session:
+                source_draft = db_session.get(JourneyDraft, request.draft_id)
+            if source_draft is None:
+                raise NotFoundError(
+                    message=f"Draft {request.draft_id} not found",
+                    resource="journey_draft",
+                )
+
+            validated_draft = get_journey_draft_for_user(
+                journey_id=str(source_draft.journey_id),
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+            )
+            authored_flow_json = (
+                request.flow_json
+                if isinstance(request.flow_json, dict) and request.flow_json
+                else validated_draft.get("flow_json") or {}
+            )
+            ih_phases = build_ih_phases_from_flow_json(authored_flow_json)
+            copied_execution_payload = build_template_execution_payload(
+                validated_draft.get("execution_payload"),
+                ih_phases,
+            )
+            ih_workflow_id = await create_ih_journey(
+                phases=ih_phases,
+                access_token=credentials.credentials,
+            )
+
         if request.template_type == TemplateType.JOURNEY:
             # TODO: re-enable before merging — bypassed for local dev (single user env)
             # if request.approver_id and str(request.approver_id) == str(user_id):
@@ -1219,6 +1284,8 @@ async def api_save_promptlibrary_template(
 
             template = create_journey_template_for_user(
                 draft_id=str(request.draft_id),
+                flow_json_override=authored_flow_json,
+                execution_payload_override=copied_execution_payload,
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
@@ -1321,48 +1388,35 @@ async def api_save_promptlibrary_template(
 
         template_dict = template if isinstance(template, dict) else {}
 
-        # For journey templates: create a new chat session and start an IH
-        # stream in the background so a new journey instance is instantiated.
-        # This mirrors the /incidents/{id}/remediate flow (requirement R5/R6).
+        # For journey templates: create the journey instance via IH's
+        # POST /v1/journeys endpoint (a faithful copy of the authored flow_json),
+        # then persist the local rows. Unlike the chat-completion stream, this
+        # preserves manually-added sub-activities that have no agent match.
         template_chat_id: str | None = None
         if template_id is not None and request.template_type == TemplateType.JOURNEY:
-            try:
-                prepared = prepare_template_journey(
-                    template_id=str(template_id),
-                    template_name=request.template_name,
-                    project_id=template_dict.get("project_id"),
-                    execution_payload=template_dict.get("execution_payload") or {},
-                    flow_json=template_dict.get("flow_json") or {},
-                    tenant_id=tenant_id,
-                    user_id=str(user_id),
-                    approver_id=str(request.approver_id) if request.approver_id else None,
-                    worklist_task_id=worklist_task_id,
+            if not ih_workflow_id:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="IH did not return a workflow id for the template copy",
                 )
-                template_chat_id = str(prepared["chat_id"])
-                asyncio.create_task(
-                    run_template_journey_background(
-                        message=prepared["message"],
-                        access_token=credentials.credentials,
-                        chat_id=prepared["chat_id"],
-                        project_id=prepared["project_id"],
-                        tenant_id=tenant_id,
-                        user_id=str(user_id),
-                        external_ref=prepared["external_ref"],
-                        chat_title=prepared["chat_title"],
-                        approver_chat_id=prepared.get("approver_chat_id"),
-                        worklist_task_id=prepared.get("worklist_task_id"),
-                        approver_id=str(request.approver_id) if request.approver_id else None,
-                        creator_id=str(user_id),
-                        creator_name=actor_name,
-                        project_name=_project_name_for_task if worklist_task_id else "",
-                        template_name=request.template_name,
-                    )
-                )
-            except Exception:
-                logger.exception(
-                    "Failed to start template journey background task for template %s",
-                    template_id,
-                )
+
+            finalized = create_template_journey_from_ih(
+                template_id=str(template_id),
+                template_name=request.template_name,
+                project_id=template_dict.get("project_id"),
+                flow_json=authored_flow_json,
+                execution_payload=copied_execution_payload,
+                ih_workflow_id=ih_workflow_id,
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                access_token=credentials.credentials,
+                approver_id=str(request.approver_id) if request.approver_id else None,
+                creator_id=str(user_id),
+                creator_name=actor_name,
+                project_name=_project_name_for_task if worklist_task_id else "",
+                worklist_task_id=worklist_task_id,
+            )
+            template_chat_id = str(finalized["chat_id"])
 
         return {
             "template_id": template_dict.get("template_id"),
@@ -1380,6 +1434,12 @@ async def api_save_promptlibrary_template(
         ) from e
 
     except ValidationError as e:
+        _notify_template_submission_failure(
+            request=request,
+            tenant_id=locals().get("tenant_id"),
+            user_id=str(locals().get("user_id") or "") or None,
+            access_token=credentials.credentials,
+        )
         detail: dict = {"message": e.message}
         if isinstance(e.details, list):
             detail["invalid_activities"] = e.details
@@ -1391,12 +1451,24 @@ async def api_save_promptlibrary_template(
         ) from e
 
     except NotFoundError as e:
+        _notify_template_submission_failure(
+            request=request,
+            tenant_id=locals().get("tenant_id"),
+            user_id=str(locals().get("user_id") or "") or None,
+            access_token=credentials.credentials,
+        )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e.message),
         ) from e
 
     except DatabaseError as e:
+        _notify_template_submission_failure(
+            request=request,
+            tenant_id=locals().get("tenant_id"),
+            user_id=str(locals().get("user_id") or "") or None,
+            access_token=credentials.credentials,
+        )
         logger.error("Database error saving journey template: %s", e.details, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -1404,9 +1476,21 @@ async def api_save_promptlibrary_template(
         ) from e
 
     except HTTPException:
+        _notify_template_submission_failure(
+            request=request,
+            tenant_id=locals().get("tenant_id"),
+            user_id=str(locals().get("user_id") or "") or None,
+            access_token=credentials.credentials,
+        )
         raise
 
     except Exception as e:
+        _notify_template_submission_failure(
+            request=request,
+            tenant_id=locals().get("tenant_id"),
+            user_id=str(locals().get("user_id") or "") or None,
+            access_token=credentials.credentials,
+        )
         logger.error("Unexpected error saving journey template: %s", e, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -1879,6 +1963,14 @@ async def api_get_template_details(
             )
 
         journey_id = tmpl.new_journey_id
+        # Older templates may hold business-context values inside the structured
+        # ``tags`` JSON rather than in the dedicated columns.
+        legacy_tags = tmpl.tags if isinstance(tmpl.tags, dict) else {}
+
+        def _context_values(field: str) -> list:
+            value = getattr(tmpl, field, None) or legacy_tags.get(field) or []
+            return value if isinstance(value, list) else []
+
         base = {
             "template_id": str(template_id),
             "template_name": tmpl.template_name,
@@ -1887,7 +1979,20 @@ async def api_get_template_details(
             "visibility": tmpl.visibility,
             "template_type": tmpl.template_type,
             "mode": tmpl.mode,
-            "tags": tmpl.tags,
+            "role": tmpl.role or [],
+            "buyer_persona": tmpl.buyer_persona or [],
+            "industry": tmpl.industry or [],
+            "tags": tmpl.tags if isinstance(tmpl.tags, list) else [],
+            "ticket_type": _context_values("ticket_type"),
+            "tower": _context_values("tower"),
+            "sub_type": _context_values("sub_type"),
+            "tech_cluster": _context_values("tech_cluster"),
+            "compliance": _context_values("compliance"),
+            "environment": _context_values("environment"),
+            "support_tier": _context_values("support_tier"),
+            "criticality": _context_values("criticality"),
+            "geography": _context_values("geography"),
+            "autonomy_gate": _context_values("autonomy_gate"),
             "creator_id": str(tmpl.creator_id) if tmpl.creator_id else None,
             "creator_name": tmpl.creator_name,
             "approver_id": str(tmpl.approver_id) if tmpl.approver_id else None,

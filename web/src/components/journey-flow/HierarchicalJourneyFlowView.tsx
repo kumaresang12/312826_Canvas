@@ -419,12 +419,42 @@ function removeStepReferencesFromPhases(
   });
 }
 
+function ensureDraftHasNestedStepsInFlatIndex(
+  draft: StrategyFlowDocument,
+): StrategyFlowDocument {
+  const stepsById = new Map<string, StrategyFlowStep>();
+
+  for (const step of draft.steps ?? []) {
+    if (step.id) {
+      stepsById.set(step.id, step);
+    }
+  }
+
+  for (const phase of draft.phases ?? []) {
+    for (const subPhase of phase.subPhases ?? []) {
+      for (const step of subPhase.steps ?? []) {
+        if (step.id && !stepsById.has(step.id)) {
+          // Template copies persist the authored nested canvas tree. Mirror
+          // its steps into the flat index used by journeyFlowCrud operations.
+          stepsById.set(step.id, step as StrategyFlowStep);
+        }
+      }
+    }
+  }
+
+  return {
+    ...draft,
+    steps: Array.from(stepsById.values()),
+  };
+}
+
 function buildDraftAfterStepDelete(
   draft: StrategyFlowDocument,
   stepId: string,
 ): StrategyFlowDocument {
-  const removedStepIds = collectRemovedStepIds(draft, stepId);
-  const removedDraft = removeStep(draft, stepId, {
+  const indexedDraft = ensureDraftHasNestedStepsInFlatIndex(draft);
+  const removedStepIds = collectRemovedStepIds(indexedDraft, stepId);
+  const removedDraft = removeStep(indexedDraft, stepId, {
     removeDescendants: true,
     skipRenumbering: true,
   });
@@ -3360,7 +3390,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
         left: Math.max(8, position.left),
       }}
     >
-      {currTemplateStatus?.toLowerCase() === "rejected" ? (
+      {["published", "rejected"].includes(currTemplateStatus?.toLowerCase()) ? (
         <>
           <button
             type="button"
@@ -3373,7 +3403,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
             }}
           >
             <HiOutlineDocumentText />
-            <span>Resubmit for Approval</span>
+            <span>Re-publish for Review</span>
           </button>
           <button
             type="button"
@@ -3519,17 +3549,17 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           visibility: (
             readOnlyData.visibility ?? "private"
           ).toLowerCase() as PublishTemplateFormState["visibility"],
-          tags: [],
-          ticket_type: [],
-          tower: [],
-          sub_type: [],
-          tech_cluster: [],
-          compliance: [],
-          environment: [],
-          support_tier: [],
-          criticality: [],
-          geography: [],
-          autonomy_gate: [],
+          tags: readOnlyData.tags ?? [],
+          ticket_type: readOnlyData.ticket_type ?? [],
+          tower: readOnlyData.tower ?? [],
+          sub_type: readOnlyData.sub_type ?? [],
+          tech_cluster: readOnlyData.tech_cluster ?? [],
+          compliance: readOnlyData.compliance ?? [],
+          environment: readOnlyData.environment ?? [],
+          support_tier: readOnlyData.support_tier ?? [],
+          criticality: readOnlyData.criticality ?? [],
+          geography: readOnlyData.geography ?? [],
+          autonomy_gate: readOnlyData.autonomy_gate ?? [],
           adminUserId: "",
         }
       : form;
@@ -3770,6 +3800,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           type="button"
           className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#d9dee8] bg-[#f8fafc] px-3 py-2 text-left"
           onClick={() => {
+            if (readOnly) return;
             if (openDropdown === field) {
               setOpenDropdown(null);
               return;
@@ -3795,6 +3826,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     aria-label={`Remove ${value}`}
                     onClick={(event) => {
                       event.stopPropagation();
+                      if (readOnly) return;
                       onChange({
                         [field]: values.filter((item) => item !== value),
                       } as Partial<PublishTemplateFormState>);
@@ -4011,7 +4043,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           </header>
 
           <div
-            className={`flex-1 overflow-auto px-6 py-5${readOnly ? " pointer-events-none" : ""}`}
+            className="flex-1 overflow-auto px-6 py-5"
             onClick={(e) => {
               if (openDropdown !== null) {
                 const target = e.target as HTMLElement;
@@ -4029,6 +4061,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   </label>
                   <input
                     type="text"
+                    readOnly={readOnly}
                     className={`h-11 rounded-lg border px-3 text-sm ${
                       !readOnly &&
                       existingTemplateNames.some(
@@ -4064,6 +4097,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     Description *
                   </label>
                   <textarea
+                    readOnly={readOnly}
                     className="min-h-[110px] rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm"
                     value={displayForm.templateDescription}
                     onChange={(event) =>
@@ -4082,6 +4116,23 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     value={sourceType ?? ""}
                   />
                 </div>
+                {displayForm.tags.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                      Tags
+                    </label>
+                    <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-[var(--color-border-default)] bg-[#f8fafc] px-3 py-2">
+                      {displayForm.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex rounded-md bg-[#eceff3] px-2 py-1 text-xs text-[#2f3552]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -4099,7 +4150,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                           ? "border-[#bfc8d4] bg-[#ffffff]"
                           : "border-[var(--color-border-default)]"
                       }`}
-                      onClick={() => onChange({ visibility: "private" })}
+                      onClick={() => {
+                        if (!readOnly) onChange({ visibility: "private" });
+                      }}
                     >
                       <span className="flex items-center gap-3">
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#5ac6cb] text-sm font-semibold text-white">
@@ -4134,7 +4187,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                           ? "border-[#bfc8d4] bg-[#ffffff]"
                           : "border-[var(--color-border-default)]"
                       }`}
-                      onClick={() => onChange({ visibility: "public" })}
+                      onClick={() => {
+                        if (!readOnly) onChange({ visibility: "public" });
+                      }}
                     >
                       <span className="flex items-center gap-3">
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#b9a7ff] text-sm font-semibold text-white">
@@ -5730,21 +5785,43 @@ const HierarchicalJourneyFlowView: React.FC<
       typeof draftRecord.journey_title === "string"
         ? draftRecord.journey_title.trim()
         : "";
+    const currentDocWorkflow =
+      currentDocument.workflow as
+        | { description?: string | null }
+        | undefined;
+    const storeDocWorkflow =
+      (storeDocument?.workflow as { description?: string | null } | undefined) ??
+      undefined;
+    const docWorkflow =
+      (document?.workflow as { description?: string | null } | undefined) ??
+      undefined;
+    const resolvedTemplateDescription =
+      currentDocument.journey_description?.trim() ||
+      currentDocWorkflow?.description?.trim() ||
+      storeDocument?.journey_description?.trim() ||
+      storeDocWorkflow?.description?.trim() ||
+      document?.journey_description?.trim() ||
+      docWorkflow?.description?.trim() ||
+      "";
     setPublishTemplateForm((prev) => ({
       ...prev,
       templateName:
         journeyTitle?.trim() || draftJourneyTitle || prev.templateName || "",
-      templateDescription:
-        currentDocument.journey_description?.trim() ||
-        prev.templateDescription ||
-        "",
+      templateDescription: resolvedTemplateDescription || prev.templateDescription || "",
     }));
     setPublishTemplateStep("description");
     setDuplicateTemplateError(null);
     setEmDuplicateCheck(null);
     setIsCheckingDuplicate(false);
     setIsPublishTemplateDialogOpen(true);
-  }, [currentDocument, isDraftPutInFlight, journeyTitle, onShowNotificationToast]);
+  }, [
+    currentDocument,
+    storeDocument,
+    document,
+    isDraftPutInFlight,
+    journeyTitle,
+    onShowNotificationToast,
+  ]);
 
   const handlePublishTemplate = useCallback(async () => {
     if (isPublishingRef.current) return;
@@ -5900,6 +5977,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
     const payload: SaveJourneyTemplateRequest = {
       draft_id: publishDraftId,
+      // Pass the live canvas state so the backend uses exactly what the user
+      // sees rather than whichever auto-saved draft the IH/backfill cycle last
+      // wrote.  The backend falls back to the stored draft when this is absent.
+      flow_json: currentDocument as unknown as Record<string, unknown>,
       template_name: templateName,
       template_description: templateDescription,
       tags: publishTemplateForm.tags,
@@ -5947,8 +6028,6 @@ const HierarchicalJourneyFlowView: React.FC<
     try {
       const result = await saveJourneyTemplate(
         payload,
-        templateStatus,
-        currTemplateId,
       );
       const templateId = result.template_id;
       setIsPublishTemplateDialogOpen(false);
@@ -5992,6 +6071,7 @@ const HierarchicalJourneyFlowView: React.FC<
     }
   }, [
     draftId,
+    currentDocument,
     getJourneyDraft,
     isDraftPutInFlight,
     publishTemplateForm,
@@ -6067,7 +6147,13 @@ const HierarchicalJourneyFlowView: React.FC<
     } finally {
       setIsPublishingTemplate(false);
     }
-  }, []);
+  }, [
+    chatSessionId,
+    currTemplateId,
+    journeyTitle,
+    onShowNotificationToast,
+    publishTemplateForm,
+  ]);
 
   useEffect(() => {
     if (isCollabChat) {
@@ -8957,7 +9043,13 @@ const HierarchicalJourneyFlowView: React.FC<
             existingTemplateNames={existingTemplateNames}
             emDuplicateCheck={emDuplicateCheck}
             isCheckingDuplicate={isCheckingDuplicate}
-            onClose={() => setIsPublishTemplateDialogOpen(false)}
+            onClose={() => {
+              setIsPublishTemplateDialogOpen(false);
+              setIsTemplateDetailsReadOnly(false);
+              setReadOnlyTemplateContext(null);
+            }}
+            readOnly={isTemplateDetailsReadOnly}
+            readOnlyData={readOnlyTemplateContext ?? undefined}
             onChange={handlePublishTemplateFormChange}
             onBack={handlePublishTemplateBackStep}
             onNext={handlePublishTemplateNextStep}

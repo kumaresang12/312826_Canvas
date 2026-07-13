@@ -1671,6 +1671,39 @@ def fire_template_submitted(
     )
 
 
+def fire_template_submission_failed(
+    *,
+    tenant_id: str,
+    template_name: str,
+    creator_id: str,
+    source_draft_id: str,
+    access_token: str | None = None,
+) -> None:
+    """Notify the creator when a journey-template submission cannot complete."""
+    if not _is_enabled():
+        return
+
+    notification = Notification(
+        title="Template Submission Failed",
+        description="TEMPLATE SUBMISSION FAILED. PLEASE TRY AGAIN.",
+        priority=Priority.HIGH,
+        type="template_submission_failed",
+        source_product=SourceProduct.CANVAS,
+        org_id=tenant_id,
+        org_name=tenant_id,
+        recipient_user_id=creator_id,
+        detail_body=(
+            f'We could not submit your journey template "{template_name}". '
+            "Please try again."
+        ),
+        key_details=[KeyDetail(label="Template", value=template_name)],
+        entity_id=source_draft_id,
+        entity_type="journey_template_submission",
+        tags=["template", "submission_failed"],
+    )
+    _fire(_publish([notification], access_token=access_token))
+
+
 def fire_template_disabled(
     *,
     tenant_id: str,

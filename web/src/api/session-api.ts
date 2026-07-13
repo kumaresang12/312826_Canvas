@@ -5394,6 +5394,17 @@ export interface JourneyTemplateDetailsResponse {
   role?: string[];
   buyer_persona?: Array<Record<string, unknown>>;
   industry?: string[];
+  tags?: string[];
+  ticket_type?: string[];
+  tower?: string[];
+  sub_type?: string[];
+  tech_cluster?: string[];
+  compliance?: string[];
+  environment?: string[];
+  support_tier?: string[];
+  criticality?: string[];
+  geography?: string[];
+  autonomy_gate?: string[];
   creator_id?: string | null;
   creator_name?: string | null;
   approver_id?: string | null;
@@ -5657,6 +5668,10 @@ export function useCreateSession() {
 
 export interface SaveJourneyTemplateRequest {
   draft_id: string;
+  /** Current canvas flow_json passed directly so the template reflects exactly
+   *  what the user sees, bypassing any IH/backfill reconciliation that may have
+   *  dropped newly-added sub-activities from the stored draft. */
+  flow_json?: Record<string, unknown>;
   template_name: string;
   template_description: string;
   tags: string[];
@@ -5704,14 +5719,8 @@ export class DuplicateJourneyTemplateError extends Error {
 
 export async function saveJourneyTemplate(
   payload: SaveJourneyTemplateRequest,
-  templateStatus?: string,
-  currTemplateId?: string,
 ): Promise<SaveJourneyTemplateResponse> {
-  const apiUrl =
-    templateStatus?.toLowerCase() === "rejected"
-      ? `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`
-      : `${API_BASE_URL}/v1/journeys/save/template`;
-  const response = await authFetch(apiUrl, {
+  const response = await authFetch(`${API_BASE_URL}/v1/journeys/save/template`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

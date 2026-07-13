@@ -1392,7 +1392,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
           creatorName: detail.creator_name ?? undefined,
-          createdAt: undefined,
+          createdAt: detail.created_at ?? undefined,
           templateDescription: detail.template_description ?? undefined,
           visibility: detail.visibility ?? undefined,
           buyerPersona: Array.isArray(detail.buyer_persona)
@@ -1426,6 +1426,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             : undefined,
           role: detail.role ?? undefined,
           industry: detail.industry ?? undefined,
+          tags: detail.tags ?? undefined,
+          ticket_type: detail.ticket_type ?? undefined,
+          tower: detail.tower ?? undefined,
+          sub_type: detail.sub_type ?? undefined,
+          tech_cluster: detail.tech_cluster ?? undefined,
+          compliance: detail.compliance ?? undefined,
+          environment: detail.environment ?? undefined,
+          support_tier: detail.support_tier ?? undefined,
+          criticality: detail.criticality ?? undefined,
+          geography: detail.geography ?? undefined,
+          autonomy_gate: detail.autonomy_gate ?? undefined,
         };
 
         setActiveTemplateContext(updated);
@@ -2119,13 +2130,68 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onRejectTemplate={handleTemplateReject}
                       onApproveRemoval={handleApproveRemoval}
                       onRejectRemoval={handleRejectRemoval}
-                      onViewDetails={() =>
-                        window.dispatchEvent(
-                          new CustomEvent("open-template-details-dialog", {
-                            detail: activeTemplateContext,
-                          }),
+                      onViewDetails={() => {
+                        const openDetails = (context: TemplateContext) =>
+                          window.dispatchEvent(
+                            new CustomEvent("open-template-details-dialog", {
+                              detail: context,
+                            }),
+                          );
+
+                        // The persisted chat context can predate the template
+                        // metadata. Fetch on click so View Details always shows
+                        // the same tags/business context as the template list.
+                        void getJourneyTemplateDetails(
+                          activeTemplateContext.templateId!,
                         )
-                      }
+                          .then((detail) =>
+                            openDetails({
+                              ...activeTemplateContext,
+                              templateName:
+                                detail.template_name ??
+                                activeTemplateContext.templateName,
+                              templateDescription:
+                                detail.template_description ??
+                                activeTemplateContext.templateDescription,
+                              visibility:
+                                detail.visibility ??
+                                activeTemplateContext.visibility,
+                              createdAt:
+                                detail.created_at ??
+                                activeTemplateContext.createdAt,
+                              tags: detail.tags ?? activeTemplateContext.tags,
+                              ticket_type:
+                                detail.ticket_type ??
+                                activeTemplateContext.ticket_type,
+                              tower: detail.tower ?? activeTemplateContext.tower,
+                              sub_type:
+                                detail.sub_type ??
+                                activeTemplateContext.sub_type,
+                              tech_cluster:
+                                detail.tech_cluster ??
+                                activeTemplateContext.tech_cluster,
+                              compliance:
+                                detail.compliance ??
+                                activeTemplateContext.compliance,
+                              environment:
+                                detail.environment ??
+                                activeTemplateContext.environment,
+                              support_tier:
+                                detail.support_tier ??
+                                activeTemplateContext.support_tier,
+                              criticality:
+                                detail.criticality ??
+                                activeTemplateContext.criticality,
+                              geography:
+                                detail.geography ??
+                                activeTemplateContext.geography,
+                              autonomy_gate:
+                                detail.autonomy_gate ??
+                                activeTemplateContext.autonomy_gate,
+                            }),
+                          )
+                          .catch(() => openDetails(activeTemplateContext));
+                      }}
                       onEditTemplateClick={() => {
                         // setEnableActionsOnEditTemplate(true)
                         setActiveTemplateContext((prev) =>

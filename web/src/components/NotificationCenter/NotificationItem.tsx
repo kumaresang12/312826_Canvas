@@ -183,7 +183,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
       'template_removal_requested',
     ]);
     if (approverNotifTypes.has(notification.type)) {
-      navigate(ROUTE_PATHS.WORKLIST);
+      navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.WORKLIST}?tab=approvals`);
     } else {
       navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
     }
