@@ -793,6 +793,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   } = useSecureChatInput("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState(initialAgent || "Agent");
+  // Prevent cross-tab bleed: only persist selected agent after this tab has
+  // resolved its own initial value from history/store.
+  const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(
     initialModel?.trim() || DEFAULT_TAB_MODEL,
   );
@@ -857,6 +860,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       initialAgent?.trim() ? nextAgent : persistedAgent || nextAgent;
     setSelectedAgent(resolvedAgent);
     setTabSelectedAgent(chatSessionId, resolvedAgent);
+    selectedAgentHydratedChatIdRef.current = chatSessionId;
   }, [
     chatSessionId,
     initialAgent,
@@ -868,6 +872,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const nextModel = initialModel?.trim() || DEFAULT_TAB_MODEL;
     if (!chatSessionId) {
       setSelectedModel(nextModel);
+      return;
+    }
+    if (selectedAgentHydratedChatIdRef.current !== chatSessionId) {
       return;
     }
     const persistedModel = getTabSelectedModel(chatSessionId)?.trim();
