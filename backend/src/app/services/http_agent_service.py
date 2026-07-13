@@ -159,6 +159,10 @@ def _exchange_token(subject_token: str) -> str | None:
 def _resolve_em_token() -> str | None:
     """Resolve a Bearer token for EM API calls via OBO exchange."""
     subject_token = _subject_token_ctx.get()
+    if not subject_token:
+        logger.warning("search_knowledge_base: no subject token — EM call will be unauthenticated")
+    elif not _KEYCLOAK_ENABLED:
+        logger.warning("search_knowledge_base: Keycloak disabled — EM call will be unauthenticated")
     if subject_token and _KEYCLOAK_ENABLED:
         return _exchange_token(subject_token)
     return None
@@ -173,6 +177,12 @@ def search_knowledge_base(query: str) -> str:
         return "Knowledge base not configured."
 
     em_token = _resolve_em_token()
+
+    # [1] Config snapshot — confirms what the Lambda was deployed with
+    logger.info(
+        "search_knowledge_base: url=%s tenant=%s ingestion_ids=%s authenticated=%s",
+        _EM_BASE_URL, _EM_TENANT_ID, _EM_INGESTION_IDS, bool(em_token),
+    )
 
     headers = {
         "Content-Type": "application/json",
@@ -199,11 +209,24 @@ def search_knowledge_base(query: str) -> str:
                 if ingestion_id:
                     payload["ingestion_id"] = ingestion_id
 
+                # [2] Per-request detail — shows exactly what is being sent to EM
+                logger.info(
+                    "search_knowledge_base: POST %s/v1/retrieval ingestion_id=%s",
+                    _EM_BASE_URL.rstrip("/"), ingestion_id,
+                )
+
                 resp = client.post(
                     f"{_EM_BASE_URL.rstrip('/')}/v1/retrieval",
                     json=payload,
                     headers=headers,
                 )
+
+                # [3] Response status — distinguishes auth failures (401/403) from other errors
+                logger.info(
+                    "search_knowledge_base: response status=%d ingestion_id=%s",
+                    resp.status_code, ingestion_id,
+                )
+
                 resp.raise_for_status()
                 data = resp.json()
 
@@ -221,7 +244,12 @@ def search_knowledge_base(query: str) -> str:
                         if text:
                             all_texts.append(str(text).strip())
     except Exception as exc:
+        # [4] Full traceback — shows the real exception type (HTTPStatusError, ConnectError, etc.)
+        logger.error("search_knowledge_base: retrieval failed: %s", exc, exc_info=True)
         return f"Knowledge base search failed: {exc}"
+
+    # [5] Result summary — confirms whether anything useful came back
+    logger.info("search_knowledge_base: returning %d chunk(s) for query=%r", len(all_texts), query[:80])
 
     if not all_texts:
         return "No relevant information found in the knowledge base."
@@ -745,10 +773,8 @@ class CanvasAgentExecutor(AgentExecutor):
                             task_id=task.id,
                         ),
                     ),
-                    final=True,
                 )
             )
-            raise
 
     async def cancel(
         self,
