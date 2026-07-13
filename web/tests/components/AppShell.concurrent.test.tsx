@@ -11,6 +11,10 @@ import { useChatSessionRuntimeStore } from '../../src/stores/useChatSessionRunti
 import { useTabContentStore } from '../../src/stores/useTabContentStore';
 import { useTabUiStore } from '../../src/stores/useTabUiStore';
 
+const { createChatSessionMock } = vi.hoisted(() => ({
+  createChatSessionMock: vi.fn(async () => ({ chat_id: 'new-chat-id' })),
+}));
+
 const buildWorkerState = (chatId: string, messageText: string) => ({
   session: {
     sessionId: chatId,
@@ -51,7 +55,7 @@ let workerStateByChat: Record<string, ReturnType<typeof buildWorkerState>> = {};
 
 type CanvasMockProps = {
   activeChatSessionId?: string;
-  onRequestNewChatTab?: () => void;
+  onRequestNewChatTab?: (projectId?: string) => void;
   onCloseChatTab?: (chatSessionId: string) => void;
 };
 
@@ -60,6 +64,7 @@ type RightPanelChatProps = {
   messages?: Array<{ content?: string }>;
   isLoading?: boolean;
   activeStreams?: number;
+  onSendMessage?: (content: string) => void | Promise<void>;
 };
 
 vi.mock('../../src/hooks/useSession', () => ({
@@ -70,7 +75,7 @@ vi.mock('../../src/hooks/useSession', () => ({
 }));
 
 vi.mock('../../src/api/session-api', () => ({
-  useCreateChatSession: () => async () => ({ chat_id: 'new-chat-id' }),
+  useCreateChatSession: () => createChatSessionMock,
   useGetJourneyDetails: () => async () => null,
 }));
 
@@ -88,6 +93,13 @@ vi.mock('../../src/components/Canvas', () => ({
         onClick={() => props.onRequestNewChatTab?.()}
       >
         new-chat
+      </button>
+      <button
+        data-testid="canvas-new-project-chat"
+        type="button"
+        onClick={() => props.onRequestNewChatTab?.('project-1')}
+      >
+        new-project-chat
       </button>
       <button
         data-testid="canvas-close-active"
@@ -110,6 +122,13 @@ vi.mock('../../src/components/RightPanel', () => ({
       </div>
       <div data-testid="right-panel-is-loading">{String(!!chatProps.isLoading)}</div>
       <div data-testid="right-panel-active-streams">{String(chatProps.activeStreams ?? 0)}</div>
+      <button
+        data-testid="right-panel-send"
+        type="button"
+        onClick={() => void chatProps.onSendMessage?.('hello from draft')}
+      >
+        send
+      </button>
     </div>
   ),
 }));
@@ -156,6 +175,8 @@ describe('AppShell concurrent tab session routing', () => {
     useTabContentStore.setState({ contentByChatId: {} });
     useTabUiStore.setState({ uiByChatId: {} });
     useStrategyFlowStore.setState({ document: null, flowRevision: 0, documentFreeze: false });
+    createChatSessionMock.mockClear();
+    createChatSessionMock.mockResolvedValue({ chat_id: 'new-chat-id' });
   });
 
   it('renders active worker chat data and restores it when switching back', async () => {
@@ -404,7 +425,7 @@ describe('AppShell concurrent tab session routing', () => {
     });
   });
 
-  it('initializes isolated state for a newly created chat tab', async () => {
+  it('creates a real project chat only after sending from a draft tab', async () => {
     workerStateByChat['new-chat-id'] = buildWorkerState('new-chat-id', '');
     workerStateByChat['new-chat-id'] = {
       ...workerStateByChat['new-chat-id'],
@@ -424,13 +445,24 @@ describe('AppShell concurrent tab session routing', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByTestId('canvas-new-chat'));
+    fireEvent.click(screen.getByTestId('canvas-new-project-chat'));
 
     await waitFor(() => {
+      expect(screen.getByTestId('right-panel-chat-id')).toHaveTextContent('__draft__');
+    });
+    expect(createChatSessionMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('right-panel-send'));
+
+    await waitFor(() => {
+      expect(createChatSessionMock).toHaveBeenCalledWith({ project_id: 'project-1' });
       expect(screen.getByTestId('right-panel-chat-id')).toHaveTextContent('new-chat-id');
     });
 
     const newChatCache = useTabContentStore.getState().getChatHistory('new-chat-id');
     expect(newChatCache).toEqual([]);
+    expect(useTabContentStore.getState().getSessionSnapshot('new-chat-id')?.projectId).toBe(
+      'project-1'
+    );
   });
 });

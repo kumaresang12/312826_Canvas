@@ -69,6 +69,7 @@ import {
   useConversationTitleStore,
   useStrategyFlowStore,
   useTabContentStore,
+  DEFAULT_TAB_MODEL,
   useTabUiStore,
 } from "../stores";
 import { getAssistantMessageCopyText } from "../utils/assistantMessageCopy";
@@ -801,7 +802,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // Prevent cross-tab bleed: only persist selected agent after this tab has
   // resolved its own initial value from history/store.
   const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
-  const [selectedModel, setSelectedModel] = useState(initialModel || "auto");
+  const [selectedModel, setSelectedModel] = useState(
+    initialModel?.trim() || DEFAULT_TAB_MODEL,
+  );
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
@@ -815,6 +818,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
   const setTabSelectedAgent = useTabUiStore((s) => s.setSelectedAgent);
   const getTabSelectedAgent = useTabUiStore((s) => s.getSelectedAgent);
+  const setTabSelectedModel = useTabUiStore((s) => s.setSelectedModel);
+  const getTabSelectedModel = useTabUiStore((s) => s.getSelectedModel);
   const getMetadataFormValues = useTabContentStore(
     (s) => s.getMetadataFormValues,
   );
@@ -868,18 +873,47 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       ? nextAgent
       : persistedAgent || nextAgent;
     setSelectedAgent(resolvedAgent);
+    setTabSelectedAgent(chatSessionId, resolvedAgent);
     selectedAgentHydratedChatIdRef.current = chatSessionId;
-  }, [chatSessionId, initialAgent, getTabSelectedAgent]);
+  }, [
+    chatSessionId,
+    initialAgent,
+    getTabSelectedAgent,
+    setTabSelectedAgent,
+  ]);
 
   useEffect(() => {
+    const nextModel = initialModel?.trim() || DEFAULT_TAB_MODEL;
     if (!chatSessionId) {
+      setSelectedModel(nextModel);
       return;
     }
     if (selectedAgentHydratedChatIdRef.current !== chatSessionId) {
       return;
     }
-    setTabSelectedAgent(chatSessionId, selectedAgent);
-  }, [chatSessionId, selectedAgent, setTabSelectedAgent]);
+    const persistedModel = getTabSelectedModel(chatSessionId)?.trim();
+    // When initialModel is resolved from history (or home navigation), it takes
+    // precedence over the in-memory persisted value which may have been defaulted
+    // before history finished loading.
+    const resolvedModel =
+      initialModel?.trim() ? nextModel : persistedModel || nextModel;
+    setSelectedModel(resolvedModel);
+    setTabSelectedModel(chatSessionId, resolvedModel);
+  }, [
+    chatSessionId,
+    initialModel,
+    getTabSelectedModel,
+    setTabSelectedModel,
+  ]);
+
+  const handleModelChange = useCallback(
+    (value: string) => {
+      setSelectedModel(value);
+      if (!chatSessionId) return;
+      setTabSelectedModel(chatSessionId, value);
+    },
+    [chatSessionId, setTabSelectedModel],
+  );
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -3309,7 +3343,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <Dropdown
                 options={AGENT_OPTIONS}
                 value={selectedAgent}
-                onChange={(value) => setSelectedAgent(value)}
+                onChange={(value) => {
+                  setSelectedAgent(value);
+                  if (chatSessionId) {
+                    setTabSelectedAgent(chatSessionId, value);
+                  }
+                }}
                 disabled={areChatControlsDisabled}
                 size="sm"
                 dropdownDirection="auto"
@@ -3318,7 +3357,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               />
               <BrainModelMenu
                 value={selectedModel}
-                onChange={setSelectedModel}
+                onChange={handleModelChange}
                 intelligentDigitalBrain={intelligentDigitalBrain}
                 onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
                 reinventionBrain={reinventionBrain}

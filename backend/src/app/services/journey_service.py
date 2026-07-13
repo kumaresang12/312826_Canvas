@@ -2357,6 +2357,15 @@ async def run_template_journey_background(
                 )
                 # Mark the new journey as no_execute=True so it is never run.
                 await asyncio.to_thread(_set_journey_no_execute, new_journey_id)
+
+                # Private templates bypass admin approval; when they are saved as
+                # published, sync to EM immediately from this save/template flow.
+                await asyncio.to_thread(
+                    _publish_private_template_to_em_nonfatal,
+                    template_id=template_id_str,
+                    access_token=access_token,
+                )
+
                 # Notify creator that the template was submitted successfully.
                 if creator_id:
                     try:
@@ -3393,6 +3402,221 @@ def _stream_em_indexing_status(stream_url: str, template_id: str) -> None:
         )
 
 
+def _publish_private_template_to_em_nonfatal(
+    *,
+    template_id: str,
+    access_token: str | None,
+) -> None:
+    """Publish private+published templates to EM from save/template flow.
+
+    This is used for private templates that do not go through admin approval.
+    It is intentionally non-fatal and logs failures without interrupting caller flow.
+    """
+    if not settings.em_api_url:
+        logger.info(
+            "EM API not configured (em_api_url missing). Skipping private template EM sync for template=%s",
+            template_id,
+        )
+        return
+
+    try:
+        template_uuid = UUID(template_id)
+    except (TypeError, ValueError):
+        logger.warning("Invalid template_id for EM private publish: %r", template_id)
+        return
+
+    try:
+        with Session(engine) as session:
+            tmpl = session.exec(
+                select(JourneyTemplate).where(JourneyTemplate.template_id == template_uuid)
+            ).first()
+
+        if tmpl is None:
+            logger.warning(
+                "Skipping private template EM sync: template not found template=%s",
+                template_id,
+            )
+            return
+
+        if str(tmpl.visibility or "").strip().lower() != "private":
+            logger.debug(
+                "Skipping private template EM sync: visibility=%s template=%s",
+                tmpl.visibility,
+                template_id,
+            )
+            return
+
+        if str(tmpl.status or "").strip().lower() != "published":
+            logger.debug(
+                "Skipping private template EM sync: status=%s template=%s",
+                tmpl.status,
+                template_id,
+            )
+            return
+
+        if not tmpl.new_journey_id:
+            logger.warning(
+                "Skipping private template EM sync: new_journey_id missing template=%s",
+                template_id,
+            )
+            return
+
+        version_id = tmpl.approved_journey_version_id or tmpl.pending_journey_version_id
+        if not version_id:
+            logger.warning(
+                "Skipping private template EM sync: no approved/pending journey version found template=%s",
+                template_id,
+            )
+            return
+
+        em_token: str | None = None
+        if access_token and settings.keycloak_client_secret:
+            try:
+                token_endpoint = (
+                    f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                    "/protocol/openid-connect/token"
+                )
+                obo_resp = requests.post(
+                    token_endpoint,
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
+                    data={
+                        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                        "client_id": settings.keycloak_client_id,
+                        "client_secret": settings.keycloak_client_secret,
+                        "subject_token": access_token,
+                        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                        "scope": "openid roles",
+                        "audience": settings.em_audience or "enterprise-memory-backend-core",
+                    },
+                    timeout=15,
+                )
+                if obo_resp.ok:
+                    em_token = obo_resp.json().get("access_token")
+                else:
+                    logger.warning(
+                        "OBO token exchange for private template EM sync failed: %s %s",
+                        obo_resp.status_code,
+                        obo_resp.text,
+                    )
+            except Exception:
+                logger.exception(
+                    "OBO token exchange error for private template EM sync template=%s",
+                    template_id,
+                )
+
+        em_tags: dict = {}
+        _ITSM_FIELDS = [
+            "ticket_type",
+            "tower",
+            "sub_type",
+            "tech_cluster",
+            "compliance",
+            "environment",
+            "support_tier",
+            "criticality",
+            "geography",
+            "autonomy_gate",
+        ]
+        for field in _ITSM_FIELDS:
+            val = getattr(tmpl, field, None)
+            em_tags[field] = val if val else ["none"]
+
+        effective_em_template_id = tmpl.em_template_id or "None"
+
+        em_payload = {
+            "template": {
+                "template_id": str(tmpl.template_id),
+                "template_name": tmpl.template_name,
+                "template_description": tmpl.template_description,
+                "execution_payload": tmpl.execution_payload or {},
+                "tags": em_tags,
+                "visibility": tmpl.visibility,
+                "status": tmpl.status,
+                "version": tmpl.version,
+                "source_journey_id": str(tmpl.source_journey_id) if tmpl.source_journey_id else None,
+                "is_archived": str(bool(tmpl.is_archived)).lower(),
+                "approved_journey_version_id": str(version_id),
+                "pending_journey_version_id": "None",
+                "em_template_id": effective_em_template_id,
+            },
+            "published_by": tmpl.creator_id,
+            "changelog": "",
+        }
+
+        headers = {"Content-Type": "application/json"}
+        if em_token:
+            headers["Authorization"] = f"Bearer {em_token}"
+
+        logger.info(
+            "EM publish payload for template=%s: %s",
+            template_id,
+            em_payload,
+        )
+
+        response = requests.post(
+            f"{settings.em_api_url}/api/v1/templates/publish",
+            json=em_payload,
+            headers=headers,
+            timeout=30,
+        )
+        if not response.ok:
+            logger.error(
+                "EM publish failed for template=%s status=%s body=%s",
+                template_id,
+                response.status_code,
+                response.text,
+            )
+        response.raise_for_status()
+
+        em_response = response.json()
+        returned_em_id = em_response.get("em_template_id")
+        stream_url = em_response.get("stream_url")
+
+        if returned_em_id and not tmpl.em_template_id:
+            with Session(engine) as session:
+                tmpl_to_update = session.get(JourneyTemplate, template_uuid)
+                if tmpl_to_update:
+                    tmpl_to_update.em_template_id = returned_em_id
+                    session.add(tmpl_to_update)
+                    session.commit()
+
+        logger.info(
+            "EM template published: template=%s em_template_id=%s",
+            template_id,
+            returned_em_id or tmpl.em_template_id,
+        )
+
+        if stream_url:
+            normalized_stream_url = stream_url
+            if isinstance(stream_url, str) and stream_url.startswith("/"):
+                normalized_stream_url = urljoin(
+                    f"{settings.em_api_url.rstrip('/')}/",
+                    stream_url.lstrip("/"),
+                )
+            logger.info(
+                "Starting EM indexing stream: template=%s stream_url=%s",
+                template_id,
+                normalized_stream_url,
+            )
+            stream_thread = threading.Thread(
+                target=_stream_em_indexing_status,
+                args=(normalized_stream_url, template_id),
+                daemon=True,
+            )
+            stream_thread.start()
+
+    except requests.RequestException as e:
+        logger.exception(
+            "Failed to sync private template %s to EM: %s", template_id, e
+        )
+    except Exception as e:
+        logger.exception(
+            "Unexpected error during private template EM sync for template %s: %s",
+            template_id,
+            e,
+        )
+
+
 def approve_template(
     *,
     template_id: str,
@@ -3450,6 +3674,7 @@ def approve_template(
 
             creator_id = tmpl.creator_id
             template_name = tmpl.template_name
+            template_visibility = tmpl.visibility
             em_template_id = tmpl.em_template_id
             approved_jv_id = tmpl.approved_journey_version_id
             new_journey_id = tmpl.new_journey_id
@@ -3649,7 +3874,12 @@ def approve_template(
 
         # --- EM sync (non-fatal) — disable template in Enterprise Memory ---
         if new_status == "disabled" and prev_status in ("pending_removal", "published"):
-            if em_template_id and settings.em_api_url:
+            # For private templates, EM may not have returned/persisted em_template_id
+            # if publish timed out. Fall back to template_id to still attempt disable.
+            em_target_id = em_template_id or (
+                template_id if template_visibility == "private" else None
+            )
+            if em_target_id and settings.em_api_url:
                 try:
                     em_disable_token: str | None = None
                     if access_token and settings.keycloak_client_secret:
@@ -3690,23 +3920,23 @@ def approve_template(
                         em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
 
                     em_disable_response = requests.patch(
-                        f"{settings.em_api_url}/api/v1/templates/{em_template_id}/disable",
+                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
                         headers=em_disable_headers,
                         timeout=30,
                     )
                     if not em_disable_response.ok:
                         logger.error(
-                            "EM disable failed for template=%s em_template_id=%s status=%s body=%s",
+                            "EM disable failed for template=%s em_target_id=%s status=%s body=%s",
                             template_id,
-                            em_template_id,
+                            em_target_id,
                             em_disable_response.status_code,
                             em_disable_response.text,
                         )
                     else:
                         logger.info(
-                            "EM template disabled: template=%s em_template_id=%s",
+                            "EM template disabled: template=%s em_target_id=%s",
                             template_id,
-                            em_template_id,
+                            em_target_id,
                         )
                 except requests.RequestException as e:
                     logger.exception(
@@ -3718,14 +3948,19 @@ def approve_template(
                     )
             else:
                 logger.info(
-                    "Skipping EM disable for template=%s: em_template_id=%s or em_api_url not configured",
+                    "Skipping EM disable for template=%s: em_template_id=%s em_api_url=%s",
                     template_id,
                     em_template_id,
+                    bool(settings.em_api_url),
                 )
 
         # --- EM sync (non-fatal) — re-enable template in Enterprise Memory ---
         if new_status == "published" and prev_status == "disabled":
-            if em_template_id and settings.em_api_url:
+            # Private template fallback mirrors disable behavior.
+            em_target_id = em_template_id or (
+                template_id if template_visibility == "private" else None
+            )
+            if em_target_id and settings.em_api_url:
                 try:
                     em_enable_token: str | None = None
                     if access_token and settings.keycloak_client_secret:
@@ -3766,23 +4001,23 @@ def approve_template(
                         em_enable_headers["Authorization"] = f"Bearer {em_enable_token}"
 
                     em_enable_response = requests.patch(
-                        f"{settings.em_api_url}/api/v1/templates/{em_template_id}/disable",
+                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
                         headers=em_enable_headers,
                         timeout=30,
                     )
                     if not em_enable_response.ok:
                         logger.error(
-                            "EM re-enabled failed for template=%s em_template_id=%s status=%s body=%s",
+                            "EM re-enabled failed for template=%s em_target_id=%s status=%s body=%s",
                             template_id,
-                            em_template_id,
+                            em_target_id,
                             em_enable_response.status_code,
                             em_enable_response.text,
                         )
                     else:
                         logger.info(
-                            "EM template re-enabled: template=%s em_template_id=%s",
+                            "EM template re-enabled: template=%s em_target_id=%s",
                             template_id,
-                            em_template_id,
+                            em_target_id,
                         )
                 except requests.RequestException as e:
                     logger.exception(
@@ -3794,9 +4029,10 @@ def approve_template(
                     )
             else:
                 logger.info(
-                    "Skipping EM re-enabled for template=%s: em_template_id=%s or em_api_url not configured",
+                    "Skipping EM re-enabled for template=%s: em_template_id=%s em_api_url=%s",
                     template_id,
                     em_template_id,
+                    bool(settings.em_api_url),
                 )
 
         # --- Notify creator (non-fatal) ---
@@ -4034,6 +4270,7 @@ def request_removal(
             if tmpl.status == next_status:
                 return {"template_id": template_id, "status": tmpl.status}
 
+            prev_status = tmpl.status
             tmpl.status = next_status
             tmpl.creator_comments = comment or None
             session.add(tmpl)
@@ -4044,6 +4281,7 @@ def request_removal(
             template_name = tmpl.template_name
             new_journey_id = tmpl.new_journey_id
             result_status = tmpl.status
+            em_template_id = tmpl.em_template_id
 
     except (NotFoundError, ValidationError):
         raise
@@ -4056,6 +4294,90 @@ def request_removal(
         ) from e
 
     if result_status != "pending_removal":
+        # Private templates transition directly to disabled. Mirror the existing
+        # non-fatal EM disable call used in admin approve/disable flow.
+        if result_status == "disabled":
+            em_target_id = em_template_id or template_id
+            if em_target_id and settings.em_api_url:
+                try:
+                    em_disable_token: str | None = None
+                    if access_token and settings.keycloak_client_secret:
+                        try:
+                            token_endpoint = (
+                                f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                                "/protocol/openid-connect/token"
+                            )
+                            obo_resp = requests.post(
+                                token_endpoint,
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                data={
+                                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                    "client_id": settings.keycloak_client_id,
+                                    "client_secret": settings.keycloak_client_secret,
+                                    "subject_token": access_token,
+                                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                                    "scope": "openid roles",
+                                    "audience": settings.em_audience or "enterprise-memory-backend-core",
+                                },
+                                timeout=15,
+                            )
+                            if obo_resp.ok:
+                                em_disable_token = obo_resp.json().get("access_token")
+                            else:
+                                logger.warning(
+                                    "OBO token exchange for private disable EM sync failed: %s %s",
+                                    obo_resp.status_code,
+                                    obo_resp.text,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "OBO token exchange error for private disable EM sync template=%s",
+                                template_id,
+                            )
+
+                    em_disable_headers = {}
+                    if em_disable_token:
+                        em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
+
+                    em_disable_response = requests.patch(
+                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        headers=em_disable_headers,
+                        timeout=30,
+                    )
+                    if not em_disable_response.ok:
+                        logger.error(
+                            "EM disable failed for private template=%s em_target_id=%s status=%s body=%s",
+                            template_id,
+                            em_target_id,
+                            em_disable_response.status_code,
+                            em_disable_response.text,
+                        )
+                    else:
+                        logger.info(
+                            "EM private template disabled: template=%s em_target_id=%s",
+                            template_id,
+                            em_target_id,
+                        )
+                except requests.RequestException as e:
+                    logger.exception(
+                        "Failed to call EM disable for private template %s: %s",
+                        template_id,
+                        e,
+                    )
+                except Exception as e:
+                    logger.exception(
+                        "Unexpected error during EM disable for private template %s: %s",
+                        template_id,
+                        e,
+                    )
+            else:
+                logger.info(
+                    "Skipping EM disable for private template=%s: em_template_id=%s em_api_url=%s",
+                    template_id,
+                    em_template_id,
+                    bool(settings.em_api_url),
+                )
+
         return {"template_id": template_id, "status": result_status}
 
     # --- Worklist task for approver (non-fatal) ---
