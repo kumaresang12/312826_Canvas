@@ -3418,11 +3418,10 @@ export const useSession = (
     cancelRequest,
   ]);
 
-  // Inject welcome message for template sessions on every open.
+  // Inject welcome message for template sessions.
   // locationState carries it on first open; sessionStorage carries it on reopen.
-  // _welcomeShownThisLoad prevents double-fire within a single mount; cleared on unmount so reopen shows it again.
-  // NOTE: Removed session?.messages from dependency array to prevent re-running when new messages arrive.
-  // The Set check alone is sufficient to prevent duplicates within a single mount.
+  // Guard against duplicates by checking existing assistant history before inject.
+  // Keep in-memory guard for current page load to avoid repeat fires from effect re-runs.
   useEffect(() => {
     const chatId = session?.sessionId;
     if (status !== "ready" || !chatId) return;
@@ -3435,11 +3434,31 @@ export const useSession = (
     }
     if (!welcomeMessage) return;
 
+    const normalizedWelcomeMessage = welcomeMessage.trim();
+    const welcomeAlreadyInHistory =
+      session?.messages?.some(
+        (message) =>
+          message.role === "assistant" &&
+          typeof message.content === "string" &&
+          message.content.trim() === normalizedWelcomeMessage,
+      ) ?? false;
+
+    if (welcomeAlreadyInHistory) {
+      _welcomeShownThisLoad.add(chatId);
+      return;
+    }
+
     try { sessionStorage.setItem(`welcome_msg_${chatId}`, welcomeMessage); } catch {}
     _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
-    return () => { _welcomeShownThisLoad.delete(chatId); };
-  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, addAssistantMessageOnly]);
+  }, [
+    status,
+    session?.sessionId,
+    session?.messages,
+    locationState?.welcomeMessage,
+    session?.chatType,
+    addAssistantMessageOnly,
+  ]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {

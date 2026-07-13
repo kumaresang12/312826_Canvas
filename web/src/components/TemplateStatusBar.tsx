@@ -27,6 +27,7 @@ export interface TemplateContext {
   role?: string[];
   industry?: string[];
   tags?: string[];
+  sourceType?: string;
   sourceChatId?: string;
   chatSessionType?: string | null; // from chat session API "type" field
 }
@@ -37,6 +38,7 @@ interface TemplateStatusBarProps {
   onWithdrawRemoval?: () => void;
   onViewDetails?: () => void;
   onEditTemplateClick?: () => void;
+  onEnableTemplate?: () => void;
   onApproveTemplate?: () => void;
   onRejectTemplate?: () => void;
   onApproveRemoval?: () => void;
@@ -72,6 +74,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   onWithdrawRemoval,
   onViewDetails,
   onEditTemplateClick,
+  onEnableTemplate,
   onApproveTemplate,
   onRejectTemplate,
   onApproveRemoval,
@@ -86,10 +89,14 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     createdAt,
     creatorId,
     approverId,
+    sourceType,
   } = context;
   const chipStyle =
     STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
   const formattedDate = formatDate(createdAt);
+  const sourceTypeLabel = sourceType?.trim() ?? "";
+  const shouldShowCommentsButton =
+    templateStatus === "Rejected" || templateStatus === "Pending Removal";
 
   const canShowReviewActions =
     templateStatus === "Pending Approval" &&
@@ -107,6 +114,11 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
         : templateStatus === "Rejected"
           ? { label: "Edit Template", handler: onEditTemplateClick }
           : null;
+
+  const enableAction =
+    templateStatus === "Disabled"
+      ? { label: "Enable Template", handler: onEnableTemplate }
+      : null;
 
   return (
     <div className="flex items-center justify-between px-6 py-4 bg-white border-t border-border-subtle shadow-[0_-2px_8px_rgba(0,0,0,0.06)] shrink-0">
@@ -139,9 +151,13 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
               <span className="mx-1">·</span>
             </>
           )}
-          {["Rejected", "Pending Removal", "Disabled"].includes(
-            templateStatus ?? "",
-          ) && (
+          {sourceTypeLabel && (
+            <>
+              <span>{sourceTypeLabel}</span>
+              <span className="mx-1">·</span>
+            </>
+          )}
+          {shouldShowCommentsButton && (
             <button
               type="button"
               role="menuitem"
@@ -152,7 +168,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
               <CgLoadbarDoc />
             </button>
           )}
-          {["Pending Removal", "Disabled"].includes(templateStatus ?? "") && (
+          {shouldShowCommentsButton && (
             <span className="mx-1">·</span>
           )}
           {templateStatus === "Rejected" ? (
@@ -201,7 +217,15 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
           </button>
         </div>
       ) : (
-        withdrawAction?.handler && (
+        enableAction?.handler ? (
+          <button
+            type="button"
+            onClick={enableAction.handler}
+            className="ml-6 shrink-0 px-4 py-2 rounded-lg bg-white border border-[#1a1a1a] text-[#1a1a1a] text-sm font-medium hover:bg-gray-50 transition-colors whitespace-nowrap"
+          >
+            {enableAction.label}
+          </button>
+        ) : withdrawAction?.handler && (
           <button
             type="button"
             onClick={withdrawAction.handler}

@@ -78,6 +78,27 @@ import TemplateRemovalDialog from "./TemplateRemovalDialog";
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
 
+const extractSourceTypeFromTags = (tags: unknown): string | undefined => {
+  if (!tags) return undefined;
+
+  if (Array.isArray(tags)) {
+    const first = tags.find(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    );
+    return first?.trim();
+  }
+
+  if (typeof tags === "object") {
+    const record = tags as Record<string, unknown>;
+    const direct = record.source_type;
+    if (typeof direct === "string" && direct.trim().length > 0) {
+      return direct.trim();
+    }
+  }
+
+  return undefined;
+};
+
 /** Breakpoint by viewport width (px). >= 1440: large desktop; 1200–<1440: desktop. */
 function getPanelLimits(viewportWidth: number): {
   min: number;
@@ -541,6 +562,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const approveTemplate = useApproveJourneyTemplate();
   const denyTemplate = useDenyJourneyTemplate();
 
+  const normalizeReEnableTemplateStatus = useCallback((status: unknown) => {
+    const normalized = String(status ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "_");
+
+    if (normalized === "pending_approval") return "Pending Approval";
+    if (normalized === "pending_removal") return "Pending Removal";
+    if (normalized === "rejected") return "Rejected";
+    return "Published";
+  }, []);
+
   // Keep template context in sync whenever the active chat changes —
   // either by URL navigation or by tab switch (currentChatIDState changes
   // without the URL changing).
@@ -716,6 +749,35 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setRemovalDialogOpen(true);
   }, [activeTemplateContext?.templateId]);
 
+  const handleEnableTemplate = useCallback(async () => {
+    if (!activeTemplateContext?.templateId) return;
+
+    try {
+      const response = await approveTemplate(activeTemplateContext.templateId);
+      setActiveTemplateContext((prev) => {
+        if (!prev) return prev;
+        const updated: TemplateContext = {
+          ...prev,
+          templateStatus: normalizeReEnableTemplateStatus(response.status),
+        };
+        persistTemplateContextForActiveChat(updated);
+        return updated;
+      });
+      setTemplateActionToast({
+        title: `${activeTemplateContext.templateName ?? "Template"} was re-enabled.`,
+        variant: "success",
+      });
+    } catch (err) {
+      console.error("Failed to re-enable template:", err);
+    }
+  }, [
+    activeTemplateContext?.templateId,
+    activeTemplateContext?.templateName,
+    persistTemplateContextForActiveChat,
+    approveTemplate,
+    normalizeReEnableTemplateStatus,
+  ]);
+
   const handleRemovalDialogConfirm = useCallback(
     async (reason: string) => {
       if (!activeTemplateContext?.templateId) return;
@@ -818,6 +880,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         role?: string[];
         industry?: string[];
         tags?: string[];
+        sourceType?: string;
         chatSessionType?: string;
       };
       setActiveTemplateContext((prev) => {
@@ -833,6 +896,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           role: detail.role ?? prev.role,
           industry: detail.industry ?? prev.industry,
           tags: detail.tags ?? prev.tags,
+          sourceType: detail.sourceType ?? prev.sourceType,
           chatSessionType: detail.chatSessionType ?? prev.chatSessionType,
         };
         const chatId = detail.chatSessionId ?? currentChatIdRef.current;
@@ -1474,7 +1538,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
           creatorName: detail.creator_name ?? undefined,
-          createdAt: undefined,
+          createdAt: detail.created_at ?? undefined,
           templateDescription: detail.template_description ?? undefined,
           visibility: detail.visibility ?? undefined,
           buyerPersona: Array.isArray(detail.buyer_persona)
@@ -1508,6 +1572,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             : undefined,
           role: detail.role ?? undefined,
           industry: detail.industry ?? undefined,
+          tags: Array.isArray(detail.tags)
+            ? detail.tags
+                .map((value) => (typeof value === "string" ? value.trim() : ""))
+                .filter((value) => value.length > 0)
+            : undefined,
+          sourceType: extractSourceTypeFromTags(detail.tags),
         };
 
         setActiveTemplateContext(updated);
@@ -2079,6 +2149,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return (containerW * clampedPercent) / 100;
     })();
 
+  const templateVisibility = String(activeTemplateContext?.visibility ?? "")
+    .trim()
+    .toLowerCase();
+  const isDisabledPrivateTemplate =
+    activeTemplateContext?.templateStatus === "Disabled" &&
+    (templateVisibility === "private" || templateVisibility === "");
+
   return (
     <>
       <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
@@ -2187,6 +2264,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       "template-noedit" &&
                     activeTemplateContext?.templateStatus !== "Published"
                   }
+                  isTemplateReadOnly={isDisabledPrivateTemplate}
                   templateName={activeTemplateContext?.templateName ?? ""}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
                   templateId={activeTemplateContext?.templateId ?? ""}
@@ -2234,6 +2312,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                             chatType: "template",
                           });
                       }}
+                      onEnableTemplate={handleEnableTemplate}
                       onWithdrawRemoval={
                         activeTemplateContext.templateStatus ===
                         "Pending Removal"
@@ -2285,16 +2364,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           ? false
                           : isReadOnly ||
                             activeTemplateContext?.templateStatus ===
-                              "Pending Removal",
+                              "Pending Removal" ||
+                            isDisabledPrivateTemplate,
                         initialBoundaryMessageId: isDraftTab
                           ? undefined
                           : session?.boundaryMessageId,
                         isTemplateNoEdit:
+                          isDisabledPrivateTemplate ||
                           (activeTemplateContext?.chatSessionType ===
                             "template-noedit" &&
                             activeTemplateContext?.templateStatus !==
-                              "Published") ??
-                          true,
+                              "Published"),
                       }}
                     />
                   </div>
