@@ -1337,7 +1337,8 @@ async def api_draft_for_journey_template(
             chat_id=request.chat_id,
             project_id=None,
             tenant_id=tenant_id,
-            user_id=user_id
+            user_id=user_id,
+            model=request.model if request.model is not None else None,
         )
         
         return StreamingResponse(stream, media_type="text/event-stream")
@@ -1568,6 +1569,7 @@ async def api_execute_journey_step(
             canvas_journey_id=request.journey_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            model=request.model,
         )
 
         return StreamingResponse(
@@ -1608,6 +1610,7 @@ async def stream_execute_steps(
     canvas_journey_id: UUID,
     tenant_id: str,
     user_id: str,
+    model: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream step execution events from IH, parse each SSE line, persist
     step/journey status, and yield SSE events to the frontend.
@@ -1658,6 +1661,18 @@ async def stream_execute_steps(
     except Exception:
         logger.debug("Failed to fetch presigned_urls for chat_id=%s", chat_id)
 
+    try:
+        project_context_urls = await loop.run_in_executor(
+            None,
+            functools.partial(ArtifactService.get_project_context_presigned_urls_for_chat, chat_id),
+        )
+        presigned_urls.extend(project_context_urls)
+    except Exception:
+        logger.debug("Failed to fetch project_context presigned_urls for chat_id=%s", chat_id)
+
+    # Preserve order while removing duplicates to keep payload size bounded.
+    presigned_urls = list(dict.fromkeys(presigned_urls))
+
     # --- Fetch latest conversation summary string ---
     conversation_summary_str = ""
     try:
@@ -1677,8 +1692,8 @@ async def stream_execute_steps(
         payload["presigned_urls"] = presigned_urls
     if conversation_summary_str:
         payload["conversation_summary"] = conversation_summary_str
-
-    print("Payload for execute >>>", payload)
+    if model:
+        payload["model"] = model
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"
@@ -1871,6 +1886,9 @@ async def stream_reconnect_with_lifecycle(
         # Persist step outputs identical to the execute path, but only when no
         # visualization exists yet (prevents duplicate visualization rows).
         "save_visualization_for_step": functools.partial(reconnect_save_viz_if_missing, canvas_journey_id),
+        # Deferred post-journey content (e.g. the Generate PPT button) is logged
+        # via reconnect_log_if_missing (idempotent) so it is persisted even when
+        # the original execute stream was interrupted before journey_run_completed.
     }
 
     # --- TOKEN EXCHANGE FOR IH ---
@@ -1905,6 +1923,23 @@ async def stream_reconnect_with_lifecycle(
         _stream_state["stream_started"] = True
     except Exception:
         logger.debug("Failed to yield stream_start for reconnect")
+
+    # Emit a logger event so the frontend (and logs) can confirm which IH endpoint
+    # path this reconnect stream was routed to. The full ih_url (host + path) is
+    # intentionally omitted to avoid leaking internal infrastructure addresses to
+    # the browser; endpoint_path carries sufficient routing context.
+    try:
+        yield "data: " + json.dumps({
+            "type": "logger",
+            "metadata": {
+                "event": "reconnect_routed",
+                "endpoint_path": endpoint_path,
+                "reconnect_mode": reconnect_mode,
+                "workflow_id": workflow_id,
+            },
+        }) + "\n\n"
+    except Exception:
+        logger.debug("Failed to yield reconnect_routed logger event")
 
     try:
         timeout = httpx.Timeout(connect=10.0, read=None, write=30.0, pool=30.0)

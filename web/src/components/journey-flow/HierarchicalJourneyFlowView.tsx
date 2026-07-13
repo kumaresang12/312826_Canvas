@@ -1232,6 +1232,19 @@ async function consumeExecuteStepsSse(
       return {};
     }
 
+    // Chat-panel mcp-ui (e.g. the generate-PPT button emitted after journey_run_completed).
+    // Dispatch via the same hitl-mcp-message channel that sessionStreaming and the
+    // reconnect hook use, so it appears in the chat panel identically to /stream.
+    if (eventType === "mcp-ui") {
+      const content = typeof payload.content === "string" ? payload.content.trim() : "";
+      if (content) {
+        window.dispatchEvent(
+          new CustomEvent("hitl-mcp-message", { detail: { content } }),
+        );
+      }
+      return {};
+    }
+
     // Legacy HITL request fallback — only fire if no hitl-mcp-ui was already handled
     const eventName = String(payload.eventName ?? "").toLowerCase();
     if (eventName === "hitl_request" && !hitlMcpHandled) {
@@ -2911,7 +2924,10 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
         </div>
 
         {/* SubPhases Grid - Expanded */}
-        {isExpanded && phase.subPhases && phase.subPhases.length > 0 && (
+        {isExpanded && (() => {
+          const visibleSubPhases = (phase.subPhases ?? []).filter((subPhase) => (subPhase.steps?.length ?? 0) > 0);
+          if (visibleSubPhases.length === 0) return null;
+          return (
           <>
             <div
               className="mx-4 h-px"
@@ -2924,7 +2940,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
             />
             <div className="px-4 pb-4 pt-4">
               <div className="flex gap-4 flex-wrap pb-2">
-                {phase.subPhases.map((subPhase) => (
+                {visibleSubPhases.map((subPhase) => (
                   <SubPhaseCard
                     key={subPhase.id}
                     subPhase={subPhase}
@@ -2948,7 +2964,8 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
               </div>
             </div>
           </>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

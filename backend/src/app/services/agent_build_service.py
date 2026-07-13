@@ -295,7 +295,8 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
         raise
 
     if protocol in ("http", "a2a"):
-        http_agent_service.delete_http_server(agent_id, protocol=protocol)
+        deployment = rc.get("deployment", "lambda")
+        http_agent_service.delete_http_server(agent_id, protocol=protocol, deployment=deployment)
         return True
 
     bedrock_agent_id = agent.build_id if hasattr(agent, 'build_id') else None

@@ -1671,6 +1671,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         }
 
         pendingAttachmentsRef.current = [];
+        setContextData((prev) => ({ ...prev, attachments: [] }));
         refreshProjects();
         onSave?.(res.project_id);
         onClose?.();

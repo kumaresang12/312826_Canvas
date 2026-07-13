@@ -18,7 +18,9 @@ import {
   useDeleteChatSession,
   useDeleteProject,
   useGetArchiveProjects,
+  useGetChatSessionById,
   useGetFavorites,
+  useLeaveStepCollaborator,
   useListChatSessions,
   useRenameChatSession,
   useUpdateProject,
@@ -227,6 +229,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     chatId: string;
     chatTitle?: string | null;
   } | null>(null);
+  const [isLeavingCollabChat, setIsLeavingCollabChat] = useState(false);
   const [isDeletingChat, setIsDeletingChat] = useState(false);
   const projectRenameRef = useRef(projectRename);
   const projectRenameInputRef = useRef<HTMLInputElement>(null);
@@ -254,6 +257,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const createChatSession = useCreateChatSession();
   const getArchiveProjects = useGetArchiveProjects();
   const listChatSessions = useListChatSessions();
+  const getChatSessionById = useGetChatSessionById();
   const renameChatSession = useRenameChatSession();
   const sessionListRefreshTrigger = useTabContentStore(
     (state) => state.sessionListRefreshTrigger,
@@ -276,6 +280,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     (s) => s.setInviteResponseToast,
   );
   const deleteChatSession = useDeleteChatSession();
+  const leaveStepCollaborator = useLeaveStepCollaborator();
   const archiveProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
   const {
@@ -904,14 +909,16 @@ const Sidebar: React.FC<SidebarProps> = ({
       return;
     }
 
-    const projectConfigMode = projectId ? "view" : "save";
-    const shouldOpenProjectConfiguration = !projectId;
+    // If opening an existing project, navigate to its detail page — no new session needed.
+    if (projectId) {
+      handleOpenProject(projectId);
+      return;
+    }
 
+    // Creating a new project: create a fresh session and open project config panel.
     setIsCreatingProjectSession(true);
     try {
-      const created = await createChatSession(
-        projectId ? { project_id: projectId } : undefined
-      );
+      const created = await createChatSession(undefined);
       const chatId = created.chat_id;
 
       if (!chatId) {
@@ -923,16 +930,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         state: {
           sessionId: chatId,
           chatInitiator: "journey-page",
-          ...(shouldOpenProjectConfiguration
-            ? {
-                openProjectConfiguration: true,
-                projectConfigMode,
-              }
-            : {}),
-          // Add this only for create-new (no existing projectId):
-          ...(projectId
-            ? { projectId, project_id: projectId }
-            : { initialMessage: "Hello", projectCreationTriggeredBy: "sidebar_create_project" }),
+          openProjectConfiguration: true,
+          projectConfigMode: "save",
+          initialMessage: "Hello",
+          projectCreationTriggeredBy: "sidebar_create_project",
         },
       });
     } catch (error) {
@@ -1334,6 +1335,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     sidebarContextMenu?.kind !== "project" ||
     editableProjectIds.has(sidebarContextMenu.projectId);
 
+  const isContextMenuCollabChat =
+    sidebarContextMenu?.kind === "chat" &&
+    visibleCollabChats.some(
+      (chat) => chat.chat_id === sidebarContextMenu.chatId,
+    );
+
   // Restore is owner-only: check team_members role for archived projects.
   const isArchivedContextMenuProjectOwner = (() => {
     if (!archivedProjectContextMenu) return true;
@@ -1469,8 +1476,135 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     const { projectId } = sidebarContextMenu;
     setSidebarContextMenu(null);
-    void handleOpenProjectPanel(projectId);
-  }, [handleOpenProjectPanel, isCreatingProjectSession, sidebarContextMenu]);
+    if (isCanvasShellRoute) {
+      window.dispatchEvent(
+        new CustomEvent("new-draft-chat-tab", {
+          detail: { projectId, project_id: projectId },
+        }),
+      );
+      return;
+    }
+
+    navigate(ROUTE_PATHS.PLAYGROUND, {
+      state: {
+        openDraftChatTab: true,
+        projectId,
+        project_id: projectId,
+        chatInitiator: "journey-page",
+      },
+    });
+  }, [
+    isCanvasShellRoute,
+    isCreatingProjectSession,
+    navigate,
+    sidebarContextMenu,
+  ]);
+
+  const handleLeaveCollabChat = useCallback(async () => {
+    if (
+      !sidebarContextMenu ||
+      sidebarContextMenu.kind !== "chat" ||
+      isLeavingCollabChat
+    ) {
+      return;
+    }
+
+    const chatId = sidebarContextMenu.chatId;
+    const chat = recentChats.find((item) => item.chat_id === chatId);
+    if (!chat || chat.type !== "collab-chat") {
+      setSidebarContextMenu(null);
+      return;
+    }
+
+    const resolveLeaveTarget = (
+      collaboration: ChatSessionData["collaboration"],
+    ) =>
+      (collaboration ?? []).find(
+        (entry) => entry.collab_id?.trim() && entry.step_id?.trim(),
+      );
+
+    let leaveTarget = resolveLeaveTarget(chat.collaboration);
+
+    setIsLeavingCollabChat(true);
+    try {
+      if (!leaveTarget?.step_id || !leaveTarget.collab_id) {
+        const chatDetails = await getChatSessionById(chatId);
+        leaveTarget = resolveLeaveTarget(chatDetails.collaboration);
+      }
+
+      if (!leaveTarget?.step_id || !leaveTarget.collab_id) {
+        showToast({
+          title: "Couldn't leave collaboration",
+          message: "Collaboration details are missing for this chat.",
+          variant: "error",
+        });
+        setSidebarContextMenu(null);
+        return;
+      }
+
+      const response = await leaveStepCollaborator(
+        leaveTarget.step_id,
+        leaveTarget.collab_id,
+      );
+
+      setRecentChats((prev) =>
+        prev.filter((item) => item.chat_id !== chatId),
+      );
+      setSidebarContextMenu(null);
+
+      showToast({
+        title: "Left collaboration",
+        message:
+          response.message?.trim() || "You have left this collab chat.",
+        variant: "success",
+      });
+
+      const currentState =
+        (location.state as
+          | {
+              sessionId?: string;
+            }
+          | null) ?? null;
+      const pathSessionId = useCanvasSessionStore.getState().chatId ?? undefined;
+      const activeSessionId = currentState?.sessionId ?? pathSessionId;
+
+      useCanvasSessionStore.getState().removePersistedTab(`chat:${chatId}`);
+
+      window.dispatchEvent(
+        new CustomEvent("canvas-chat-session-deleted", {
+          detail: { chatSessionId: chatId },
+        }),
+      );
+
+      const isCanvasMounted = pathname === ROUTE_PATHS.PLAYGROUND;
+      if (activeSessionId === chatId && !isCanvasMounted) {
+        navigate(ROUTE_PATHS.HOME, { replace: true });
+      }
+    } catch (error) {
+      console.error("Failed to leave collab chat", error);
+      const detail =
+        error instanceof Error && error.message.trim() !== ""
+          ? error.message
+          : "Something went wrong. Please try again.";
+      showToast({
+        title: "Couldn't leave collaboration",
+        message: detail,
+        variant: "error",
+      });
+    } finally {
+      setIsLeavingCollabChat(false);
+    }
+  }, [
+    getChatSessionById,
+    isLeavingCollabChat,
+    leaveStepCollaborator,
+    location.state,
+    navigate,
+    pathname,
+    recentChats,
+    sidebarContextMenu,
+    showToast,
+  ]);
 
   const toggleProjectExpanded = (projectId: string) => {
     setExpandedProjectIds((prev) => ({
@@ -2801,6 +2935,14 @@ const Sidebar: React.FC<SidebarProps> = ({
                     !isContextMenuProjectEditable,
                 },
                 { label: "Share", muted: true, disabled: true },
+                ...(isContextMenuCollabChat
+                  ? [
+                      {
+                        label: "Leave",
+                        disabled: isLeavingCollabChat,
+                      },
+                    ]
+                  : []),
                 {
                   label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
                   disabled: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
@@ -2875,10 +3017,17 @@ const Sidebar: React.FC<SidebarProps> = ({
                     requestChatDeleteConfirmation({ chatId, chatTitle });
                     return;
                   }
+                  if (
+                    label === "Leave" &&
+                    sidebarContextMenu.kind === "chat"
+                  ) {
+                    void handleLeaveCollabChat();
+                    return;
+                  }
                   setSidebarContextMenu(null);
                 }}
               >
-                {label}
+                {label === "Leave" && isLeavingCollabChat ? "Leaving..." : label}
               </button>
             ))}
           </div>,
