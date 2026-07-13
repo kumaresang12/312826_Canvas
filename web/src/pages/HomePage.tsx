@@ -73,7 +73,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState("");
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState("Ask");
+  const [selectedAgent, setSelectedAgent] = useState("Agent");
   const [selectedModel, setSelectedModel] = useState("auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -429,6 +429,7 @@ const HomePage: React.FC = () => {
                               openProjectConfiguration: true,
                               projectConfigMode: "save",
                               initialMessage: tPages("home?.initialMessage"),
+                              projectCreationTriggeredBy: "home_create_project",
                             },
                           });
                         } catch (error) {

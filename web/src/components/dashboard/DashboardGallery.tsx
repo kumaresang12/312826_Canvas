@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { getBooleanConfig } from '../../config/runtime';
 import { getMicroFrontendGalleryItems } from '../../micro-frontends/registry';
 
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
@@ -77,37 +78,24 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
   const [activeTab, setActiveTab] = useState<DashboardGroup>('recent');
   const navigate = useNavigate();
 
-  const galleryItems = useMemo(() => {
-    const staticItems: DashboardGalleryItem[] = DASHBOARD_GALLERY_ITEM_CONFIGS.map(
-      ({ titleKey, ...item }) => ({
-        ...item,
-        title: t(titleKey),
-      }),
-    );
+  const showAmsDashboardTile = getBooleanConfig('VITE_CANVAS_AMS_DASHBOARD');
+  const showEnterpriseMemoryDashboardTile = getBooleanConfig('VITE_CANVAS_EM_DASHBOARD');
 
-    const microFrontendItems: DashboardGalleryItem[] = getMicroFrontendGalleryItems().map(
-      (item) => ({
-        ...item,
-        title: t(MICRO_FRONTEND_TITLE_KEYS[item.id] ?? item.title),
-      }),
-    );
-
-    return [...staticItems, ...microFrontendItems];
-  }, [t]);
-
-  const filterTabs = useMemo(
-    () =>
-      [
-        { id: 'recent' as const, label: t('filters?.recent') },
-        { id: 'owned' as const, label: t('filters?.ownedByMe') },
-        { id: 'shared' as const, label: t('filters?.sharedWithMe') },
-      ] satisfies Array<{ id: DashboardGroup; label: string }>,
-    [t],
-  );
+  const dashboardItems = useMemo(() => {
+    return DASHBOARD_GALLERY_ITEMS.filter((item) => {
+      if (item.id === 'ams-dashboard') {
+        return showAmsDashboardTile;
+      }
+      if (item.id === 'enterprise-memory-admin') {
+        return showEnterpriseMemoryDashboardTile;
+      }
+      return true;
+    });
+  }, [showAmsDashboardTile, showEnterpriseMemoryDashboardTile]);
 
   const visibleItems = useMemo(() => {
-    return galleryItems.filter((item) => item.group === activeTab);
-  }, [activeTab, galleryItems]);
+    return dashboardItems.filter((item) => item.group === activeTab);
+  }, [activeTab, dashboardItems]);
 
   const handleOpenDashboardItem = (item: DashboardGalleryItem) => {
     if (isCanvasEmbedded) {

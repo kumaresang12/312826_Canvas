@@ -46,6 +46,7 @@ interface RightPanelProps {
     initialAgent?: string;
     initialModel?: string;
     isReadOnly?: boolean;
+    initialBoundaryMessageId?: string | null;
   };
 }
 
@@ -74,6 +75,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         }
         return (
           <ChatPanel
+            key={chatProps.chatSessionId ?? "no-chat-session"}
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
             isStreaming={chatProps.isStreaming}
@@ -96,6 +98,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             initialAgent={chatProps.initialAgent}
             initialModel={chatProps.initialModel}
             isReadOnly={chatProps.isReadOnly}
+            initialBoundaryMessageId={chatProps.initialBoundaryMessageId}
           />
         );
 
@@ -104,6 +107,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
           <StepConfigPanel
             stepId={contentProps?.stepId}
             phaseId={contentProps?.phaseId}
+            journeyId={contentProps?.journeyId}
             step={contentProps?.step}
             onClose={contentProps?.onClose}
           />

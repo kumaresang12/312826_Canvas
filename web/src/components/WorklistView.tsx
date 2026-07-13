@@ -23,6 +23,7 @@ import {
   type WorklistTaskItem,
 } from '../api/session-api';
 import noActivityLogIcon from '../icons/No_activity_log.svg';
+import { ROUTE_PATHS } from '../router/paths';
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 
@@ -430,18 +431,19 @@ export default function WorklistView() {
       }
      
       // 3) Navigate to playground with new chat id
-     navigate(`/playground/${chatId}`, {
-      state: {
-        sessionId: chatId,
-        journey_ids: item.journey_ids ?? [],
-        project_id: item.projectId,
-        projectId: item.projectId,
-        task_id: item.task_id,
-        step_id: item.step_id,
-        step_name: item.stepTask,
-        isViewTask: true,
-      },
-    });
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        state: {
+          sessionId: chatId,
+          journey_ids: item.journey_ids ? [item.journey_ids] : [],
+          project_id: item.projectId,
+          projectId: item.projectId,
+          task_id: item.task_id,
+          step_id: item.step_id,
+          step_name: item.stepTask,
+          isViewTask: true,
+          chatInitiator: 'journey-page',
+        },
+      });
     } catch (err) {
       console.error('Failed to create/link chat session:', err);
       setToastMessage({ title: tPages('worklist?.errors?.openSessionFailed'), visible: true });

@@ -1,0 +1,20 @@
+{
+  "name": "@riai/canvas-create-app",
+  "version": "0.0.1",
+  "description": "Scaffold a new Canvas shell application. Run: pnpm create @riai/canvas-app <my-app>",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "create-canvas-app": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "typescript": "^5.5.3"
+  }
+}

@@ -38,6 +38,7 @@ export function NotificationCenter() {
   const setSortBy = useNotificationStore((s) => s.setSortBy);
   const projectOptions = useNotificationStore((s) => s.projectOptions);
   const loadNotifications = useNotificationStore((s) => s.loadNotifications);
+  const ensureProjectOptions = useNotificationStore((s) => s.ensureProjectOptions);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -89,8 +90,9 @@ export function NotificationCenter() {
       setDraftProjectIds(filters.projectIds);
       setDraftStatusRead(filters.status === 'read');
       setDraftStatusUnread(filters.status === 'unread');
+      void ensureProjectOptions();
     }
-  }, [filterOpen, filters.projectIds, filters.status]);
+  }, [filterOpen, filters.projectIds, filters.status, ensureProjectOptions]);
 
   // Close filter popover on outside click (sort button and rest of UI are "outside" the filter anchor + panel).
   useEffect(() => {
@@ -129,12 +131,10 @@ export function NotificationCenter() {
     return () => clearTimeout(t);
   }, [searchInput, setFilters]);
 
-  // Load initial notification data when panel opens or filters change.
-  // WebSocket (via useNotificationRealtime) handles all real-time updates.
-  // Initial backfill on WebSocket connection ensures data sync without polling.
+  // Load notification list when panel opens or filters change.
+  // WebSocket handles live updates; unread-count syncs on connect without loading the list.
   useEffect(() => {
     if (!isOpen) return;
-    // Fetch initial page with current filters
     loadNotifications(false);
   }, [isOpen, filters.search, filters.projectIds, filters.types, filters.priorities, filters.status, sortBy, loadNotifications]);
 

@@ -11,8 +11,14 @@ class JourneyStatus(str, Enum):
     ARCHIVED = "ARCHIVED"
     APPROVED = "APPROVED"
     EXECUTION_STARTED = "execution_started"
+    EXECUTION_PAUSED = "execution_paused"
     EXECUTION_COMPLETED = "execution_completed"
     EXECUTION_FAILED = "execution_failed"
+
+
+class JourneyReconnectSource(str, Enum):
+    CANVAS = "canvas"
+    CHAT_PANEL = "chat_panel"
 
 class JourneyResponse(BaseModel):
     journey_id: UUID
@@ -129,6 +135,7 @@ class JourneyTemplateRequest(BaseModel):
 class JourneyTemplateDraftRequest(BaseModel):
     template_id: UUID
     chat_id: UUID
+    model: str | None = None
 
 
 class PromptTemplateSeedResponse(BaseModel):
@@ -144,6 +151,13 @@ class JourneyStepExecutionRequest(BaseModel):
     chat_id: UUID
     journey_id: UUID
     steps: list[str]
+    model: str | None = None
+
+
+class JourneyReconnectStreamRequest(BaseModel):
+    source: JourneyReconnectSource = Field(
+        description="Execution trigger origin used to choose the correct IH reconnect stream endpoint.",
+    )
 
 
 class IHJourneyStatusResponse(BaseModel):

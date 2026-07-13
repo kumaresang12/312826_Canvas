@@ -13,12 +13,29 @@ import {
   buildHitlSubmissionMap,
   extractFlowNameFromHistory,
   getLatestHistoryAgentValue,
+  getLatestHistoryModelValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   mergeHistoryCanvasData,
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
+import { journeyIdFromLocationState } from "./sessionRouteParams";
+
+function historyRawMessagesHaveJourneyCreated(
+  rawMessages: Array<{ system_event?: unknown }>,
+): boolean {
+  return rawMessages.some((raw) => {
+    const sysEv = raw.system_event;
+    if (!sysEv || typeof sysEv !== "object") return false;
+    return Object.values(sysEv).some(
+      (payload) =>
+        payload != null &&
+        typeof payload === "object" &&
+        (payload as Record<string, unknown>)["event"] === "journey_created",
+    );
+  });
+}
 import type { MessagePart, SessionData, SessionStatus } from "./sessionTypes";
 
 export interface SessionInitResumeContext {
@@ -58,6 +75,7 @@ export interface RunResumeParams {
   projectId?: string;
   locationState: SessionLocationState | null;
   isOnline: boolean;
+  isPrimarySession?: boolean;
   onSessionExpired: () => Promise<void>;
 }
 
@@ -224,10 +242,16 @@ export async function runResumeSession(
 
     const rawMsgs = historyResponse.messages ?? [];
     const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
+    const historyModelValue = getLatestHistoryModelValue(rawMsgs);
     const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
     const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
     if (flowNameFromHistory) {
-      useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+      useTabContentStore
+        .getState()
+        .setSessionSnapshot(sessionIdParam, { flowName: flowNameFromHistory });
+      if (params.isPrimarySession !== false) {
+        useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+      }
     }
     const flatMessages = rawMsgs
       .filter(
@@ -242,9 +266,23 @@ export async function runResumeSession(
       mergeHistoryChainOfThought(rawMsgs, flatMessages),
     );
 
-    // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
+    // Only bind a journey when this chat actually created one in history.
+    // Do not inherit sessionResponse.journey_ids[0] for brand-new "+" tabs —
+    // that caused the previous tab's journey to appear in a blank new tab.
+    const isFreshNewTabSession =
+      locationState?.chatInitiator === "new-tab" &&
+      locationState?.sessionId === sessionIdParam;
+    const hasJourneyCreatedInHistory = historyRawMessagesHaveJourneyCreated(rawMsgs);
+    const locationJourneyId = journeyIdFromLocationState(locationState);
+    const isViewTaskIntent = locationState?.isViewTask === true;
     const resolvedJourneyId =
-      journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
+      journeyId ??
+      locationJourneyId ??
+      (isViewTaskIntent ? sessionResponse?.journey_ids?.[0] : undefined) ??
+      (isFreshNewTabSession || !hasJourneyCreatedInHistory
+        ? undefined
+        : sessionResponse?.journey_ids?.[0]) ??
+      undefined;
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
@@ -258,11 +296,13 @@ export async function runResumeSession(
       journeyStatus: sessionResponse?.journey_status,
       messages,
       canvasState: currentSession?.canvasState || null,
-      metadata: historyAgentValue
-        ? {
-            ...(historyAgentValue ? { historyAgentValue } : {}),
-          }
-        : undefined,
+      metadata:
+        historyAgentValue || historyModelValue
+          ? {
+              ...(historyAgentValue ? { historyAgentValue } : {}),
+              ...(historyModelValue ? { historyModelValue } : {}),
+            }
+          : undefined,
     };
 
     setSession(resumedSession);
@@ -301,7 +341,7 @@ export async function runResumeSession(
     // the Resume banner appears in PreviewMarkdown on page reload.
     const journeyStatus = sessionResponse?.journey_status;
     const isInterrupted =
-      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed';
+      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed' || journeyStatus === 'execution_paused';
     useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
 
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
@@ -370,12 +410,13 @@ export async function runResumeSession(
       try {
         const parsed = JSON.parse(mcpRaw) as { uiKind?: string; title?: string; data?: { markdown?: string } };
         if (parsed.uiKind === "mdRenderer" && parsed.data?.markdown) {
+          const markdownPayload = { markdown: parsed.data.markdown, title: parsed.title ?? "Details" };
+          useTabContentStore.getState().setAskModeMarkdown(resumedSession.sessionId, markdownPayload);
           window.dispatchEvent(
             new CustomEvent("llm-system-event", {
               detail: {
                 event: "ask_mode_context",
-                markdown: parsed.data.markdown,
-                title: parsed.title ?? "Details",
+                ...markdownPayload,
                 chatSessionId: resumedSession.sessionId,
               },
             }),
