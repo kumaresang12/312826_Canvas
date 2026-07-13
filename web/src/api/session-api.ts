@@ -11,6 +11,7 @@ import { getConfig } from "../config/runtime";
 import { API_BASE_URL, authFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useTabContentStore } from "../stores/useTabContentStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import {
@@ -18,7 +19,7 @@ import {
   journeyDetailsApiResponseToStrategyFlowDocument,
 } from "../utils/journeyFlowFromApi";
 import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
-import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
+import { isUuid, normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
 import {
   buildPublishedCodeTree,
   normalizePublishedCodePath,
@@ -2665,6 +2666,7 @@ export function useCreateChatSession() {
     }
 
     const data: CreateChatSessionResponse = await response.json();
+    useTabContentStore.getState().triggerSessionListRefresh();
     return data;
   };
 }
@@ -2912,6 +2914,10 @@ export function useGetChatSessionHistory() {
 
   return useCallback(
     async (chatId: string): Promise<ChatSessionHistoryResponse> => {
+      if (!isUuid(chatId)) {
+        return { messages: [], boundary_message_id: null };
+      }
+
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
@@ -3909,6 +3915,10 @@ export function useGetChatHistory() {
 
   return useCallback(
     async (chatId: string): Promise<ConversationHistoryResponse> => {
+      if (!isUuid(chatId)) {
+        return { messages: [] };
+      }
+
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
@@ -4746,7 +4756,10 @@ export interface VisualizationEditPermissionResponse {
   reason?: string | null;
   collaborators?: Array<{
     user_id?: string;
+    user_name?: string;
     name?: string;
+    collab_id?: string;
+    collab_role?: string;
     collab_status?: string;
     [key: string]: unknown;
   }> | null;
@@ -4898,6 +4911,20 @@ export interface CollabInviteDecisionResponse {
   message: string;
 }
 
+export interface CollabRevokeResponse {
+  collab_id: string;
+  step_id?: string | null;
+  journey_id?: string | null;
+  project_id?: string | null;
+  user_id: string;
+  collab_status: string;
+  chat_sessions_removed: number;
+  message: string;
+}
+
+/** Response from POST /v1/visualization/{step_id}/collab/{collab_id}/leave */
+export type CollabLeaveResponse = CollabRevokeResponse;
+
 /**
  * Invite one or more users as collaborators for a step visualization.
  * POST /v1/visualization/{step_id}/collab/invite
@@ -4994,6 +5021,100 @@ export function useRespondToCollabInvite() {
       }
 
       return (await response.json()) as CollabInviteDecisionResponse;
+    },
+    [],
+  );
+}
+
+/**
+ * Revoke a collaborator's access to a step visualization.
+ * DELETE /v1/visualization/{step_id}/collab/{collab_id}
+ */
+export function useRevokeStepCollaborator() {
+  return useCallback(
+    async (
+      stepId: string,
+      collabId: string,
+    ): Promise<CollabRevokeResponse> => {
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          if (typeof errorData.detail === "string") {
+            errorMessage = errorData.detail;
+          } else if (
+            errorData.detail &&
+            typeof errorData.detail === "object" &&
+            typeof errorData.detail.message === "string"
+          ) {
+            errorMessage = errorData.detail.message;
+          } else if (typeof errorData.message === "string") {
+            errorMessage = errorData.message;
+          }
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabRevokeResponse;
+    },
+    [],
+  );
+}
+
+/**
+ * Voluntarily leave a step collaboration.
+ * POST /v1/visualization/{step_id}/collab/{collab_id}/leave
+ */
+export function useLeaveStepCollaborator() {
+  return useCallback(
+    async (
+      stepId: string,
+      collabId: string,
+    ): Promise<CollabLeaveResponse> => {
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}/collab/${encodeURIComponent(collabId)}/leave`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          if (typeof errorData.detail === "string") {
+            errorMessage = errorData.detail;
+          } else if (
+            errorData.detail &&
+            typeof errorData.detail === "object" &&
+            typeof errorData.detail.message === "string"
+          ) {
+            errorMessage = errorData.detail.message;
+          } else if (typeof errorData.message === "string") {
+            errorMessage = errorData.message;
+          }
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return (await response.json()) as CollabLeaveResponse;
     },
     [],
   );

@@ -32,7 +32,10 @@ import {
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import AppTooltip from "./AppTooltip";
 import CollaborativeMonacoEditor from "./collaboration/CollaborativeMonacoEditor";
-import InviteTeamDropdown from "./InviteTeamDropdown";
+import {
+  CollaborateModal,
+  type CollaborateModalCollaborator,
+} from "./collaboration/CollaborateModal";
 import MermaidDiagram from "./markdown/MermaidDiagram";
 import "../styles/FullScreenMarkdownPreview.scss";
 import { getMarkdownFromVisualizationResponse } from "../utils/getMarkdownFromVisualizationResponse";
@@ -50,6 +53,7 @@ import type {
   StrategyFlowStep,
 } from "../utils/journeyFlowTypes";
 import { isUuid } from "../utils/journeyFlowTypes";
+import { resolveCollaboratorCollabId } from "../utils/collaboratorIdentity";
 
 interface Heading {
   id: string;
@@ -600,6 +604,8 @@ export interface FullScreenMarkdownPreviewProps {
   chatSessionId?: string;
   projectId?: string;
   onOpenPublishedCode?: (request: PublishedCodeLaunchRequest) => void;
+  onShareLink?: () => void;
+  contentTitle?: string;
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
@@ -607,6 +613,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   chatSessionId,
   projectId: _projectId,
   onOpenPublishedCode,
+  onShareLink: _onShareLink,
+  contentTitle,
 }) => {
   const { mode } = useTheme();
   const { document: journeyDocument } = useStrategyFlowStore();
@@ -625,12 +633,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const currentStepId = sessionProgressMatch ? rawProgress.currentStepId : null;
   const { activeStepId } = useRightPanel();
 
-  // ── Invite dropdown state ────────────────────────────────────────────────
-  const [isInviteDropdownOpen, setIsInviteDropdownOpen] = useState(false);
+  // ── Collaborate modal state ────────────────────────────────────────────────
+  const [isCollaborateModalOpen, setIsCollaborateModalOpen] = useState(false);
   const [stepCollaborators, setStepCollaborators] = useState<
     StepCollaborator[]
   >([]);
-  const inviteButtonRef = useRef<HTMLButtonElement>(null);
 
   const orderedJourneySteps = useMemo(
     () =>
@@ -1492,7 +1499,35 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   const shouldUseCollaborativeRealtime =
     canEditSelectedStep === true && selectedStepEditMode === "collab";
   const shouldShowManageButton =
-    shouldShowEditButton && canManageSelectedStep === true;
+    (shouldShowEditButton && canManageSelectedStep === true) 
+
+  const collaborateModalCollaborators = useMemo<CollaborateModalCollaborator[]>(
+    () =>
+      stepCollaborators.map((collaborator) => {
+        const displayName =
+          (typeof collaborator.user_name === "string"
+            ? collaborator.user_name
+            : undefined) ??
+          (typeof collaborator.name === "string" ? collaborator.name : undefined);
+
+        return {
+          collab_id: resolveCollaboratorCollabId(collaborator),
+          user_id: collaborator.user_id,
+          user_name: displayName,
+          name: displayName,
+          email:
+            typeof collaborator.email === "string"
+              ? collaborator.email
+              : undefined,
+          collab_role:
+            typeof collaborator.collab_role === "string"
+              ? collaborator.collab_role
+              : undefined,
+          collab_status: collaborator.collab_status,
+        };
+      }),
+    [stepCollaborators],
+  );
   const finalSubmitOnSave =
     selectedStepEditMode === "non-collab" ||
     (selectedStepEditMode === "collab" && canManageSelectedStep === true);
@@ -1551,13 +1586,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         </div>
       </header>
 
-      {/* ── Invite team/collaborators dropdown ────────────────────────────────────────── */}
-      <InviteTeamDropdown
-        collaborators={stepCollaborators}
-        isOpen={isInviteDropdownOpen}
-        onClose={() => setIsInviteDropdownOpen(false)}
-        triggerRef={inviteButtonRef}
+      {/* ── Collaborate modal ───────────────────────────────────────────── */}
+      <CollaborateModal
+        isOpen={isCollaborateModalOpen}
+        onClose={() => setIsCollaborateModalOpen(false)}
         stepId={selectedStepUuid ?? undefined}
+        contentTitle={contentTitle?.trim() || workflowTitle}
+        collaborators={collaborateModalCollaborators}
         onInviteSent={() => {
           void refreshStepCollaborators();
         }}
@@ -1734,6 +1769,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
 
         <section className="fmp-main-pane" aria-label="Step preview panel">
           {shouldShowEditButton ||
+          (isCollabChatSession && selectedStepUuid) ||
           (isReverseEngineering &&
             sourceCodeLaunchRequest &&
             onOpenPublishedCode) ? (
@@ -1752,39 +1788,36 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
                 </button>
               ) : null}
 
-              {shouldShowEditButton && (
-                <>
-                  <button
-                    type="button"
-                    className="fmp-edit-toggle"
-                    onClick={() => setIsEditMode((v) => !v)}
-                    aria-pressed={isEditMode}
-                    title={
-                      canEditSelectedStep
-                        ? isEditMode
-                          ? "Switch to read-only preview"
-                          : shouldUseCollaborativeRealtime
-                            ? "Edit collaboratively"
-                            : "Edit"
-                        : "Edit is enabled only after the step is completed"
-                    }
-                    disabled={!canEditSelectedStep}
-                  >
-                    {isEditMode ? "View" : "Edit"}
-                  </button>
-                  {shouldShowManageButton ? (
-                    <button
-                      ref={inviteButtonRef}
-                      type="button"
-                      className="fmp-edit-toggle"
-                      onClick={() => setIsInviteDropdownOpen((v) => !v)}
-                      title="Manage collaborators"
-                    >
-                      Manage
-                    </button>
-                  ) : null}
-                </>
-              )}
+              {shouldShowEditButton ? (
+                <button
+                  type="button"
+                  className="fmp-edit-toggle"
+                  onClick={() => setIsEditMode((v) => !v)}
+                  aria-pressed={isEditMode}
+                  title={
+                    canEditSelectedStep
+                      ? isEditMode
+                        ? "Switch to read-only preview"
+                        : shouldUseCollaborativeRealtime
+                          ? "Edit collaboratively"
+                          : "Edit"
+                      : "Edit is enabled only after the step is completed"
+                  }
+                  disabled={!canEditSelectedStep}
+                >
+                  {isEditMode ? "View" : "Edit"}
+                </button>
+              ) : null}
+              {shouldShowManageButton ? (
+                <button
+                  type="button"
+                  className="fmp-edit-toggle"
+                  onClick={() => setIsCollaborateModalOpen(true)}
+                  title="Manage collaborators"
+                >
+                  Manage
+                </button>
+              ) : null}
             </div>
           ) : null}
 
