@@ -152,6 +152,14 @@ async def summarize_conversation_exchanges(
             ]
         )
         if result:
+            # Strip markdown code fences that some models add despite instructions
+            stripped = result.strip()
+            if stripped.startswith("```"):
+                stripped = stripped.split("\n", 1)[-1]
+            if stripped.endswith("```"):
+                stripped = stripped.rsplit("\n", 1)[0]
+            result = stripped.strip()
+        if result:
             logger.info(
                 "summarize_conversation_exchanges: success — summary produced (%d chars, "
                 "compression ratio=%.1fx)",
