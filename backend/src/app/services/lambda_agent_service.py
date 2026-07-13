@@ -185,7 +185,7 @@ def _push_to_github(
     }
 
     safe_files = [
-        "agent.py", "agent_executor.py", "server.py", "Dockerfile", "requirements.txt",
+        "agent.py", "agent_executor.py", "server.py", "guardrail_client.py", "Dockerfile", "requirements.txt",
         "instructions.md", "manifest.json", ".gitignore",
     ]
     if (build_dir / "em_tool.py").exists():

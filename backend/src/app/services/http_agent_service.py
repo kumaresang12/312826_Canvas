@@ -1371,7 +1371,7 @@ agent_graph = build_graph()'''
     )
     (build_dir / "server.py").write_text(server_py, encoding="utf-8")
     (build_dir / "guardrail_client.py").write_text(_GUARDRAIL_CLIENT_TEMPLATE, encoding="utf-8")
-    (build_dir / "Dockerfile").write_text(_DOCKERFILE_TEMPLATE, encoding="utf-8")
+    (build_dir / "Dockerfile").write_text(_http_dockerfile, encoding="utf-8")
     (build_dir / "requirements.txt").write_text(_REQUIREMENTS_TEMPLATE, encoding="utf-8")
 
     manifest_files = ["instructions.md", "agent.py", "guardrail_client.py", "server.py", "requirements.txt", "Dockerfile", ".env.example"]
@@ -1741,7 +1741,7 @@ agent_graph = build_graph()'''
     )
     (build_dir / "server.py").write_text(server_py, encoding="utf-8")
     (build_dir / "guardrail_client.py").write_text(_GUARDRAIL_CLIENT_TEMPLATE, encoding="utf-8")
-    (build_dir / "Dockerfile").write_text(_A2A_DOCKERFILE_TEMPLATE, encoding="utf-8")
+    (build_dir / "Dockerfile").write_text(_a2a_dockerfile, encoding="utf-8")
     (build_dir / "requirements.txt").write_text(_A2A_REQUIREMENTS_TEMPLATE, encoding="utf-8")
 
     manifest_files = [
