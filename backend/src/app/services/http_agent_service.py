@@ -159,9 +159,16 @@ def _exchange_token(subject_token: str) -> str | None:
 def _resolve_em_token() -> str | None:
     """Resolve a Bearer token for EM API calls via OBO exchange."""
     subject_token = _subject_token_ctx.get()
-    if subject_token and _KEYCLOAK_ENABLED:
-        return _exchange_token(subject_token)
-    return None
+    if not subject_token:
+        logger.warning("search_knowledge_base: no subject token available — EM call will be unauthenticated")
+        return None
+    if _KEYCLOAK_ENABLED:
+        token = _exchange_token(subject_token)
+        if not token:
+            logger.warning("search_knowledge_base: OBO token exchange returned no token — EM call will be unauthenticated")
+        return token
+    # Keycloak disabled — forward the user token directly
+    return subject_token
 
 
 @tool
@@ -745,10 +752,8 @@ class CanvasAgentExecutor(AgentExecutor):
                             task_id=task.id,
                         ),
                     ),
-                    final=True,
                 )
             )
-            raise
 
     async def cancel(
         self,
