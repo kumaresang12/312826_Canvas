@@ -41,6 +41,7 @@ import type { StrategyFlowDocument } from "../../utils/journeyFlowTypes";
 import { migrateToV3 } from "../../utils/journeyFlowTypesV3";
 import { removeStep } from "../../utils/journeyFlowCrud";
 import { img } from "../../utils/assets";
+import { resolveChatModelForSession } from "../../utils/resolveChatModel";
 import HierarchicalJourneyFlowMode from "./HierarchicalJourneyFlowMode";
 import { useDragToPan } from "./useDragToPan";
 import FullScreenMarkdownPreview from "../FullScreenMarkdownPreview";
@@ -5393,6 +5394,7 @@ const HierarchicalJourneyFlowView: React.FC<
             chat_id: chatSessionId,
             journey_id: journeyId,
             steps: stepsToExecute,
+            model: resolveChatModelForSession(chatSessionId),
           }),
         },
       );
@@ -5647,6 +5649,7 @@ const HierarchicalJourneyFlowView: React.FC<
               chat_id: chatSessionId,
               journey_id: journeyId,
               steps: [stepNumber],
+              model: resolveChatModelForSession(chatSessionId),
             }),
           },
         );

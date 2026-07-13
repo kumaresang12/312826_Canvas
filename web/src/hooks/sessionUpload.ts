@@ -3,6 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { API_BASE_URL } from "../api/session-api";
 import type { MetadataDetectionState } from "../llm-form-engine/streamMetadataDetector";
 import { resetMetadataDetector } from "../llm-form-engine/streamMetadataDetector";
+import { resolveChatModelForSession } from "../utils/resolveChatModel";
 
 import type { ChatMessage, MessagePart, SessionData } from "./sessionTypes";
 import type { SSEMessage } from "./useSSE";
@@ -174,7 +175,10 @@ export function createSessionUploadActions(
     if (projectIdParam) params.set("project_id", projectIdParam);
     if (message) params.set("message", message);
     if (askMode) params.set("ask_mode", "true");
-    if (model) params.set("model", model);
+    params.set(
+      "model",
+      resolveChatModelForSession(chatSessionIdParam, model),
+    );
     const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
     const res = await fetch(url, {
       method: "POST",

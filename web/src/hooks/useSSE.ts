@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { redirectToLoginDueToAuthFailure } from '../auth/redirectToLoginDueToAuthFailure';
 import { getConfig } from '../config/runtime';
+import { resolveChatModel } from '../utils/resolveChatModel';
 
 export interface SSEMessage {
   type:
@@ -119,10 +120,17 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         // Use fetch with ReadableStream for POST requests
         const streamUrl = options?.overrideUrl || `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
         const requestBody = options?.overrideBody
-          ? JSON.stringify(options.overrideBody)
+          ? JSON.stringify({
+              ...options.overrideBody,
+              model: resolveChatModel(
+                typeof options.overrideBody.model === 'string'
+                  ? options.overrideBody.model
+                  : model,
+              ),
+            })
           : JSON.stringify({
               message: userMessage,
-              model: typeof model === 'string' && model.trim() ? model.trim() : 'auto',
+              model: resolveChatModel(model),
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
             });

@@ -20,6 +20,7 @@ import {
 } from "../utils/journeyFlowFromApi";
 import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
 import { isUuid, normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
+import { resolveChatModelForSession } from "../utils/resolveChatModel";
 import {
   buildPublishedCodeTree,
   normalizePublishedCodePath,
@@ -1518,7 +1519,12 @@ export function useRemediateServiceNowIncident() {
 
 /** POST /v1/journeys/execute/step — fire-and-drain; Ask AI hydration handles the UI. */
 export async function executeJourneyAllSteps(
-  params: { chatId: string; journeyId: string; stepIds: string[] },
+  params: {
+    chatId: string;
+    journeyId: string;
+    stepIds: string[];
+    model?: string;
+  },
   signal?: AbortSignal,
 ): Promise<void> {
   const response = await authFetch(
@@ -1533,6 +1539,7 @@ export async function executeJourneyAllSteps(
         chat_id: params.chatId,
         journey_id: params.journeyId,
         steps: [],
+        model: resolveChatModelForSession(params.chatId, params.model),
       }),
       signal,
     },
@@ -1573,7 +1580,12 @@ export async function executeJourneyAllSteps(
 export function useExecuteJourneyAllSteps() {
   const { user } = useAuth();
   return useCallback(
-    async (params: { chatId: string; journeyId: string; stepIds: string[] }) => {
+    async (params: {
+      chatId: string;
+      journeyId: string;
+      stepIds: string[];
+      model?: string;
+    }) => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
@@ -4381,6 +4393,7 @@ export function useReconnectJourneyStream() {
 export interface UpdateJourneyDraftRequest {
   flow_json: Record<string, unknown>;
   flow_metadata?: Record<string, unknown>;
+  model: string;
 }
 
 /** Response shape from PUT /v1/journeys/{journey_id}/draft when returning JSON (legacy). */
@@ -4468,6 +4481,7 @@ export function useUpdateJourneyDraft() {
     flowJson: Record<string, unknown>,
     flowMetadata?: Record<string, unknown>,
     streamHandlers?: UpdateJourneyDraftStreamHandlers,
+    model?: string,
   ): Promise<void> => {
     const token = getAccessToken();
     if (!token || !user) {
@@ -4477,6 +4491,10 @@ export function useUpdateJourneyDraft() {
     const body: UpdateJourneyDraftRequest = {
       flow_json: flowJson,
       flow_metadata: flowMetadata ?? {},
+      model: resolveChatModelForSession(
+        useCanvasSessionStore.getState().chatId,
+        model,
+      ),
     };
 
     const response = await authFetch(
@@ -5341,6 +5359,7 @@ export async function fetchJourneyTemplates(
 export interface CreateDraftFromTemplateRequest {
   template_id: string;
   chat_id: string;
+  model: string;
 }
 
 /**
