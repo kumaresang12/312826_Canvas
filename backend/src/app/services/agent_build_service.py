@@ -50,8 +50,8 @@ def create_agent_building(
             business_goal=payload.business_goal,
             target_audience=payload.target_audience,
             agent_pattern=payload.agent_pattern,
-            agent_users=[u.model_dump() for u in payload.agent_users] or None,
-            success_metrics=payload.success_metrics or None,
+            agent_users=[u.model_dump() for u in payload.agent_users] if payload.agent_users else None,
+            success_metrics=payload.success_metrics if payload.success_metrics else None,
             # Instructions
             instructions=payload.instructions,
             instruction_template=payload.instruction_template,
@@ -185,12 +185,31 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
                 em_token_audience=settings.em_audience or "enterprise-memory-backend-core",
             )
 
+    from app.models.agent import AgentUserPermission
+    raw_agent_users = agent_dict.get("agent_users") or []
+    agent_users = [AgentUserPermission(**u) for u in raw_agent_users if isinstance(u, dict)]
+
     payload = AgentBuildRequest(
         name=agent_dict["name"],
         description=agent_dict.get("description"),
         icon=agent_dict.get("icon"),
+        # Extended metadata
+        domain=agent_dict.get("domain"),
+        environment=agent_dict.get("environment"),
+        business_goal=agent_dict.get("business_goal"),
+        target_audience=agent_dict.get("target_audience"),
+        agent_pattern=agent_dict.get("agent_pattern"),
+        agent_users=agent_users,
+        success_metrics=agent_dict.get("success_metrics") or [],
+        # Instructions
         instructions=agent_dict.get("instructions"),
         instruction_template=agent_dict.get("instruction_template"),
+        # Prompt configuration
+        tone=agent_dict.get("tone"),
+        style=agent_dict.get("style"),
+        effective_instructions=agent_dict.get("effective_instructions"),
+        prompt_health=agent_dict.get("prompt_health"),
+        # Runtime
         model=agent_dict.get("model") or "gpt-4",
         protocol=agent_dict.get("protocol") or "http",
         tools=tools,
