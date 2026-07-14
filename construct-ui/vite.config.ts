@@ -5,12 +5,11 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 
-// construct-ui consumes the RIAI framework from the sibling riai-framework/ SOURCE
-// (no vendored copy, no npm install) — see spec/canvas-riai-separation-plan.md §4.
+// construct-ui consumes @riai/canvas-* as published packages from CodeArtifact (see .npmrc).
+// The legacy `web` app is still resolved from ../web SOURCE during the strangler migration.
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
-// Repo root (312826_Canvas) — the framework (../riai-framework) and the live legacy
-// app (../web) are both resolved from source outside construct-ui/.
+// Repo root (312826_Canvas) — the live legacy app (../web) is resolved from source here.
 const repoRoot = resolve(__dirname, '..');
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -152,13 +151,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
-        // RIAI framework (the product's dependency) — from sibling source.
-        '@riai/canvas-contracts':          resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
-        '@riai/canvas-ui':                 resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
-        '@riai/canvas-shell':              resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
-        // runtime subpath only — the main @riai/canvas-federation index imports Vite
-        // (build-time) and must not be bundled into the browser app.
-        '@riai/canvas-federation/runtime': resolve(__dirname, '../riai-framework/packages/federation/src/runtime.ts'),
+        // @riai/canvas-* are installed from CodeArtifact (node_modules) — no source aliases.
         // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
         // stays the single source of truth (teams keep working there; construct-ui reflects it).
         // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
