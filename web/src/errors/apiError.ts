@@ -6,10 +6,14 @@
  * UI uses that key to look up a localized (or default-language) message.
  *
  * Fallback chain:
- *  1. error_code → ERROR_CODE_MESSAGES lookup
- *  2. status_code → STATUS_TO_ERROR_CODE → ERROR_CODE_MESSAGES lookup
- *  3. Generic fallback: "Something went wrong. Please try again."
+ *  1. error_code → i18n lookup (common.errorMessages.codes)
+ *  2. status_code → STATUS_TO_ERROR_CODE → i18n lookup
+ *  3. error_code → ERROR_CODE_MESSAGES lookup
+ *  4. status_code → STATUS_TO_ERROR_CODE → ERROR_CODE_MESSAGES lookup
+ *  5. Generic fallback: "Something went wrong. Please try again."
  */
+
+import i18n from '../i18n/config';
 
 /** Maps backend error_code values to user-friendly display strings. */
 export const ERROR_CODE_MESSAGES: Record<string, string> = {
@@ -138,15 +142,49 @@ const STATUS_TO_ERROR_CODE: Record<number, string> = {
 
 const GENERIC_FALLBACK = 'Something went wrong. Please try again.';
 
-function resolveMessage(errorCode: string | null, statusCode: number): string {
-  if (errorCode && ERROR_CODE_MESSAGES[errorCode]) {
-    return ERROR_CODE_MESSAGES[errorCode];
+type TranslateFn = (key: string, options?: Record<string, unknown>) => string;
+
+function getLocalizedMessage(
+  key: string,
+  fallback: string,
+  t?: TranslateFn,
+): string {
+  const options = { ns: 'common', defaultValue: fallback };
+
+  if (t) {
+    const translated = t(key, options);
+    if (translated && translated !== key) {
+      return translated;
+    }
   }
+
+  const translated = i18n.t(key, options);
+  if (translated && translated !== key) {
+    return translated;
+  }
+
+  return fallback;
+}
+
+function resolveMessage(errorCode: string | null, statusCode: number, t?: TranslateFn): string {
+  if (errorCode && ERROR_CODE_MESSAGES[errorCode]) {
+    return getLocalizedMessage(
+      `errorMessages?.codes?.${errorCode}`,
+      ERROR_CODE_MESSAGES[errorCode],
+      t,
+    );
+  }
+
   const codeByStatus = STATUS_TO_ERROR_CODE[statusCode];
   if (codeByStatus && ERROR_CODE_MESSAGES[codeByStatus]) {
-    return ERROR_CODE_MESSAGES[codeByStatus];
+    return getLocalizedMessage(
+      `errorMessages?.codes?.${codeByStatus}`,
+      ERROR_CODE_MESSAGES[codeByStatus],
+      t,
+    );
   }
-  return GENERIC_FALLBACK;
+
+  return getLocalizedMessage('errorMessages?.genericFallback', GENERIC_FALLBACK, t);
 }
 
 /**
@@ -158,8 +196,8 @@ export class ApiError extends Error {
   readonly errorCode: string | null;
   readonly statusCode: number;
 
-  constructor(errorCode: string | null, statusCode: number) {
-    super(resolveMessage(errorCode, statusCode));
+  constructor(errorCode: string | null, statusCode: number, t?: TranslateFn) {
+    super(resolveMessage(errorCode, statusCode, t));
     this.name = 'ApiError';
     this.errorCode = errorCode;
     this.statusCode = statusCode;
@@ -171,17 +209,20 @@ export class ApiError extends Error {
  * Prefer this over reading `.message` directly when you are not sure
  * whether the error is an ApiError, a generic Error, or something else.
  */
-export function getApiErrorMessage(err: unknown): string {
+export function getApiErrorMessage(err: unknown, t?: TranslateFn): string {
+  if (err instanceof ApiError) {
+    return resolveMessage(err.errorCode, err.statusCode, t);
+  }
   if (err instanceof Error) return err.message;
   if (typeof err === 'string') return err;
-  return GENERIC_FALLBACK;
+  return getLocalizedMessage('errorMessages?.genericFallback', GENERIC_FALLBACK, t);
 }
 
 /**
  * Build an ApiError from a non-ok Response without consuming the body
  * in any other way. Reads the JSON body once to extract `error_code`.
  */
-export async function buildApiError(response: Response): Promise<ApiError> {
+export async function buildApiError(response: Response, t?: TranslateFn): Promise<ApiError> {
   let errorCode: string | null = null;
   try {
     const data = (await response.json()) as Record<string, unknown>;
@@ -191,7 +232,7 @@ export async function buildApiError(response: Response): Promise<ApiError> {
   } catch {
     // JSON parse failed — fall back to status-based resolution
   }
-  return new ApiError(errorCode, response.status);
+  return new ApiError(errorCode, response.status, t);
 }
 
 /**
@@ -203,6 +244,6 @@ export async function buildApiError(response: Response): Promise<ApiError> {
  *   await parseAndThrowApiError(response);
  * }
  */
-export async function parseAndThrowApiError(response: Response): Promise<never> {
-  throw await buildApiError(response);
+export async function parseAndThrowApiError(response: Response, t?: TranslateFn): Promise<never> {
+  throw await buildApiError(response, t);
 }
