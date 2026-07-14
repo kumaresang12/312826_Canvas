@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from psycopg.rows import dict_row
 
-from app.api.exceptions import DatabaseError, NotFoundError
+from app.api.exceptions import AppException, UnauthorizedError, DatabaseError, NotFoundError
+from app.core.domain_errors import WorklistErrors
 from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
 from app.db.postgres import get_connection
 from app.models.worklist import (
@@ -108,12 +109,10 @@ async def get_worklist_tasks(
                     try:
                         normalized_task_types.append(parse_worklist_task_type(trimmed))
                     except ValueError as e:
-                        raise HTTPException(
-                            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                            detail=(
-                                "Invalid task_types value. "
-                                "Allowed values: Review, Approve, Provide Input"
-                            ),
+                        raise AppException(
+                            code=WorklistErrors.INVALID_TASK_TYPE,
+                            message="Invalid task_types value. Allowed values: Review, Approve, Provide Input",
+                            status_code=422,
                         ) from e
 
         query = WorklistTaskListQuery(
@@ -134,16 +133,13 @@ async def get_worklist_tasks(
             query=query,
         )
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except DatabaseError as e:
         logger.error(
             "Database error while listing worklist tasks: %s", e.details, exc_info=True
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to load tasks. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to load tasks. Please try again.", status_code=500)
 
 
 @router.post("/tasks", response_model=list[WorklistTaskResponse], status_code=status.HTTP_201_CREATED)
@@ -680,10 +676,8 @@ async def create_worklists_handler(
                 error_message=e.message,
                 access_token=credentials.credentials if credentials else None,
             )
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=e.message
-        ) from e
-    except HTTPException:
+        raise NotFoundError(e.message, code=WorklistErrors.NOT_FOUND) from e
+    except (AppException, HTTPException):
         raise
     except DatabaseError as e:
         logger.error(
@@ -721,10 +715,7 @@ async def create_worklists_handler(
                 error_message=e.message,
                 access_token=credentials.credentials if credentials else None,
             )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to create worklists. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to create worklists. Please try again.", status_code=500)
     except Exception as e:
         logger.error(
             "Unexpected error while creating worklists: %s", e, exc_info=True
@@ -761,10 +752,7 @@ async def create_worklists_handler(
                 error_message=str(e),
                 access_token=credentials.credentials if credentials else None,
             )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to create worklists. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to create worklists. Please try again.", status_code=500)
 
 
 @router.get("/assignee", response_model=list[WorklistAssigneeResponse])
@@ -781,7 +769,7 @@ async def get_worklist_assignees_handler(
             phase=phase.strip(),
             step_id=step_id.strip(),
         )
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except DatabaseError as e:
         logger.error(
@@ -789,20 +777,14 @@ async def get_worklist_assignees_handler(
             e.details,
             exc_info=True,
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to load worklist assignees. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to load worklist assignees. Please try again.", status_code=500)
     except Exception as e:
         logger.error(
             "Unexpected error while fetching worklist assignees: %s",
             e,
             exc_info=True,
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to load worklist assignees. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to load worklist assignees. Please try again.", status_code=500)
 
 
 @router.get("/filters", response_model=WorklistFiltersResponse)
@@ -818,7 +800,7 @@ async def get_worklist_filters_endpoint(
             user_id=str(user_id),
         )
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except DatabaseError as e:
         logger.error(
@@ -826,18 +808,12 @@ async def get_worklist_filters_endpoint(
             e.details,
             exc_info=True,
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to load filters. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to load filters. Please try again.", status_code=500)
     except Exception as e:
         logger.error(
             "Unexpected error while fetching worklist filters: %s", e, exc_info=True
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to load filters. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to load filters. Please try again.", status_code=500)
 
 
 
@@ -864,9 +840,10 @@ async def update_worklist_task(
         has_chat_id = payload.chat_id is not None
 
         if has_task_status == has_chat_id:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Payload must include exactly one of: 'task_status' or 'chat_id'",
+            raise AppException(
+                code=WorklistErrors.VALIDATION_ERROR,
+                message="Payload must include exactly one of: 'task_status' or 'chat_id'",
+                status_code=422,
             )
 
         if has_chat_id:
@@ -888,30 +865,24 @@ async def update_worklist_task(
             )
 
         # For other statuses, return 422
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Unsupported task_status. Allowed: 'completed', 'pending'",
+        raise AppException(
+            code=WorklistErrors.VALIDATION_ERROR,
+            message="Unsupported task_status. Allowed: 'completed', 'pending'",
+            status_code=422,
         )
 
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=e.message
-        ) from e
-    except HTTPException:
+        raise NotFoundError(e.message, code=WorklistErrors.NOT_FOUND) from e
+    except (AppException, HTTPException):
         raise
     except DatabaseError as e:
         logger.error(
             "Database error while updating worklist task status: %s", e.details, exc_info=True
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to update worklist task. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to update worklist task. Please try again.", status_code=500)
     except Exception as e:
         logger.error(
             "Unexpected error while updating worklist task status: %s", e, exc_info=True
         )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to update worklist task. Please try again.",
-        ) from e
+        raise AppException(code=WorklistErrors.FETCH_FAILED, message="Unable to update worklist task. Please try again.", status_code=500)
+

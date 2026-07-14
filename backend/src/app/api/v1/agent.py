@@ -17,7 +17,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.exceptions import AppException
+from app.api.exceptions import AppException, NotFoundError, UnauthorizedError
+from app.core.domain_errors import AgentErrors
 from app.core.config import settings
 from app.core.llm_client import LLMClient
 from app.core.security import extract_tenant_and_user
@@ -239,7 +240,7 @@ async def get_em_config(
     try:
         _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     return {
         "base_url": settings.em_api_url or "",
@@ -268,7 +269,7 @@ async def preview_agent(
     try:
         _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     # For preview we always use the default LiteLLM model configured in the proxy
     # (_MODEL_MAP values are raw Bedrock IDs — not valid LiteLLM router names).
@@ -311,15 +312,15 @@ async def register_http_agent(
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     try:
         return create_agent_http(tenant_id=tenant_id, user_id=user_id, payload=body)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except (AppException, HTTPException):
+        raise
     except Exception as e:
         logger.error("Unexpected error registering HTTP agent: %s", e, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to register agent")
+        raise AppException(code=AgentErrors.BUILD_FAILED, message="Failed to register agent", status_code=500)
 
 
 @router.post(
@@ -340,17 +341,18 @@ async def build_agent(
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     try:
         agent = create_agent_building(tenant_id=tenant_id, user_id=user_id, payload=body)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except (AppException, HTTPException):
+        raise
     except Exception as e:
         logger.error("Unexpected error initiating agent build: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to initiate agent build",
+        raise AppException(
+            code=AgentErrors.BUILD_FAILED,
+            message="Failed to initiate agent build",
+            status_code=500,
         )
 
     # Fire-and-forget — keep a strong reference so the task isn't GC'd mid-build.
@@ -384,17 +386,18 @@ async def rebuild_agent(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     try:
         agent, payload = reset_agent_for_rebuild(agent_id=agent_id, tenant_id=tenant_id)
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except (AppException, HTTPException):
+        raise
     except Exception as e:
         logger.error("Unexpected error initiating agent rebuild: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to initiate agent rebuild",
+        raise AppException(
+            code=AgentErrors.REBUILD_FAILED,
+            message="Failed to initiate agent rebuild",
+            status_code=500,
         )
 
     _task = asyncio.create_task(
@@ -433,7 +436,7 @@ async def build_status_stream(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     from app.services import build_events
 
@@ -495,11 +498,11 @@ async def agent_warmup_check(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
     if not agent:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+        raise NotFoundError("Agent not found", code=AgentErrors.NOT_FOUND)
 
     rc_full = agent.get("runtime_config") or {}
     protocol = rc_full.get("protocol", "")
@@ -558,13 +561,13 @@ async def execute_agent(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
     if rc is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Agent not found or not yet published",
+        raise NotFoundError(
+            "Agent not found or not yet published",
+            code=AgentErrors.NOT_FOUND,
         )
 
     session_id = body.session_id or f"canvas-{agent_id[:8]}"
@@ -634,13 +637,13 @@ async def chat_with_agent(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     rc = get_agent_runtime_config(agent_id=agent_id, tenant_id=tenant_id)
     if rc is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Agent not found or not yet published",
+        raise NotFoundError(
+            "Agent not found or not yet published",
+            code=AgentErrors.NOT_FOUND,
         )
 
     session_id = body.session_id or f"canvas-{agent_id[:8]}"
@@ -723,15 +726,16 @@ def publish_agent(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
     if agent is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+        raise NotFoundError("Agent not found", code=AgentErrors.NOT_FOUND)
     if agent.get("status") not in ("PREPARED", "PUBLISHED"):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Agent is not ready to publish (status={agent.get('status')})",
+        raise AppException(
+            code=AgentErrors.NOT_READY,
+            message=f"Agent is not ready to publish (status={agent.get('status')})",
+            status_code=409,
         )
     mark_agent_published(agent_id)
     agent["status"] = "PUBLISHED"
@@ -755,19 +759,16 @@ def delete_agent_endpoint(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     try:
         found = delete_agent(agent_id=agent_id, tenant_id=tenant_id)
     except Exception as e:
         logger.error("Unexpected error deleting agent %s: %s", agent_id, e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to delete agent",
-        )
+        raise AppException(code=AgentErrors.BUILD_FAILED, message="Failed to delete agent", status_code=500)
 
     if not found:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+        raise NotFoundError("Agent not found", code=AgentErrors.NOT_FOUND)
 
 
 
@@ -784,11 +785,11 @@ def patch_agent(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     agent = update_agent_fields(agent_id=agent_id, tenant_id=tenant_id, payload=body)
     if agent is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+        raise NotFoundError("Agent not found", code=AgentErrors.NOT_FOUND)
     return agent
 
 
@@ -805,11 +806,11 @@ def get_agent(
     try:
         tenant_id, _ = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
     if agent is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+        raise NotFoundError("Agent not found", code=AgentErrors.NOT_FOUND)
 
     # If the agent is stuck in a building state with stale progress, mark it failed
     # so the frontend can surface a meaningful error rather than spinning forever.
@@ -832,7 +833,7 @@ def list_agents(
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     try:
         agents = list_agents_for_tenant(tenant_id=tenant_id, user_id=user_id)
@@ -846,11 +847,11 @@ def list_agents(
             agents = list_agents_for_tenant(tenant_id=tenant_id, user_id=user_id)
 
         return agents
-    except AppException as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message)
+    except (AppException, HTTPException):
+        raise
     except Exception as e:
         logger.error("Unexpected error listing agents: %s", e, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to list agents")
+        raise AppException(code=AgentErrors.BUILD_FAILED, message="Failed to list agents", status_code=500)
 
 
 @router.post(
@@ -869,7 +870,7 @@ async def upload_knowledge_file(
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     try:
         artifact_service = ArtifactService()
@@ -929,9 +930,10 @@ async def upload_knowledge_file(
 
             if not ingestion_id:
                 logger.warning("No ingestion_id returned from Enterprise Memory for %s", filename)
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Failed to get ingestion ID from Enterprise Memory",
+                raise AppException(
+                    code=AgentErrors.BUILD_FAILED,
+                    message="Failed to get ingestion ID from Enterprise Memory",
+                    status_code=500,
                 )
 
             logger.info("Knowledge file uploaded successfully: %s -> ingestion_id=%s", filename, ingestion_id)
@@ -951,19 +953,21 @@ async def upload_knowledge_file(
 
     except ValueError as e:
         logger.warning("Knowledge file upload validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
+        raise AppException(
+            code=AgentErrors.BUILD_FAILED,
+            message=str(e),
+            status_code=400,
         ) from e
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except Exception as exc:
         logger.error("Knowledge file upload failed: %s", exc, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Knowledge file upload failed.",
+        raise AppException(
+            code=AgentErrors.BUILD_FAILED,
+            message="Knowledge file upload failed.",
+            status_code=500,
         ) from exc
 
 
@@ -990,7 +994,7 @@ async def create_agent(
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise UnauthorizedError(str(e), code=AgentErrors.UNAUTHORIZED)
 
     try:
         return await create_agent_from_multipart(
@@ -1008,8 +1012,9 @@ async def create_agent(
             knowledge_files=knowledge_files,
             access_token=credentials.credentials,
         )
-    except AppException as e:
-        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except (AppException, HTTPException):
+        raise
     except Exception as e:
         logger.error("Unexpected error creating agent: %s", e, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to create agent")
+        raise AppException(code=AgentErrors.BUILD_FAILED, message="Failed to create agent", status_code=500)
+

@@ -43,10 +43,7 @@ def _extract_tenant_and_user_from_payload(payload: dict) -> tuple[str, str]:
     user_id = payload.get("sub") or payload.get("user_id")
 
     if not tenant_id or not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Could not extract tenant_id or user_id from token",
-        )
+        raise AppException(code=UserErrors.VALIDATION_ERROR, message="Could not extract tenant_id or user_id from token", status_code=400)
 
     return str(tenant_id), str(user_id)
 
@@ -77,10 +74,7 @@ async def create_or_update_user(
         HTTPException: If token is invalid or user creation fails
     """
     if credentials is None or not credentials.credentials.strip():
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authorization token is required",
-        )
+        raise UnauthorizedError("Authorization token is required", code=UserErrors.UNAUTHORIZED)
 
     token = credentials.credentials.strip()
 
@@ -89,10 +83,7 @@ async def create_or_update_user(
         payload = validate_access_token(token)
     except ValueError as e:
         logger.warning(f"Token validation failed: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token: {e}",
-        ) from e
+        raise UnauthorizedError(f"Invalid token: {e}", code=UserErrors.TOKEN_INVALID) from e
 
     # Use the same token payload for identity and profile extraction.
     tenant_id, user_id = _extract_tenant_and_user_from_payload(payload)
@@ -135,16 +126,10 @@ async def create_or_update_user(
             )
     except ValueError as e:
         logger.error(f"Failed to create/update user: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to create user: {str(e)}",
-        ) from e
+        raise AppException(code=UserErrors.VALIDATION_ERROR, message=f"Failed to create user: {str(e)}", status_code=400)
     except Exception as e:
         logger.error(f"Unexpected error creating user: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create user",
-        ) from e
+        raise AppException(code=UserErrors.FETCH_FAILED, message="Failed to create user", status_code=500)
 
 
 @router.get(
@@ -194,13 +179,11 @@ async def get_tenant_users(
                 )
                 for user in users
             ]
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as e:
         logger.error(f"Error retrieving tenant users: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to retrieve users",
-        ) from e
+        raise AppException(code=UserErrors.FETCH_FAILED, message="Failed to retrieve users", status_code=500)
+
 
 

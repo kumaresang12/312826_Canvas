@@ -63,20 +63,14 @@ async def generate_ppt(
 
     except ValueError as e:
         logger.warning("Validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        ) from e
+        raise AppException(code=ToolErrors.VALIDATION_ERROR, message=str(e), status_code=400)
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except Exception as exc:
         logger.error("PPT Generation failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="PPT Generation failed.",
-        ) from exc
+        raise AppException(code=ToolErrors.FETCH_FAILED, message="PPT Generation failed.", status_code=500)
 
 
 @router.post("/invoke", status_code=status.HTTP_200_OK, summary="Invoke a tool by name")
@@ -125,20 +119,14 @@ async def invoke_tool(
 
     except ValueError as e:
         logger.warning("Validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        ) from e
+        raise AppException(code=ToolErrors.VALIDATION_ERROR, message=str(e), status_code=400)
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except Exception as exc:
         logger.error("Tool invocation failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Tool invocation failed.",
-        ) from exc
+        raise AppException(code=ToolErrors.FETCH_FAILED, message="Tool invocation failed.", status_code=500)
 
 
 @router.post("/artifact-export", status_code=status.HTTP_200_OK, summary="Proxy artifact export to tools service")
@@ -168,15 +156,15 @@ async def export_artifact(
             access_token = credentials.credentials
 
         if not access_token:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No access token available")
+            raise UnauthorizedError("No access token available", code=ToolErrors.UNAUTHORIZED)
 
         target_audience = (settings.tools_audience or "").strip()
         if not target_audience:
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="TOOLS_AUDIENCE not configured")
+            raise AppException(code=ToolErrors.FETCH_FAILED, message="TOOLS_AUDIENCE not configured", status_code=500)
 
         exchanged_token = await exchange_token_for_access(access_token=access_token, audience=target_audience)
         if not exchanged_token:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token exchange failed")
+            raise UnauthorizedError("Token exchange failed", code=ToolErrors.UNAUTHORIZED)
 
         tools_url = settings.tools_service_url.rstrip("/")
         target_url = f"{tools_url}/v1/artifacts/{quote(artifact_id, safe='')}:export?tenant_id={quote(tenant_id, safe='')}"
@@ -196,8 +184,9 @@ async def export_artifact(
 
         return JSONResponse(content=data, status_code=resp.status_code)
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
     except Exception as exc:
         logger.error("Artifact export proxy failed: %s", exc)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Artifact export failed") from exc
+        raise AppException(code=ToolErrors.FETCH_FAILED, message="Artifact export failed", status_code=500) from exc
+

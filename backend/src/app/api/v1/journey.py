@@ -29,7 +29,8 @@ from app.models.journey import (
 )
 from app.core.config import settings
 
-from app.api.exceptions import ForbiddenError, NotFoundError, DatabaseError
+from app.api.exceptions import AppException, ForbiddenError, NotFoundError, DatabaseError, UnauthorizedError
+from app.core.domain_errors import JourneyErrors
 from app.core.security import (
     extract_tenant_and_user,
     extract_tenant_and_user_from_cookie_or_bearer,
@@ -536,10 +537,7 @@ async def api_create_journey(
                 user_id,
                 tenant_id,
             )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Chat session not found",
-            )
+            raise NotFoundError("Chat session not found", code=JourneyErrors.NOT_FOUND)
 
         # AC4: when the chat session is project-linked, the user must hold a
         # project role that grants journey creation. Non-members get 404 (AC8).
@@ -556,15 +554,9 @@ async def api_create_journey(
                     permission=ProjectPermission.JOURNEY_CREATE,
                 )
             except NotFoundError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Project not found",
-                ) from exc
+                raise NotFoundError(exc.message, code=JourneyErrors.NOT_FOUND) from exc
             except ForbiddenError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=exc.message,
-                ) from exc
+                raise ForbiddenError(exc.message, code=JourneyErrors.ACCESS_DENIED) from exc
         # Create journey with the provided chat_id and flow_json
         journey = create_journey(
             chat_id=request.chat_id,
@@ -610,28 +602,23 @@ async def api_create_journey(
         
         return journey
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=JourneyErrors.UNAUTHORIZED) from e
 
     except DatabaseError as e:
         logger.error("Database error creating journey: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
+        raise DatabaseError(e.message, code=JourneyErrors.DATABASE_ERROR) from e
 
     except Exception as e:
         logger.error("Unexpected error creating journey: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create journey",
+        raise AppException(
+            code=JourneyErrors.NOT_FOUND,
+            message="Failed to create journey",
+            status_code=500,
         ) from e
 
 @router.get("/template", response_model=dict)
@@ -690,29 +677,21 @@ async def api_get_journey_template(
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=JourneyErrors.UNAUTHORIZED) from e
 
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
+        raise NotFoundError(e.message, code=JourneyErrors.NOT_FOUND) from e
 
     except DatabaseError as e:
         logger.error("Database error fetching journey template: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
+        raise DatabaseError(e.message, code=JourneyErrors.DATABASE_ERROR) from e
 
     except Exception as e:
         logger.error("Unexpected error fetching journey template: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to get journey template",
+        raise AppException(
+            code=JourneyErrors.NOT_FOUND,
+            message="Failed to get journey template",
+            status_code=500,
         ) from e
 
 @router.get("/{journey_id}", response_model=dict)
@@ -737,29 +716,21 @@ async def api_get_journey(
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=JourneyErrors.UNAUTHORIZED) from e
 
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
+        raise NotFoundError(e.message, code=JourneyErrors.NOT_FOUND) from e
 
     except DatabaseError as e:
         logger.error("Database error retrieving journey: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
+        raise DatabaseError(e.message, code=JourneyErrors.DATABASE_ERROR) from e
 
     except Exception as e:
         logger.error("Unexpected error retrieving journey: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to get journey",
+        raise AppException(
+            code=JourneyErrors.NOT_FOUND,
+            message="Failed to get journey",
+            status_code=500,
         ) from e
 
 
@@ -800,29 +771,21 @@ async def api_get_journey_draft(
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=JourneyErrors.UNAUTHORIZED) from e
 
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
+        raise NotFoundError(e.message, code=JourneyErrors.NOT_FOUND) from e
 
     except DatabaseError as e:
         logger.error("Database error retrieving journey draft: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
+        raise DatabaseError(e.message, code=JourneyErrors.DATABASE_ERROR) from e
 
     except Exception as e:
         logger.error("Unexpected error retrieving journey draft: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to get journey draft",
+        raise AppException(
+            code=JourneyErrors.NOT_FOUND,
+            message="Failed to get journey draft",
+            status_code=500,
         ) from e
 
 
@@ -926,32 +889,24 @@ async def api_update_journey_draft(
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=JourneyErrors.UNAUTHORIZED) from e
 
     except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
+        raise NotFoundError(e.message, code=JourneyErrors.NOT_FOUND) from e
 
     except DatabaseError as e:
         logger.error("Database error updating journey draft: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
+        raise DatabaseError(e.message, code=JourneyErrors.DATABASE_ERROR) from e
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except Exception as e:
         logger.error("Unexpected error updating journey draft: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to update journey draft",
+        raise AppException(
+            code=JourneyErrors.NOT_FOUND,
+            message="Failed to update journey draft",
+            status_code=500,
         ) from e
 
 

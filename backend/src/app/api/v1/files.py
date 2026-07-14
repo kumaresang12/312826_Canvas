@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session
 
-from app.api.exceptions import AppException
+from app.api.exceptions import NotFoundError, AppException, UnauthorizedError, AppException
+from app.core.domain_errors import FileErrors
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user_from_cookie_or_bearer
 from app.db.engine import engine
@@ -206,26 +207,14 @@ async def list_files(
 			return await github_service.list_files_from_github(repo_id=repo_id, ref=ref)
 
 		raise ValueError("source must be 'minio', 'gitlab', or 'github'")
-	except AppException as exc:
-		raise HTTPException(
-			status_code=exc.status_code,
-			detail=exc.message,
-		) from exc
+	except (AppException, HTTPException):
+		raise
 	except PermissionError as exc:
-		raise HTTPException(
-			status_code=status.HTTP_403_FORBIDDEN,
-			detail=str(exc),
-		) from exc
+		raise AppException(code=FileErrors.ACCESS_DENIED, message=str(exc), status_code=403) from exc
 	except FileNotFoundError as exc:
-		raise HTTPException(
-			status_code=status.HTTP_404_NOT_FOUND,
-			detail=str(exc),
-		) from exc
+		raise NotFoundError(str(exc), code=FileErrors.NOT_FOUND)
 	except ValueError as exc:
-		raise HTTPException(
-			status_code=status.HTTP_400_BAD_REQUEST,
-			detail=str(exc),
-		) from exc
+		raise AppException(code=FileErrors.VALIDATION_ERROR, message=str(exc), status_code=400)
 	except HTTPException:
 		raise
 	except Exception as exc:
@@ -235,10 +224,7 @@ async def list_files(
 			target_field, target_value = "repo_id", repo_id
 		else:
 			target_field, target_value = "source", source
-		raise HTTPException(
-			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-			detail=f"Failed to list files for {target_field} '{target_value}': {exc}",
-		) from exc
+		raise AppException(code=FileErrors.FETCH_FAILED, message=f"Failed to list files for {target_field} '{target_value}': {exc}", status_code=500)
 
 
 @router.get(
@@ -312,21 +298,12 @@ async def get_file_content(
 			)
 
 		raise ValueError("source must be 'minio', 'gitlab', or 'github'")
-	except AppException as exc:
-		raise HTTPException(
-			status_code=exc.status_code,
-			detail=exc.message,
-		) from exc
+	except (AppException, HTTPException):
+		raise
 	except FileNotFoundError as exc:
-		raise HTTPException(
-			status_code=status.HTTP_404_NOT_FOUND,
-			detail=str(exc),
-		) from exc
+		raise NotFoundError(str(exc), code=FileErrors.NOT_FOUND)
 	except ValueError as exc:
-		raise HTTPException(
-			status_code=status.HTTP_400_BAD_REQUEST,
-			detail=str(exc),
-		) from exc
+		raise AppException(code=FileErrors.VALIDATION_ERROR, message=str(exc), status_code=400)
 	except HTTPException:
 		raise
 	except Exception as exc:
@@ -336,7 +313,5 @@ async def get_file_content(
 			target_field, target_value = "repo_id", repo_id
 		else:
 			target_field, target_value = "source", source
-		raise HTTPException(
-			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-			detail=f"Failed to fetch file content for {target_field} '{target_value}': {exc}",
-		) from exc
+		raise AppException(code=FileErrors.FETCH_FAILED, message=f"Failed to fetch file content for {target_field} '{target_value}': {exc}", status_code=500)
+

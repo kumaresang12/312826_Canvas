@@ -9,6 +9,7 @@ import React, {
 import { MdCheck } from "react-icons/md";
 
 
+import { getApiErrorMessage } from "../../errors";
 import {
   fetchGetArchiveProjects,
   useCreateBatchContexts,
@@ -533,31 +534,6 @@ function resolveTeamMembersForApi(
     ];
   }
   return [];
-}
-
-function extractApiErrorMessage(err: unknown): string {
-  const defaultMsg = "Failed to save project. Please try again.";
-  if (err instanceof Error) {
-    const raw = err.message;
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        if (typeof parsed.detail === "string") return parsed.detail;
-        if (
-          parsed.detail &&
-          typeof parsed.detail === "object" &&
-          typeof parsed.detail.detail === "string"
-        )
-          return parsed.detail.detail;
-        if (typeof parsed.message === "string") return parsed.message;
-      }
-      return raw || defaultMsg;
-    } catch {
-      return raw || defaultMsg;
-    }
-  }
-  if (typeof err === "string") return err;
-  return defaultMsg;
 }
 
 const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
@@ -1694,8 +1670,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         );
       }
     } catch (err) {
-      const message = extractApiErrorMessage(err);
-      setSaveError(message);
+      setSaveError(getApiErrorMessage(err));
       console.error("[ProjectConfigurationTabs] Failed to save project", err);
     } finally {
       setIsSaving(false);

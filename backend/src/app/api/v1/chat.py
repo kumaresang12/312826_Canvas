@@ -8,7 +8,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError
+from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError, UnauthorizedError
+from app.core.domain_errors import ChatErrors
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
     ChatCollaborationInfo,
@@ -186,15 +187,9 @@ async def create_chat_session_handler(
                     permission=ProjectPermission.SESSION_CREATE,
                 )
             except NotFoundError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Project not found",
-                ) from exc
+                raise NotFoundError(exc.message, code=ChatErrors.PROJECT_NOT_FOUND) from exc
             except ForbiddenError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail=exc.message,
-                ) from exc
+                raise ForbiddenError(exc.message, code=ChatErrors.ACCESS_DENIED) from exc
 
         # Create new DB chat_session row with project_id as NULL and default status
         row = create_chat_session(
@@ -252,23 +247,13 @@ async def create_chat_session_handler(
             last_activity_at=row["last_activity_at"],
         )
 
-    except HTTPException:
-        # Re-raise HTTPException as-is
+    except (AppException, HTTPException):
+        # Re-raise AppException/HTTPException as-is
         raise
-
-    except AppException as exc:
-        logger.warning("Failed to create chat session: %s", exc.message)
-        raise HTTPException(
-            status_code=exc.status_code,
-            detail=exc.message,
-        ) from exc
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=ChatErrors.UNAUTHORIZED) from e
 
     except Exception as exc:
         logger.error("Failed to create chat session: %s", exc)
@@ -286,9 +271,10 @@ async def create_chat_session_handler(
                 )
             except Exception:
                 logger.debug("Failed to fire session.create_failed event", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat session creation failed: {exc!s}",
+        raise AppException(
+            code=ChatErrors.STREAM_FAILED,
+            message=f"Chat session creation failed: {exc!s}",
+            status_code=500,
         ) from exc
 
 
@@ -321,9 +307,10 @@ async def update_chat_session_handler(
 
         # Validate that at least one field has a non-None value for update
         if all(value is None for value in (payload.project_id, payload.memory_id, payload.status)):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No fields provided for update. At least one field (project_id, memory_id, or status) must be provided.",
+            raise AppException(
+                code=ChatErrors.SESSION_NOT_FOUND,
+                message="No fields provided for update. At least one field (project_id, memory_id, or status) must be provided.",
+                status_code=400,
             )
 
         # Verify ownership before update to prevent unauthorized modification
@@ -335,10 +322,7 @@ async def update_chat_session_handler(
                 tenant_id,
                 user_id,
             )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Chat session not found",
-            )
+            raise NotFoundError("Chat session not found", code=ChatErrors.SESSION_NOT_FOUND)
 
         # Update DB chat_session row with provided fields
         row = update_chat_session(
@@ -403,22 +387,20 @@ async def update_chat_session_handler(
             last_activity_at=row["last_activity_at"],
         )
 
-    except HTTPException:
-        # Re-raise HTTPException as-is
+    except (AppException, HTTPException):
+        # Re-raise AppException/HTTPException as-is
         raise
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=ChatErrors.UNAUTHORIZED) from e
 
     except Exception as exc:
         logger.error("Failed to update chat session: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat session update failed: {exc!s}",
+        raise AppException(
+            code=ChatErrors.STREAM_FAILED,
+            message=f"Chat session update failed: {exc!s}",
+            status_code=500,
         ) from exc
 
 
@@ -457,14 +439,15 @@ async def list_chat_sessions_handler(
             for row in rows
         ]
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except Exception as exc:
         logger.error("Failed to list chat sessions: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat sessions list failed: {exc!s}",
+        raise AppException(
+            code=ChatErrors.STREAM_FAILED,
+            message=f"Chat sessions list failed: {exc!s}",
+            status_code=500,
         ) from exc
 
 
@@ -503,14 +486,15 @@ async def list_archived_chat_sessions_handler(
             for row in rows
         ]
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except Exception as exc:
         logger.error("Failed to list archived chat sessions: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Archived chat sessions list failed: {exc!s}",
+        raise AppException(
+            code=ChatErrors.STREAM_FAILED,
+            message=f"Archived chat sessions list failed: {exc!s}",
+            status_code=500,
         ) from exc
 
 
@@ -536,10 +520,7 @@ async def get_archived_chat_session_by_id_handler(
                 tenant_id,
                 user_id,
             )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Archived chat session not found",
-            )
+            raise NotFoundError("Archived chat session not found", code=ChatErrors.SESSION_NOT_FOUND)
 
         return ChatSessionResponse(
             chat_id=row["chat_id"],
@@ -560,21 +541,19 @@ async def get_archived_chat_session_by_id_handler(
             last_activity_at=row["last_activity_at"],
         )
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=ChatErrors.UNAUTHORIZED) from e
 
     except Exception as exc:
         logger.error("Failed to retrieve archived chat session: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Archived chat session retrieval failed: {exc!s}",
+        raise AppException(
+            code=ChatErrors.SESSION_NOT_FOUND,
+            message=f"Archived chat session retrieval failed: {exc!s}",
+            status_code=500,
         ) from exc
 
 
@@ -604,10 +583,7 @@ async def get_archived_chat_history_handler(
                 tenant_id,
                 user_id,
             )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Archived chat session not found",
-            )
+            raise NotFoundError("Archived chat session not found", code=ChatErrors.SESSION_NOT_FOUND)
 
         messages_data = get_conversation_history(
             str(chat_id),
@@ -649,21 +625,19 @@ async def get_archived_chat_history_handler(
 
         return ConversationHistoryResponse(messages=messages)
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=ChatErrors.UNAUTHORIZED) from e
 
     except Exception as exc:
         logger.error("Failed to retrieve archived conversation history: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Archived conversation history retrieval failed: {exc!s}",
+        raise AppException(
+            code=ChatErrors.STREAM_FAILED,
+            message=f"Archived conversation history retrieval failed: {exc!s}",
+            status_code=500,
         ) from exc
 
 
@@ -707,10 +681,7 @@ async def get_chat_session_by_id_handler(
                 tenant_id,
                 user_id,
             )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Chat session not found",
-            )
+            raise NotFoundError("Chat session not found", code=ChatErrors.SESSION_NOT_FOUND)
 
 
         collaboration = get_chat_collaboration_details(str(chat_id), tenant_id, user_id)
@@ -736,22 +707,20 @@ async def get_chat_session_by_id_handler(
             last_activity_at=row["last_activity_at"],
         )
 
-    except HTTPException:
-        # Re-raise HTTPException as-is
+    except (AppException, HTTPException):
+        # Re-raise AppException/HTTPException as-is
         raise
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+        raise UnauthorizedError(str(e), code=ChatErrors.UNAUTHORIZED) from e
 
     except Exception as exc:
         logger.error("Failed to retrieve chat session: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat session retrieval failed: {exc!s}",
+        raise AppException(
+            code=ChatErrors.SESSION_NOT_FOUND,
+            message=f"Chat session retrieval failed: {exc!s}",
+            status_code=500,
         ) from exc
 
 

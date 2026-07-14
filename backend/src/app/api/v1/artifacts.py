@@ -8,7 +8,7 @@ from fastapi import (
     Depends,
     File,
     Query,
-    HTTPException,
+    HTTPException,  # kept: re-raised from ArtifactService.validate_chat_session_exists
     Request,
     UploadFile,
     status,
@@ -16,7 +16,9 @@ from fastapi import (
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.api.exceptions import AppException, UnauthorizedError, ValidationError
 from app.core.config import settings
+from app.core.domain_errors import ArtifactErrors
 from app.core.security import extract_tenant_and_user, extract_tenant_and_user_from_cookie_or_bearer
 from app.services.artifact_service import ArtifactService
 from app.services.chat_service import log_conversation_message
@@ -67,17 +69,17 @@ async def upload_document(
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
         if not user_id:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Missing user_id in access token",
+            raise UnauthorizedError(
+                "Missing user_id in access token",
+                code=ArtifactErrors.UNAUTHORIZED,
             )
 
         artifact_service = ArtifactService()
 
         if not files:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="At least one file must be provided.",
+            raise ValidationError(
+                "At least one file must be provided.",
+                code=ArtifactErrors.MISSING_PARAMS,
             )
 
         # `chat_id` and `project_id` are validated by FastAPI as UUIDs when provided.
@@ -171,21 +173,19 @@ async def upload_document(
             media_type="text/event-stream",
         )
 
+    except (AppException, HTTPException):
+        raise
+
     except ValueError as e:
         logger.warning("Upload validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        ) from e
-
-    except HTTPException:
-        raise
+        raise ValidationError(str(e), code=ArtifactErrors.MISSING_PARAMS) from e
 
     except Exception as exc:
         logger.error("Artifact upload failed: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Artifact upload failed.",
+        raise AppException(
+            code=ArtifactErrors.UPLOAD_FAILED,
+            message="Artifact upload failed.",
+            status_code=500,
         ) from exc
 
 # Endpoint for generating Presigned  URLs
@@ -206,15 +206,15 @@ async def generate_presigned_url(
     try:
         tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
         if not user_id:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Missing user_id in access token",
+            raise UnauthorizedError(
+                "Missing user_id in access token",
+                code=ArtifactErrors.UNAUTHORIZED,
             )
 
         if not bucket_name or not document_path:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="bucket_name and document_path are required.",
+            raise ValidationError(
+                "bucket_name and document_path are required.",
+                code=ArtifactErrors.MISSING_PARAMS,
             )
 
         artifact_service = ArtifactService()
@@ -242,12 +242,13 @@ async def generate_presigned_url(
         #     # TODO: Implement presigned URL generation for Tools artifacts
         #     return {"presigned_url": "In progress for Tools...."}
 
-    except HTTPException:
+    except (AppException, HTTPException):
         raise
 
     except Exception as exc:
         logger.error("Failed to generate presigned URL: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to generate presigned URL.",
+        raise AppException(
+            code=ArtifactErrors.PRESIGNED_URL_FAILED,
+            message="Failed to generate presigned URL.",
+            status_code=500,
         ) from exc

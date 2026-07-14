@@ -7,14 +7,17 @@ from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.auth_bff import router as auth_bff_router
+from app.api.exceptions import AppException
 from app.api.router import api_router
 from app.core.config import settings
+from app.core.error_codes import build_error_payload, resolve_error_code
 from app.core.logging import init_logging
 from app.core.network_security import enforce_internal_request
 from app.db.init_db import init_db
@@ -153,34 +156,74 @@ def create_app() -> FastAPI:
         logger.warning("Assets directory not found; markdown icon URLs may not resolve: %s", assets_dir)
 
     # Add exception handlers
+    @app.exception_handler(AppException)
+    async def app_exception_handler(_: Request, exc: AppException):
+        logger.warning("AppException: code=%s status=%s", exc.code, exc.status_code)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=build_error_payload(
+                status_code=exc.status_code,
+                error="ApplicationError",
+                error_code=exc.code,
+                debug=settings.debug,
+                debug_detail=exc.message,
+            ),
+        )
+
+    @app.exception_handler(HTTPException)
+    async def http_exception_handler(_: Request, exc: HTTPException):
+        status_code = exc.status_code
+        return JSONResponse(
+            status_code=status_code,
+            content=build_error_payload(
+                status_code=status_code,
+                error="HTTPException",
+                error_code=resolve_error_code(status_code, exc.detail),
+                debug=settings.debug,
+                debug_detail=exc.detail,
+            ),
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_exception_handler(_: Request, exc: RequestValidationError):
+        return JSONResponse(
+            status_code=422,
+            content=build_error_payload(
+                status_code=422,
+                error="ValidationError",
+                error_code="VALIDATION_ERROR",
+                debug=settings.debug,
+                debug_detail=exc.errors(),
+            ),
+        )
+
     @app.exception_handler(ValueError)
     async def value_error_handler(_: Request, exc: ValueError):
         logger.error(f"ValueError: {exc}")
         return JSONResponse(
             status_code=400,
-            content={
-                "error": "ValidationError",
-                "status_code": 400,
-                "detail": str(exc),
-            },
+            content=build_error_payload(
+                status_code=400,
+                error="ValidationError",
+                error_code="VALIDATION_ERROR",
+                debug=settings.debug,
+                debug_detail=str(exc),
+            ),
         )
 
     @app.exception_handler(Exception)
     async def general_exception_handler(_: Request, exc: Exception):
         logger.error(f"Unexpected error: {exc}", exc_info=True)
         status_code = 500
-        detail = "Internal server error"
-
-        if settings.debug:
-            detail = str(exc)
-
         return JSONResponse(
             status_code=status_code,
-            content={
-                "error": "InternalServerError",
-                "status_code": status_code,
-                "detail": detail,
-            },
+            content=build_error_payload(
+                status_code=status_code,
+                error="InternalServerError",
+                error_code="INTERNAL_SERVER_ERROR",
+                debug=settings.debug,
+                debug_detail=str(exc),
+            ),
         )
 
     return app
