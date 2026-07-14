@@ -740,6 +740,7 @@ async def api_get_journey_template(
             description=description,
             creator_id=user_id if my_templates else None,
             requester_user_id=user_id,
+            tenant_id=tenant_id,
         )
 
         return templates
@@ -2013,19 +2014,14 @@ async def api_get_template_details(
         creator_user_id = str(tmpl.creator_id) if tmpl.creator_id else None
         approver_user_id = str(tmpl.approver_id) if tmpl.approver_id else None
 
-        matched_user_id: str | None = None
-        if approver_user_id and requester_user_id == approver_user_id:
-            matched_user_id = approver_user_id
-        elif creator_user_id and requester_user_id == creator_user_id:
-            matched_user_id = creator_user_id
-
-        if matched_user_id is None:
+        if requester_user_id not in {creator_user_id, approver_user_id}:
             session_type, chat_id = None, None
         else:
             try:
                 session_type, chat_id = get_chat_session_type_for_journey(
                     journey_id=str(journey_id),
-                    user_id=matched_user_id,
+                    user_id=requester_user_id,
+                    tenant_id=tenant_id,
                 )
             except Exception:
                 session_type, chat_id = None, None

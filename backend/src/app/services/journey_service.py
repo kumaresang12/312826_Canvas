@@ -3087,6 +3087,7 @@ def get_journey_template_for_user(
     description: str | None = None,
     creator_id: str | None = None,
     requester_user_id: str | None = None,
+    tenant_id: str | None = None,
 ) -> dict:
     """Retrieve paginated JourneyTemplates with optional filtering.
 
@@ -3101,6 +3102,7 @@ def get_journey_template_for_user(
         vp_level: Buyer persona vp_level filter (OR within the category)
         description: Case-insensitive substring search on template_description
         requester_user_id: Authenticated JWT user id used to resolve role-specific chat_id
+        tenant_id: Authenticated tenant used to scope the chat-session lookup
 
     Returns:
         Paginated response dict with items, pagination metadata, and applied filters.
@@ -3235,8 +3237,7 @@ def get_journey_template_for_user(
             template_result = session.exec(template_statement)
             templates = template_result.all()
 
-            # Resolve chat by role-aware user mapping from JWT user id:
-            # if requester matches approver_id -> approver chat, else if matches creator_id -> creator chat.
+            # Resolve the linked preview chat for the authenticated requester.
             new_journey_ids = [
                 t.new_journey_id for t in templates if t.new_journey_id is not None
             ]
@@ -3252,7 +3253,6 @@ def get_journey_template_for_user(
             requested_role_user_ids: set[str] = set()
             selected_user_by_template_id: dict[str, str] = {}
             for template in templates:
-                selected_user: str | None = None
                 approver_user = (
                     str(template.approver_id).strip()
                     if template.approver_id is not None
@@ -3264,14 +3264,9 @@ def get_journey_template_for_user(
                     else None
                 )
 
-                if requester_user and approver_user and requester_user == approver_user:
-                    selected_user = approver_user
-                elif requester_user and creator_user and requester_user == creator_user:
-                    selected_user = creator_user
-
-                if selected_user:
-                    selected_user_by_template_id[str(template.template_id)] = selected_user
-                    requested_role_user_ids.add(selected_user)
+                if requester_user and requester_user in {creator_user, approver_user}:
+                    selected_user_by_template_id[str(template.template_id)] = requester_user
+                    requested_role_user_ids.add(requester_user)
 
             journey_user_chat_map: dict[tuple[str, str], str] = {}
             if all_journey_ids and requested_role_user_ids:
@@ -3283,6 +3278,7 @@ def get_journey_template_for_user(
                     )
                     .where(JourneyChatSession.journey_id.in_(all_journey_ids))
                     .where(JourneyChatSession.user_id.in_(list(requested_role_user_ids)))
+                    .where(JourneyChatSession.tenant_id == tenant_id)
                     .order_by(desc(JourneyChatSession.created_at))
                 ).all()
 
@@ -4549,8 +4545,9 @@ def get_chat_session_type_for_journey(
     *,
     journey_id: str,
     user_id: str,
+    tenant_id: str,
 ) -> tuple[str | None, str | None]:
-    """Return (ChatSession.type, ChatSession.chat_id) for a given journey + user combination.
+    """Return a user's tenant-scoped chat for a given journey.
 
     Returns (None, None) when no session exists for this user + journey.
     """
@@ -4565,6 +4562,9 @@ def get_chat_session_type_for_journey(
                 )
                 .where(JourneyChatSession.journey_id == journey_uuid)
                 .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .order_by(desc(JourneyChatSession.created_at))
                 .limit(1)
             ).first()
             if row is None:
