@@ -38,7 +38,8 @@ export interface TemplateContext {
   geography?: string[];
   autonomy_gate?: string[];
   sourceChatId?: string;
-  chatSessionType?: string | null; // from chat session API "type" field
+  chatSessionType?: string | null;
+  sourceType?: string | null;
 }
 
 interface TemplateStatusBarProps {
