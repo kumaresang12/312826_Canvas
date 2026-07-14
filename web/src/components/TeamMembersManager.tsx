@@ -88,18 +88,18 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const { user: currentUser } = useAuth();
   const getProjectRoles = useGetProjectRoles();
 
-  const projectRoleOptions = useMemo<DropdownOption[]>(
-    () =>
-      ROLE_VALUES.map((role) => ({
-        id: role.toLowerCase().replace(/\s+/g, '-'),
-        label: tProject(`teamMembers?.roles?.${role}`),
-        value: role,
-      })),
-    [tProject],
-  );
+  // const projectRoleOptions = useMemo<DropdownOption[]>(
+  //   () =>
+  //     ROLE_VALUES.map((role) => ({
+  //       id: role.toLowerCase().replace(/\s+/g, '-'),
+  //       label: tProject(`teamMembers?.roles?.${role}`),
+  //       value: role,
+  //     })),
+  //   [tProject],
+  // );
 
-  const ownerRoleOption = projectRoleOptions[0];
-  const nonOwnerRoleOptions = projectRoleOptions;
+  // const ownerRoleOption = projectRoleOptions[0];
+  // const nonOwnerRoleOptions = projectRoleOptions;
 
   const [availableUsers, setAvailableUsers] = useState<TeamMember[]>([]);
   const [availableUsersLoading, setAvailableUsersLoading] = useState(false);
