@@ -1,6 +1,6 @@
 // The old `web` app's root, adapted to run inside the Canvas shell.
 //
-// Mirrors web/src/main.tsx's provider tree (ThemeProvider → AuthProvider → ProjectsProvider),
+// Mirrors web/src/main.tsx's provider tree (LocaleProvider → ThemeProvider → AuthProvider → ProjectsProvider),
 // but renders LegacyRoutes (descendant routing via useRoutes) instead of the old AppRouter —
 // because the Canvas shell already provides the <BrowserRouter>, and a second
 // createBrowserRouter/RouterProvider would nest routers and conflict.
@@ -14,6 +14,7 @@
 import React from 'react';
 
 import { AuthProvider } from '@/auth/context/AuthProvider';
+import { LocaleProvider } from '@/contexts/LocaleProvider';
 import { ProjectsProvider } from '@/contexts/ProjectsContext';
 import { ThemeProvider } from '@/theme';
 
@@ -24,11 +25,13 @@ import '@/monaco-env';
 import '@/styles/index.scss';
 
 export const LegacyApp: React.FC = () => (
-  <ThemeProvider initialTenant="default" initialMode="light">
-    <AuthProvider>
-      <ProjectsProvider>
-        <LegacyRoutes />
-      </ProjectsProvider>
-    </AuthProvider>
-  </ThemeProvider>
+  <LocaleProvider>
+    <ThemeProvider initialTenant="default" initialMode="light">
+      <AuthProvider>
+        <ProjectsProvider>
+          <LegacyRoutes />
+        </ProjectsProvider>
+      </AuthProvider>
+    </ThemeProvider>
+  </LocaleProvider>
 );
