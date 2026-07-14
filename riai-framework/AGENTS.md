@@ -10,12 +10,12 @@ every AI-generated code change must respect.
 
 ## The AI instruction system (where the rules live)
 
-| File | Read by | Purpose |
-|---|---|---|
-| `AGENTS.md` (this file) | Claude, Cursor, most agents | Source of truth — architecture, laws, contracts |
-| `.github/copilot-instructions.md` | GitHub Copilot (auto) | Thin pointer to this file + always-on rules |
+| File                                     | Read by                            | Purpose                                                    |
+| ---------------------------------------- | ---------------------------------- | ---------------------------------------------------------- |
+| `AGENTS.md` (this file)                  | Claude, Cursor, most agents        | Source of truth — architecture, laws, contracts            |
+| `.github/copilot-instructions.md`        | GitHub Copilot (auto)              | Thin pointer to this file + always-on rules                |
 | `.github/instructions/*.instructions.md` | GitHub Copilot (auto, path-scoped) | Topic rules, e.g. `ui.instructions.md` for `*.tsx`/`*.css` |
-| `.github/prompts/*.prompt.md` | Copilot (on demand) | Reusable task prompts (new plugin, write tests, …) |
+| `.github/prompts/*.prompt.md`            | Copilot (on demand)                | Reusable task prompts (new plugin, write tests, …)         |
 
 Keep these in sync and fresh — ownership, review cadence, and anti-staleness
 mechanisms are documented in [`docs/ai-instructions.md`](docs/ai-instructions.md).
@@ -64,9 +64,13 @@ Plugins **never** import from `@riai/canvas-shell` internals. The only legal she
 imports for a plugin are:
 
 ```ts
-import { useAuth, useFeatureFlag } from '@riai/canvas-contracts';   // hooks + types
-import type { PluginModule, RouteManifest } from '@riai/canvas-contracts';
-import { ThemeProvider, componentOverrideRegistry, useToast } from '@riai/canvas-ui';
+import { useAuth, useFeatureFlag } from "@riai/canvas-contracts"; // hooks + types
+import type { PluginModule, RouteManifest } from "@riai/canvas-contracts";
+import {
+  ThemeProvider,
+  componentOverrideRegistry,
+  useToast,
+} from "@riai/canvas-ui";
 ```
 
 If you find yourself writing `from '../../../shell/src/...'` or
@@ -106,7 +110,7 @@ Consequences for every AI-generated code change:
 5. **`useAuth()` is the only auth surface for plugins.** Import it from
    `@riai/canvas-contracts` (the shell re-exports it too, but plugins use contracts to
    avoid depending on the shell). It returns `{ user, isAuthenticated, state,
-   logout }`. There is no `getToken()` in the public surface by design.
+logout }`. There is no `getToken()` in the public surface by design.
 
 ```ts
 // Correct — plugin auth usage
@@ -126,21 +130,21 @@ const MyPage: React.FC = () => {
 Every plugin is a TypeScript module that exports a default `PluginModule` object.
 
 ```ts
-import type { PluginModule } from '@riai/canvas-contracts';
+import type { PluginModule } from "@riai/canvas-contracts";
 
 const pluginModule: PluginModule = {
-  id: 'my-plugin',                    // unique, kebab-case, stable
+  id: "my-plugin", // unique, kebab-case, stable
 
   routeManifest: {
-    guestId: 'my-plugin',
-    basePath: '/my-plugin',           // the URL prefix this plugin owns
+    guestId: "my-plugin",
+    basePath: "/my-plugin", // the URL prefix this plugin owns
     routes: [
       {
-        path: '/my-plugin',           // full path (not relative to basePath)
+        path: "/my-plugin", // full path (not relative to basePath)
         component: MyPage,
-        navLabel: 'My Plugin',        // shown in sidebar
-        navIcon: '🔧',
-        requiredGroups: [],           // empty = any authenticated user
+        navLabel: "My Plugin", // shown in sidebar
+        navIcon: "🔧",
+        requiredGroups: [], // empty = any authenticated user
       },
     ],
   },
@@ -154,11 +158,11 @@ const pluginModule: PluginModule = {
   // The shell wraps your routes in <div style={themeTokens}> — shell chrome
   // (sidebar, header) sits outside that div and is unaffected.
   themeTokens: {
-    '--color-primary': '#...',
+    "--color-primary": "#...",
   },
 
-  onLoad: () => {},                   // called once when plugin is registered
-  onUnload: () => {},                 // called when plugin is unregistered
+  onLoad: () => {}, // called once when plugin is registered
+  onUnload: () => {}, // called when plugin is unregistered
 };
 
 export default pluginModule;
@@ -199,22 +203,117 @@ These are hard rules — the architectural tests will catch most of them.
 
 ---
 
+## Shell feature design (for contributors adding features to `@riai/canvas-shell`)
+
+Any shell feature that manages data, state, or async operations must follow the
+**headless brains + replaceable rendering** pattern:
+
+```
+Provider (lifecycle, adapter calls, cancellation)
+  └── Context (the typed seam)
+        ├── useFeatureData()     ← the stable public API
+        ├── useFeatureActions()
+        └── <DefaultComponent /> ← optional rendering on top of the hooks
+```
+
+- Define the adapter interface in `@riai/canvas-contracts` **before** writing any implementation.
+- The hooks are the public API. Consumers (RIAI, UMP, VS Code extension) share hooks and
+  replace rendering — they never re-implement the data logic.
+- Default components may only call the feature's own hooks. No fetch calls in components.
+- Wire the Provider through `CanvasProvider` props — consumers never mount Providers manually.
+
+Full pattern, rationale, and checklist: [`docs/shell-feature-pattern.md`](docs/shell-feature-pattern.md).
+The sidebar (`packages/shell/src/sidebar/`) is the reference implementation.
+
+---
+
 ## Styling rules
 
-The shell and `@riai/canvas-ui` style with **inline styles + CSS custom properties**
-(`var(--color-*)`). There is **no Tailwind**, no Material UI (MUI), no
-styled-components, no CSS Modules in the framework itself. When you see MUI
-component names (Box, Paper, etc.) or Tailwind classes in a suggestion — don't use
-them in shell/ui code. (A guest plugin may use any styling approach internally.)
+`@riai/canvas-ui` uses **Tailwind v4 + CSS custom properties** (`var(--color-*)`) internally. No Material UI (MUI), no styled-components, no CSS Modules. When you see MUI component names (Box, Paper, etc.) in a suggestion — don't use them. A guest plugin may use any styling approach internally, but must never import global CSS that affects the whole document.
 
-The RIAI design tokens (`--color-*`, `--font-*`, `--spacing-*`, `--size-*`,
-`--radius-*`) **plus the base reset** are defined in `packages/ui/src/styles.css` and
-imported automatically by the tenant-aware `ThemeProvider` (so any app rendering
-`<ThemeProvider>` gets them; light/dark + tenant themes included). A small set of
-legacy `--riai-*` aliases remain for back-compat. Plugins that want their own design
-language declare overrides in `themeTokens` — never edit `styles.css` for a single
-plugin. **UI-specific rules live in
-[`.github/instructions/ui.instructions.md`](.github/instructions/ui.instructions.md).**
+Design tokens (`--color-*`, `--font-*`, `--spacing-*`, `--radius-*`) are generated from Figma via `pnpm figma:sync` and live in `packages/ui/src/styles/generated/`. They are imported automatically by `ThemeProvider`. Plugins that want their own design language declare overrides in `themeTokens` — never edit the generated CSS for a single plugin.
+
+---
+
+## Building components from Figma
+
+This section applies any time you are asked to implement a component or design from a Figma file or URL.
+
+### One Figma component → one React component with variant props
+
+Multiple Figma design variants (e.g. "Card — compact", "Card — marketplace", "Card — job listing") are **props on a single component**, not separate files. Read the Figma layer structure to identify what varies — those become the prop API.
+
+```tsx
+// Correct: one component, variant props
+<Card variant="marketplace" badge="HR" title="…" actions={<InstallButton />} />
+<Card variant="job" showHeader title="…" location="Melbourne, AU" />
+```
+
+Never create `CardMarketplace.tsx`, `CardJob.tsx`, `CardJobWithHeader.tsx`. Separate files for Figma design variants is always wrong.
+
+### Zero new CSS custom properties
+
+Every colour, spacing, radius, gradient, and typography value in Figma already exists as a CSS variable in `@riai/canvas-ui`. **Do not invent new ones.** If you find yourself writing `--card-border-color: #e5e7eb`, stop — that value is `var(--color-border-primary)`.
+
+The generated files to check first — all in `packages/ui/src/styles/generated/`:
+
+```
+├── semantic-light.css   ← all colour tokens (text, bg, border, fg) — use these, not primitives
+├── gradients.css        ← every gradient — check here before writing linear-gradient(…)
+├── spacing.css          ← spacing scale --spacing-1 … --spacing-24
+├── radius.css           ← --radius-xs … --radius-full
+└── typography.css       ← --text-xs … --text-xl, line-heights, font-weights
+```
+
+### Token translation cheat sheet
+
+| What you see in Figma | CSS var to use |
+|---|---|
+| Card / surface background | `var(--color-bg-primary)` |
+| Card border | `var(--color-border-primary)` |
+| Corner radius | `var(--radius-lg)` or `var(--radius-xl)` |
+| Padding inside card | `var(--spacing-4)` (16px) / `var(--spacing-5)` (20px) |
+| Gap between elements | `var(--spacing-2)` … `var(--spacing-4)` |
+| Primary body text | `var(--color-text-primary)` |
+| Secondary / description text | `var(--color-text-secondary)` |
+| Muted / meta / label text | `var(--color-text-tertiary)` |
+| Brand link or CTA text | `var(--color-text-brand-primary)` |
+| Warning / star rating icon | `var(--color-fg-warning-primary)` |
+| Brand icon colour | `var(--color-fg-brand-primary)` |
+| Font size (body) | `var(--text-sm)` — always pair with `var(--text-sm--line-height)` |
+| Semibold font weight | `var(--font-weight-semibold)` — numeric `600`, not a string |
+
+Use **semantic tokens** (`semantic-light.css`), not primitives like `var(--color-neutral-900)`. Semantic tokens remap on theme/mode switch; primitives don't.
+
+### Gradients
+
+Before writing any `linear-gradient(…)`, open `gradients.css` and find the matching var by comparing hex values.
+
+| Pattern | Example | When to use |
+|---|---|---|
+| `--gradient-linear-NN` | `--gradient-linear-01` (brand teal → gold) | Fixed decorative. 01–91 available. |
+| `--gradient-brand-{a}-{b}` | `--gradient-brand-600-500` | Brand ramp — updates with client theme switching. |
+| `--gradient-neutral-{a}-{b}` | `--gradient-neutral-900-700` | Neutral ramp. |
+
+Gradient borders use the CSS padding-box trick — no new variable needed:
+
+```css
+background:
+  var(--color-bg-primary) padding-box,
+  var(--gradient-linear-01) border-box;
+border: 1px solid transparent;
+border-radius: var(--radius-xl);
+```
+
+### If a style genuinely isn't in the token system
+
+1. Search `semantic-light.css` by concept, not hex. Tokens are named by role (`--color-button-primary-bg`).
+2. Run `pnpm figma:sync` — the token may exist in Figma but not yet pulled.
+3. If truly missing, raise it with the design system owner. The gap belongs in Figma first; `figma:sync` then pulls it in.
+4. Never add a one-off CSS custom property to a component file to paper over a missing token.
+
+For `@riai/canvas-ui` component hierarchy (`primitives/` → `components/` → `patterns/`)
+and the Figma-to-code workflow, see [`docs/packages/ui.md`](docs/packages/ui.md).
 
 ---
 
@@ -240,7 +339,7 @@ tests/
 
 Run all tests: `pnpm test`
 Run with watch: `pnpm test:watch`
-Run the opt-in e2e: `pnpm test:e2e`  (generates a workspace + plugin and runs the full build)
+Run the opt-in e2e: `pnpm test:e2e` (generates a workspace + plugin and runs the full build)
 
 **The architecture tests are the most important tests in the repo.** A failing
 `dependency-rules.test.ts` means someone imported across the seam. Fix the

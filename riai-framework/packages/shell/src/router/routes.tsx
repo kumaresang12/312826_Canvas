@@ -237,17 +237,42 @@ export const AppRoutes: React.FC<AppRoutesProps> = ({
     .getAllPlugins()
     .filter((p) => p.isLoaded && p.module?.routeManifest);
 
-  const layoutEntries = allPlugins.flatMap((p) =>
-    p.module!.routeManifest!.routes
-      .filter((r) => !r.bypassLayout)
-      .map((r) => ({ route: r, themeTokens: p.module!.themeTokens, pluginId: p.config.id })),
-  );
+  // Prefix a route path with the plugin's declared basePath.
+  // e.g. basePath='/ump' + path='home' → 'ump/home' (React Router matches /ump/home).
+  // Plugins that omit basePath or use '/' stay at the root level.
+  //
+  // Absolute route paths (starting with '/') already include the basePath — strip the
+  // leading slash so React Router resolves them relative to the layout root without
+  // doubling the prefix (e.g. basePath='/home/dashboard' + path='/home/dashboard'
+  // should produce 'home/dashboard', not 'home/dashboard/home/dashboard').
+  function withBase(basePath: string | null | undefined, routePath: string): string {
+    if (!basePath || basePath === '/') return routePath;
+    if (routePath.startsWith('/')) return routePath.slice(1);
+    const base = basePath.replace(/^\/+|\/+$/g, '');
+    return base ? `${base}/${routePath}` : routePath;
+  }
 
-  const bypassEntries = allPlugins.flatMap((p) =>
-    p.module!.routeManifest!.routes
+  const layoutEntries = allPlugins.flatMap((p) => {
+    const manifest = p.module!.routeManifest!;
+    return manifest.routes
+      .filter((r) => !r.bypassLayout)
+      .map((r) => ({
+        route: { ...r, path: withBase(manifest.basePath, r.path) },
+        themeTokens: p.module!.themeTokens,
+        pluginId: p.config.id,
+      }));
+  });
+
+  const bypassEntries = allPlugins.flatMap((p) => {
+    const manifest = p.module!.routeManifest!;
+    return manifest.routes
       .filter((r) => r.bypassLayout)
-      .map((r) => ({ route: r, themeTokens: p.module!.themeTokens, pluginId: p.config.id })),
-  );
+      .map((r) => ({
+        route: { ...r, path: withBase(manifest.basePath, r.path) },
+        themeTokens: p.module!.themeTokens,
+        pluginId: p.config.id,
+      }));
+  });
 
   const claimedPaths = new Set<string>(
     [...layoutEntries, ...bypassEntries].map((e) => e.route.path),

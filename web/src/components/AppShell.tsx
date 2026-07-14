@@ -61,10 +61,8 @@ import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefr
 import { BackgroundGradient } from "./BackgroundGradient";
 import Canvas from "./Canvas";
 import ChatFloatingBubble from "./ChatFloatingBubble";
-import Header from "./Header";
 import { NotificationCenter } from "./NotificationCenter";
 import RightPanel from "./RightPanel";
-import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
 import UserMenu from "./UserMenu";
@@ -327,7 +325,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
-    string | undefined
+    string | null | undefined
   >(currentChatID);
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
   const [pendingNewChatId, setPendingNewChatId] = useState<string | null>(null);
@@ -350,7 +348,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
+  const [userMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const inviteResponseToast = useNotificationStore((s) => s.inviteResponseToast);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
@@ -1071,7 +1069,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
     if (chatId === currentChatIDState) {
       // Active chat closed — Canvas picks the next tab; clear session worker only.
-      setCurrentChatIDState(undefined);
+      // Use null (not undefined) so effectiveActiveChatId doesn't fall back to
+      // session?.sessionId and resurrect the closed session in Canvas.
+      setCurrentChatIDState(null);
     }
 
     setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
@@ -1081,7 +1081,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   };
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
-  const effectiveActiveChatId = currentChatIDState ?? session?.sessionId;
+  // null = explicitly no chat (tab was closed); undefined = not yet initialised (use fallback).
+  const effectiveActiveChatId = currentChatIDState === null
+    ? undefined
+    : currentChatIDState ?? session?.sessionId;
   const canvasHasResolvedActiveSession =
     !isCreatingChatSession &&
     !!effectiveActiveChatId &&
@@ -1373,14 +1376,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsAgentCreationTabActive(isAgentCreation);
   };
 
-  const handleUserMenuToggle = (
-    _event: React.MouseEvent,
-    position: { x: number; y: number },
-  ) => {
-    setUserMenuPosition(position);
-    setIsUserMenuOpen((prev) => !prev);
-  };
-
   const handleCloseUserMenu = () => {
     setIsUserMenuOpen(false);
   };
@@ -1497,16 +1492,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
-          <Header isFixed={false} />
           <NotificationCenter />
-          {!isCanvasFullscreen && (
-            <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
-              <Sidebar
-                onUserMenuToggle={handleUserMenuToggle}
-                isUserMenuOpen={isUserMenuOpen}
-              />
-            </div>
-          )}
           {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
           <div
             ref={mainContentRef}

@@ -26,6 +26,19 @@ export type { BadgeProps } from "./primitives/badge/badge";
 export { Alert } from "./primitives/alert/alert";
 export type { AlertProps } from "./primitives/alert/alert";
 
+export {
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalTrigger,
+  ConfirmModal,
+} from "./primitives/modal/modal";
+export type {
+  ModalProps,
+  ModalContentProps,
+  ConfirmModalProps,
+} from "./primitives/modal/modal";
+
 // ─── Components — composed building blocks ────────────────────────────────────
 
 export { Avatar } from "./primitives/avatar/avatar";
@@ -56,8 +69,8 @@ export type { LandingPageProps } from "./patterns/landing-page";
 // Sidebar — dumb presentational sidebar chrome with collapse logic.
 // Shell consumers: feed nav items via the nav prop using @riai/canvas-shell SidebarNavItem.
 // construct-ui: wrap this and add a children slot for projects/chats.
-export { Sidebar } from "./patterns/sidebar";
-export type { SidebarProps, SidebarUser } from "./patterns/sidebar";
+export { Sidebar, SidebarSection, SidebarListItem } from "./patterns/sidebar";
+export type { SidebarProps, SidebarUser, SidebarSectionProps, SidebarListItemProps } from "./patterns/sidebar";
 
 // Page layout variants — core but overrideable via componentOverrideRegistry.
 // Override one style by name ('StandardPageLayout' | 'CenteredPageLayout' |
@@ -96,12 +109,14 @@ export * from "./icons";
 export { img, getAssetUrl, getRouteUrl } from "./assets";
 
 // Theme — simplified for Untitled UI foundation
-export { ThemeProvider, useTheme, themes, getTheme } from "./theme";
+export { ThemeProvider, useTheme, themes, getTheme, generateTheme } from "./theme";
 export type {
   ThemeConfig,
   ThemeContextValue,
   ThemeId,
   ThemeMode,
+  GeneratedTheme,
+  GenerateThemeOptions,
 } from "./theme";
 
 /** @deprecated Use ThemeId instead */
@@ -115,3 +130,7 @@ export type { ToastApi, ToastType, Toast } from "./toast/ToastProvider";
 // Shell's PluginRegistry writes to it; UI components read from it.
 // Both import from @riai/canvas-ui to share the same singleton.
 export { componentOverrideRegistry } from "./overrides/services/ComponentOverrideRegistry";
+
+// TabBar — horizontal tab strip for multi-tab shell chrome (Phase C1)
+export { TabBar } from "./components/TabBar";
+export type { TabBarTab, TabBarProps } from "./components/TabBar";

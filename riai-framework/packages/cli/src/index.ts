@@ -396,7 +396,7 @@ function newPlugin(pluginName: string | undefined) {
   }
 
   const isWorkspace = existsSync(resolve(process.cwd(), 'pnpm-workspace.yaml'));
-  const canvasRef   = isWorkspace ? 'workspace:*' : '^0.0.1';
+  const canvasRef   = getFlag('--canvas-version') ?? (isWorkspace ? 'workspace:*' : '^0.0.1');
 
   const dirName    = pluginName.endsWith('-plugin') ? pluginName : `${pluginName}-plugin`;
   const pkgName    = `@riai/canvas-${pluginName}`;
@@ -554,13 +554,13 @@ export default plugin;
 
 async function newApp(appName: string | undefined) {
   if (!appName) {
-    console.error('\n  Usage: canvas new app <name> [--outdir <path>]\n');
+    console.error('\n  Usage: canvas new app <name> [--outdir <path>] [--canvas-version <version>]\n');
     process.exit(1);
   }
   const { scaffoldApp } = await import('@riai/canvas-create-app');
   const outDir    = resolve(process.cwd(), getFlag('--outdir') ?? '.');
-  const canvasRef = existsSync(resolve(process.cwd(), 'pnpm-workspace.yaml'))
-    ? 'workspace:*' : '^0.0.1';
+  const canvasRef = getFlag('--canvas-version')
+    ?? (existsSync(resolve(process.cwd(), 'pnpm-workspace.yaml')) ? 'workspace:*' : '^0.0.1');
 
   console.log(`\n  Scaffolding Canvas app: ${appName}\n`);
   scaffoldApp(appName, outDir, canvasRef);
@@ -612,11 +612,14 @@ function printHelp() {
       Copies the framework, scaffolds an app, wires up a pnpm workspace.
       Run from the canvas/ root — creates ../<name>/ as a sibling.
 
-    canvas new plugin <name> [--outdir <path>]
+    canvas new plugin <name> [--outdir <path>] [--canvas-version <version>]
       Scaffold a new Canvas plugin.
+      --canvas-version  Pin @riai/canvas-* to a specific version (e.g. 0.0.1-alpha-billy.1).
 
-    canvas new app <name> [--outdir <path>]
+    canvas new app <name> [--outdir <path>] [--canvas-version <version>]
       Scaffold a standalone Canvas shell app (no workspace copy).
+      --canvas-version  Pin @riai/canvas-* to a specific version (e.g. 0.0.1-alpha-billy.1).
+                        Default: workspace:* if in a workspace, otherwise ^0.0.1.
 
     canvas list plugins
       List plugins registered in packages/plugins/.

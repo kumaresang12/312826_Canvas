@@ -2,14 +2,32 @@ import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { LandingPage, HeaderBar } from '@riai/canvas-ui';
 import type { LandingPageProps } from '@riai/canvas-ui';
+import { usePlugins } from '@riai/canvas-contracts';
 import { useBranding } from '../../branding/BrandingContext';
 import { useAuth } from '../../hooks/useAuth';
 import { HeaderBrand } from '../Layout/HeaderBrand';
 
+function firstPluginPath(loginPath: string, plugins: ReturnType<typeof usePlugins>): string {
+  for (const p of plugins) {
+    if (!p.isLoaded || !p.module?.routeManifest) continue;
+    const base = (p.module.routeManifest.basePath ?? '').replace(/^\/+|\/+$/g, '');
+    for (const r of p.module.routeManifest.routes) {
+      const path = '/' + (base ? `${base}/${r.path.replace(/^\/+/, '')}` : r.path.replace(/^\/+/, ''));
+      if (path !== loginPath && path !== '/*') return path;
+    }
+  }
+  return loginPath;
+}
+
 const SESSION_EXPIRED_KEY = 'canvas_session_expired';
 
 export interface CanvasLandingPageProps {
-  /** Where to send authenticated users. Default: '/' */
+  /**
+   * Where to send authenticated users.
+   * Defaults to the first non-login plugin route (respecting basePath prefixes),
+   * so plugins that declare basePath='/ump' automatically redirect to '/ump/home'
+   * without the host needing to hardcode it.
+   */
   redirectTo?: string;
 
   // Allow callers to override/extend any LandingPage prop except
@@ -38,7 +56,7 @@ export interface CanvasLandingPageProps {
  *   />
  */
 export const CanvasLandingPage: React.FC<CanvasLandingPageProps> = ({
-  redirectTo = '/',
+  redirectTo,
   logo,
   heroTitle,
   heroSubtitle,
@@ -50,6 +68,12 @@ export const CanvasLandingPage: React.FC<CanvasLandingPageProps> = ({
 }) => {
   const branding = useBranding();
   const { isAuthenticated, state, login } = useAuth();
+  const plugins = usePlugins();
+  // Fall back to auto-detecting the first non-login plugin path (including basePath
+  // prefix) when the caller doesn't specify redirectTo explicitly. This means a
+  // plugin declaring basePath='/ump' will auto-redirect to '/ump/home' without the
+  // host needing a hardcoded path.
+  const effectiveRedirectTo = redirectTo ?? firstPluginPath('/', plugins);
 
   const [sessionExpired, setSessionExpired] = useState(false);
 
@@ -74,7 +98,7 @@ export const CanvasLandingPage: React.FC<CanvasLandingPageProps> = ({
 
   // Redirect authenticated users away from the landing page
   if (isAuthenticated) {
-    return <Navigate to={redirectTo} replace />;
+    return <Navigate to={effectiveRedirectTo} replace />;
   }
 
   const appName = branding.appName ?? 'Canvas';

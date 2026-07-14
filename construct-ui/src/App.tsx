@@ -9,6 +9,8 @@ import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
+import { RiaiSidebarAdapter } from './sidebar/RiaiSidebarAdapter';
+import { useChatSyncStore } from './shared/stores/chatSyncStore';
 
 registerPlugins(pluginRegistry);
 
@@ -17,6 +19,35 @@ function handleAuthenticated() {
     console.warn('[Auth] Failed to sync user:', err),
   );
 }
+
+// In dev + offline mode: '' → requests go through the Vite proxy (/v1 → VITE_API_PROXY_TARGET).
+// In dev + bff-cookie mode: use VITE_CANVAS_API_URL so sidebar calls go to the same origin
+// as the auth call. The BFF session cookie is scoped to that origin, not to localhost — so
+// proxying the sidebar calls would strip the cookie and get 401s.
+// In prod: VITE_API_BASE_URL is the same-origin BFF (no CORS needed).
+const devBase =
+  import.meta.env.VITE_CANVAS_AUTH === 'bff-cookie'
+    ? (import.meta.env.VITE_CANVAS_API_URL ?? '')
+    : '';
+const sidebarAdapter = new RiaiSidebarAdapter({
+  baseUrl: import.meta.env.DEV ? devBase : (import.meta.env.VITE_API_BASE_URL ?? ''),
+  // Wire sidebar mutations to chatSyncStore for tab sync
+  onChatRenamed: (chatId, title) => useChatSyncStore.getState().setTitle(chatId, title),
+  onChatDeleted: (chatId) => useChatSyncStore.getState().markDeleted(chatId),
+});
+
+// Stable module-level config objects — avoid inline literals in JSX props which
+// would create new object references every render and break CanvasProvider's memoization.
+const SIDEBAR_CONFIG = {
+  adapter: sidebarAdapter,
+  sections: { favorites: false },          // favorites is a nav link in RIAI, not a data section
+} as const;
+
+const AUTH_CONFIG = {
+  autoLogin: false,
+  loginPath: '/',
+  onAuthenticated: handleAuthenticated,
+} as const;
 
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
@@ -34,13 +65,10 @@ export function App() {
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
-        branding={{ appName: 'Reinvention AI' }}
+        branding={{ appName: 'Reinvention AI', support: { href: '/home/support' } }}
         splash={<></>}
-        auth={{
-          autoLogin: false,
-          loginPath: '/',
-          onAuthenticated: handleAuthenticated,
-        }}
+        auth={AUTH_CONFIG}
+        sidebar={SIDEBAR_CONFIG}
       >
         <CanvasAuthBridge />
         <BrowserRouter basename={routerBasename}>

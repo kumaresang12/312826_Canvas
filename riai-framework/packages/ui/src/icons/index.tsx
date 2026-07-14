@@ -163,6 +163,46 @@ export const DoubleChevronLeftIcon: React.FC<IconProps> = ({ size = 18, classNam
   </svg>
 );
 
+export const ChevronDownIcon: React.FC<IconProps> = ({ size = 16, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 16 16">
+    <path d="M4 6l4 4 4-4" {...stroke} strokeWidth={1.5} />
+  </svg>
+);
+
+export const PlusIcon: React.FC<IconProps> = ({ size = 16, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 16 16">
+    <path d="M8 3v10M3 8h10" {...stroke} strokeWidth={1.5} />
+  </svg>
+);
+
+export const EllipsisIcon: React.FC<IconProps> = ({ size = 16, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 16 16">
+    <circle cx="3" cy="8" r="1.2" fill="currentColor" />
+    <circle cx="8" cy="8" r="1.2" fill="currentColor" />
+    <circle cx="13" cy="8" r="1.2" fill="currentColor" />
+  </svg>
+);
+
+export const AlertTriangleIcon: React.FC<IconProps> = ({ size = 22, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 24 24">
+    <path
+      d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"
+      {...stroke}
+      strokeWidth={2}
+    />
+  </svg>
+);
+
+export const ArchiveIcon: React.FC<IconProps> = ({ size = 22, className, title }) => (
+  <svg {...svgProps(size, className, title)} viewBox="0 0 24 24">
+    <path
+      d="M21 8v13H3V8M1 3h22v5H1V3Zm9 7h4"
+      {...stroke}
+      strokeWidth={2}
+    />
+  </svg>
+);
+
 /** Named icon registry — reference these names from RouteDefinition.navIcon. */
 export const ICONS = {
   home: HomeIcon,

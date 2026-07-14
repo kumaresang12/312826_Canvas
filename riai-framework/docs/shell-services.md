@@ -37,8 +37,38 @@ import { CanvasProvider } from '@riai/canvas-shell';
 | `splash` | `ReactNode` | Loading screen shown for the entire boot. Defaults to a built-in branded splash. |
 | `init` | `({ user }) => Promise<void> \| void` | Runs once after auth is ready, before the app renders. Errors are caught + logged. |
 | `flags` | `Record<string, boolean>` | Feature flags, merged over `VITE_CANVAS_FLAGS`. |
+| `sidebar` | `SidebarConfig` | Wires the sidebar data layer. See [Sidebar data](#sidebar-data) below. |
 
 Boot order: **adapter → auth loaded → `init` → app renders**.
+
+### Sidebar data
+
+Pass a `SidebarConfig` to `CanvasProvider` to activate the sidebar data layer:
+
+```tsx
+import { CanvasProvider } from '@riai/canvas-shell';
+import { myAdapter } from './sidebar/myAdapter';
+
+<CanvasProvider
+  sidebar={{
+    adapter: myAdapter,              // SidebarDataAdapter implementation
+    sections: { archived: true },   // optional: override section visibility
+    federatedSectionLabel: 'Tools', // optional: label for the federated-remotes section
+  }}
+>
+  <BrowserRouter><AppRoutes /></BrowserRouter>
+</CanvasProvider>
+```
+
+`SidebarConfig` shape (from `@riai/canvas-contracts`):
+
+| Field | Type | Description |
+|---|---|---|
+| `adapter` | `SidebarDataAdapter` | Connects the sidebar to your backend. Implement the fetch and action methods. |
+| `sections` | `Partial<Record<SidebarSectionKey, boolean>>` | Override which sections are visible. See the [section defaults table](./packages/shell.md#section-visibility-defaults). |
+| `federatedSectionLabel` | `string` | Display label for the `FederatedRemotesSection`. |
+
+The `SidebarDataAdapter` interface and the headless hooks (`useSidebarData`, `useSidebarActions`, `useFederatedSidebar`) are documented in full in [packages/shell.md — Sidebar](./packages/shell.md#sidebar).
 
 ---
 

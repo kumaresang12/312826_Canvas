@@ -1,0 +1,161 @@
+/* ============================================================
+   TabBar — chrome-style horizontal tab strip
+   Uses design tokens from @riai/canvas-ui styles.css
+   ============================================================ */
+
+.canvas-tab-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  height: 40px;
+  background: var(--color-bg-subtle, #f5f6f8);
+  /* No border-bottom here — replaced by ::after below so the active tab
+     (z-index:2) can paint its white background over it. A real CSS border
+     on the parent always paints above its children regardless of z-index. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none; /* Firefox */
+  flex-shrink: 0;
+  position: relative;
+  padding: 0 var(--spacing-8) 0;
+  gap: 2px;
+}
+
+/* The bottom border line — drawn as a pseudo-element so the active tab
+   (z-index:2) can cover it, erasing the line at that tab's position. */
+.canvas-tab-bar::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--color-border-default);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.canvas-tab-bar::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
+/* ── Individual tab ──────────────────────────────────────────── */
+.canvas-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-6);
+  min-width: 80px;
+  max-width: 200px;
+  height: 32px;
+  padding: 0 var(--spacing-10);
+  font-size: 13px;
+  font-family: var(--font-family-primary);
+  color: var(--color-text-secondary);
+  /* Invisible border keeps geometry stable — only color changes on active/hover */
+  border-top: 1px solid transparent;
+  border-left: 1px solid transparent;
+  border-right: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), color var(--transition-fast);
+  position: relative;
+  z-index: 0;
+}
+
+.canvas-tab:hover:not(.canvas-tab--active) {
+  background: color-mix(in srgb, var(--color-bg-default, #fff) 60%, transparent);
+  border-top-color: var(--color-border-light, rgba(0,0,0,.08));
+  border-left-color: var(--color-border-light, rgba(0,0,0,.08));
+  border-right-color: var(--color-border-light, rgba(0,0,0,.08));
+  color: var(--color-text-primary);
+}
+
+/* Active tab — white card that paints over the ::after border line.
+   z-index:2 ensures the white background covers the gray line at this
+   tab's position, with no margin tricks needed. */
+.canvas-tab--active {
+  background: var(--color-bg-white, #fff);
+  color: var(--color-text-primary);
+  font-weight: 500;
+  border-top: 1px solid var(--color-border-default);
+  border-left: 1px solid var(--color-border-default);
+  border-right: 1px solid var(--color-border-default);
+  border-bottom: none;
+  z-index: 2;
+}
+
+/* ── Tab label ───────────────────────────────────────────────── */
+.canvas-tab__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Tab icon ────────────────────────────────────────────────── */
+.canvas-tab__icon {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* ── Close button ────────────────────────────────────────────── */
+.canvas-tab__close {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-tertiary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.canvas-tab:hover .canvas-tab__close,
+.canvas-tab--active .canvas-tab__close {
+  opacity: 1;
+}
+
+.canvas-tab__close:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-accordion);
+}
+
+/* ── New tab button ──────────────────────────────────────────── */
+.canvas-tab-bar__new {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: var(--spacing-4);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-size: 18px;
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+  align-self: center;
+  margin-bottom: 2px;
+}
+
+.canvas-tab-bar__new:hover {
+  color: var(--color-text-primary);
+  background: var(--color-bg-hover);
+}

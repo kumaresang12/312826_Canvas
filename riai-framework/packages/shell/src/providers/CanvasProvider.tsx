@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { AuthAdapter, AuthUser } from '@riai/canvas-contracts';
+import type { AuthAdapter, AuthUser, SidebarConfig } from '@riai/canvas-contracts';
 import { useAuth, FlagsContext } from '@riai/canvas-contracts';
 import { ToastProvider } from '@riai/canvas-ui';
 import { AuthProvider } from './AuthProvider';
@@ -8,6 +8,7 @@ import { getAvailableAdapters } from '../auth/Adapters';
 import { setAdapter } from '../auth/adapterInstance';
 import { BrandingProvider, type ShellBranding } from '../branding/BrandingContext';
 import { AuthConfigContext, DEFAULT_AUTH_CONFIG, type AuthConfig } from '../contexts/AuthConfigContext';
+import { SidebarDataProvider } from '../sidebar/SidebarDataContext';
 
 /** Parse the VITE_CANVAS_FLAGS env var (a JSON object of name → boolean). */
 function envFlags(): Record<string, boolean> {
@@ -165,7 +166,16 @@ export const CanvasProvider: React.FC<{
    * `loginPath` with `bypassLayout: true` — the plugin wins over the built-in.
    */
   auth?: Partial<AuthConfig>;
-}> = ({ children, splash, fallback, init, flags, branding, auth }) => {
+  /**
+   * Sidebar data adapter and section visibility config.
+   * Provide an adapter to enable the projects, chats, favorites, and archived sections.
+   * Without an adapter those sections render a skeleton — they never throw.
+   *
+   * Example:
+   *   sidebar={{ adapter: new RiaiSidebarAdapter(apiClient), sections: { archived: true } }}
+   */
+  sidebar?: SidebarConfig;
+}> = ({ children, splash, fallback, init, flags, branding, auth, sidebar }) => {
   const splashNode = splash ?? fallback ?? <DefaultSplash />;
   const [adapter, setAdapterState] = useState<AuthAdapter | null>(null);
   const resolvedFlags = useMemo(() => ({ ...envFlags(), ...(flags ?? {}) }), [flags]);
@@ -193,7 +203,9 @@ export const CanvasProvider: React.FC<{
             <PluginRegistryProvider>
               <ToastProvider>
                 <InitGate init={init} splash={splashNode}>
-                  {children}
+                  <SidebarDataProvider config={sidebar}>
+                    {children}
+                  </SidebarDataProvider>
                 </InitGate>
               </ToastProvider>
             </PluginRegistryProvider>

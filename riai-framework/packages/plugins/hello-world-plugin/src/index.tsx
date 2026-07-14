@@ -1,6 +1,6 @@
-import React from 'react';
-import { HelloWorld } from '@riai/canvas-ui';
-import type { PluginModule } from '@riai/canvas-contracts';
+import React from "react";
+import { HelloWorld } from "@riai/canvas-ui";
+import type { PluginModule } from "@riai/canvas-contracts";
 
 /**
  * Hello World Plugin — skeleton guest for RIAI Canvas.
@@ -25,7 +25,7 @@ const HelloWorldPage: React.FC = () => (
         fontSize: 24,
         fontWeight: 700,
         marginBottom: 16,
-        color: 'var(--riai-text-primary)',
+        color: "var(--riai-text-primary)",
       }}
     >
       👋 Hello from hello-world-plugin
@@ -34,15 +34,15 @@ const HelloWorldPage: React.FC = () => (
     <p
       style={{
         fontSize: 14,
-        color: 'var(--riai-text-secondary)',
+        color: "var(--riai-text-secondary)",
         marginBottom: 24,
         lineHeight: 1.6,
       }}
     >
-      This page was registered by the <strong>hello-world-plugin</strong> via its{' '}
-      <code>RouteManifest</code> — the shell's sidebar and router picked it up
-      automatically. No changes to <code>routes.tsx</code> or <code>Sidebar.tsx</code>{' '}
-      were needed.
+      This page was registered by the <strong>hello-world-plugin</strong> via
+      its <code>RouteManifest</code> — the shell's sidebar and router picked it
+      up automatically. No changes to <code>routes.tsx</code> or{" "}
+      <code>Sidebar.tsx</code> were needed.
     </p>
 
     {/*
@@ -67,23 +67,23 @@ const HelloWorldPage: React.FC = () => (
  * globally without forking @riai/canvas-ui.
  */
 const OverriddenHelloWorld: React.FC<{ message?: string }> = ({
-  message = 'Hello from the plugin override',
+  message = "Hello from the plugin override",
 }) => (
   <div
     style={{
-      display: 'inline-block',
-      padding: '16px 20px',
-      border: '2px solid var(--riai-primary)',
-      borderRadius: '8px',
-      background: 'var(--riai-primary-faint)',
+      display: "inline-block",
+      padding: "16px 20px",
+      border: "2px solid var(--riai-primary)",
+      borderRadius: "8px",
+      background: "var(--riai-primary-faint)",
     }}
   >
     <p
       style={{
         margin: 0,
-        color: 'var(--riai-primary)',
-        fontFamily: 'inherit',
-        fontSize: '14px',
+        color: "var(--riai-primary)",
+        fontFamily: "inherit",
+        fontSize: "14px",
         fontWeight: 600,
       }}
     >
@@ -95,25 +95,27 @@ const OverriddenHelloWorld: React.FC<{ message?: string }> = ({
 // ── Plugin module export ──────────────────────────────────────────────────────
 
 const pluginModule: PluginModule = {
-  id: 'hello-world-plugin',
+  id: "hello-world-plugin",
 
   routeManifest: {
-    guestId: 'hello-world',
-    basePath: '/hello',
+    guestId: "hello-world",
+    basePath: "/hello",
     routes: [
       {
-        path: '/hello',
+        path: "/",
         component: HelloWorldPage,
-        navLabel: 'Hello World',
+        navLabel: "Hello World",
         // navIcon can be a @riai/canvas-ui icon name (real SVG) or any emoji string
-        navIcon: 'chat',
+        navIcon: "chat",
       },
     ],
   },
 
   componentOverrides: {
     // Replace @riai/canvas-ui's HelloWorld globally with our styled version
-    HelloWorld: OverriddenHelloWorld as React.ComponentType<Record<string, unknown>>,
+    HelloWorld: OverriddenHelloWorld as React.ComponentType<
+      Record<string, unknown>
+    >,
   },
 
   /**
@@ -128,20 +130,20 @@ const pluginModule: PluginModule = {
    * or the shell — just declare your tokens here.
    */
   themeTokens: {
-    '--riai-primary': '#7c3aed',
-    '--riai-primary-hover': '#6d28d9',
-    '--riai-primary-faint': '#f5f3ff',
-    '--riai-surface': '#faf9ff',
-    '--riai-text-primary': '#1e1033',
+    "--riai-primary": "#7c3aed",
+    "--riai-primary-hover": "#6d28d9",
+    "--riai-primary-faint": "#f5f3ff",
+    "--riai-surface": "#faf9ff",
+    "--riai-text-primary": "#1e1033",
   },
 
-  onLoad: () => console.info('[hello-world-plugin] loaded'),
-  onUnload: () => console.info('[hello-world-plugin] unloaded'),
+  onLoad: () => console.info("[hello-world-plugin] loaded"),
+  onUnload: () => console.info("[hello-world-plugin] unloaded"),
 };
 
 export default pluginModule;
 
 // Assign to window for Phase 2 IIFE / runtime loading compatibility
-if (typeof window !== 'undefined') {
+if (typeof window !== "undefined") {
   (window as unknown as Record<string, unknown>).PluginModule = pluginModule;
 }

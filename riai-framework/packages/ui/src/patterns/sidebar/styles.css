@@ -1,301 +1,171 @@
 /* ============================================================
-   Sidebar chrome — visual language for the canvas-sidebar rail.
-   Signature look: 248px expanded / 74px collapsed; active item
-   gets a teal→gold gradient circle; labels go bold/primary.
-   Ported from web/src/styles/app-shell/sidebar.scss.
-
-   Consumed by: Sidebar.tsx (this package), @canvas/shell Sidebar,
-   and any host app that renders <Sidebar> from @canvas/ui.
+   Sidebar Chrome — Untitled UI Design System
+   
+   This file contains only the CSS classes that are still in use:
+   - Root sidebar layout (used by Sidebar.tsx for width transitions)
+   - Nav item styling (used by SidebarNavItem in @riai/canvas-shell)
+   - Context menu styling (used by SidebarContextMenu in @riai/canvas-shell)
+   - Skeleton loading states (required by spec)
+   - Inline rename input (used during project/chat rename)
+   
+   The presentational components (Sidebar, SidebarSection, SidebarListItem)
+   now use Tailwind utilities and semantic tokens directly.
    ============================================================ */
 
+/* ============================================================
+   Sidebar root — sizing & transitions
+   ============================================================ */
 .canvas-sidebar {
-  /* ── Sidebar size tokens — component defaults, override at :root to customise ── */
+  /* Size tokens — can be overridden at :root */
   --size-sidebar-expanded: 248px;
   --size-sidebar-collapsed: 74px;
-  --size-sidebar-nav-inline-padding: 12px;
-  --size-sidebar-icon-bg: 35px;
-  --size-sidebar-icon-font: 22px;
-  --size-sidebar-item-collapsed: 35px;
-  --size-sidebar-collapse: 24px;
-  --size-sidebar-status: 8px;
-  --size-sidebar-status-border: 1.5px;
-
-  width: var(--size-sidebar-expanded); /* 248px */
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--color-bg-default);
-  align-self: flex-start;
-  height: 98%;
-  border-top: var(--size-hairline) solid var(--color-border-light);
-  border-right: var(--size-hairline) solid var(--color-border-light);
-  border-bottom: var(--size-hairline) solid var(--color-border-light);
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-  font-family: var(--font-family-primary);
-  color: var(--color-text-secondary);
-  overflow: hidden;
-  transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.canvas-sidebar--collapsed {
-  width: var(--size-sidebar-collapsed); /* 74px */
+  --size-sidebar-icon-bg: 28px;
+  --size-sidebar-icon-font: 20px;
 }
 
-/* Fixed top nav items — natural height so scroll section can fill remaining space */
-.canvas-sidebar__nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--size-sidebar-nav-inline-padding);
-  overflow-x: hidden;
+/* State: collapsed width handled by Tailwind, but transition needs CSS */
+.canvas-sidebar--collapsed .canvas-sidebar__nav {
+  padding-left: 8px;
+  padding-right: 8px;
 }
+
 /* When no scroll section is present, let the nav fill remaining height */
 .canvas-sidebar:not(.canvas-sidebar--has-scroll) .canvas-sidebar__nav {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
-.canvas-sidebar__empty {
-  margin: 0;
-  padding: var(--spacing-sm);
-  font-size: var(--font-size-body-sm);
-  color: var(--color-text-secondary);
+
+/* Hide scroll slot when collapsed */
+.canvas-sidebar--collapsed .canvas-sidebar__scroll {
+  display: none;
 }
 
-/* Scrollable middle section (projects, chats, etc.) */
-.canvas-sidebar__scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 0 var(--size-sidebar-nav-inline-padding);
-}
-
-/* Nav row: [icon | label] grid */
+/* ============================================================
+   Nav item — used by SidebarNavItem in @riai/canvas-shell
+   Grid layout: [icon (28px) | label (flex)]
+   ============================================================ */
 .canvas-sidebar__item {
   display: grid;
   grid-template-columns: var(--size-sidebar-icon-bg) minmax(0, 1fr);
-  column-gap: var(--spacing-sm);
+  column-gap: 8px;
   align-items: center;
-  min-height: var(--size-sidebar-item-collapsed); /* 35px */
-  padding: 0 var(--size-sidebar-nav-inline-padding);
-  border-radius: var(--radius-md);
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 6px;
   text-decoration: none;
   background: transparent;
   border: none;
   cursor: pointer;
-  transition: background-color var(--transition-base), color var(--transition-base);
+  transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 .canvas-sidebar__item:hover {
-  background: var(--color-bg-muted);
+  background: var(--color-bg-secondary);
 }
 
-/* Icon container — gradient circle when active */
+/* Icon cell — 28×28, gradient circle when active */
 .canvas-sidebar__icon {
-  width: var(--size-sidebar-icon-bg); /* 35px */
+  width: var(--size-sidebar-icon-bg);
   height: var(--size-sidebar-icon-bg);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--spacing-2xs);
-  font-size: var(--size-sidebar-icon-font); /* 22px */
+  font-size: var(--size-sidebar-icon-font);
   line-height: 1;
-  color: var(--color-icon-default);
+  color: var(--color-fg-tertiary);
   border-radius: 0;
-  transition: background var(--transition-base), color var(--transition-base);
+  transition: background 150ms ease-out, color 150ms ease-out;
 }
 .canvas-sidebar__item--active .canvas-sidebar__icon {
-  border-radius: var(--radius-full);
-  background: var(--gradient-reinvent);
-  color: var(--color-text-inverse);
+  border-radius: 9999px;
+  background: var(--gradient-reinvent, linear-gradient(135deg, #14b8a6, #f59e0b));
+  color: white;
 }
 
-/* Label */
+/* Label — 14px, ellipsis */
 .canvas-sidebar__label {
-  font-size: var(--font-size-body-sm); /* 14px */
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
   color: var(--color-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: color var(--transition-base);
+  transition: color 150ms ease-out;
 }
 .canvas-sidebar__item:hover .canvas-sidebar__label {
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary_hover);
 }
 .canvas-sidebar__item--active .canvas-sidebar__label {
-  font-weight: 500;
-  color: var(--color-text-primary);
+  font-weight: 600;
+  color: var(--color-text-secondary_hover);
 }
 
-/* Collapsed: hide labels, center the icon */
+/* Collapsed: hide labels, center icon */
 .canvas-sidebar--collapsed .canvas-sidebar__label {
   display: none;
 }
 .canvas-sidebar--collapsed .canvas-sidebar__item {
   grid-template-columns: var(--size-sidebar-icon-bg);
   justify-content: center;
-}
-
-/* Footer: user profile + collapse toggle (bottom-left) */
-.canvas-sidebar__footer {
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2xs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-}
-.canvas-sidebar--collapsed .canvas-sidebar__footer {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-/* Collapse toggle button */
-.canvas-sidebar__collapse-toggle {
-  flex-shrink: 0;
-  width: var(--size-sidebar-collapse); /* 24px */
-  height: var(--size-sidebar-collapse);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: none;
-  border-radius: var(--radius-full);
-  color: var(--color-icon-default);
-  cursor: pointer;
-  transition: color var(--transition-base);
-}
-.canvas-sidebar__collapse-toggle:hover {
-  color: var(--color-text-primary);
-}
-.canvas-sidebar__collapse-icon {
-  transition: transform var(--transition-base);
-}
-.canvas-sidebar--collapsed .canvas-sidebar__collapse-icon {
-  transform: rotate(180deg);
-}
-
-/* User/profile button */
-.canvas-sidebar__user {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs) 0;
-  border: none;
-  background: none;
-  border-radius: var(--radius-md);
-  cursor: pointer;
-  text-align: left;
-  color: var(--color-text-primary);
-  transition: background var(--transition-base);
-}
-.canvas-sidebar__user:hover {
-  background: var(--color-bg-muted);
-}
-.canvas-sidebar--collapsed .canvas-sidebar__user {
-  justify-content: center;
-}
-
-/* Avatar with gradient ring + status dot */
-.canvas-sidebar__avatar-ring {
-  position: relative;
-  flex-shrink: 0;
-  width: var(--size-sidebar-icon-bg); /* 35px */
-  height: var(--size-sidebar-icon-bg);
-  border-radius: var(--radius-full);
-  padding: 1.5px;
-  background: linear-gradient(rgb(183, 168, 249), rgb(255, 210, 212));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-}
-.canvas-sidebar__avatar-ring > img {
-  width: 100%;
-  height: 100%;
-  border: 1px solid var(--color-bg-default);
-}
-.canvas-sidebar__status-dot {
-  position: absolute;
-  top: 6px;
-  right: 0;
-  width: var(--size-sidebar-status); /* 8px */
-  height: var(--size-sidebar-status);
-  background: var(--color-success);
-  border: var(--size-sidebar-status-border) solid var(--color-bg-canvas);
-  border-radius: var(--radius-full);
-}
-.canvas-sidebar__user-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.canvas-sidebar__user-name {
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1rem;
-  color: var(--color-text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.canvas-sidebar__user-email {
-  font-size: 10px;
-  line-height: 1.3;
-  color: var(--color-text-tertiary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.canvas-sidebar--collapsed .canvas-sidebar__user-meta {
-  display: none;
-}
-
-/* User dropdown menu */
-.canvas-sidebar__user-menu {
-  position: absolute;
-  bottom: calc(100% + var(--spacing-xs));
-  left: var(--spacing-md);
-  right: var(--spacing-md);
-  display: flex;
-  flex-direction: column;
-  padding: var(--spacing-xs);
-  background: var(--color-bg-elevated);
-  border: var(--size-hairline) solid var(--color-border-light);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-dropdown);
-  z-index: var(--z-popover);
-}
-.canvas-sidebar__user-menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm);
-  border: none;
-  background: none;
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-body-sm);
-  color: var(--color-text-primary);
-  text-decoration: none;
-  cursor: pointer;
-  text-align: left;
-  width: 100%;
-  transition: background var(--transition-base);
-}
-.canvas-sidebar__user-menu-item:hover {
-  background: var(--color-bg-hover);
-  color: var(--color-accent-teal);
+  padding: 4px;
 }
 
 /* ============================================================
-   Sidebar utility classes — shared with host apps (ported from
-   web/src/styles/app-shell/sidebar.scss). These style overlay
-   menus and inline editing fields rendered alongside the sidebar.
+   Context menu — used by SidebarContextMenu in @riai/canvas-shell
    ============================================================ */
+.sidebar-context-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 50;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--color-bg-primary);
+  border-radius: 8px;
+  border: 1px solid var(--color-border-secondary);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.1);
+  font-family: inherit;
+}
+.sidebar-context-menu__item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--color-text-primary);
+  transition: background-color 150ms ease-out;
+}
+.sidebar-context-menu__item:hover:not(:disabled) {
+  background: var(--color-bg-secondary);
+}
+.sidebar-context-menu__item:focus-visible {
+  outline: 2px solid var(--color-border-brand);
+  outline-offset: -2px;
+}
+.sidebar-context-menu__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sidebar-context-menu__item--destructive {
+  color: var(--color-text-error-primary);
+}
+.sidebar-context-menu__item--destructive:hover:not(:disabled) {
+  background: var(--color-bg-error-primary);
+}
 
-/* Nav item tooltip — appears to the right of the icon on hover */
+/* ============================================================
+   Nav item tooltip — shown on hover when sidebar is collapsed
+   ============================================================ */
 .sidebar-nav-item {
   position: relative;
 }
@@ -308,87 +178,114 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.2s ease, visibility 0.2s ease;
-  z-index: var(--z-tooltip);
+  transition: opacity 150ms ease-out, visibility 150ms ease-out;
+  z-index: 50;
+  padding: 6px 10px;
+  background: var(--color-bg-primary_solid);
+  color: white;
+  font-size: 12px;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
 }
 .sidebar-nav-item:hover .sidebar-nav-item__tooltip {
   opacity: 1;
   visibility: visible;
 }
 
-/* Portal context menu (projects / recent chats ⋯) */
-.sidebar-context-menu {
-  min-width: var(--size-user-menu-width);
-  padding: 0;
-  background: var(--color-bg-white);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border-default);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 12px rgb(0 0 0 / 0.08);
-  font-family: var(--font-family-primary);
-  -webkit-font-smoothing: antialiased;
-  overflow: hidden;
+/* ============================================================
+   Skeleton loading states
+   ============================================================ */
+@keyframes canvas-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
 }
-.sidebar-context-menu__item {
+.canvas-sidebar-skeleton-row {
   display: flex;
-  width: 100%;
   align-items: center;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  border-radius: var(--radius-sm);
-  padding: 8px 16px;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.25;
-  color: var(--color-text-primary);
-  transition: background-color var(--transition-base);
+  gap: 8px;
+  padding: 8px;
+  min-height: 36px;
 }
-.sidebar-context-menu__item:hover:not(:disabled) {
-  background: var(--color-bg-muted);
+.canvas-sidebar-skeleton-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--color-bg-tertiary);
+  flex-shrink: 0;
+  animation: canvas-skeleton-pulse 1.4s ease-in-out infinite;
 }
-.sidebar-context-menu__item:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: 2px;
-}
-.sidebar-context-menu__item:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-.sidebar-context-menu__item--muted {
-  color: var(--color-text-tertiary);
-}
-.sidebar-context-menu__item--muted:hover:not(:disabled) {
-  background: var(--color-bg-muted);
-  color: var(--color-text-tertiary);
+.canvas-sidebar-skeleton-text {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--color-bg-tertiary);
+  animation: canvas-skeleton-pulse 1.4s ease-in-out infinite;
+  flex: 1;
 }
 
-/* Inline project / chat rename field */
+/* ============================================================
+   Inline rename input — used during project/chat rename
+   ============================================================ */
 .sidebar-project-rename-input {
   flex: 1;
   min-width: 0;
   margin: 0;
   padding: 6px 10px;
-  font-family: var(--font-family-primary);
+  font-family: inherit;
   font-size: 14px;
   font-weight: 400;
-  line-height: 1.25;
+  line-height: 20px;
   color: var(--color-text-primary);
-  background: var(--color-bg-white);
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-sm);
-  box-shadow: none;
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border-primary);
+  border-radius: 6px;
   outline: none;
 }
 .sidebar-project-rename-input::placeholder {
-  color: var(--color-text-tertiary);
+  color: var(--color-text-placeholder);
 }
 .sidebar-project-rename-input:focus {
-  border-color: var(--color-border-default);
-  outline: none;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.04);
+  border-color: var(--color-border-brand);
+  box-shadow: 0 0 0 3px var(--color-bg-brand-primary);
 }
-.sidebar-project-rename-input:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+
+/* ============================================================
+   Section header add button — used by section components
+   ============================================================ */
+.canvas-sidebar-section__add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--color-fg-tertiary);
+  transition: background 150ms ease-out, color 150ms ease-out;
+}
+.canvas-sidebar-section__add-btn:hover {
+  background: var(--color-bg-secondary);
+  color: var(--color-fg-primary);
+}
+
+/* ============================================================
+   Menu trigger button (⋯) — used in list items
+   ============================================================ */
+.canvas-sidebar-list-item__menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--color-fg-tertiary);
+  transition: background 150ms ease-out, color 150ms ease-out;
+}
+.canvas-sidebar-list-item__menu-trigger:hover {
+  background: var(--color-bg-tertiary);
+  color: var(--color-fg-primary);
 }

@@ -8,6 +8,26 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./api/chat": {
+      "types": "./dist/api/chat/index.d.ts",
+      "import": "./dist/api/chat/index.js",
+      "require": "./dist/api/chat/index.cjs"
+    },
+    "./api/project": {
+      "types": "./dist/api/project/index.d.ts",
+      "import": "./dist/api/project/index.js",
+      "require": "./dist/api/project/index.cjs"
+    },
+    "./api/favorites": {
+      "types": "./dist/api/favorites/index.d.ts",
+      "import": "./dist/api/favorites/index.js",
+      "require": "./dist/api/favorites/index.cjs"
+    },
+    "./sidebar": {
+      "types": "./dist/sidebar/index.d.ts",
+      "import": "./dist/sidebar/index.js",
+      "require": "./dist/sidebar/index.cjs"
     }
   },
   "main": "./dist/index.cjs",

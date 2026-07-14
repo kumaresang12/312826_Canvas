@@ -210,19 +210,17 @@ const JourneyPage: React.FC = () => {
 
       if (currentChatIDRef.current !== chatId) return;
 
-      // Canvas already picked the next tab (Dashboard / Worklist / first chat).
-      // Never auto-select another chat from persistence — that steals focus from UI tabs.
+      // Canvas selects the next tab (or navigates home) before this runs.
+      // Do not navigate to /playground with sessionId undefined — that triggered
+      // spurious bootstrap / createChatSession while the next tab was switching.
+      // Clear the active tab key so savedChatSessionId doesn't resurrect a stale session.
+      try {
+        sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+      } catch {
+        // ignore quota / private-mode errors
+      }
       pendingTabBarSessionRef.current = null;
       setCurrentChatID(null);
-      const prevState = (locationStateRef.current ?? {}) as Record<string, unknown>;
-      navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
-        replace: true,
-        state: withChatPanelEnabled({
-          ...prevState,
-          sessionId: undefined,
-          chatInitiator: "journey-page",
-        }),
-      });
     },
     [removePersistedTab],
   );
@@ -343,6 +341,21 @@ const JourneyPage: React.FC = () => {
     }
 
     if (dashboardModeRef.current && !requestedSessionId && !currentChatID) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
+    // When a chat tab is closed and a non-chat UI tab (Projects, Worklist, etc.) remains
+    // active, chatInitiator is "journey-page" AND sessionId is explicitly undefined.
+    // Do not create a new session in this case — Canvas already shows the correct tab.
+    if (
+      !requestedSessionId &&
+      !currentChatID &&
+      (state as { chatInitiator?: string } | null)?.chatInitiator === "journey-page" &&
+      (state as { sessionId?: string } | null)?.sessionId === undefined &&
+      playgroundShellMountedRef.current
+    ) {
       setIsPageLoading(false);
       setError(null);
       return;

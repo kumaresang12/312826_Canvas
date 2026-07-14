@@ -17,6 +17,15 @@ export interface AuthAdapter {
    */
   getToken(): Promise<string | null>;
   refreshToken?(): Promise<string | null>;
+  // TODO(auth-sync-token): Consumers like @riai/ump-web build API modules that
+  // inject Bearer tokens synchronously (authHeaders() inline in fetch calls).
+  // The async getToken() works fine since all API calls are already async, but
+  // there is no canonical pattern documented for non-React modules to access the
+  // token. Consider: (a) a getCachedToken(): string | null on the adapter for the
+  // in-memory cached value, or (b) a module-level token store that the shell
+  // populates after initialize() so consumers can import it synchronously.
+  // See: 312826_ump/web/src/_shell-stubs/pkce.ts (getStoredToken) and
+  //      312826_ump/web/src/api/ump-api.ts (authHeaders).
 }
 
 export interface AuthUser {

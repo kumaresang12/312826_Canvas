@@ -16,20 +16,21 @@ WORKDIR /app
 # Dependencies stage
 #
 # construct-ui is a member of the root pnpm workspace (pnpm-workspace.yaml
-# lists "construct-ui" and "construct-ui/packages/*"). A single pnpm install
-# at the workspace root installs deps for all workspace members, including
-# construct-ui's devDeps (vite etc), creating per-package node_modules/.
+# lists "construct-ui", "construct-ui/packages/*", and
+# "riai-framework/packages/federation" for web's workspace dep). A single
+# pnpm install at the workspace root installs deps for all workspace members.
 # ═══════════════════════════════════════════════════════════════════════════
 
 FROM base AS dependencies
 
-COPY package.json pnpm-workspace.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY web/package.json ./web/
 COPY web/library/package.json ./web/library/
 COPY construct-ui/package.json ./construct-ui/
 COPY construct-ui/packages/legacy/package.json ./construct-ui/packages/legacy/
+COPY riai-framework/packages/federation/package.json ./riai-framework/packages/federation/
 
-RUN pnpm install --no-frozen-lockfile
+RUN pnpm install --frozen-lockfile
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Build stage

@@ -16,7 +16,7 @@ function WelcomePage() {
         padding: "48px 64px",
         maxWidth: "900px",
         margin: "0 auto",
-        fontFamily: "var(--font-family-primary, system-ui, sans-serif)",
+        fontFamily: "var(--font-family-body, system-ui, sans-serif)",
       }}
     >
       {/* Header */}
@@ -36,7 +36,7 @@ function WelcomePage() {
             height: "3px",
             width: "120px",
             background:
-              "var(--gradient-reinvent, linear-gradient(90deg, var(--color-brand-500, #7c3aed), var(--color-brand-700, #5b21b6)))",
+              "linear-gradient(90deg, var(--color-brand-500), var(--color-brand-700))",
             borderRadius: "2px",
             marginBottom: "16px",
           }}

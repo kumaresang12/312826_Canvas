@@ -440,12 +440,13 @@ export async function runResumeSession(
       try {
         const parsed = JSON.parse(mcpRaw) as { uiKind?: string; title?: string; data?: { markdown?: string } };
         if (parsed.uiKind === "mdRenderer" && parsed.data?.markdown) {
+          const markdownPayload = { markdown: parsed.data.markdown, title: parsed.title ?? "Details" };
+          useTabContentStore.getState().setAskModeMarkdown(resumedSession.sessionId, markdownPayload);
           window.dispatchEvent(
             new CustomEvent("llm-system-event", {
               detail: {
                 event: "ask_mode_context",
-                markdown: parsed.data.markdown,
-                title: parsed.title ?? "Details",
+                ...markdownPayload,
                 chatSessionId: resumedSession.sessionId,
               },
             }),

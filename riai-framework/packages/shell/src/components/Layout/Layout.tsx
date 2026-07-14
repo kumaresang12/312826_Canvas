@@ -3,11 +3,36 @@ import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 
+/**
+ * Controls how the content area is framed:
+ *
+ * 'tabular' — shell owns the card chrome. A full-width tab bar sits at the top
+ *             of the card, and PageLayout.standard strips its own border/bg so
+ *             there is no double-card. Use for navigation-heavy content pages.
+ *
+ * 'page'    — PageLayout owns the card. The shell renders no frame or tab bar.
+ *             Use for landing pages, dashboards, and other full-canvas views.
+ *
+ * Defaults to 'tabular' when a tabBar component is provided, 'page' otherwise.
+ */
+export type ContentChrome = 'tabular' | 'page';
+
 export interface LayoutProps {
   /** Chrome component for the top bar. Defaults to the built-in Header. */
   header?: React.ComponentType;
   /** Chrome component for the side navigation. Defaults to the built-in Sidebar. */
   sidebar?: React.ComponentType;
+  /**
+   * Tab bar component rendered at the top of the content card (tabular chrome only).
+   * Providing this implicitly sets contentChrome to 'tabular' unless overridden.
+   */
+  tabBar?: React.ComponentType;
+  /**
+   * Explicit chrome mode. When omitted, derived from tabBar:
+   *   tabBar present → 'tabular'
+   *   tabBar absent  → 'page'
+   */
+  contentChrome?: ContentChrome;
 }
 
 /**
@@ -15,59 +40,103 @@ export interface LayoutProps {
  * full-width header on top, then the floating sidebar + the main content area
  * (where the route's PageLayout renders via <Outlet />).
  *
- * Three levels of swappability for an undecided UX:
+ * Two content chrome modes (see ContentChrome):
+ *   'tabular' — shell owns the card border + tab bar as one visual unit.
+ *               PageLayout.standard strips its own card via a CSS descendant
+ *               selector on [data-canvas-content-frame].
+ *   'page'    — no shell card frame, no tab bar. PageLayout handles its own card.
+ *               Use for full-canvas landing pages (home, dashboards).
+ *
+ * Three levels of swappability:
  *   1. Whole chrome: pass a different `layout` to <AppRoutes/>.
- *   2. A single region: pass `header` / `sidebar` here (built-ins are defaults).
- *   3. Chrome atoms / page styles: swap the @riai/canvas-ui primitives, recompose
- *      the Header slots, or override a PageLayout variant via the registry.
+ *   2. A single region: pass `header` / `sidebar` / `tabBar` / `contentChrome`.
+ *   3. Chrome atoms: swap @riai/canvas-ui primitives or PageLayout variants.
  *
- * Page backgrounds: the per-page backdrop (centered hero image) is provided by
- * the route's PageLayout (@riai/canvas-ui), not here.
- *
- * Routes with bypassLayout: true render outside this component (at the Routes
- * root in routes.tsx), so they get a full-screen canvas with no chrome.
+ * Routes with bypassLayout: true render outside this component entirely.
  */
 export const Layout: React.FC<LayoutProps> = ({
   header: HeaderComponent = Header,
   sidebar: SidebarComponent = Sidebar,
-}) => (
-  <div
-    style={{
-      display: 'flex',
-      flexDirection: 'column',
-      height: '100vh',
-      overflow: 'hidden',
-      background: 'var(--color-bg-default)',
-    }}
-  >
-    {/* Full-width, transparent, borderless header (logo + actions) */}
-    <HeaderComponent />
+  tabBar: TabBarComponent,
+  contentChrome,
+}) => {
+  // Derive the effective chrome mode: explicit prop wins; otherwise infer from
+  // whether a tab bar was provided.
+  const chrome: ContentChrome = contentChrome ?? (TabBarComponent ? 'tabular' : 'page');
+  const isTabular = chrome === 'tabular';
 
-    {/* Below the header: floating sidebar + main content. <main> is a
-        transparent container; the route's PageLayout owns padding + scroll
-        (and the white card for 'standard' views). */}
+  return (
     <div
       style={{
-        flex: 1,
         display: 'flex',
-        flexDirection: 'row',
-        minHeight: 0,
+        flexDirection: 'column',
+        height: '100vh',
         overflow: 'hidden',
-        // Gap between the floating sidebar and the content area
-        gap: 'var(--spacing-20)',
+        background: 'var(--color-bg-default)'
       }}
     >
-      <SidebarComponent />
-      <main
+      {/* Full-width, transparent, borderless header (logo + actions) */}
+      <HeaderComponent />
+
+      {/* Below the header: floating sidebar + main content column. */}
+      <div
         style={{
           flex: 1,
-          minWidth: 0,
-          overflow: 'hidden',
-          background: 'transparent',
+          display: 'flex',
+          flexDirection: 'row',
+          minHeight: 0,
+          // overflowY: 'scroll',
+          gap: 'var(--spacing-20)',
         }}
       >
-        <Outlet />
-      </main>
+        <SidebarComponent />
+        <main
+          style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            // Outer spacing. Tabular chrome: shell frame provides the card edges.
+            // Page chrome: PageLayout provides its own card with its own margins.
+            padding: isTabular ? '0px 20px 20px 0' : '0'
+          }}
+        >
+          {isTabular ? (
+            /*
+             * Tabular chrome: shell-owned card wrapping tab bar + page content
+             * as one visual unit. PageLayout.standard strips its own card styles
+             * via [data-canvas-content-frame] .canvas-page--standard { ... } in
+             * @riai/canvas-ui styles.css.
+             */
+            <div
+              data-canvas-content-frame=""
+              style={{
+                flex: 1,
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                border: 'var(--size-hairline) solid var(--color-border-default)',
+                borderRadius: 'var(--radius-lg)',
+              }}
+            >
+              {TabBarComponent && <TabBarComponent />}
+              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                <Outlet />
+              </div>
+            </div>
+          ) : (
+            /*
+             * Page chrome: no shell card, no tab bar. PageLayout owns the card
+             * with its standard margin/border/radius. Used for landing pages and
+             * full-canvas views.
+             */
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+              <Outlet />
+            </div>
+          )}
+        </main>
+      </div>
     </div>
-  </div>
-);
+  );
+};

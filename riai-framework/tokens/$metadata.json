@@ -1,0 +1,14 @@
+{
+  "tokenSetOrder": [
+    "primitives/rai",
+    "primitives/takeda",
+    "semantic/light",
+    "semantic/dark",
+    "radius",
+    "spacing",
+    "widths",
+    "containers",
+    "typography",
+    "gradients"
+  ]
+}

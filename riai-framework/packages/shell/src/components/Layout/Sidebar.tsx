@@ -1,48 +1,38 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Sidebar as UiSidebar } from '@riai/canvas-ui';
 import type { SidebarUser } from '@riai/canvas-ui';
-import type { LoadedPlugin } from '@riai/canvas-contracts';
-import { pluginRegistry } from '../../services/PluginRegistry';
 import { useAuth } from '../../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import { ROUTE_PATHS } from '../../router/paths';
-import { SidebarNavItem } from './SidebarNavItem';
-
-interface NavItem {
-  path: string;
-  label: string;
-  icon?: string;
-}
-
-function buildNavItems(plugins: LoadedPlugin[]): NavItem[] {
-  return plugins
-    .filter((p) => p.isLoaded && p.module?.routeManifest)
-    .flatMap((p) =>
-      p.module!.routeManifest!.routes
-        .filter((r) => !r.bypassLayout && r.navLabel)
-        .map((r) => ({ path: r.path, label: r.navLabel!, icon: r.navIcon })),
-    );
-}
+import type { SidebarSectionKey } from '@riai/canvas-contracts/sidebar';
+import { useSidebarContext } from '../../sidebar/SidebarDataContext';
+import { NavSection } from './sidebar/NavSection';
+import { RecentChatsSection } from './sidebar/RecentChatsSection';
+import { FavoritesSection } from './sidebar/FavoritesSection';
+import { ProjectsSection } from './sidebar/ProjectsSection';
+import { ArchivedSection } from './sidebar/ArchivedSection';
+import { FederatedRemotesSection } from './sidebar/FederatedRemotesSection';
 
 /**
- * Shell sidebar — wires the dumb @riai/canvas-ui Sidebar to the plugin registry,
- * auth, and router. Nav items are built from registered plugin RouteManifests.
- * Adding a plugin automatically adds its nav entries.
+ * Shell sidebar — composes the @riai/canvas-ui Sidebar primitive with all
+ * data-connected section components. Section visibility is controlled by
+ * SidebarConfig.sections (passed via CanvasProvider sidebar prop).
+ *
+ * Default section visibility when not configured:
+ *   nav, recentChats, projects, favorites, federatedRemotes = true
+ *   archived = false  (opt-in — hidden unless the host explicitly enables it)
+ *
+ * Product-specific sections (ServiceNow, Collab, etc.) are not rendered here.
+ * Compose them in your own sidebar component alongside the framework sections.
  */
 export const Sidebar: React.FC = () => {
-  const [navItems, setNavItems] = useState<NavItem[]>(() =>
-    buildNavItems(pluginRegistry.getAllPlugins()),
-  );
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { config } = useSidebarContext();
 
-  useEffect(
-    () =>
-      pluginRegistry.onChange(() => {
-        setNavItems(buildNavItems(pluginRegistry.getAllPlugins()));
-      }),
-    [],
-  );
+  const sections: Partial<Record<SidebarSectionKey, boolean>> = config?.sections ?? {};
+  const show = (key: SidebarSectionKey, defaultVisible = true) =>
+    sections[key] ?? defaultVisible;
 
   const sidebarUser: SidebarUser = {
     name: user?.name,
@@ -51,13 +41,17 @@ export const Sidebar: React.FC = () => {
 
   return (
     <UiSidebar
-      nav={navItems.map((item) => (
-        <SidebarNavItem key={item.path} to={item.path} label={item.label} icon={item.icon} />
-      ))}
+      nav={show('nav') ? <NavSection /> : undefined}
       user={sidebarUser}
       onSignOut={() => void logout()}
       onProfileClick={() => navigate(ROUTE_PATHS.PROFILE)}
       storageKey="canvas-sidebar-collapsed"
-    />
+    >
+      {show('recentChats') && <RecentChatsSection />}
+      {show('favorites') && <FavoritesSection />}
+      {show('projects') && <ProjectsSection />}
+      {show('archived', false) && <ArchivedSection />}
+      {show('federatedRemotes') && <FederatedRemotesSection />}
+    </UiSidebar>
   );
 };
