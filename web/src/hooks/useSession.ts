@@ -224,10 +224,6 @@ interface UseSessionReturn {
   setSessionJourneyId: (journeyId: string) => void;
 }
 
-// Tracks which chatIds have already shown their welcome message this page load.
-// Module-level so it resets on hard refresh but survives tab switches / remounts.
-const _welcomeShownThisLoad = new Set<string>();
-
 /**
  * Hook for managing chat sessions
  * Handles initialization, resumption, and state management
@@ -353,7 +349,6 @@ export const useSession = (
     askMode?: boolean | null;
     isReadOnly?: boolean;
     templateId?: string;
-    welcomeMessage?: string;
   } | null;
   const journeyId =
     params.journeyId ||
@@ -3416,48 +3411,6 @@ export const useSession = (
     initialFiles?.length ?? 0,
     locationKey,
     cancelRequest,
-  ]);
-
-  // Inject welcome message for template sessions.
-  // locationState carries it on first open; sessionStorage carries it on reopen.
-  // Guard against duplicates by checking existing assistant history before inject.
-  // Keep in-memory guard for current page load to avoid repeat fires from effect re-runs.
-  useEffect(() => {
-    const chatId = session?.sessionId;
-    if (status !== "ready" || !chatId) return;
-    if (!session?.chatType?.includes("template")) return;
-    if (_welcomeShownThisLoad.has(chatId)) return;
-
-    let welcomeMessage = locationState?.welcomeMessage;
-    if (!welcomeMessage) {
-      try { welcomeMessage = sessionStorage.getItem(`welcome_msg_${chatId}`) ?? undefined; } catch {}
-    }
-    if (!welcomeMessage) return;
-
-    const normalizedWelcomeMessage = welcomeMessage.trim();
-    const welcomeAlreadyInHistory =
-      session?.messages?.some(
-        (message) =>
-          message.role === "assistant" &&
-          typeof message.content === "string" &&
-          message.content.trim() === normalizedWelcomeMessage,
-      ) ?? false;
-
-    if (welcomeAlreadyInHistory) {
-      _welcomeShownThisLoad.add(chatId);
-      return;
-    }
-
-    try { sessionStorage.setItem(`welcome_msg_${chatId}`, welcomeMessage); } catch {}
-    _welcomeShownThisLoad.add(chatId);
-    addAssistantMessageOnly(welcomeMessage);
-  }, [
-    status,
-    session?.sessionId,
-    session?.messages,
-    locationState?.welcomeMessage,
-    session?.chatType,
-    addAssistantMessageOnly,
   ]);
 
   // Handler for metadata form submission

@@ -649,16 +649,11 @@ export default function WorklistView() {
 
       const openTemplateInAppTab = (chatId: string) => {
         // Persist the template context keyed by chatId. AppShell reads
-        // `template_ctx_${chatId}` when the active chat changes (tab switch) and
-        // renders the template status bar / welcome message from it.
+        // `template_ctx_${chatId}` when the active chat changes (tab switch).
         try {
           sessionStorage.setItem(
             `template_ctx_${chatId}`,
             JSON.stringify(templateContext),
-          );
-          sessionStorage.setItem(
-            `welcome_msg_${chatId}`,
-            `Welcome! You are exploring "${templateContext.templateName}"`,
           );
         } catch {
           // ignore quota / serialization issues

@@ -1690,8 +1690,6 @@ def create_journey_template_for_user(
     buyer_persona: list[dict[str, Any]],
     industry: list[str],
     tags: list[str],
-    flow_json_override: dict | None = None,
-    execution_payload_override: dict | None = None,
     ticket_type: list[str] | None = None,
     tower: list[str] | None = None,
     sub_type: list[str] | None = None,
@@ -1813,29 +1811,12 @@ def create_journey_template_for_user(
                             details=non_compliant,
                         )
 
-            # The client sends its current canvas document when available.  It is
-            # more authoritative than an asynchronously persisted draft and is
-            # therefore the source used for the true IH copy below.
-            template_flow_json = (
-                flow_json_override
-                if isinstance(flow_json_override, dict) and flow_json_override
-                else draft.flow_json
-            )
-
             template = JourneyTemplate(
                 template_name=template_name,
                 template_description=template_description,
                 mode=mode,
-                flow_json=_strip_runtime_fields_from_flow_json(template_flow_json),
-                # The template copy may include manually-authored activities
-                # that are absent from the source draft's old match payload.
-                # Persist the copied payload supplied by /save/template when
-                # available so template, preview draft, and chat history agree.
-                execution_payload=(
-                    execution_payload_override
-                    if isinstance(execution_payload_override, dict)
-                    else draft.execution_payload
-                ),
+                flow_json=_strip_runtime_fields_from_flow_json(draft.flow_json),
+                execution_payload=draft.execution_payload,
                 role=[],
                 buyer_persona=[],
                 industry=[],
@@ -2082,16 +2063,6 @@ def build_ih_phases_from_flow_json(flow_json: dict | None) -> list[dict]:
                 )
 
     return result
-
-
-def build_template_execution_payload(
-    source_execution_payload: dict | None,
-    phases: list[dict],
-) -> dict:
-    """Keep IH execution settings while replacing matches from authored flow."""
-    payload = dict(source_execution_payload or {})
-    payload["matches"] = phases
-    return payload
 
 
 # Tag stored in chat_session.created_from and Journey.external_ref.source
@@ -2369,6 +2340,7 @@ def create_template_journey_from_ih(
             project_id=resolved_project_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            template_name=template_name,
             ih_workflow_id=ih_workflow_id,
             flow_json=flow_json,
             execution_payload=execution_payload,
@@ -2380,9 +2352,7 @@ def create_template_journey_from_ih(
             chat_id,
         )
 
-    # TEMPORARY TEST SUPPORT: mirror the IH replay state into the approver's
-    # preview chat as well.  Remove this once template context is hydrated from
-    # the linked JourneyDraft for every later-created template chat.
+    # The approver gets the same initial preview history in their own chat.
     if approver_chat_id is not None and approver_id:
         try:
             _log_template_journey_history(
@@ -2390,6 +2360,7 @@ def create_template_journey_from_ih(
                 project_id=resolved_project_id,
                 tenant_id=tenant_id,
                 user_id=approver_id,
+                template_name=template_name,
                 ih_workflow_id=ih_workflow_id,
                 flow_json=flow_json,
                 execution_payload=execution_payload,
@@ -2512,16 +2483,60 @@ def _log_template_journey_history(
     project_id: UUID | None,
     tenant_id: str,
     user_id: str,
+    template_name: str,
     ih_workflow_id: str,
     flow_json: dict,
     execution_payload: dict,
 ) -> None:
-    """Write the IH state rows normally persisted by ``handleIHResponse``."""
+    """Seed template chat history before writing the IH replay-state rows."""
     from app.helpers.conversation_helpers import log_conversation_message
 
     workflow_raw = f"<!-- workflow_id: `{ih_workflow_id}` -->"
     payload_json = json.dumps(execution_payload or {}, ensure_ascii=False, indent=2)
     execution_payload_raw = f"<!-- EXECUTION_PAYLOAD ```json\n{payload_json}\n``` -->"
+
+    matches = execution_payload.get("matches") if isinstance(execution_payload, dict) else None
+    if not isinstance(matches, list):
+        matches = build_ih_phases_from_flow_json(flow_json)
+
+    welcome_plan = []
+    for match in matches:
+        if not isinstance(match, dict):
+            continue
+        depends_on = match.get("dependsOn")
+        welcome_plan.append(
+            {
+                "Step No.": match.get("stepNumber") or "",
+                "Phase": match.get("phase") or "",
+                "PhaseDescription": match.get("phase_description") or "",
+                "SubPhase": match.get("sub_phase") or "",
+                "SubPhaseDescription": match.get("sub_phase_description") or "",
+                "Step Name": match.get("step_name") or "",
+                "Description": match.get("step_description") or "",
+                "Pre-Requisite": depends_on if depends_on else None,
+                "Execution_Mode": match.get("execution_mode") or "agent",
+                "Tool_Chain": match.get("tool_chain")
+                if isinstance(match.get("tool_chain"), list)
+                else [],
+            }
+        )
+
+    welcome_message = (
+        f'Welcome! You are exploring "{template_name}"\n\n'
+        f"```json\n{json.dumps(welcome_plan, ensure_ascii=False, indent=2)}\n```"
+    )
+    # This must be the first row for a freshly-created template chat so its
+    # replay begins with the same welcome/flat-plan shape as a normal journey.
+    log_conversation_message(
+        chat_id=chat_id,
+        project_id=project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        message=welcome_message,
+        raw_message=welcome_message,
+        role="assistant",
+        message_type="chat_message",
+    )
 
     log_conversation_message(
         chat_id=chat_id,

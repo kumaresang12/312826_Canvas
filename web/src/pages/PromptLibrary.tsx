@@ -1455,7 +1455,6 @@ const PromptLibrary: React.FC = () => {
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
           state: {
             sessionId: prompt.chatId,
-            welcomeMessage: `Welcome! You are exploring "${prompt.templateName ?? prompt.promptName}"`,
             ...(templateContext && { templateContext }),
           },
         });
@@ -1470,9 +1469,6 @@ const PromptLibrary: React.FC = () => {
         askMode: prompt.mode === "ask",
         ...(prompt.variant === "journey" &&
           prompt.templateId && { templateId: prompt.templateId }),
-        ...(prompt.variant === "journey" && {
-          welcomeMessage: `Welcome! You are exploring "${prompt.templateName ?? prompt.promptName}"`,
-        }),
       };
       navigate(ROUTE_PATHS.PLAYGROUND, {
         state: navState,
