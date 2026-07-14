@@ -51,12 +51,22 @@ Work through this before opening your PR. If anything is a "no", fix it first.
 | What you're building | Where it goes |
 |---|---|
 | New RIAI page / feature | New plugin in `construct-ui/packages/` |
-| Shared UI component or token | `riai-framework/packages/ui/` |
+| Shared UI component or token — **generic, no domain knowledge** | `riai-framework/packages/ui/` |
+| Reusable AI canvas domain component — Phase, Journey, Chat, or any concept that every framework consumer (RIAI, UMP, future products) would need | `Framework/frontend/packages/shell/` |
 | New typed event | Augment `CanvasEventMap` in `construct-ui/packages/contracts/src/events.ts` |
 | Auth or routing logic | `riai-framework/packages/shell/` |
 | New plugin scaffold or CLI command | `riai-framework/packages/cli/` |
 | Migration of a `web/` page | `construct-ui/packages/legacy/` first, then a clean plugin |
 | Interim migration shim | `construct-ui/packages/legacy/src/shims/` — not in `@riai/contracts` |
+
+**Not sure which layer?** Apply the three-question test:
+1. Could this exist in a non-AI product (a banking app, a logistics dashboard)? → `Framework/frontend/packages/ui/`
+2. Would every AI canvas product need this — RIAI, UMP, and future consumers? → `Framework/frontend/packages/shell/`
+3. Is this specific to RIAI's data, routes, or business logic? → `construct-ui/packages/`
+
+When in doubt, go one layer higher than you think. It is easier to move something down into a consumer plugin later than to untangle product logic from a shared package that other consumers depend on.
+
+**construct-ui plugins can be thin.** If a shell component is self-contained (including its own shared BFF data fetching), a construct-ui plugin may be as little as a route registration that mounts it. Resist the urge to duplicate data-fetching or rendering logic that the shell component already owns.
 
 ---
 
