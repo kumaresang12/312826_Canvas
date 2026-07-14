@@ -15,6 +15,7 @@
 !notification/library/**
 
 # Keep workspace files required by web Docker builds.
+!.npmrc
 !package.json
 !pnpm-workspace.yaml
 !pnpm-lock.yaml
@@ -24,9 +25,6 @@
 # Keep construct-ui image sources (repo-root context; see construct-ui/Dockerfile).
 !construct-ui/**
 
-# riai-framework is resolved at Vite build time via path aliases (construct-ui/Dockerfile).
-!riai-framework/**
-
 # Keep OPA service files for OPA image builds.
 !opa/**
 
@@ -34,11 +32,9 @@
 web/node_modules/
 web/dist/
 
-# Do not send construct-ui / framework dependency/build outputs.
+# Do not send construct-ui dependency/build outputs.
 construct-ui/node_modules/
 construct-ui/dist/
-riai-framework/node_modules/
-riai-framework/**/dist/
 
 # If present, still ignore noisy/generated files under kept paths.
 backend/__pycache__/
