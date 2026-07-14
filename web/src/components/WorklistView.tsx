@@ -644,7 +644,7 @@ export default function WorklistView() {
               .filter((value): value is { group: string; cxo_level: string[]; vp_level: string[] } => value !== null)
           : undefined,
         sourceChatId: chatIdFromTemplate ?? undefined,
-        chatSessionType: details.chat_session_type ?? null,
+        chatSessionType: details.chat_session_type ?? "template-noedit",
       };
 
       const openTemplateInAppTab = (chatId: string) => {
@@ -683,7 +683,14 @@ export default function WorklistView() {
         // let AppShell hydrate the template view from state + sessionStorage.
         navigate(
           `${ROUTE_PATHS.PLAYGROUND}/${chatId}?viewTask=1&templateId=${encodeURIComponent(templateId)}`,
-          { state: { templateContext } },
+          {
+            state: {
+              sessionId: chatId,
+              isViewTask: true,
+              chatInitiator: 'journey-page',
+              templateContext,
+            },
+          },
         );
       };
 

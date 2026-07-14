@@ -606,7 +606,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
     if (stored) {
       try {
-        setActiveTemplateContext(JSON.parse(stored) as TemplateContext);
+        const parsed = JSON.parse(stored) as TemplateContext;
+        setActiveTemplateContext(parsed);
       } catch {
         setActiveTemplateContext(null);
       }
@@ -1119,6 +1120,20 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     );
   }, [session?.chatType]);
 
+  // When the session loads and is NOT a template session, clear any stale template context
+  // that may have been restored from sessionStorage (e.g. opening a journey from recents
+  // after the same chatId was previously viewed as a template).
+  useEffect(() => {
+    if (status !== "ready") return;
+    if (!activeTemplateContext?.templateId) return;
+    const templateIdFromUrl = new URLSearchParams(location.search).get("templateId");
+    if (!templateIdFromUrl && !session?.chatType?.includes("template")) {
+      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
+      setActiveTemplateContext(null);
+    }
+  }, [status, session?.chatType, location.search, currentChatIDState, location.pathname]);
+
   /** Creates the real session then queues the message so it fires once the worker is ready. */
   const handleFirstMessageOnDraftTab = useCallback(
     async (content: string, model?: string, options?: SendMessageOptions) => {
@@ -1531,7 +1546,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           .replace(/\s+/g, "_");
 
         const updated: TemplateContext = {
-          chatSessionType: detail.chat_session_type ?? "template",
+          chatSessionType: detail.chat_session_type,
           templateId: detail.template_id,
           templateName: detail.template_name ?? "",
           templateStatus: mappedStatus(rawStatus),
@@ -1605,6 +1620,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     const templateId = session?.templateId;
     if (status !== "ready" || !templateId) return;
+    if (!session?.chatType?.includes("template")) return;
     if (!activeTemplateContext?.templateId) return;
     if (activeTemplateContext.templateId !== templateId) return;
 
@@ -1640,6 +1656,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   }, [
     status,
     session?.templateId,
+    session?.chatType,
     activeTemplateContext?.templateId,
     activeTemplateContext?.creatorId,
     activeTemplateContext?.approverId,
@@ -1647,16 +1664,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   ]);
 
   useEffect(() => {
+    if (status !== "ready") return;
+    if (!activeTemplateContext?.templateId) return;
+    const templateIdFromUrl = new URLSearchParams(location.search).get("templateId");
+    if (!session?.chatType?.includes("template") && !templateIdFromUrl) return;
     const fetchDetails = async () => {
       const resp = await getJourneyTemplateDetails(
-        activeTemplateContext?.templateId ?? "",
+        activeTemplateContext.templateId ?? "",
       );
       setCommentsState(resp);
     };
-    if (activeTemplateContext?.templateId) {
-      fetchDetails();
-    }
-  }, [activeTemplateContext]);
+    fetchDetails();
+  }, [activeTemplateContext?.templateId, status, session?.chatType, location.search]);
 
   // Auto-delete a just-created session if its first stream call fails (worker sets error).
   useEffect(() => {
