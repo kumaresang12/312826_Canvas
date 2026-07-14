@@ -2276,6 +2276,10 @@ def invoke_http_agent_sync(
                 f"HTTP agent returned {response.status_code}: {response.text[:500]}"
             )
         data = response.json()
+        logger.info(
+            "Agent /execute raw response — session: %s, status: %d, body: %s",
+            session_id, response.status_code, data,
+        )
 
     tool_calls: list = []
     if isinstance(data, str):
@@ -2293,7 +2297,12 @@ def invoke_http_agent_sync(
     else:
         output = str(data)
 
-    return {"output": output, "elapsed": time.perf_counter() - start, "tool_calls": tool_calls}
+    elapsed = time.perf_counter() - start
+    logger.info(
+        "Agent /execute parsed — session: %s, output_len: %d, tool_calls: %d, elapsed: %.3fs",
+        session_id, len(output), len(tool_calls), elapsed,
+    )
+    return {"output": output, "elapsed": elapsed, "tool_calls": tool_calls}
 
 
 def invoke_http_agent_streaming(

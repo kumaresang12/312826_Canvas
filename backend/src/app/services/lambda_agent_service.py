@@ -1013,6 +1013,15 @@ async def deploy_http_agent_to_ecs(
             "KEYCLOAK_ENABLED": "true",
         })
 
+    if settings.guardrail_enabled:
+        ecs_env.update({
+            "GUARDRAIL_ENABLED": "true",
+            **({"GUARDRAIL_URL": settings.guardrail_url} if settings.guardrail_url else {}),
+            **({"GUARDRAIL_TOKEN_URL": settings.guardrail_token_url} if settings.guardrail_token_url else {}),
+            **({"GUARDRAIL_CLIENT_ID": settings.guardrail_client_id} if settings.guardrail_client_id else {}),
+            **({"GUARDRAIL_CLIENT_SECRET": settings.guardrail_client_secret} if settings.guardrail_client_secret else {}),
+        })
+
     if protocol == "a2a" and settings.ecs_base_domain:
         ecs_env["AGENT_BASE_URL"] = f"https://{settings.ecs_base_domain}/{user}/{application}"
 
