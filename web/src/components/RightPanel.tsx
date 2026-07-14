@@ -73,6 +73,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         }
         return (
           <ChatPanel
+            key={chatProps.chatSessionId ?? "no-chat-session"}
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
             isStreaming={chatProps.isStreaming}

@@ -613,7 +613,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   chatSessionId,
   projectId: _projectId,
   onOpenPublishedCode,
-  onShareLink,
+  onShareLink: _onShareLink,
   contentTitle,
 }) => {
   const { mode } = useTheme();
@@ -1593,7 +1593,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         stepId={selectedStepUuid ?? undefined}
         contentTitle={contentTitle?.trim() || workflowTitle}
         collaborators={collaborateModalCollaborators}
-        onCopyLink={onShareLink}
         onInviteSent={() => {
           void refreshStepCollaborators();
         }}

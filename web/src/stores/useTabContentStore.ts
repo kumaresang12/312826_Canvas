@@ -22,6 +22,7 @@ export interface TabContentState {
   title: string | null;
   journeyStatus: string | null;
   historyAgentValue: 'Agent' | 'Ask' | null;
+  historyModelValue: string | null;
   /** DB UUID of the chat-history context boundary message, if one has been set. */
   boundaryMessageId: string | null;
   /** UI message id currently marked as the selected context boundary in this tab. */
@@ -53,6 +54,7 @@ export interface TabSessionSnapshot {
   title?: string | null;
   journeyStatus?: string | null;
   historyAgentValue?: 'Agent' | 'Ask' | null;
+  historyModelValue?: string | null;
   boundaryMessageId?: string | null;
   boundaryUiMessageId?: string | null;
   historyHydrated?: boolean;
@@ -117,6 +119,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   title: null,
   journeyStatus: null,
   historyAgentValue: null,
+  historyModelValue: null,
   boundaryMessageId: null,
   boundaryUiMessageId: null,
   historyHydrated: false,
@@ -223,6 +226,10 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
               snapshot.historyAgentValue !== undefined
                 ? snapshot.historyAgentValue
                 : existing.historyAgentValue,
+            historyModelValue:
+              snapshot.historyModelValue !== undefined
+                ? snapshot.historyModelValue
+                : existing.historyModelValue,
             boundaryMessageId:
               snapshot.boundaryMessageId !== undefined
                 ? snapshot.boundaryMessageId
@@ -257,6 +264,7 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
       title: existing.title,
       journeyStatus: existing.journeyStatus,
       historyAgentValue: existing.historyAgentValue,
+      historyModelValue: existing.historyModelValue,
       boundaryMessageId: existing.boundaryMessageId,
       boundaryUiMessageId: existing.boundaryUiMessageId,
       historyHydrated: existing.historyHydrated,
