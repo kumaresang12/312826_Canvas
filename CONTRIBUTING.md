@@ -4,11 +4,11 @@ This repo contains three distinct layers. Understanding which layer your change 
 
 | Layer | Path | Rule |
 |---|---|---|
-| Framework | `riai-framework/` | Product-agnostic. `@riai/canvas-*` packages. No RIAI business logic. |
-| Product | `construct-ui/` | RIAI-specific. Consumes framework via local `file:` links. |
+| Framework | [`312826_Framework`](https://github.com/Accenture-NEU/312826_Framework) | Product-agnostic. `@riai/canvas-*` packages. No RIAI business logic. |
+| Product | `construct-ui/` | RIAI-specific. Consumes framework via versioned packages from CodeArtifact. |
 | Legacy | `web/` | Frozen. Migration target only. Do not add features here. |
 
-Consumer repos (`312826_canvas-enterprise-memory`, `312826_ump`, etc.) sit outside this repo and depend on the framework packages via `file:` paths until they are published to npm.
+Consumer repos (`312826_canvas-enterprise-memory`, `312826_ump`, etc.) sit outside this repo and depend on the framework packages via versioned npm references (CodeArtifact).
 
 ---
 
@@ -17,7 +17,7 @@ Consumer repos (`312826_canvas-enterprise-memory`, `312826_ump`, etc.) sit outsi
 Work through this before opening your PR. If anything is a "no", fix it first.
 
 ### Is your change in the right layer?
-- [ ] RIAI-specific logic is in `construct-ui/`, not `riai-framework/`
+- [ ] RIAI-specific logic is in `construct-ui/`, not `312826_Framework`
 - [ ] Framework changes have no product-specific imports, IDs, or references
 - [ ] `web/` changes are migration-only (no new features added)
 
@@ -51,17 +51,17 @@ Work through this before opening your PR. If anything is a "no", fix it first.
 | What you're building | Where it goes |
 |---|---|
 | New RIAI page / feature | New plugin in `construct-ui/packages/` |
-| Shared UI component or token — **generic, no domain knowledge** | `riai-framework/packages/ui/` |
-| Reusable AI canvas domain component — Phase, Journey, Chat, or any concept that every framework consumer (RIAI, UMP, future products) would need | `Framework/frontend/packages/shell/` |
+| Shared UI component or token — **generic, no domain knowledge** | `312826_Framework/frontend/packages/ui/` |
+| Reusable AI canvas domain component — Phase, Journey, Chat, or any concept that every framework consumer (RIAI, UMP, future products) would need | `312826_Framework/frontend/packages/shell/` |
 | New typed event | Augment `CanvasEventMap` in `construct-ui/packages/contracts/src/events.ts` |
-| Auth or routing logic | `riai-framework/packages/shell/` |
-| New plugin scaffold or CLI command | `riai-framework/packages/cli/` |
+| Auth or routing logic | `312826_Framework/frontend/packages/shell/` |
+| New plugin scaffold or CLI command | `312826_Framework/frontend/packages/cli/` |
 | Migration of a `web/` page | `construct-ui/packages/legacy/` first, then a clean plugin |
 | Interim migration shim | `construct-ui/packages/legacy/src/shims/` — not in `@riai/contracts` |
 
 **Not sure which layer?** Apply the three-question test:
-1. Could this exist in a non-AI product (a banking app, a logistics dashboard)? → `Framework/frontend/packages/ui/`
-2. Would every AI canvas product need this — RIAI, UMP, and future consumers? → `Framework/frontend/packages/shell/`
+1. Could this exist in a non-AI product (a banking app, a logistics dashboard)? → `312826_Framework/frontend/packages/ui/`
+2. Would every AI canvas product need this — RIAI, UMP, and future consumers? → `312826_Framework/frontend/packages/shell/`
 3. Is this specific to RIAI's data, routes, or business logic? → `construct-ui/packages/`
 
 When in doubt, go one layer higher than you think. It is easier to move something down into a consumer plugin later than to untangle product logic from a shared package that other consumers depend on.
@@ -72,13 +72,12 @@ When in doubt, go one layer higher than you think. It is easier to move somethin
 
 ## PR Sequencing — Consumer Repos
 
-Consumer repo PRs (EM, UMP) use `file:` paths to reference `riai-framework` packages. This means:
+Consumer repos (EM, UMP) depend on versioned `@riai/canvas-*` packages from CodeArtifact. This means:
 
-1. **Canvas framework PR → merged to target branch first**
-2. **Framework packages rebuilt on that branch**
-3. **Consumer repo PR raised, pointing at the merged framework state**
+1. **Framework PR → merged and published to CodeArtifact first**
+2. **Consumer repo PR raised, bumping to the new package version**
 
-A consumer PR raised before its Canvas dependency is merged cannot be meaningfully tested and will need to be rebased. If early visibility is needed, mark it `[DRAFT]` and state the dependency explicitly in the description.
+A consumer PR raised before its framework dependency is published cannot be meaningfully tested and will need to be rebased. If early visibility is needed, mark it `[DRAFT]` and state the dependency explicitly in the description.
 
 ---
 
@@ -102,16 +101,18 @@ Multiple Figma design variants (e.g. "Card — compact", "Card — marketplace",
 
 ### Check the generated CSS before writing any style
 
-Every colour, spacing, radius, gradient, and typography value you see in Figma is already a CSS custom property in `@riai/canvas-ui`. The files live in:
+Every colour, spacing, radius, gradient, and typography value you see in Figma is already a CSS custom property in `@riai/canvas-ui`. The source files live in the Framework repo at:
 
 ```
-riai-framework/packages/ui/src/styles/generated/
+312826_Framework/frontend/packages/ui/src/styles/generated/
 ├── semantic-light.css   ← all colour tokens (text, bg, border, fg)
 ├── gradients.css        ← every gradient — check here before writing linear-gradient(…)
 ├── spacing.css          ← spacing scale --spacing-1 … --spacing-24
 ├── radius.css           ← --radius-xs … --radius-full
 └── typography.css       ← --text-xs … --text-xl, line-heights, font-weights
 ```
+
+Or inspect them in the installed package at `construct-ui/node_modules/@riai/canvas-ui/`.
 
 **The rule: zero new CSS custom properties in a component file.** If you find yourself writing `--card-border-color: #e5e7eb`, stop. That value is `var(--color-border-primary)`.
 
@@ -177,10 +178,10 @@ border-radius: var(--radius-xl);
 
 | Topic | Document |
 |---|---|
-| Framework contribution rules (dependency law, architecture tests, package boundaries) | [riai-framework/docs/contributing.md](riai-framework/docs/contributing.md) |
-| Plugin anatomy and checklist | [riai-framework/docs/building-a-plugin.md](riai-framework/docs/building-a-plugin.md) |
-| Test placement and running tests | [riai-framework/docs/testing.md](riai-framework/docs/testing.md) |
-| Module Federation — remote plugins (Phase 2) | [riai-framework/docs/module-federation.md](riai-framework/docs/module-federation.md) |
+| Framework contribution rules (dependency law, architecture tests, package boundaries) | [312826_Framework/docs/guides/contributing.md](https://github.com/Accenture-NEU/312826_Framework/blob/main/docs/guides/contributing.md) |
+| Plugin anatomy and checklist | [312826_Framework/docs/guides/building-a-plugin.md](https://github.com/Accenture-NEU/312826_Framework/blob/main/docs/guides/building-a-plugin.md) |
+| Test placement and running tests | [312826_Framework/docs/guides/testing.md](https://github.com/Accenture-NEU/312826_Framework/blob/main/docs/guides/testing.md) |
+| Module Federation — remote plugins (Phase 2) | [312826_Framework/docs/guides/module-federation.md](https://github.com/Accenture-NEU/312826_Framework/blob/main/docs/guides/module-federation.md) |
 | Strangler migration process | [construct-ui/docs/MIGRATION.md](construct-ui/docs/MIGRATION.md) |
 | Interim cleanup tracker | [construct-ui/docs/CLEANUP-CHECKLIST.md](construct-ui/docs/CLEANUP-CHECKLIST.md) |
 | Architecture spec | [spec/riai-canvas-architecture.md](spec/riai-canvas-architecture.md) |

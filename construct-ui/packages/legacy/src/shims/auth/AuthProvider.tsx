@@ -6,7 +6,7 @@
 // useAuth / AuthProvider / ProtectedRoute modules to these shims — so the LIVE web
 // code is untouched (teammates' branches unaffected), but when the legacy app runs
 // inside construct-ui its auth IS the framework's auth. This is the first real proof of
-// construct-ui consuming a riai-framework capability. See docs/MIGRATION.md (auth switch).
+// construct-ui consuming a 312826_Framework capability. See docs/MIGRATION.md (auth switch).
 //
 // This shim reproduces web's AuthContextValue shape so legacy components keep working.
 import React, { createContext, useEffect } from 'react';

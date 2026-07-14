@@ -84,7 +84,7 @@ const federationPlugin = federation({
 
 function bundleBuckets() {
   function classify(id) {
-    if (id.includes('/riai-framework/packages/') || id.includes('node_modules/@riai/canvas-')) return 'canvas (framework)';
+    if (id.includes('node_modules/@riai/canvas-')) return 'canvas (framework)';
     if (id.includes('/web/src/') || id.includes('/web/library/')) return 'legacy (web)';
     if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/') || id.includes('react/jsx-runtime') || id.includes('node_modules/scheduler')) return 'react';
     if (id.includes('-plugin/')) return 'plugins';
@@ -166,7 +166,7 @@ export default defineConfig(({ mode }) => {
       // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
       // single instance from construct-ui's node_modules.
       // NOTE: @riai/canvas-ui deps must also be deduped — Docker only installs construct-ui's
-      // deps, so Rollup must resolve canvas-ui's imports from here, not riai-framework/.
+      // deps, so Rollup must resolve canvas-ui's imports from here (node_modules), not the Framework repo.
       dedupe: [
         'react',
         'react-dom',

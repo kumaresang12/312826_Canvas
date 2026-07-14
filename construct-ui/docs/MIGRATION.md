@@ -92,14 +92,14 @@ Every file you touch ends up in exactly one of these. Picking correctly is the w
 
 | Home | What goes here | Examples |
 |---|---|---|
-| **`riai-framework` (`@riai/canvas-*`)** | Product-agnostic. **Any** module (not just RIAI) would want it unchanged. Respects the Dependency Law. | Generic UI primitives, the plugin/route contracts, shell capabilities, the canvas engine, generic hooks (`useDebounce`). |
+| **`312826_Framework` (`@riai/canvas-*`)** | Product-agnostic. **Any** module (not just RIAI) would want it unchanged. Respects the Dependency Law. Lives at https://github.com/Accenture-NEU/312826_Framework | Generic UI primitives, the plugin/route contracts, shell capabilities, the canvas engine, generic hooks (`useDebounce`). |
 | **`construct-ui/src/shared/`** (a RIAI-internal shared lib) | RIAI-specific, but used by **more than one** RIAI plugin. | RIAI API client, RIAI auth glue, cross-cutting stores (notifications, favorites), RIAI brand tokens/icons. |
 | **The plugin itself** (`construct-ui/packages/<feature>/`) | Used by **only that one** page/feature. | A page's bespoke components, its page-specific store/hooks, its mock data. |
 
 ### The decision rule (apply to every dependency)
 
 > **"Would a non-RIAI module want this, unchanged?"**
-> - **Yes** → `riai-framework` (contribute up; gate it against the Dependency Law + CI `dependency-rules.test.ts`).
+> - **Yes** → `312826_Framework` (contribute up; gate it against the Dependency Law + CI `dependency-rules.test.ts`).
 > - **No, but ≥2 RIAI plugins need it** → `construct-ui/src/shared/`.
 > - **No, only this feature uses it** → keep it inside the plugin.
 
@@ -171,8 +171,10 @@ Given a target (e.g. "marketplace"):
 3. **Classify** each dependency with the §3 rule → framework / `construct-ui/src/shared` / plugin-local.
    Write the classification down in the plugin's `README.md` before coding.
 4. **Scaffold** the plugin:
-   `tsx ../riai-framework/packages/cli/src/index.ts new plugin marketplace --outdir packages`
+   `pnpm canvas new plugin marketplace --outdir packages`
    then `pnpm install`. (Auto-discovered by `src/plugins/index.ts`.)
+   The `canvas` CLI is `@riai/canvas-cli` from the Framework repo. If not installed, run:
+   `tsx ../../312826_Framework/frontend/packages/cli/src/index.ts new plugin marketplace --outdir packages`
 5. **Build the page** in the plugin, rebuilt to standard — don't just copy:
    - Page + plugin-local components/hooks/stores live in the plugin.
    - Shared deps imported from `@riai/canvas-ui` / `@riai/canvas-contracts` or `@/shared/*`.
