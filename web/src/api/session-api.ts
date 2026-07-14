@@ -5679,10 +5679,6 @@ export function useCreateSession() {
 
 export interface SaveJourneyTemplateRequest {
   draft_id: string;
-  /** Current canvas flow_json passed directly so the template reflects exactly
-   *  what the user sees, bypassing any IH/backfill reconciliation that may have
-   *  dropped newly-added sub-activities from the stored draft. */
-  flow_json?: Record<string, unknown>;
   template_name: string;
   template_description: string;
   tags: string[];
@@ -5852,7 +5848,13 @@ export async function checkTemplateDuplicate(
     },
   );
   if (!response.ok) {
-    return { available: false, reason: `HTTP ${response.status}` };
+    const responseBody = await response.json().catch(() => null);
+    const detail = responseBody?.detail;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Unable to check for duplicate templates (HTTP ${response.status}).`;
+    throw new Error(message);
   }
   return response.json() as Promise<TemplateDuplicateCheckResult>;
 }
