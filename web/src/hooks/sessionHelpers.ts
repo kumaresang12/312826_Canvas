@@ -541,6 +541,36 @@ export function getLatestHistoryAgentValue(
   return undefined;
 }
 
+export function getLatestHistoryModelValue(
+  rawMessages: ChatSessionHistoryMessage[],
+): string | undefined {
+  for (let i = rawMessages.length - 1; i >= 0; i--) {
+    const message = rawMessages[i];
+
+    const msgType = (message.type ?? "").toLowerCase().replace(/_/g, "-");
+    const isNonChatMessage =
+      msgType === "system-generated" ||
+      msgType === "visualization" ||
+      msgType === "conversation-title" ||
+      msgType === "journey-json" ||
+      msgType === "journey-run-content";
+    if (isNonChatMessage) continue;
+
+    const modelUsed = message.model_used?.trim();
+    if (modelUsed) return modelUsed;
+
+    const systemEvent = message.system_event;
+    if (systemEvent && typeof systemEvent === "object") {
+      const payloadModel = (systemEvent as { model?: unknown }).model;
+      if (typeof payloadModel === "string" && payloadModel.trim()) {
+        return payloadModel.trim();
+      }
+    }
+  }
+
+  return undefined;
+}
+
 /**
  * Scan raw history messages for `system_generated` rows that carry a `chain_of_thought`
  * array and attach those entries as `reasoningThread` on the first assistant ChatMessage

@@ -24,6 +24,7 @@ from app.models.agent import AgentBuildRequest
 from app.services.chat_service import get_ih_models
 from app.services.lambda_agent_service import (
     deploy_http_agent_to_lambda,
+    deploy_http_agent_to_ecs,
     delete_lambda_function,
     _is_aws_credential_error,
     _reset_aws_clients,
@@ -467,6 +468,20 @@ from agent import run_agent
 app = FastAPI(title="__AGENT_NAME__", description="Canvas agent: __DESCRIPTION__", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+# Strip the ALB path prefix (e.g. /user/app) injected by ECS listener rules.
+# ROOT_PATH is set by the deployer; empty in Lambda so this middleware is a no-op there.
+_ROOT_PATH = os.environ.get("ROOT_PATH", "").rstrip("/")
+
+@app.middleware("http")
+async def _strip_prefix_middleware(request, call_next):
+    if _ROOT_PATH:
+        path = request.scope.get("path", "")
+        if path == _ROOT_PATH or path.startswith(_ROOT_PATH + "/"):
+            stripped = path[len(_ROOT_PATH):] or "/"
+            request.scope["path"] = stripped
+            request.scope["raw_path"] = stripped.encode("utf-8")
+    return await call_next(request)
+
 _bearer = HTTPBearer(auto_error=False)
 handler = Mangum(app, lifespan="off")
 
@@ -600,6 +615,15 @@ FROM public.ecr.aws/lambda/python:3.12
 COPY --from=builder /packages ${LAMBDA_TASK_ROOT}/
 COPY . ${LAMBDA_TASK_ROOT}/
 CMD ["server.handler"]
+'''
+
+_ECS_DOCKERFILE_TEMPLATE = '''\
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]
 '''
 
 _REQUIREMENTS_TEMPLATE = '''\
@@ -908,6 +932,20 @@ routes.extend(create_jsonrpc_routes(request_handler, "/", enable_v0_3_compat=Tru
 
 _PUBLIC_PATHS = {"/ping", "/.well-known/agent-card.json"}
 
+# Strip the ALB path prefix (e.g. /user/app) injected by ECS listener rules.
+# ROOT_PATH is set by the deployer; empty in Lambda so this middleware is a no-op there.
+_ROOT_PATH = os.environ.get("ROOT_PATH", "").rstrip("/")
+
+
+async def strip_prefix_middleware(request: Request, call_next):
+    if _ROOT_PATH:
+        path = request.scope.get("path", "")
+        if path == _ROOT_PATH or path.startswith(_ROOT_PATH + "/"):
+            stripped = path[len(_ROOT_PATH):] or "/"
+            request.scope["path"] = stripped
+            request.scope["raw_path"] = stripped.encode("utf-8")
+    return await call_next(request)
+
 
 async def validate_token_middleware(request: Request, call_next):
     if request.url.path in _PUBLIC_PATHS:
@@ -927,6 +965,8 @@ async def validate_token_middleware(request: Request, call_next):
 
 app = Starlette(routes=routes)
 app.add_middleware(BaseHTTPMiddleware, dispatch=validate_token_middleware)
+# strip_prefix added last so it executes first (Starlette middleware is LIFO)
+app.add_middleware(BaseHTTPMiddleware, dispatch=strip_prefix_middleware)
 
 
 handler = Mangum(app, lifespan="off")
@@ -1097,8 +1137,13 @@ agent_graph = build_graph()'''
         agent_slug=agent_slug,
         http_description=True,
     )
+    _http_dockerfile = (
+        _ECS_DOCKERFILE_TEMPLATE
+        if settings.agent_deployment_target == "ecs"
+        else _DOCKERFILE_TEMPLATE
+    )
     (build_dir / "server.py").write_text(server_py, encoding="utf-8")
-    (build_dir / "Dockerfile").write_text(_DOCKERFILE_TEMPLATE, encoding="utf-8")
+    (build_dir / "Dockerfile").write_text(_http_dockerfile, encoding="utf-8")
     (build_dir / "requirements.txt").write_text(_REQUIREMENTS_TEMPLATE, encoding="utf-8")
 
     manifest_files = ["instructions.md", "agent.py", "server.py", "requirements.txt", "Dockerfile", ".env.example"]
@@ -1280,18 +1325,27 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         except Exception as exc:
             logger.warning("Agent %s: could not resolve tenant_id (%s)", agent_id, exc)
 
-        logger.info("Deploying agent %s to Lambda", agent_id)
-        function_url, source_meta = await deploy_http_agent_to_lambda(
-            agent_id, build_dir, payload.name, tenant_id,
-            em_config=payload.em_config.model_dump() if payload.em_config else None,
-            protocol="http",
-        )
+        if settings.agent_deployment_target == "ecs":
+            logger.info("Deploying agent %s to ECS via GitHub Actions", agent_id)
+            function_url, source_meta = await deploy_http_agent_to_ecs(
+                agent_id, build_dir, payload.name, tenant_id,
+                em_config=payload.em_config.model_dump() if payload.em_config else None,
+                protocol="http",
+            )
+            function_url = function_url.rstrip("/") + "/"
+        else:
+            logger.info("Deploying agent %s to Lambda", agent_id)
+            function_url, source_meta = await deploy_http_agent_to_lambda(
+                agent_id, build_dir, payload.name, tenant_id,
+                em_config=payload.em_config.model_dump() if payload.em_config else None,
+                protocol="http",
+            )
 
         runtime_config = {
             "type": "http",
             "protocol": "http",
             "build_dir": str(build_dir),
-            "deployment": "lambda",
+            "deployment": settings.agent_deployment_target,
             "http_config": {
                 "url": f"{function_url}execute",
                 "http_method": "POST",
@@ -1436,8 +1490,13 @@ agent_graph = build_graph()'''
         (build_dir / "em_tool.py").write_text(_EM_TOOL_TEMPLATE, encoding="utf-8")
     if has_web_search:
         (build_dir / "web_search_tool.py").write_text(_WEB_SEARCH_TOOL_TEMPLATE, encoding="utf-8")
+    _a2a_dockerfile = (
+        _ECS_DOCKERFILE_TEMPLATE
+        if settings.agent_deployment_target == "ecs"
+        else _A2A_DOCKERFILE_TEMPLATE
+    )
     (build_dir / "server.py").write_text(server_py, encoding="utf-8")
-    (build_dir / "Dockerfile").write_text(_A2A_DOCKERFILE_TEMPLATE, encoding="utf-8")
+    (build_dir / "Dockerfile").write_text(_a2a_dockerfile, encoding="utf-8")
     (build_dir / "requirements.txt").write_text(_A2A_REQUIREMENTS_TEMPLATE, encoding="utf-8")
 
     manifest_files = [
@@ -1537,32 +1596,40 @@ async def run_a2a_build_pipeline(
         except Exception as exc:
             logger.warning("Agent %s: could not resolve tenant_id (%s)", agent_id, exc)
 
-        logger.info("Deploying A2A agent %s to Lambda", agent_id)
-        function_url, source_meta = await deploy_http_agent_to_lambda(
-            agent_id, build_dir, payload.name, tenant_id,
-            em_config=payload.em_config.model_dump() if payload.em_config else None,
-            protocol="a2a",
-        )
+        if settings.agent_deployment_target == "ecs":
+            logger.info("Deploying A2A agent %s to ECS via GitHub Actions", agent_id)
+            function_url, source_meta = await deploy_http_agent_to_ecs(
+                agent_id, build_dir, payload.name, tenant_id,
+                em_config=payload.em_config.model_dump() if payload.em_config else None,
+                protocol="a2a",
+            )
+        else:
+            logger.info("Deploying A2A agent %s to Lambda", agent_id)
+            function_url, source_meta = await deploy_http_agent_to_lambda(
+                agent_id, build_dir, payload.name, tenant_id,
+                em_config=payload.em_config.model_dump() if payload.em_config else None,
+                protocol="a2a",
+            )
 
-        # Set AGENT_BASE_URL now that the function URL is known — populates the AgentCard.
-        try:
-            from app.services.lambda_agent_service import _get_lambda_client, _wait_for_lambda_last_update
-            function_name = f"canvas-a2a-agent-{agent_id[:8]}"
-            lc = _get_lambda_client()
-            existing_env = (lc.get_function_configuration(FunctionName=function_name)
-                            .get("Environment", {}).get("Variables", {}))
-            existing_env["AGENT_BASE_URL"] = function_url
-            _wait_for_lambda_last_update(function_name)
-            lc.update_function_configuration(FunctionName=function_name, Environment={"Variables": existing_env})
-            logger.info("A2A agent %s: AGENT_BASE_URL set to %s", agent_id, function_url)
-        except Exception as env_exc:
-            logger.warning("A2A agent %s: could not set AGENT_BASE_URL: %s", agent_id, env_exc)
+            # Set AGENT_BASE_URL now that the function URL is known — populates the AgentCard.
+            try:
+                from app.services.lambda_agent_service import _get_lambda_client, _wait_for_lambda_last_update
+                function_name = f"canvas-a2a-agent-{agent_id[:8]}"
+                lc = _get_lambda_client()
+                existing_env = (lc.get_function_configuration(FunctionName=function_name)
+                                .get("Environment", {}).get("Variables", {}))
+                existing_env["AGENT_BASE_URL"] = function_url
+                _wait_for_lambda_last_update(function_name)
+                lc.update_function_configuration(FunctionName=function_name, Environment={"Variables": existing_env})
+                logger.info("A2A agent %s: AGENT_BASE_URL set to %s", agent_id, function_url)
+            except Exception as env_exc:
+                logger.warning("A2A agent %s: could not set AGENT_BASE_URL: %s", agent_id, env_exc)
 
         runtime_config = {
             "type": "a2a",
             "protocol": "a2a",
             "build_dir": str(build_dir),
-            "deployment": "lambda",
+            "deployment": settings.agent_deployment_target,
             "a2a_config": {
                 "url": function_url,
                 "agent_name": payload.name,
@@ -1993,8 +2060,11 @@ def invoke_http_agent_streaming(
         result_queue.put(None)
 
 
-def delete_http_server(agent_id: str, protocol: str = "http") -> None:
-    """Delete the Lambda function deployment."""
+def delete_http_server(agent_id: str, protocol: str = "http", deployment: str = "lambda") -> None:
+    """Delete the agent deployment."""
+    if deployment == "ecs":
+        logger.info("Delete [%s]: ECS agent — no Lambda function to remove", agent_id)
+        return
     try:
         delete_lambda_function(agent_id, protocol=protocol)
         logger.info("Delete [%s]: deleted Lambda function", agent_id)

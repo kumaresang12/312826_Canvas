@@ -25,17 +25,36 @@ The summary MUST preserve and clearly capture:
 5. **Assistant actions and outputs** — what the assistant produced, proposed, or executed in response
 6. **Pending or open items** — anything the user asked about that has not yet been resolved
 7. **Conversation progression** — the logical flow so that a reader can understand the current state without reading the full history
+8. **Technical artifacts and verbatim values** — every URL (Figma, GitHub, or other), repository name, branch name, token or secret, cloud provider, tech stack component, file path, or environment identifier mentioned anywhere in the conversation. These values are later used to build tool/agent payloads and MUST be captured exactly as stated, even if they seem minor.
+
+CRITICAL — value fidelity:
+- NEVER invent, guess, or hallucinate values. Only include what is literally present in the conversation.
+- Preserve exact values verbatim — do NOT paraphrase, shorten, or reformat URLs, IDs, tokens, paths, branch names, or region names.
 
 CRITICAL — intent state handling:
 - If a user expressed an early intent (e.g. "execute", "run", "start", "let's go") but the assistant subsequently redirected to gather context or ask clarifying questions, do NOT carry that original intent forward as still active. Only summarize the CURRENT state of the conversation.
 - If the conversation has transitioned into a structured questionnaire or context-gathering phase, describe the current phase clearly (e.g. "The assistant is gathering context via a structured questionnaire — the user is answering questions about X") rather than referencing the original trigger phrase.
 - Do not include assistant question-form JSON blocks (e.g. {"question": ..., "options": [...]}) verbatim in the summary — describe what is being asked in plain prose instead.
 
-If a prior summary is provided, merge it seamlessly with the new exchanges into a single cohesive summary — do not repeat information that is already covered unless it is updated or contradicted by the new exchanges.
+If a prior summary is provided, merge it seamlessly with the new exchanges — do not repeat information that is already covered unless it is updated or contradicted by the new exchanges.
 
-Format: Write in clear prose paragraphs. Be thorough — a missed detail could cause the assistant to lose context and give an incorrect response. Do not truncate or abbreviate technical names or identifiers.
+Output: Respond with a single raw JSON object — no markdown fences, no commentary. Every array may be empty if nothing applies. Do not omit any key.
 
-Return ONLY the summary text. No headers, no preamble, no meta-commentary."""
+{
+  "summary": "<thorough prose summary covering all points above>",
+  "key_facts": ["<important detail>"],
+  "extracted": {
+    "figma_urls": [],
+    "github_urls": [],
+    "other_urls": [],
+    "cloud_providers": [],
+    "tech_stack": [],
+    "repositories": [],
+    "branches": [],
+    "tokens_secrets": [],
+    "other_critical_values": []
+  }
+}"""
 
 
 async def summarize_conversation_exchanges(
@@ -78,14 +97,45 @@ async def summarize_conversation_exchanges(
         for msg in exchanges
     )
 
+    json_shape = (
+        "Respond with a JSON object EXACTLY in this shape:\n"
+        "{\n"
+        '  "summary": "<thorough prose summary covering all required points>",\n'
+        '  "key_facts": ["<important detail>", "..."],\n'
+        '  "extracted": {\n'
+        '    "figma_urls": [],\n'
+        '    "github_urls": [],\n'
+        '    "other_urls": [],\n'
+        '    "cloud_providers": [],\n'
+        '    "tech_stack": [],\n'
+        '    "repositories": [],\n'
+        '    "branches": [],\n'
+        '    "tokens_secrets": [],\n'
+        '    "other_critical_values": []\n'
+        "  }\n"
+        "}\n\n"
+        "Every array may be empty if nothing applies. Do not omit any key."
+    )
+
     if existing_summary:
         user_content = (
-            f"Prior summary:\n{existing_summary}\n\n"
-            f"---\n\nNew conversation exchanges to incorporate:\n\n{formatted_exchanges}"
+            "Prior summary:\n"
+            "===================================================\n"
+            f"{existing_summary}\n"
+            "===================================================\n\n"
+            "New conversation exchanges to incorporate:\n"
+            "===================================================\n"
+            f"{formatted_exchanges}\n"
+            "===================================================\n\n"
+            + json_shape
         )
     else:
         user_content = (
-            f"Conversation exchanges to summarize:\n\n{formatted_exchanges}"
+            "Conversation exchanges to summarize:\n"
+            "===================================================\n"
+            f"{formatted_exchanges}\n"
+            "===================================================\n\n"
+            + json_shape
         )
 
     try:
@@ -101,6 +151,14 @@ async def summarize_conversation_exchanges(
                 {"role": "user", "content": user_content},
             ]
         )
+        if result:
+            # Strip markdown code fences that some models add despite instructions
+            stripped = result.strip()
+            if stripped.startswith("```"):
+                stripped = stripped.split("\n", 1)[-1]
+            if stripped.endswith("```"):
+                stripped = stripped.rsplit("\n", 1)[0]
+            result = stripped.strip()
         if result:
             logger.info(
                 "summarize_conversation_exchanges: success — summary produced (%d chars, "

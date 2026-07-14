@@ -898,6 +898,7 @@ async def stream_chat_handler(
             raw_message=message_to_log,
             role="User",
             message_type="chat_message",
+            model_used=payload.model if payload is not None else None,
             ask_mode=ask_mode,
             restored_from_version_id=_chat_version_id,
         )

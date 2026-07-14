@@ -13,6 +13,7 @@ import {
   buildHitlSubmissionMap,
   extractFlowNameFromHistory,
   getLatestHistoryAgentValue,
+  getLatestHistoryModelValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   mergeHistoryCanvasData,
@@ -241,6 +242,7 @@ export async function runResumeSession(
 
     const rawMsgs = historyResponse.messages ?? [];
     const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
+    const historyModelValue = getLatestHistoryModelValue(rawMsgs);
     const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
     const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
     if (flowNameFromHistory) {
@@ -294,11 +296,13 @@ export async function runResumeSession(
       journeyStatus: sessionResponse?.journey_status,
       messages,
       canvasState: currentSession?.canvasState || null,
-      metadata: historyAgentValue
-        ? {
-            ...(historyAgentValue ? { historyAgentValue } : {}),
-          }
-        : undefined,
+      metadata:
+        historyAgentValue || historyModelValue
+          ? {
+              ...(historyAgentValue ? { historyAgentValue } : {}),
+              ...(historyModelValue ? { historyModelValue } : {}),
+            }
+          : undefined,
     };
 
     setSession(resumedSession);
