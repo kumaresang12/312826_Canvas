@@ -14,7 +14,7 @@ import {
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
-import { useAuth } from "../auth/hooks/useAuth";
+
 import {
   isJourneyEventPayload,
   normalizeToJourneyEventPayload,
@@ -24,8 +24,7 @@ import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from '../router/paths';
-import { getConfig } from '../config/runtime';
-import { useCanvasSessionStore, clearCanvasTabPersistence } from "../stores/canvasSessionStore";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -59,7 +58,7 @@ import { NotificationCenter } from "./NotificationCenter";
 import RightPanel from "./RightPanel";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
-import UserMenu from "./UserMenu";
+
 
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
@@ -304,7 +303,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -330,8 +328,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const justCreatedChatIdRef = useRef<string | null>(null);
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [userMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const inviteResponseToast = useNotificationStore((s) => s.inviteResponseToast);
   const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
@@ -1406,31 +1402,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsAgentCreationTabActive(isAgentCreation);
   };
 
-  const handleCloseUserMenu = () => {
-    setIsUserMenuOpen(false);
-  };
-
-  const handleLogout = () => {
-    setIsUserMenuOpen(false);
-    clearCanvasTabPersistence();
-    logout();
-  };
-
-  const handleSettings = () => {
-    setIsUserMenuOpen(false);
-    console.info("Navigate to settings");
-  };
-
-  const handleAboutReinvention = () => {
-    setIsUserMenuOpen(false);
-    const micrositeUrl = getConfig('VITE_MICROSITE_URL').trim();
-    if (!micrositeUrl) {
-      console.warn('Missing VITE_MICROSITE_URL configuration for About Reinvention');
-      return;
-    }
-    window.open(micrositeUrl, '_blank', 'noopener,noreferrer');
-  };
-
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -1612,15 +1583,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />
         )}
       </CustomMessageProvider>
-      {isUserMenuOpen && (
-        <UserMenu
-          position={userMenuPosition}
-          onClose={handleCloseUserMenu}
-          onLogout={handleLogout}
-          onSettings={handleSettings}
-          onAboutReinvention={handleAboutReinvention}
-        />
-      )}
     </>
   );
 };
