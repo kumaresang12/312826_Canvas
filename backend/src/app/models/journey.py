@@ -105,24 +105,6 @@ class JourneyVersionResponse(BaseModel):
     label: str | None = None
     anchor_sequence: int | None = None
 
-class JourneyRestoreVersionResponse(BaseModel):
-    version_id: UUID
-    journey_version_id: UUID
-    version_number: int
-    flow_json: dict[str, Any]
-    execution_payload: dict[str, Any]
-    anchor_sequence: int
-    label: str | None = None
-
-class JourneyHistoryGap(BaseModel):
-    anchor_sequence: int
-    hidden_count: int
-
-class JourneyHistoryResponse(BaseModel):
-    messages: list[dict[str, Any]]
-    mode: str  # "oc" | "version"
-    gap: JourneyHistoryGap | None = None
-
 class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str
     cxo_level: list[str] = Field(default_factory=list)

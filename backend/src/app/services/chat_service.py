@@ -32,7 +32,6 @@ from app.helpers.conversation_helpers import (
     build_ih_payload_context_with_summary,
     create_tenant,
     format_conversation_context,
-    get_active_version_for_journey,
     get_conversation_history,
     get_conversation_history_with_raw_content,
     log_conversation_message,
@@ -1877,20 +1876,6 @@ async def stream_and_log_chat_completion(
     _stream_start_time = time.monotonic()
     _title_task: asyncio.Task | None = None  # concurrent title generation task
 
-    # Resolve the active version context for this journey early so it can be
-    # used both for IH payload scoping and for message tagging later.
-    _stream_journey_id: UUID | None = None
-    _restored_from_version_id: UUID | None = None
-    try:
-        _ctx_journey_id_early = (draft_update_context or {}).get("journey_id")
-        if _ctx_journey_id_early:
-            _stream_journey_id = UUID(str(_ctx_journey_id_early))
-            _active_ver_early = get_active_version_for_journey(_stream_journey_id)
-            if _active_ver_early is not None:
-                _restored_from_version_id = _active_ver_early.version_id
-    except Exception:
-        logger.debug("Failed to resolve active version context early in stream", exc_info=True)
-
     # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
     messages = []
@@ -2149,8 +2134,6 @@ async def stream_and_log_chat_completion(
             return
 
     # context with callbacks and dynamic values for handlers
-    # (_stream_journey_id and _restored_from_version_id already resolved above
-    #  before the IH payload builder call so version context is consistent.)
 
     _stream_context: dict = {
         "chat_id": chat_id,
@@ -2176,7 +2159,6 @@ async def stream_and_log_chat_completion(
         "itsm_mode": itsm_mode,
         "incident_id": (external_ref or {}).get("incident_id", "") if itsm_mode else "",
         "execution_source": "chatpanel",
-        "restored_from_version_id": _restored_from_version_id,
     }
 
     try:
@@ -2440,7 +2422,6 @@ async def stream_and_log_chat_completion(
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                                                 external_ref=_stream_context.get("external_ref"),
-                                                restored_from_version_id=_restored_from_version_id,
                                             )
 
                                             if journey_id:
@@ -2678,7 +2659,6 @@ async def stream_and_log_chat_completion(
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                         external_ref=_stream_context.get("external_ref"),
-                        restored_from_version_id=_restored_from_version_id,
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -3037,7 +3017,6 @@ async def handleIHResponse(
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
     external_ref: dict | None = None,
-    restored_from_version_id: UUID | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -3169,7 +3148,6 @@ async def handleIHResponse(
                     mcp_ui=mcp_ui_to_store,
                     time_taken_ms=time_taken_ms,
                     ask_mode=ask_mode,
-                    restored_from_version_id=restored_from_version_id,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
@@ -3196,7 +3174,6 @@ async def handleIHResponse(
                             raw_message=f"<!-- workflow_id: `{_wf_id}` -->",
                             role="system",
                             message_type="workflow_id",
-                            restored_from_version_id=restored_from_version_id,
                         )
                         logger.debug("Saved workflow_id row: %s", _wf_id)
                 except Exception:
@@ -3227,7 +3204,6 @@ async def handleIHResponse(
                             raw_message=_ep_raw,
                             role="system",
                             message_type="execution_payload",
-                            restored_from_version_id=restored_from_version_id,
                         )
                         logger.debug("Saved execution_payload row for chat %s", chat_id)
                 except Exception:
@@ -3285,7 +3261,6 @@ async def handleIHResponse(
                     token_count=token_count,
                     minio_bucket_name=minio_bucket_name,
                     document_path=document_path,
-                    restored_from_version_id=restored_from_version_id,
                 )
 
                 # attach workflow event to journey message if available
@@ -3404,7 +3379,6 @@ async def handleIHResponse(
                             token_count=token_count,
                             minio_bucket_name=minio_bucket_name,
                             document_path=document_path,
-                            restored_from_version_id=restored_from_version_id,
                         )
                     except Exception:
                         logger.exception(

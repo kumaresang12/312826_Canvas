@@ -40,7 +40,6 @@ from app.services.chat_service import (
     _format_message_with_project_context,
 )
 from app.helpers.conversation_helpers import (
-    get_active_version_for_journey,
     get_conversation_history_with_raw_content,
 )
 from app.services.project_service_new import get_project_context_for_ih
@@ -874,19 +873,14 @@ async def stream_chat_handler(
                 else f"Here is the document for reference. {doc_context_block}"
             )
 
-        # Resolve active version context so user message and assistant messages
-        # are tagged with restored_from_version_id (enables version-scoped history).
-        _chat_version_id: UUID | None = None
+        # Resolve journey context for draft update
         _chat_journey_id: UUID | None = None
         try:
             _jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
             if _jid is not None:
                 _chat_journey_id = _jid
-                _active_ver = get_active_version_for_journey(_jid)
-                if _active_ver is not None:
-                    _chat_version_id = _active_ver.version_id
         except Exception:
-            logger.debug("Failed to resolve version context for chat %s", chat_id, exc_info=True)
+            logger.debug("Failed to resolve journey context for chat %s", chat_id, exc_info=True)
 
         # Log user message to conversation history
         user_message_id = log_conversation_message(
@@ -900,7 +894,6 @@ async def stream_chat_handler(
             message_type="chat_message",
             model_used=payload.model if payload is not None else None,
             ask_mode=ask_mode,
-            restored_from_version_id=_chat_version_id,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -1019,7 +1012,6 @@ async def get_chat_history_handler(
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
                 ask_mode=msg.get("mode") == "ask",
-                restored_from_version_id=msg.get("restored_from_version_id"),
             )
             for msg in messages_data
         ]

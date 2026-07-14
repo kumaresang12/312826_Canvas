@@ -774,33 +774,6 @@ class JourneyStepExecution(SQLModel, table=True):
     )
 
 
-class JourneyActiveVersion(SQLModel, table=True):
-    @declared_attr.directive
-    def __tablename__(cls) -> str:
-        return "journey_active_version"
-
-    journey_id: uuid.UUID = Field(
-        sa_column=Column(
-            ForeignKey("journey.journey_id", ondelete="CASCADE"),
-            primary_key=True,
-            nullable=False,
-        )
-    )
-    version_id: uuid.UUID = Field(
-        sa_column=Column(
-            ForeignKey("journey_version.journey_version_id"),
-            nullable=False,
-        )
-    )
-    anchor_sequence: int = Field(
-        sa_column=Column(Integer, nullable=False)
-    )
-    updated_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
-        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
-    )
-
-
 # --------------------
 # Chat & Conversation
 # --------------------
@@ -938,17 +911,6 @@ class ConversationHistory(SQLModel, table=True):
     deleted_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True))
-    )
-    sequence_number: Optional[int] = Field(
-        default=None,
-        sa_column=Column(Integer, nullable=True),
-    )
-    restored_from_version_id: Optional[uuid.UUID] = Field(
-        default=None,
-        sa_column=Column(
-            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
-            nullable=True,
-        ),
     )
 
     chat: Optional["ChatSession"] = Relationship(back_populates="messages")

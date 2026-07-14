@@ -21,8 +21,6 @@ from app.models.journey import (
     JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
-    JourneyRestoreVersionResponse,
-    JourneyHistoryResponse,
     JourneyTemplateDraftRequest,
     JourneyStepExecutionRequest,
     JourneyReconnectStreamRequest,
@@ -58,15 +56,12 @@ from app.services.journey_service import (
     create_journey_version_for_user,
     list_journey_versions_for_user,
     get_journey_version_for_user,
-    restore_journey_version_for_user,
-    exit_version_restore_for_user,
-    get_journey_history_for_user,
     backfill_pending_step_outputs_for_draft_response,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.services.artifact_service import ArtifactService
-from app.helpers.conversation_helpers import get_latest_summary_message, generate_and_store_version_seed_summary
+from app.helpers.conversation_helpers import get_latest_summary_message
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import process_ih_sse_lines
 from app.helpers import event_helper
@@ -980,21 +975,6 @@ async def api_create_journey_version(
             label=label,
         )
 
-        # Fire seed summary generation as a background task — non-blocking
-        version_id_for_task = version.get("journey_version_id") if isinstance(version, dict) else None
-        chat_id_for_task = version.get("chat_id") if isinstance(version, dict) else None
-        anchor_seq_for_task = version.get("anchor_sequence") if isinstance(version, dict) else None
-        if version_id_for_task and chat_id_for_task and anchor_seq_for_task is not None:
-            asyncio.create_task(
-                generate_and_store_version_seed_summary(
-                    version_id=str(version_id_for_task),
-                    chat_id=chat_id_for_task,
-                    anchor_sequence=anchor_seq_for_task,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                )
-            )
-
         version_id = version.get("version_id") if isinstance(version, dict) else None
         if version_id is not None:
             emit_audit_event(
@@ -1133,117 +1113,6 @@ async def api_get_journey_version(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get journey version",
         ) from e
-
-
-@router.post("/{journey_id}/versions/{version_id}/restore", response_model=JourneyRestoreVersionResponse)
-async def api_restore_journey_version(
-    journey_id: UUID,
-    version_id: UUID,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Set a version as the active context for the journey.
-
-    Returns the version snapshot so the frontend can immediately restore the
-    canvas state without a second round-trip.
-    """
-    try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        result = restore_journey_version_for_user(
-            journey_id=str(journey_id),
-            version_id=str(version_id),
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-        return result
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
-
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-
-    except DatabaseError as e:
-        logger.error("Database error restoring journey version: %s", e.details, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
-
-    except Exception as e:
-        logger.error("Unexpected error restoring journey version: %s", e, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to restore journey version") from e
-
-
-@router.delete("/{journey_id}/versions/active", status_code=status.HTTP_204_NO_CONTENT)
-async def api_exit_version_restore(
-    journey_id: UUID,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Clear the active version context — return the journey to OC mode."""
-    try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        exit_version_restore_for_user(
-            journey_id=str(journey_id),
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
-
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-
-    except DatabaseError as e:
-        logger.error("Database error clearing active version: %s", e.details, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
-
-    except Exception as e:
-        logger.error("Unexpected error clearing active version: %s", e, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to exit version restore") from e
-
-
-@router.get("/{journey_id}/history", response_model=JourneyHistoryResponse)
-async def api_get_journey_history(
-    journey_id: UUID,
-    version_id: UUID | None = Query(default=None),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Return conversation history for a journey, scoped to a version context.
-
-    - No ``version_id`` and no active version → OC mode (messages with no
-      version tag).
-    - ``version_id`` provided, or a ``journey_active_version`` row exists →
-      version mode (original window up to anchor + messages tagged to this
-      version).
-    """
-    try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        result = get_journey_history_for_user(
-            journey_id=str(journey_id),
-            tenant_id=tenant_id,
-            user_id=user_id,
-            version_id=str(version_id) if version_id else None,
-        )
-        return result
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
-
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-
-    except DatabaseError as e:
-        logger.error("Database error fetching journey history: %s", e.details, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
-
-    except Exception as e:
-        logger.error("Unexpected error fetching journey history: %s", e, exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to get journey history") from e
 
 
 @router.post("/save/template")
