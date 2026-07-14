@@ -50,10 +50,6 @@ const JourneyPage: React.FC = () => {
       return false;
     }
   });
-  const [playgroundBootstrap] = useState(() => ({
-    chatId: getBootstrapChatIdFromPersistence(),
-    dashboardOnly: isDashboardOnlyReload(),
-  }));
   const isDashboardIntent =
     (
       location.state as {
@@ -112,8 +108,6 @@ const JourneyPage: React.FC = () => {
    * when currentChatID transitions through null after tab close.
    */
   const justClosedChatIdRef = useRef<string | null>(null);
-  /** Tab-bar selection in flight — blocks stale location.state.sessionId from reverting the session. */
-  const pendingTabBarSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     currentChatIDRef.current = currentChatID;

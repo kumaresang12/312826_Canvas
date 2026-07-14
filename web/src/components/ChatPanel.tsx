@@ -806,9 +806,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // Prevent cross-tab bleed: only persist selected agent after this tab has
   // resolved its own initial value from history/store.
   const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
-  // Prevent cross-tab bleed: only persist selected agent after this tab has
-  // resolved its own initial value from history/store.
-  const selectedAgentHydratedChatIdRef = useRef<string | null>(null);
   const [selectedModel, setSelectedModel] = useState(
     initialModel?.trim() || DEFAULT_TAB_MODEL,
   );
