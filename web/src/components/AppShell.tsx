@@ -339,7 +339,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -2303,6 +2303,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   activeTemplateContext?.templateStatus !== "Published" && (
                     <TemplateStatusBar
                       context={activeTemplateContext}
+                      currentUserId={user?.id ?? null}
                       onDiscard={
                         activeTemplateContext.templateStatus ===
                         "Pending Approval"

@@ -37,6 +37,7 @@ export interface TemplateContext {
   criticality?: string[];
   geography?: string[];
   autonomy_gate?: string[];
+  sourceType?: string;
   sourceChatId?: string;
   chatSessionType?: string | null;
   sourceType?: string | null;
@@ -44,6 +45,7 @@ export interface TemplateContext {
 
 interface TemplateStatusBarProps {
   context: TemplateContext;
+  currentUserId?: string | null;
   onDiscard?: () => void;
   onWithdrawRemoval?: () => void;
   onViewDetails?: () => void;
@@ -80,6 +82,7 @@ const formatDate = (iso?: string): string => {
 
 const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   context,
+  currentUserId,
   onDiscard,
   onWithdrawRemoval,
   onViewDetails,
@@ -107,14 +110,27 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   const sourceTypeLabel = sourceType?.trim() ?? "";
   const shouldShowCommentsButton =
     templateStatus === "Rejected" || templateStatus === "Pending Removal";
+  const isCurrentUserCreator = Boolean(
+    currentUserId && creatorId && currentUserId === creatorId,
+  );
 
   const canShowReviewActions =
     templateStatus === "Pending Approval" &&
-    Boolean(creatorId && approverId && creatorId !== approverId);
+    Boolean(
+      creatorId &&
+        approverId &&
+        creatorId !== approverId &&
+        !isCurrentUserCreator,
+    );
 
   const canShowRemovalReviewActions =
     templateStatus === "Pending Removal" &&
-    Boolean(creatorId && approverId && creatorId !== approverId);
+    Boolean(
+      creatorId &&
+        approverId &&
+        creatorId !== approverId &&
+        !isCurrentUserCreator,
+    );
 
   const withdrawAction =
     templateStatus === "Pending Approval"
