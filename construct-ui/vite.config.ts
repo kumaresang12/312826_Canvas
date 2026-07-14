@@ -1,15 +1,16 @@
-import { createLogger, defineConfig, loadEnv } from "vite";
-import react from "@vitejs/plugin-react";
-import federation from "@originjs/vite-plugin-federation";
-import tailwindcss from "@tailwindcss/vite";
-import { resolve, dirname, join, isAbsolute } from "path";
-import { fileURLToPath } from "url";
+import { createLogger, defineConfig, loadEnv } from 'vite';
+import react from '@vitejs/plugin-react';
+import federation from '@originjs/vite-plugin-federation';
+import tailwindcss from '@tailwindcss/vite';
+import { resolve, dirname, join, isAbsolute } from 'path';
+import { fileURLToPath } from 'url';
 
-const __dirname = fileURLToPath(new URL(".", import.meta.url));
+// construct-ui consumes @riai/canvas-* as published packages from CodeArtifact (see .npmrc).
+// The legacy `web` app is still resolved from ../web SOURCE during the strangler migration.
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
-// Repo root (312826_Canvas) — the legacy app (../web) is resolved from source.
-// @riai/canvas-* packages are installed from CodeArtifact (see .npmrc).
-const repoRoot = resolve(__dirname, "..");
+// Repo root (312826_Canvas) — the live legacy app (../web) is resolved from source here.
+const repoRoot = resolve(__dirname, '..');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // legacy-auth-shim — the first real framework adoption + web shrink.
@@ -23,68 +24,24 @@ const repoRoot = resolve(__dirname, "..");
 // working after the now-dead web auth files are deleted. web/src is otherwise untouched.
 // ─────────────────────────────────────────────────────────────────────────────
 function legacyAuthShim() {
-  const webSrc = resolve(repoRoot, "web/src").replace(/\\/g, "/");
-  const shimDir = resolve(__dirname, "packages/legacy/src/shims/auth");
+  const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
+  const shimDir = resolve(__dirname, 'packages/legacy/src/shims/auth');
   const targets: Array<[string, string]> = [
-    [`${webSrc}/auth/hooks/useAuth`, resolve(shimDir, "useAuth.ts")],
-    [
-      `${webSrc}/auth/context/AuthProvider`,
-      resolve(shimDir, "AuthProvider.tsx"),
-    ],
-    [
-      `${webSrc}/auth/components/ProtectedRoute`,
-      resolve(shimDir, "ProtectedRoute.tsx"),
-    ],
+    [`${webSrc}/auth/hooks/useAuth`, resolve(shimDir, 'useAuth.ts')],
+    [`${webSrc}/auth/context/AuthProvider`, resolve(shimDir, 'AuthProvider.tsx')],
+    [`${webSrc}/auth/components/ProtectedRoute`, resolve(shimDir, 'ProtectedRoute.tsx')],
   ];
   return {
-    name: "legacy-auth-shim",
-    enforce: "pre" as const,
+    name: 'legacy-auth-shim',
+    enforce: 'pre' as const,
     resolveId(source: string, importer: string | undefined) {
-      if (!importer || !/useAuth|AuthProvider|ProtectedRoute/.test(source))
-        return null;
+      if (!importer || !/useAuth|AuthProvider|ProtectedRoute/.test(source)) return null;
       let abs: string;
-      if (source.startsWith("@/")) abs = join(webSrc, source.slice(2));
-      else if (source.startsWith(".")) abs = resolve(dirname(importer), source);
-      else if (isAbsolute(source))
-        abs = source; // alias may have pre-resolved it
+      if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
+      else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
+      else if (isAbsolute(source)) abs = source; // alias may have pre-resolved it
       else return null;
-      const norm = abs.replace(/\\/g, "/").replace(/\.(t|j)sx?$/, "");
-      for (const [needle, shim] of targets) {
-        if (norm === needle) return shim;
-      }
-      return null;
-    },
-  };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// legacy-navigation-shim — favorites navigation fix
-//
-// The legacy FavoritesPage uses useOpenFavoriteNavigation which navigates to
-// `/playground` with state: { sessionId }. The new shell tab system expects
-// `/playground/${chatId}` with state: { tabLabel }. This shim translates the
-// navigation pattern so favorites work correctly with the new tab bar.
-// ─────────────────────────────────────────────────────────────────────────────
-function legacyNavigationShim() {
-  const webSrc = resolve(repoRoot, "web/src").replace(/\\/g, "/");
-  const shimDir = resolve(__dirname, "packages/legacy/src/shims/navigation");
-  const targets: Array<[string, string]> = [
-    [
-      `${webSrc}/hooks/useOpenFavoriteNavigation`,
-      resolve(shimDir, "useOpenFavoriteNavigation.ts"),
-    ],
-  ];
-  return {
-    name: "legacy-navigation-shim",
-    enforce: "pre" as const,
-    resolveId(source: string, importer: string | undefined) {
-      if (!importer || !/useOpenFavoriteNavigation/.test(source)) return null;
-      let abs: string;
-      if (source.startsWith("@/")) abs = join(webSrc, source.slice(2));
-      else if (source.startsWith(".")) abs = resolve(dirname(importer), source);
-      else if (isAbsolute(source)) abs = source;
-      else return null;
-      const norm = abs.replace(/\\/g, "/").replace(/\.(t|j)sx?$/, "");
+      const norm = abs.replace(/\\/g, '/').replace(/\.(t|j)sx?$/, '');
       for (const [needle, shim] of targets) {
         if (norm === needle) return shim;
       }
@@ -107,46 +64,39 @@ function legacyNavigationShim() {
 // See docs/specs/EnterpriseMemory-Federation-Migration-Spec.md
 // ─────────────────────────────────────────────────────────────────────────────
 const federationPlugin = federation({
-  name: "construct-ui",
-  filename: "remoteEntry.js",
+  name: 'construct-ui',
+  filename: 'remoteEntry.js',
   remotes: {
     canvasEmWeb: {
       external:
         process.env.VITE_MF_CANVASEMWEB_REMOTE_URL ||
-        "/riai/canvas-em-web/assets/remoteEntry.js",
-      externalType: "url",
-      format: "esm",
-      from: "vite",
+        '/riai/canvas-em-web/assets/remoteEntry.js',
+      externalType: 'url',
+      format: 'esm',
+      from: 'vite',
     },
   },
   shared: {
-    react: { singleton: true, requiredVersion: "^18.3.0", eager: true },
-    "react-dom": { singleton: true, requiredVersion: "^18.3.0", eager: true },
+    react: { singleton: true, requiredVersion: '^18.3.0', eager: true },
+    'react-dom': { singleton: true, requiredVersion: '^18.3.0', eager: true },
   },
 });
 
 function bundleBuckets() {
   function classify(id) {
-    if (id.includes("node_modules/@riai/canvas-")) return "canvas (framework)";
-    if (id.includes("/web/src/") || id.includes("/web/library/"))
-      return "legacy (web)";
-    if (
-      id.includes("node_modules/react-dom") ||
-      id.includes("node_modules/react/") ||
-      id.includes("react/jsx-runtime") ||
-      id.includes("node_modules/scheduler")
-    )
-      return "react";
-    if (id.includes("-plugin/")) return "plugins";
-    if (id.includes("node_modules")) return "vendor";
-    return "your app";
+    if (id.includes('/riai-framework/packages/') || id.includes('node_modules/@riai/canvas-')) return 'canvas (framework)';
+    if (id.includes('/web/src/') || id.includes('/web/library/')) return 'legacy (web)';
+    if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/') || id.includes('react/jsx-runtime') || id.includes('node_modules/scheduler')) return 'react';
+    if (id.includes('-plugin/')) return 'plugins';
+    if (id.includes('node_modules')) return 'vendor';
+    return 'your app';
   }
   return {
-    name: "canvas-bundle-buckets",
+    name: 'canvas-bundle-buckets',
     generateBundle(_options, bundle) {
       const out = {};
       for (const [file, chunk] of Object.entries(bundle)) {
-        if (chunk.type !== "chunk") continue;
+        if (chunk.type !== 'chunk') continue;
         const acc = {};
         for (const [id, mod] of Object.entries(chunk.modules)) {
           const len = mod.renderedLength || 0;
@@ -156,11 +106,7 @@ function bundleBuckets() {
         }
         out[file] = acc;
       }
-      this.emitFile({
-        type: "asset",
-        fileName: ".vite/module-buckets.json",
-        source: JSON.stringify(out),
-      });
+      this.emitFile({ type: 'asset', fileName: '.vite/module-buckets.json', source: JSON.stringify(out) });
     },
   };
 }
@@ -171,22 +117,17 @@ function bundleBuckets() {
 const logger = createLogger();
 const _origError = logger.error.bind(logger);
 logger.error = (msg, opts) => {
-  if (msg.includes("http proxy error")) return;
+  if (msg.includes('http proxy error')) return;
   _origError(msg, opts);
 };
 
 function silenced(opts: Record<string, unknown>): Record<string, unknown> {
   return {
     ...opts,
-    configure(proxy: {
-      on: (event: string, cb: (...args: unknown[]) => void) => void;
-    }) {
-      proxy.on("error", (_err, _req, res) => {
-        const r = res as {
-          writeHead?: (code: number, h: Record<string, string>) => void;
-          end?: (b: string) => void;
-        };
-        r.writeHead?.(502, { "Content-Type": "application/json" });
+    configure(proxy: { on: (event: string, cb: (...args: unknown[]) => void) => void }) {
+      proxy.on('error', (_err, _req, res) => {
+        const r = res as { writeHead?: (code: number, h: Record<string, string>) => void; end?: (b: string) => void };
+        r.writeHead?.(502, { 'Content-Type': 'application/json' });
         r.end?.('{"error":"backend_unavailable"}');
       });
     },
@@ -195,59 +136,45 @@ function silenced(opts: Record<string, unknown>): Record<string, unknown> {
 
 export default defineConfig(({ mode }) => {
   // .env / .env.local are not in process.env when this file runs — load explicitly.
-  const env = loadEnv(mode, __dirname, "");
-  const apiProxyTarget = env.VITE_API_PROXY_TARGET || "http://localhost:8000";
+  const env = loadEnv(mode, __dirname, '');
+  const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
 
   return {
     customLogger: logger,
-    base: env.VITE_BASE_PATH || "/",
+    base: env.VITE_BASE_PATH || '/',
     plugins: [
       tailwindcss(),
       federationPlugin,
       legacyAuthShim(),
-      legacyNavigationShim(),
       react(),
       bundleBuckets(),
     ],
     resolve: {
       alias: {
+        // @riai/canvas-* are installed from CodeArtifact (node_modules) — no source aliases.
         // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
         // stays the single source of truth (teams keep working there; construct-ui reflects it).
         // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
         // end. See packages/legacy/README.md.
         // `@reinvention-ai/canvas-core` must come BEFORE `@` so it isn't shadowed.
-        "@reinvention-ai/canvas-core/styles": resolve(
-          repoRoot,
-          "web/library/styles/index.css",
-        ),
-        "@reinvention-ai/canvas-core": resolve(
-          repoRoot,
-          "web/library/index.ts",
-        ),
-        // @riai/canvas-* subpath imports from legacy web/ files can't be resolved via normal
-        // node_modules traversal because web/ sits outside construct-ui/ and Vite walks the
-        // importer's directory tree, not construct-ui's. Pin these to construct-ui's own
-        // node_modules so they resolve correctly regardless of which source tree the file is in.
-        "@riai/canvas-federation/runtime": resolve(
-          __dirname,
-          "node_modules/@riai/canvas-federation/dist/runtime.js",
-        ),
-        "@": resolve(repoRoot, "web/src"),
+        '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),
+        '@reinvention-ai/canvas-core': resolve(repoRoot, 'web/library/index.ts'),
+        '@': resolve(repoRoot, 'web/src'),
       },
       // Framework + legacy source live in sibling folders that each have their own
       // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
       // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
       // single instance from construct-ui's node_modules.
-      // Dedupe ensures a single copy of shared deps (react, router) even though
-      // the legacy web/ has its own node_modules with duplicate installs.
+      // NOTE: @riai/canvas-ui deps must also be deduped — Docker only installs construct-ui's
+      // deps, so Rollup must resolve canvas-ui's imports from here, not riai-framework/.
       dedupe: [
-        "react",
-        "react-dom",
-        "react-router-dom",
-        "@module-federation/runtime",
-        "react-aria-components",
-        "@untitledui/icons",
-        "tailwind-merge",
+        'react',
+        'react-dom',
+        'react-router-dom',
+        '@module-federation/runtime',
+        'react-aria-components',
+        '@untitledui/icons',
+        'tailwind-merge',
       ],
     },
     optimizeDeps: {
@@ -256,7 +183,7 @@ export default defineConfig(({ mode }) => {
       // Vite to pre-bundle the whole old app's heavy deps (monaco, pdfjs, mermaid, …) at
       // startup, which blocks the dev server for minutes. Legacy deps are discovered
       // lazily as pages load instead (a first-load re-optimize may prompt one reload).
-      exclude: ["@reinvention-ai/canvas-core", "y-monaco"],
+      exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
     },
     server: {
       port: 3000,
@@ -268,21 +195,17 @@ export default defineConfig(({ mode }) => {
       },
       // Proxy the legacy app's BFF/API calls to the backend in dev (see VITE_API_PROXY_TARGET in .env.local).
       proxy: {
-        "/v1": silenced({ target: apiProxyTarget, changeOrigin: true }),
-        "/api": silenced({ target: apiProxyTarget, changeOrigin: true }),
-        "/login": silenced({ target: apiProxyTarget, changeOrigin: true }),
-        "/logout": silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/v1':     silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/api':    silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/login':  silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/logout': silenced({ target: apiProxyTarget, changeOrigin: true }),
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
-        "/__em_remote/": silenced({
-          target: "http://localhost:5174",
-          changeOrigin: true,
-          rewrite: (path: string) => path.replace(/^\/__em_remote/, ""),
-        }),
+        '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
       },
     },
     build: {
-      target: "esnext",
+      target: 'esnext',
       manifest: true,
       modulePreload: false,
       commonjsOptions: {

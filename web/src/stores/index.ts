@@ -47,7 +47,12 @@ export { useConversationTitleByChatStore } from './conversationTitleByChatStore'
 export { useCanvasRuntimeStore } from './useCanvasRuntimeStore';
 export { useChatSessionRuntimeStore } from './useChatSessionRuntimeStore';
 export { useTabContentStore } from './useTabContentStore';
-export { useTabUiStore } from './useTabUiStore';
+export {
+  useTabUiStore,
+  useTabSelectedModel,
+  resolveTabSelectedModelValue,
+  DEFAULT_TAB_MODEL,
+} from './useTabUiStore';
 export { useFavoritesStore } from './useFavoritesStore';
 
 export { usePlaygroundDashboardStore } from './playgroundDashboardStore';

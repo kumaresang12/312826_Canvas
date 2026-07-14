@@ -19,7 +19,7 @@ from app.utils.otel_helper import current_otel_trace_hex
 from app.core.config import settings
 from sqlmodel import Session, select
 from app.db.engine import engine
-from app.db.models import ChatIngestion, ChatSession, ConversationHistory
+from app.db.models import ChatIngestion, ChatSession, ConversationHistory, ProjectContext
 from app.services.chat_service import stream_and_log_chat_completion
 from app.helpers.conversation_helpers import update_conversation_message_content
 from app.utils.minio_client import MinioClient, build_object_path
@@ -473,6 +473,44 @@ class ArtifactService:
             logger.exception("Failed to load chat_ingestion rows for chat_id=%s", chat_id)
             return []
 
+    @staticmethod
+    def get_project_context_presigned_urls_for_chat(chat_id: str | UUID) -> list[str]:
+        """Return all presigned_urls from project_context rows linked to the project
+        associated with the given chat_id.
+
+        Returns an empty list when the chat has no project, no contexts exist, or on error.
+        """
+        try:
+            chat_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
+        except (ValueError, TypeError):
+            logger.warning(
+                "Invalid chat_id in get_project_context_presigned_urls_for_chat: %s", chat_id
+            )
+            return []
+
+        try:
+            with Session(engine) as session:
+                chat = session.exec(
+                    select(ChatSession).where(ChatSession.chat_id == chat_uuid)
+                ).first()
+                if not chat or not chat.project_id:
+                    return []
+                # Select only the presigned_urls column to avoid loading large JSONB
+                # attachments/metadata fields that are not needed here.
+                presigned_url_rows = session.exec(
+                    select(ProjectContext.presigned_urls).where(
+                        ProjectContext.project_id == chat.project_id
+                    )
+                ).all()
+            urls: list[str] = []
+            for row_urls in presigned_url_rows:
+                urls.extend(row_urls or [])
+            return urls
+        except Exception:
+            logger.exception(
+                "Failed to load project_context presigned_urls for chat_id=%s", chat_id
+            )
+            return []
 
     @staticmethod
     def _extract_ingestion_id(em_response: dict) -> str | None:
