@@ -688,7 +688,14 @@ export default function WorklistView() {
         // let AppShell hydrate the template view from state + sessionStorage.
         navigate(
           `${ROUTE_PATHS.PLAYGROUND}/${chatId}?viewTask=1&templateId=${encodeURIComponent(templateId)}`,
-          { state: { templateContext } },
+          {
+            state: {
+              sessionId: chatId,
+              isViewTask: true,
+              chatInitiator: 'journey-page',
+              templateContext,
+            },
+          },
         );
       };
 
