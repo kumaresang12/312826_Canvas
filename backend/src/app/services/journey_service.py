@@ -20,6 +20,7 @@ from app.db.models import (
     JourneyStepExecution,
     JourneyTemplate,
     JourneyVersion,
+    JourneyVersionBranch,
     ConversationHistory,
     User,
 )
@@ -1283,8 +1284,14 @@ def create_journey_version_for_user(
     user_id: str,
     draft_id: str | None = None,
     label: str | None = None,
+    source_version_id: str | None = None,
 ) -> dict:
-    """Create a JourneyVersion from a draft snapshot."""
+    """Create a JourneyVersion from a draft snapshot.
+
+    If ``source_version_id`` is provided, the version is branched from that
+    existing version (used when the user is in version mode). Otherwise it is
+    branched from OC.  A ``JourneyVersionBranch`` row is always inserted.
+    """
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
@@ -1338,7 +1345,18 @@ def create_journey_version_for_user(
             latest_version = latest_version_result.first()
 
             next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
-            parent_version_id = latest_version.journey_version_id if latest_version else None
+
+            # Resolve parent: explicit source_version_id takes precedence over latest
+            source_uuid: UUID | None = UUID(source_version_id) if source_version_id else None
+            source_version: JourneyVersion | None = None
+            if source_uuid:
+                source_version = session.get(JourneyVersion, source_uuid)
+                if not source_version or source_version.journey_id != journey_uuid:
+                    raise NotFoundError(
+                        message=f"Source version {source_version_id} not found",
+                        resource="journey_version",
+                    )
+            parent_version_id = source_uuid  # None means branched from OC
 
             created_by = None
             try:
@@ -1374,6 +1392,20 @@ def create_journey_version_for_user(
             )
 
             session.add(journey_version)
+            session.flush()  # ensure journey_version_id is available
+
+            # Insert JourneyVersionBranch — always, even when source is OC (source fields = null)
+            branch = JourneyVersionBranch(
+                journey_id=journey_uuid,
+                chat_id=chat_id,
+                source_version_id=source_uuid,
+                source_version_seq=source_version.version_seq if source_version else None,
+                source_version_label=source_version.label if source_version else None,
+                destination_version_id=journey_version.journey_version_id,
+                destination_version_seq=next_version_seq,
+                destination_version_label=label,
+            )
+            session.add(branch)
             session.commit()
             session.refresh(journey_version)
 

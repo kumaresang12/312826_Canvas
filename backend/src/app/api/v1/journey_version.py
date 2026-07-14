@@ -22,6 +22,12 @@ from app.services.journey_service import (
     get_journey_version_for_user,
     list_journey_versions_for_user,
 )
+from app.services.journey_version_service import (
+    commit_version_draft,
+    discard_version_changes,
+    get_version_draft_for_user,
+    get_version_history_for_chat,
+)
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -70,6 +76,7 @@ async def api_create_journey_version(
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         draft_id = request.draft_id if request else None
         label = request.label if request else None
+        source_version_id = request.source_version_id if request else None
 
         version = create_journey_version_for_user(
             journey_id=str(journey_id),
@@ -77,6 +84,7 @@ async def api_create_journey_version(
             user_id=user_id,
             draft_id=str(draft_id) if draft_id else None,
             label=label,
+            source_version_id=str(source_version_id) if source_version_id else None,
         )
 
         version_id = version.get("version_id") if isinstance(version, dict) else None
@@ -215,14 +223,38 @@ async def api_get_version_draft(
 
     Reads ``journey_version.draft_id`` and returns the ``journey_draft`` row
     in the same shape as ``GET /journeys/{id}/draft``.
-    Implemented in Phase 3.
     """
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Implemented in Phase 3")
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        draft = get_version_draft_for_user(
+            journey_id=str(journey_id),
+            version_id=str(version_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+        return draft
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+
+    except DatabaseError as e:
+        logger.error("Database error fetching version draft: %s", e.details, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
+
+    except Exception as e:
+        logger.error("Unexpected error fetching version draft: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get version draft",
+        ) from e
 
 
 # ---------------------------------------------------------------------------
 # E5 — POST /journeys/{journey_id}/versions/{version_id}/commit  (Commit Draft)
-# Phase 3 — stub
 # ---------------------------------------------------------------------------
 
 @router.post("/{journey_id}/versions/{version_id}/commit", response_model=JourneyVersionResponse, tags=["Journey Versions"])
@@ -234,33 +266,83 @@ async def api_commit_version_draft(
     """Promote all draft messages under a version into a new committed version.
 
     Triggered when the user chooses to save draft progress before switching
-    contexts.  Implemented in Phase 3.
+    contexts.
     """
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Implemented in Phase 3")
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        new_version = commit_version_draft(
+            journey_id=str(journey_id),
+            version_id=str(version_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+        return new_version
+
+    except ValueError as e:
+        # Raised when there are no draft messages to commit
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+
+    except DatabaseError as e:
+        logger.error("Database error committing version draft: %s", e.details, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
+
+    except Exception as e:
+        logger.error("Unexpected error committing version draft: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to commit version draft",
+        ) from e
 
 
 # ---------------------------------------------------------------------------
 # E6 — DELETE /journeys/{journey_id}/versions/{version_id}/draft  (Discard Draft)
-# Phase 3 — stub
 # ---------------------------------------------------------------------------
 
-@router.delete("/{journey_id}/versions/{version_id}/draft", status_code=status.HTTP_204_NO_CONTENT, tags=["Journey Versions"])
-async def api_discard_version_draft(
+@router.delete("/{journey_id}/versions/{version_id}/discard", status_code=status.HTTP_204_NO_CONTENT, tags=["Journey Versions"])
+async def api_discard_version_changes(
     journey_id: UUID,
     version_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Delete all uncommitted draft messages and associated draft rows for a version.
+    """Soft-delete all uncommitted draft messages and clear draft version_tag for a version.
 
-    Triggered when the user chooses not to save draft progress.
-    Implemented in Phase 3.
+    Triggered when the user chooses not to save draft progress. Removes both
+    the conversation history rows (is_draft=true) and clears the version_tag
+    on associated journey_draft rows.
     """
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Implemented in Phase 3")
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        discard_version_changes(
+            journey_id=str(journey_id),
+            version_id=str(version_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+
+    except DatabaseError as e:
+        logger.error("Database error discarding version draft: %s", e.details, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
+
+    except Exception as e:
+        logger.error("Unexpected error discarding version draft: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to discard version draft",
+        ) from e
 
 
 # ---------------------------------------------------------------------------
 # E3 — GET /chat-sessions/{chat_id}/versions/{version_id}/history  (Version History)
-# Phase 3 — stub
 # ---------------------------------------------------------------------------
 
 @chat_router.get("/{chat_id}/versions/{version_id}/history", response_model=dict, tags=["Journey Versions"])
@@ -274,6 +356,30 @@ async def api_get_version_history(
     Uses lineage traversal (via ``journey_version_branch``) to build the
     ancestor chain, then issues a single query with one OR segment per hop to
     retrieve all relevant messages ordered by ``msg_seq``.
-    Implemented in Phase 3.
     """
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="Implemented in Phase 3")
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        result = get_version_history_for_chat(
+            chat_id=str(chat_id),
+            version_id=str(version_id),
+            tenant_id=tenant_id,
+        )
+        return result
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+
+    except DatabaseError as e:
+        logger.error("Database error fetching version history: %s", e.details, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
+
+    except Exception as e:
+        logger.error("Unexpected error fetching version history: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch version history",
+        ) from e

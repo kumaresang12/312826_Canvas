@@ -91,6 +91,7 @@ class JourneyUpdateDraftRequiredRequest(BaseModel):
 class JourneyVersionCreateRequest(BaseModel):
     draft_id: UUID | None = None
     label: str | None = None
+    source_version_id: UUID | None = None
 
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID

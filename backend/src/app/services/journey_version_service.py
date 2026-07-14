@@ -1,0 +1,467 @@
+"""Service functions for journey version management.
+
+Implements the new versioning endpoints (E3–E6):
+  E3 — get_version_history_for_chat   (lineage-aware history reconstruction)
+  E4 — get_version_draft_for_user     (draft snapshot pinned to a version)
+  E5 — commit_version_draft           (promote draft messages to new committed version)
+  E6 — discard_version_draft          (soft-delete draft messages + clear draft version_tag)
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+
+from sqlalchemy import delete, func, or_, and_, update
+from sqlmodel import Session, select
+
+from app.api.exceptions import DatabaseError, NotFoundError
+from app.db.engine import engine
+from app.db.models import (
+    ChatSession,
+    ConversationHistory,
+    JourneyChatSession,
+    JourneyDraft,
+    JourneyVersion,
+    JourneyVersionBranch,
+)
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Internal helpers
+# ---------------------------------------------------------------------------
+
+def _resolve_version_chain(version_id: UUID, session: Session) -> list[JourneyVersion]:
+    """Walk journey_version_branch backwards from target until source is null.
+
+    Returns the chain ordered [root_version, ..., target_version].
+    Root is the version that was directly branched from OC (source_version_id IS NULL).
+    """
+    chain: list[JourneyVersion] = []
+    current_id: UUID | None = version_id
+
+    visited: set[UUID] = set()
+    while current_id is not None:
+        if current_id in visited:
+            logger.warning("Cycle detected in version branch chain at %s", current_id)
+            break
+        visited.add(current_id)
+
+        version = session.get(JourneyVersion, current_id)
+        if version is None:
+            raise NotFoundError(
+                message=f"Journey version {current_id} not found",
+                resource="journey_version",
+            )
+        chain.append(version)
+
+        branch_row = session.exec(
+            select(JourneyVersionBranch)
+            .where(JourneyVersionBranch.destination_version_id == current_id)
+        ).first()
+
+        current_id = branch_row.source_version_id if branch_row else None
+
+    chain.reverse()  # [root, ..., target]
+    return chain
+
+
+def _verify_chat_tenant(chat_id: UUID, tenant_id: str, session: Session) -> None:
+    """Raise NotFoundError if chat does not exist or belongs to a different tenant."""
+    chat = session.get(ChatSession, chat_id)
+    if chat is None or chat.tenant_id != tenant_id:
+        raise NotFoundError(
+            message=f"Chat session {chat_id} not found",
+            resource="chat_session",
+        )
+
+
+def _get_chat_id_for_journey(journey_id: UUID, session: Session) -> UUID:
+    """Return the chat_id linked to a journey. Raises NotFoundError if not found."""
+    link = session.exec(
+        select(JourneyChatSession)
+        .where(JourneyChatSession.journey_id == journey_id)
+    ).first()
+    if not link:
+        raise NotFoundError(
+            message=f"No chat session linked to journey {journey_id}",
+            resource="journey_chat_session",
+        )
+    return link.chat_id
+
+
+# ---------------------------------------------------------------------------
+# E3 — Version History
+# ---------------------------------------------------------------------------
+
+def get_version_history_for_chat(
+    chat_id: str,
+    version_id: str,
+    tenant_id: str,
+) -> dict:
+    """Reconstruct the full visible message history for a version.
+
+    Algorithm:
+    1. Walk journey_version_branch backwards from version_id → build ordered
+       chain [root_version, ..., target_version].
+    2. Build a single SQL query with one OR-clause per chain segment:
+       - Segment 0 (OC base):  version_id IS NULL AND msg_seq <= root.anchor_msg_seq
+       - Middle segment i:     version_id = chain[i+1].uuid AND is_draft = false
+                               AND msg_seq > chain[i].anchor AND msg_seq <= chain[i+1].anchor
+       - Last segment (draft): version_id = target.uuid AND is_draft = true
+                               AND msg_seq > target.anchor_msg_seq
+    3. Return ordered by msg_seq.
+    """
+    try:
+        with Session(engine) as session:
+            chat_uuid = UUID(chat_id)
+            version_uuid = UUID(version_id)
+
+            _verify_chat_tenant(chat_uuid, tenant_id, session)
+            chain = _resolve_version_chain(version_uuid, session)
+
+            clauses = []
+            anchor = lambda v: v.anchor_msg_seq or 0  # noqa: E731
+
+            if len(chain) == 1:
+                v = chain[0]
+                # OC messages before anchor
+                clauses.append(
+                    and_(
+                        ConversationHistory.version_id == None,  # noqa: E711
+                        ConversationHistory.msg_seq <= anchor(v),
+                    )
+                )
+                # Draft messages after anchor
+                clauses.append(
+                    and_(
+                        ConversationHistory.version_id == v.journey_version_id,
+                        ConversationHistory.is_draft == True,  # noqa: E712
+                        ConversationHistory.msg_seq > anchor(v),
+                    )
+                )
+            else:
+                root = chain[0]
+                # Segment 0: OC base
+                clauses.append(
+                    and_(
+                        ConversationHistory.version_id == None,  # noqa: E711
+                        ConversationHistory.msg_seq <= anchor(root),
+                    )
+                )
+                # Middle segments (for chains longer than 2)
+                for i in range(1, len(chain) - 1):
+                    prev = chain[i - 1]
+                    curr = chain[i]
+                    clauses.append(
+                        and_(
+                            ConversationHistory.version_id == curr.journey_version_id,
+                            ConversationHistory.is_draft == False,  # noqa: E712
+                            ConversationHistory.msg_seq > anchor(prev),
+                            ConversationHistory.msg_seq <= anchor(curr),
+                        )
+                    )
+                # Committed messages of the target (between prev anchor and target anchor)
+                target = chain[-1]
+                prev_to_target = chain[-2]
+                clauses.append(
+                    and_(
+                        ConversationHistory.version_id == target.journey_version_id,
+                        ConversationHistory.is_draft == False,  # noqa: E712
+                        ConversationHistory.msg_seq > anchor(prev_to_target),
+                        ConversationHistory.msg_seq <= anchor(target),
+                    )
+                )
+                # Draft messages after target's anchor
+                clauses.append(
+                    and_(
+                        ConversationHistory.version_id == target.journey_version_id,
+                        ConversationHistory.is_draft == True,  # noqa: E712
+                        ConversationHistory.msg_seq > anchor(target),
+                    )
+                )
+
+            stmt = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == chat_uuid)
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .where(or_(*clauses))
+                .order_by(ConversationHistory.msg_seq)
+            )
+
+            rows = session.exec(stmt).all()
+            messages = [r.model_dump(mode="json") for r in rows]
+
+            return {"messages": messages, "mode": "version"}
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error fetching version history for chat %s version %s: %s",
+            chat_id, version_id, e, exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch version history", details=str(e)
+        ) from e
+
+
+# ---------------------------------------------------------------------------
+# E4 — Get Version Draft
+# ---------------------------------------------------------------------------
+
+def get_version_draft_for_user(
+    journey_id: str,
+    version_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Return the draft snapshot pinned to a version.
+
+    Reads journey_version.draft_id → fetches the journey_draft row and returns
+    it in the same shape as get_journey_draft_for_user.
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            version_uuid = UUID(version_id)
+
+            version = session.exec(
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_version_id == version_uuid)
+                .where(JourneyVersion.journey_id == journey_uuid)
+            ).first()
+
+            if not version:
+                raise NotFoundError(
+                    message=f"Journey version {version_id} not found",
+                    resource="journey_version",
+                )
+
+            if not version.draft_id:
+                raise NotFoundError(
+                    message=f"Version {version_id} has no associated draft",
+                    resource="journey_draft",
+                )
+
+            draft = session.get(JourneyDraft, version.draft_id)
+            if not draft:
+                raise NotFoundError(
+                    message=f"Draft {version.draft_id} not found",
+                    resource="journey_draft",
+                )
+
+            return draft.model_dump(mode="json")
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error fetching version draft for journey %s version %s: %s",
+            journey_id, version_id, e, exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch version draft", details=str(e)
+        ) from e
+
+
+# ---------------------------------------------------------------------------
+# E5 — Commit Draft as New Version
+# ---------------------------------------------------------------------------
+
+def commit_version_draft(
+    journey_id: str,
+    version_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Promote all draft messages under a version into a new committed version.
+
+    1. Fetch draft rows  (version_id = :vid AND is_draft = true).
+    2. Compute new version_seq.
+    3. Create new JourneyVersion with promoted anchor.
+    4. Bulk-UPDATE conversation_history: set version_id/is_draft/version_tag.
+    5. UPDATE journey_draft version_tag.
+    6. INSERT journey_version_branch.
+    7. Return new version dict.
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            version_uuid = UUID(version_id)
+
+            source_version = session.exec(
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_version_id == version_uuid)
+                .where(JourneyVersion.journey_id == journey_uuid)
+            ).first()
+
+            if not source_version:
+                raise NotFoundError(
+                    message=f"Journey version {version_id} not found",
+                    resource="journey_version",
+                )
+
+            chat_id = _get_chat_id_for_journey(journey_uuid, session)
+
+            # 1. Fetch draft messages
+            draft_rows = session.exec(
+                select(ConversationHistory)
+                .where(ConversationHistory.version_id == version_uuid)
+                .where(ConversationHistory.is_draft == True)  # noqa: E712
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+            ).all()
+
+            if not draft_rows:
+                raise ValueError("No uncommitted draft messages found for this version")
+
+            # 2. Compute new version_seq
+            latest_seq = session.exec(
+                select(func.max(JourneyVersion.version_seq))
+                .where(JourneyVersion.journey_id == journey_uuid)
+            ).first()
+            new_version_seq = (latest_seq or 0) + 1
+            new_version_tag = f"v{new_version_seq}"
+            new_version_id = uuid4()
+
+            # Anchor = draft row with max msg_seq
+            anchor_row = max(draft_rows, key=lambda r: (r.msg_seq or 0))
+            anchor_msg_seq = anchor_row.msg_seq
+            anchor_message_id = anchor_row.message_id
+
+            # 3. Create new JourneyVersion
+            new_version = JourneyVersion(
+                journey_version_id=new_version_id,
+                journey_id=journey_uuid,
+                draft_id=source_version.draft_id,
+                version_seq=new_version_seq,
+                snapshot_json=source_version.snapshot_json,
+                execution_payload=source_version.execution_payload or {},
+                anchor_msg_seq=anchor_msg_seq,
+                anchor_message_id=anchor_message_id,
+                parent_version_id=version_uuid,
+                label=None,
+            )
+            session.add(new_version)
+            session.flush()
+
+            # 4. Bulk-UPDATE draft conversation_history rows
+            draft_ids = [r.message_id for r in draft_rows]
+            session.exec(
+                update(ConversationHistory)
+                .where(ConversationHistory.message_id.in_(draft_ids))
+                .values(
+                    version_id=new_version_id,
+                    is_draft=False,
+                    version_tag=new_version_tag,
+                )
+            )
+
+            # 5. UPDATE journey_draft version_tag
+            old_draft_tag = f"v{source_version.version_seq}-draft"
+            session.exec(
+                update(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .where(JourneyDraft.version_tag == old_draft_tag)
+                .values(version_tag=new_version_tag)
+            )
+
+            # 6. INSERT journey_version_branch
+            branch = JourneyVersionBranch(
+                journey_id=journey_uuid,
+                chat_id=chat_id,
+                source_version_id=version_uuid,
+                source_version_seq=source_version.version_seq,
+                source_version_label=source_version.label,
+                destination_version_id=new_version_id,
+                destination_version_seq=new_version_seq,
+                destination_version_label=None,
+            )
+            session.add(branch)
+            session.commit()
+            session.refresh(new_version)
+
+            return new_version.model_dump(mode="json")
+
+    except (NotFoundError, ValueError):
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error committing version draft for journey %s version %s: %s",
+            journey_id, version_id, e, exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to commit version draft", details=str(e)
+        ) from e
+
+
+# ---------------------------------------------------------------------------
+# E6 — Discard Draft
+# ---------------------------------------------------------------------------
+
+def discard_version_changes(
+    journey_id: str,
+    version_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Soft-delete all draft messages and clear draft version_tag for a version.
+
+    1. Soft-delete conversation_history rows (is_draft = true, version_id = :vid).
+    2. Clear version_tag on journey_draft rows tagged 'v<seq>-draft'.
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            version_uuid = UUID(version_id)
+
+            version = session.exec(
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_version_id == version_uuid)
+                .where(JourneyVersion.journey_id == journey_uuid)
+            ).first()
+
+            if not version:
+                raise NotFoundError(
+                    message=f"Journey version {version_id} not found",
+                    resource="journey_version",
+                )
+
+            now = datetime.now(timezone.utc)
+            draft_tag = f"v{version.version_seq}-draft"
+
+            # 1. Soft-delete draft conversation history rows
+            session.exec(
+                update(ConversationHistory)
+                .where(ConversationHistory.version_id == version_uuid)
+                .where(ConversationHistory.is_draft == True)  # noqa: E712
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .values(is_deleted=True, deleted_at=now)
+            )
+
+            # 2. Clear version_tag on associated drafts
+            session.exec(
+                update(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .where(JourneyDraft.version_tag == draft_tag)
+                .values(version_tag=None)
+            )
+
+            session.commit()
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error discarding version draft for journey %s version %s: %s",
+            journey_id, version_id, e, exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to discard version draft", details=str(e)
+        ) from e
