@@ -1,1 +1,0 @@
-export { pluginRegistry } from './PluginRegistry';
