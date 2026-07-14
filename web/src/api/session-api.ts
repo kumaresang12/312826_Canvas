@@ -4561,13 +4561,12 @@ export function useUpdateJourneyDraft() {
 export interface JourneyVersionItem {
   journey_version_id: string;
   journey_id: string;
-  version_seq: number;
+  version_number: number;
   snapshot_json?: Record<string, unknown> | null;
   parent_version_id?: string | null;
   created_by?: string | null;
   created_at: string;
   label?: string | null;
-  anchor_msg_seq?: number | null;
   [key: string]: unknown;
 }
 

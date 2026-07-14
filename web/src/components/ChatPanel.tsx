@@ -3060,7 +3060,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     ? versions.find((v) => v.journey_version_id === activeVersionId)
     : null;
   const headerTitle = activeVersion
-    ? (activeVersion.label ?? `Version ${activeVersion.version_seq}`)
+    ? (activeVersion.label ?? `Version ${activeVersion.version_number}`)
     : "Chat";
 
   return (
@@ -3166,7 +3166,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   key={v.journey_version_id}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Restore Version ${v.version_seq}`}
+                  aria-label={`Restore Version ${v.version_number}`}
                   className={`flex cursor-pointer items-center gap-3 rounded-xl bg-bg-elevated border px-3 py-3 transition-colors${
                     activeVersionId === v.journey_version_id
                       ? " border-border-active"
@@ -3192,11 +3192,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-text-primary">
-                      {v.label ?? `Version ${v.version_seq}`}
+                      {v.label ?? `Version ${v.version_number}`}
                     </p>
                     {v.label && (
                       <p className="mt-0.5 text-xs text-text-secondary">
-                        Version {v.version_seq}
+                        Version {v.version_number}
                       </p>
                     )}
                     {!v.label && (
