@@ -3,8 +3,8 @@ import { LuSparkles, LuWandSparkles } from "react-icons/lu";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AgentCreationState } from "./types";
-import newsIcon from "../../icons/news.png";
-import infoCircleIcon from "../../icons/info-circle.svg";
+import newsIcon from "../../../icons/news.png";
+import infoCircleIcon from "../../../icons/info-circle.svg";
 
 interface CreateAgentInstructionsProps {
   state: AgentCreationState;

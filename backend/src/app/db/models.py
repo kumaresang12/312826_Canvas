@@ -1119,12 +1119,27 @@ class Agent(SQLModel, table=True):
     icon: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
     description: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
 
+    # Extended metadata
+    domain: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    environment: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    business_goal: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    target_audience: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    agent_pattern: Optional[str] = Field(default=None, sa_column=Column(String(200), nullable=True))
+    agent_users: Optional[list] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+    success_metrics: Optional[list] = Field(default=None, sa_column=Column(JSONB, nullable=True))
+
     # Instructions
     instructions: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
     instruction_template: Optional[str] = Field(
         default=None,
         sa_column=Column(String(100), nullable=True),
     )
+
+    # Prompt configuration
+    tone: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+    style: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))
+    effective_instructions: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    prompt_health: Optional[dict] = Field(default=None, sa_column=Column(JSONB, nullable=True))
 
     # Protocol (e.g. "sdk", "langgraph")
     protocol: Optional[str] = Field(default=None, sa_column=Column(String(100), nullable=True))

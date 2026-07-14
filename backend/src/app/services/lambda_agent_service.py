@@ -185,7 +185,7 @@ def _push_to_github(
     }
 
     safe_files = [
-        "agent.py", "agent_executor.py", "server.py", "Dockerfile", "requirements.txt",
+        "agent.py", "agent_executor.py", "server.py", "guardrail_client.py", "Dockerfile", "requirements.txt",
         "instructions.md", "manifest.json", ".gitignore",
     ]
     if (build_dir / "em_tool.py").exists():
@@ -693,9 +693,19 @@ async def deploy_http_agent_to_lambda(
         "KEYCLOAK_URL": keycloak_url,
         "KEYCLOAK_REALM": keycloak_realm,
         "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
+        "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
         "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
         "AGENT_AUTH_AUDIENCES": ",".join(auth_audiences),
+        "GUARDRAIL_ENABLED": "true" if settings.guardrail_enabled else "false",
     }
+    if settings.guardrail_url:
+        env_variables["GUARDRAIL_URL"] = settings.guardrail_url
+    if settings.guardrail_token_url:
+        env_variables["GUARDRAIL_TOKEN_URL"] = settings.guardrail_token_url
+    if settings.guardrail_client_id:
+        env_variables["GUARDRAIL_CLIENT_ID"] = settings.guardrail_client_id
+    if settings.guardrail_client_secret:
+        env_variables["GUARDRAIL_CLIENT_SECRET"] = settings.guardrail_client_secret
 
     # Web search — the web_search tool is bundled into every generated agent.
     # Provider selected by WEB_SEARCH_PROVIDER ("parallel" default, or "tavily").
@@ -979,6 +989,17 @@ async def deploy_http_agent_to_ecs(
             "PARALLEL_API_KEY": settings.parallel_api_key,
             "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret,
             "KEYCLOAK_VERIFY_SSL": str(settings.keycloak_verify_ssl).lower(),
+            **(
+                {
+                    "GUARDRAIL_ENABLED": "true",
+                    **({"GUARDRAIL_URL": settings.guardrail_url} if settings.guardrail_url else {}),
+                    **({"GUARDRAIL_TOKEN_URL": settings.guardrail_token_url} if settings.guardrail_token_url else {}),
+                    **({"GUARDRAIL_CLIENT_ID": settings.guardrail_client_id} if settings.guardrail_client_id else {}),
+                    **({"GUARDRAIL_CLIENT_SECRET": settings.guardrail_client_secret} if settings.guardrail_client_secret else {}),
+                }
+                if settings.guardrail_enabled
+                else {}
+            ),
             **(
                 {"AGENT_BASE_URL": f"https://{settings.ecs_base_domain}/{user}/{application}"}
                 if protocol == "a2a" and settings.ecs_base_domain

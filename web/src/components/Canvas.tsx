@@ -23,7 +23,8 @@ import {
   type PublishedCodeSource,
 } from "../api/session-api";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
-import { CreateAgentPage } from "../components/agent-creation";
+import { CreateAgentPage } from "../components/agent/create";
+import { getAgentStatus, type AgentStatusResponse } from "../api/agent-api";
 import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
 import AgentsPage from "../pages/AgentsPage";
@@ -164,6 +165,7 @@ type DocTab = {
   amsInitialChatSessionId?: string;
   isAgentCreation?: boolean;
   isAgents?: boolean;
+  editAgentId?: string;
 };
 
 /** Restorable UI shell tabs (Dashboard, Worklist, …) — no backing chat session. */
@@ -315,6 +317,40 @@ const arePanelPropsEquivalent = (
   );
 };
 
+/** Loads an existing agent by ID then renders CreateAgentPage with it pre-populated. */
+const AgentEditLoader: React.FC<{ agentId: string; onClose: () => void }> = ({
+  agentId,
+  onClose,
+}) => {
+  const [agent, setAgent] = useState<AgentStatusResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAgentStatus(agentId)
+      .then((data) => { if (!cancelled) setAgent(data); })
+      .catch(console.error)
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [agentId]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-full text-sm text-text-secondary">
+        Loading agent…
+      </div>
+    );
+  }
+
+  return (
+    <CreateAgentPage
+      initialAgent={agent ?? undefined}
+      onClose={onClose}
+      onPublish={() => {}}
+    />
+  );
+};
+
 const Canvas: React.FC<CanvasProps> = ({
   error = null,
   onRetry,
@@ -371,7 +407,9 @@ const Canvas: React.FC<CanvasProps> = ({
     if (isAgentCreation) {
       return {
         docTabs: [
-          { id: "default", title: "Agent creation", isAgentCreation: true },
+          { id: "default", title: "Agent Studio", isAgentCreation: true, 
+            editAgentId: routeState?.editAgentId as string | undefined,
+           },
         ] as DocTab[],
         activeDocTabId: "default",
       };
@@ -606,6 +644,7 @@ const Canvas: React.FC<CanvasProps> = ({
     conversationTitle?: string;
     openProjectConfiguration?: boolean;
     openAgentCreation?: boolean;
+    editAgentId?: string;
     projectConfigMode?: ProjectConfigPanelMode;
     projectId?: string;
     project_id?: string;
@@ -1178,15 +1217,27 @@ const Canvas: React.FC<CanvasProps> = ({
     handledAgentCreationLocationKeyRef.current = location.key;
 
     // Mark the default tab as agent-creation (or activate existing agent-creation tab).
+    const editAgentId = locationState?.editAgentId;
     const existingAgentCreationTab = docTabs.find((tab) => tab.isAgentCreation);
     if (existingAgentCreationTab) {
+      // Also update editAgentId on the existing tab if it changed (e.g. first render had no editAgentId)
+      if (existingAgentCreationTab.editAgentId !== editAgentId) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.isAgentCreation
+              ? { ...tab, title: "Agent Studio", editAgentId: editAgentId ?? undefined }
+              : tab,
+          ),
+        );
+      }
       setActiveDocTabId(existingAgentCreationTab.id);
     } else {
       // Fallback: mark the default tab in-place so no second tab is created.
       setDocTabs((prev) =>
         prev.map((tab) =>
           tab.id === "default"
-            ? { ...tab, title: "Agent creation", isAgentCreation: true }
+            ? { ...tab, title: "Agent Studio", isAgentCreation: true, 
+              editAgentId: editAgentId ?? undefined }
             : tab,
         ),
       );
@@ -3915,18 +3966,33 @@ const Canvas: React.FC<CanvasProps> = ({
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
               }}
             >
-              <CreateAgentPage
-                onClose={() => {
-                  const tabId = activeTab?.id;
-                  if (tabId) {
-                    handleCloseDocTab(
-                      { stopPropagation: () => {} } as React.MouseEvent,
-                      tabId,
-                    );
-                  }
-                }}
-                onPublish={() => {}}
-              />
+              {activeTab?.editAgentId ? (
+                <AgentEditLoader
+                  agentId={activeTab.editAgentId}
+                  onClose={() => {
+                    const tabId = activeTab?.id;
+                    if (tabId) {
+                      handleCloseDocTab(
+                        { stopPropagation: () => {} } as React.MouseEvent,
+                        tabId,
+                      );
+                    }
+                  }}
+                />
+              ) : (
+                <CreateAgentPage
+                  onClose={() => {
+                    const tabId = activeTab?.id;
+                    if (tabId) {
+                      handleCloseDocTab(
+                        { stopPropagation: () => {} } as React.MouseEvent,
+                        tabId,
+                      );
+                    }
+                  }}
+                  onPublish={() => {}}
+                />
+              )}
             </div>
           ) : (
             <>

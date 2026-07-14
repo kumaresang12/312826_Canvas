@@ -30,7 +30,10 @@ from app.models.agent import (
     AgentRegisterHttpRequest,
     AgentResponse,
     AgentUpdateRequest,
+    PromptHealthRequest,
+    PromptHealthResponse,
 )
+from app.services.prompt_health_service import assess_prompt_health
 from app.services.agent_build_service import (
     create_agent_building,
     create_agent_http,
@@ -320,6 +323,46 @@ async def register_http_agent(
     except Exception as e:
         logger.error("Unexpected error registering HTTP agent: %s", e, exc_info=True)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to register agent")
+
+
+@router.post(
+    "/prompt-health",
+    response_model=PromptHealthResponse,
+    summary="Assess the health of an agent system prompt",
+)
+async def prompt_health(
+    body: PromptHealthRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Evaluate a system prompt and return a structured health assessment.
+
+    Optionally pass tone and/or style — they are injected into the instructions
+    (overriding any existing directives) before assessment. The modified text is
+    returned as effective_instructions so callers can persist it via POST /build
+    or PATCH /{agent_id}.
+
+    This endpoint is stateless — it does not write to the database.
+    """
+    try:
+        _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        return await assess_prompt_health(
+            instructions=body.instructions,
+            tone=body.tone,
+            style=body.style,
+        )
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error in prompt health assessment: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Prompt health assessment failed",
+        )
 
 
 @router.post(
