@@ -96,14 +96,14 @@ class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
     draft_id: UUID | None = None
-    version_number: int
+    version_seq: int
     execution_payload: dict[str, Any]
     snapshot_json: dict[str, Any]
     parent_version_id: UUID | None = None
     created_by: str | None = None
     created_at: datetime
     label: str | None = None
-    anchor_sequence: int | None = None
+    anchor_msg_seq: int | None = None
 
 class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str

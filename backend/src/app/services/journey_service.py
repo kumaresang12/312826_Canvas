@@ -1332,12 +1332,12 @@ def create_journey_version_for_user(
             latest_version_statement = (
                 select(JourneyVersion)
                 .where(JourneyVersion.journey_id == journey_uuid)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             )
             latest_version_result = session.exec(latest_version_statement)
             latest_version = latest_version_result.first()
 
-            next_version_number = 1 if not latest_version else latest_version.version_number + 1
+            next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
             parent_version_id = latest_version.journey_version_id if latest_version else None
 
             created_by = None
@@ -1349,24 +1349,24 @@ def create_journey_version_for_user(
             except Exception:
                 created_by = None
 
-            # Resolve anchor: MAX(sequence_number) in the chat at publish time
+            # Resolve anchor: MAX(msg_seq) in the chat at publish time
             anchor_row = session.exec(
-                select(ConversationHistory.message_id, ConversationHistory.sequence_number)
+                select(ConversationHistory.message_id, ConversationHistory.msg_seq)
                 .where(ConversationHistory.chat_id == chat_id)
                 .where(ConversationHistory.is_deleted == False)  # noqa: E712
-                .order_by(desc(ConversationHistory.sequence_number))
+                .order_by(desc(ConversationHistory.msg_seq))
                 .limit(1)
             ).first()
-            anchor_sequence = anchor_row.sequence_number if anchor_row else 0
+            anchor_msg_seq = anchor_row.msg_seq if anchor_row else 0
             anchor_message_id = anchor_row.message_id if anchor_row else None
 
             journey_version = JourneyVersion(
                 journey_id=journey_uuid,
                 draft_id=UUID(draft_id) if draft_id else draft.draft_id,
-                version_number=next_version_number,
+                version_seq=next_version_seq,
                 snapshot_json=draft.flow_json,
                 execution_payload=draft.execution_payload or {},
-                anchor_sequence=anchor_sequence,
+                anchor_msg_seq=anchor_msg_seq,
                 anchor_message_id=anchor_message_id,
                 parent_version_id=parent_version_id,
                 created_by=created_by,
@@ -1419,7 +1419,7 @@ def list_journey_versions_for_user(
                     isouter=True,
                 )
                 .where(JourneyVersion.journey_id == journey_uuid)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             )
             result = session.exec(statement)
             versions = result.all()
