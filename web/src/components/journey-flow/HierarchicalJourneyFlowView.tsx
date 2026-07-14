@@ -419,12 +419,42 @@ function removeStepReferencesFromPhases(
   });
 }
 
+function ensureDraftHasNestedStepsInFlatIndex(
+  draft: StrategyFlowDocument,
+): StrategyFlowDocument {
+  const stepsById = new Map<string, StrategyFlowStep>();
+
+  for (const step of draft.steps ?? []) {
+    if (step.id) {
+      stepsById.set(step.id, step);
+    }
+  }
+
+  for (const phase of draft.phases ?? []) {
+    for (const subPhase of phase.subPhases ?? []) {
+      for (const step of subPhase.steps ?? []) {
+        if (step.id && !stepsById.has(step.id)) {
+          // Template copies persist the authored nested canvas tree. Mirror
+          // its steps into the flat index used by journeyFlowCrud operations.
+          stepsById.set(step.id, step as StrategyFlowStep);
+        }
+      }
+    }
+  }
+
+  return {
+    ...draft,
+    steps: Array.from(stepsById.values()),
+  };
+}
+
 function buildDraftAfterStepDelete(
   draft: StrategyFlowDocument,
   stepId: string,
 ): StrategyFlowDocument {
-  const removedStepIds = collectRemovedStepIds(draft, stepId);
-  const removedDraft = removeStep(draft, stepId, {
+  const indexedDraft = ensureDraftHasNestedStepsInFlatIndex(draft);
+  const removedStepIds = collectRemovedStepIds(indexedDraft, stepId);
+  const removedDraft = removeStep(indexedDraft, stepId, {
     removeDescendants: true,
     skipRenumbering: true,
   });
@@ -701,6 +731,23 @@ export const PHASE_COLORS = [
 
 const ICON_FILTER_TRANSITION = "filter 0.2s ease-in-out";
 const DUPLICATE_BLOCK_THRESHOLD = 95;
+
+// Duplicate blocking should use top candidate similarity score, not response threshold.
+const getTopCandidateSimilarityScore = (
+  result: import("../../api/session-api").TemplateDuplicateCheckResult | null | undefined,
+): number => {
+  if (!result || !Array.isArray(result.candidates) || result.candidates.length === 0) {
+    return 0;
+  }
+  const score = Number(result.candidates[0]?.similarity_score);
+  return Number.isFinite(score) ? score : 0;
+};
+
+const isDuplicateBlocked = (
+  result: import("../../api/session-api").TemplateDuplicateCheckResult | null | undefined,
+): boolean =>
+  !!result?.duplicate_found &&
+  getTopCandidateSimilarityScore(result) >= DUPLICATE_BLOCK_THRESHOLD;
 
 /**
  * Get phase color by index (cycles through 7 colors)
@@ -3343,7 +3390,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
         left: Math.max(8, position.left),
       }}
     >
-      {currTemplateStatus?.toLowerCase() === "rejected" ? (
+      {["published", "rejected"].includes(currTemplateStatus?.toLowerCase()) ? (
         <>
           <button
             type="button"
@@ -3356,7 +3403,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
             }}
           >
             <HiOutlineDocumentText />
-            <span>Resubmit for Approval</span>
+            <span>Re-publish for Review</span>
           </button>
           <button
             type="button"
@@ -3405,6 +3452,7 @@ interface PublishTemplateFormState {
   templateName: string;
   templateDescription: string;
   visibility: "private" | "public";
+  tags: string[];
   ticket_type: string[];
   tower: string[];
   sub_type: string[];
@@ -3501,16 +3549,17 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           visibility: (
             readOnlyData.visibility ?? "private"
           ).toLowerCase() as PublishTemplateFormState["visibility"],
-          ticket_type: [],
-          tower: [],
-          sub_type: [],
-          tech_cluster: [],
-          compliance: [],
-          environment: [],
-          support_tier: [],
-          criticality: [],
-          geography: [],
-          autonomy_gate: [],
+          tags: readOnlyData.tags ?? [],
+          ticket_type: readOnlyData.ticket_type ?? [],
+          tower: readOnlyData.tower ?? [],
+          sub_type: readOnlyData.sub_type ?? [],
+          tech_cluster: readOnlyData.tech_cluster ?? [],
+          compliance: readOnlyData.compliance ?? [],
+          environment: readOnlyData.environment ?? [],
+          support_tier: readOnlyData.support_tier ?? [],
+          criticality: readOnlyData.criticality ?? [],
+          geography: readOnlyData.geography ?? [],
+          autonomy_gate: readOnlyData.autonomy_gate ?? [],
           adminUserId: "",
         }
       : form;
@@ -3518,6 +3567,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   const [openDropdown, setOpenDropdown] = useState<
     PublishTemplateMultiSelectField | "adminUser" | null
   >(null);
+  const duplicateBlocked = isDuplicateBlocked(emDuplicateCheck);
   const [dropdownDraftValues, setDropdownDraftValues] = useState<
     Record<PublishTemplateMultiSelectField, string[]>
   >({
@@ -3750,6 +3800,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           type="button"
           className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-[#d9dee8] bg-[#f8fafc] px-3 py-2 text-left"
           onClick={() => {
+            if (readOnly) return;
             if (readOnly) return;
             if (openDropdown === field) {
               setOpenDropdown(null);
@@ -4069,6 +4120,23 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     value={sourceType ?? ""}
                   />
                 </div>
+                {displayForm.tags.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                      Tags
+                    </label>
+                    <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-[var(--color-border-default)] bg-[#f8fafc] px-3 py-2">
+                      {displayForm.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex rounded-md bg-[#eceff3] px-2 py-1 text-xs text-[#2f3552]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -4242,8 +4310,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
               {!isCheckingDuplicate && emDuplicateCheck?.duplicate_found && (
                 <div
                   className={`rounded-md px-3 py-2 text-xs ${
-                    (emDuplicateCheck.threshold ?? 0) >=
-                    DUPLICATE_BLOCK_THRESHOLD
+                    duplicateBlocked
                       ? "bg-red-50 text-red-700 border border-red-200"
                       : "bg-yellow-50 text-yellow-700 border border-yellow-200"
                   }`}
@@ -4253,8 +4320,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     {emDuplicateCheck.candidates?.[0]?.template_name}
                   </strong>
                   .
-                  {(emDuplicateCheck.threshold ?? 0) >=
-                  DUPLICATE_BLOCK_THRESHOLD
+                  {duplicateBlocked
                     ? " Publishing is disabled as this template is too similar."
                     : " if you still want to continue, Please click Publish again."}
                 </div>
@@ -4274,13 +4340,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                       type="button"
                       className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
                       onClick={onPublish}
-                      disabled={
-                        isPublishing ||
-                        isCheckingDuplicate ||
-                        (emDuplicateCheck?.duplicate_found === true &&
-                          (emDuplicateCheck.threshold ?? 0) >=
-                            DUPLICATE_BLOCK_THRESHOLD)
-                      }
+                      disabled={isPublishing || isCheckingDuplicate || duplicateBlocked}
                     >
                       {isPublishing ? "Publishing..." : "Publish"}
                     </button>
@@ -5637,6 +5697,8 @@ const HierarchicalJourneyFlowView: React.FC<
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [isPublishingTemplate, setIsPublishingTemplate] = useState(false);
   const isPublishingRef = useRef(false);
+  const draftPutInFlightCountRef = useRef(0);
+  const [isDraftPutInFlight, setIsDraftPutInFlight] = useState(false);
   const [isPublishTemplateDialogOpen, setIsPublishTemplateDialogOpen] =
     useState(false);
   const [isTemplateDetailsReadOnly, setIsTemplateDetailsReadOnly] =
@@ -5668,6 +5730,7 @@ const HierarchicalJourneyFlowView: React.FC<
       templateName: "",
       templateDescription: "",
       visibility: "private",
+      tags: [],
       ticket_type: [],
       tower: [],
       sub_type: [],
@@ -5698,20 +5761,62 @@ const HierarchicalJourneyFlowView: React.FC<
       window.removeEventListener("open-template-details-dialog", handler);
   }, []);
 
+  // Generated by GitHub Copilot
+  const beginDraftPutTracking = useCallback(() => {
+    draftPutInFlightCountRef.current += 1;
+    setIsDraftPutInFlight(true);
+  }, []);
+
+  // Generated by GitHub Copilot
+  const endDraftPutTracking = useCallback(() => {
+    draftPutInFlightCountRef.current = Math.max(
+      0,
+      draftPutInFlightCountRef.current - 1,
+    );
+    if (draftPutInFlightCountRef.current === 0) {
+      setIsDraftPutInFlight(false);
+    }
+  }, []);
+
   const openPublishTemplateDialog = useCallback(() => {
+    if (isDraftPutInFlight) {
+      onShowNotificationToast?.({
+        title: "Please wait",
+        message:
+          "Journey changes are still being saved. Publish is available once save finishes.",
+        variant: "info",
+      });
+      return;
+    }
+
     const draftRecord = currentDocument as unknown as Record<string, unknown>;
     const draftJourneyTitle =
       typeof draftRecord.journey_title === "string"
         ? draftRecord.journey_title.trim()
         : "";
+    const currentDocWorkflow =
+      currentDocument.workflow as
+        | { description?: string | null }
+        | undefined;
+    const storeDocWorkflow =
+      (storeDocument?.workflow as { description?: string | null } | undefined) ??
+      undefined;
+    const docWorkflow =
+      (document?.workflow as { description?: string | null } | undefined) ??
+      undefined;
+    const resolvedTemplateDescription =
+      currentDocument.journey_description?.trim() ||
+      currentDocWorkflow?.description?.trim() ||
+      storeDocument?.journey_description?.trim() ||
+      storeDocWorkflow?.description?.trim() ||
+      document?.journey_description?.trim() ||
+      docWorkflow?.description?.trim() ||
+      "";
     setPublishTemplateForm((prev) => ({
       ...prev,
       templateName:
         journeyTitle?.trim() || draftJourneyTitle || prev.templateName || "",
-      templateDescription:
-        currentDocument.journey_description?.trim() ||
-        prev.templateDescription ||
-        "",
+      templateDescription: resolvedTemplateDescription || prev.templateDescription || "",
     }));
     setPublishTemplateStep("description");
     setDuplicateTemplateError(null);
@@ -5720,11 +5825,44 @@ const HierarchicalJourneyFlowView: React.FC<
     setIsTemplateDetailsReadOnly(false);
     setReadOnlyTemplateContext(null);
     setIsPublishTemplateDialogOpen(true);
-  }, [currentDocument, journeyTitle]);
+  }, [
+    currentDocument,
+    storeDocument,
+    document,
+    isDraftPutInFlight,
+    journeyTitle,
+    onShowNotificationToast,
+  ]);
 
   const handlePublishTemplate = useCallback(async () => {
     if (isPublishingRef.current) return;
-    if (!draftId) {
+    if (isDraftPutInFlight) {
+      onShowNotificationToast?.({
+        title: "Please wait",
+        message:
+          "Journey changes are still being saved. Publish is available once save finishes.",
+        variant: "info",
+      });
+      return;
+    }
+
+    // Force-refresh draft before publish so the template uses the most recent draft_id.
+    if (journeyId) {
+      try {
+        await getJourneyDraft(journeyId);
+      } catch {
+        onShowNotificationToast?.({
+          title: "Publish blocked",
+          message:
+            "Unable to refresh latest draft. Please retry once the draft is loaded.",
+          variant: "error",
+        });
+        return;
+      }
+    }
+
+    const latestDraftId = useCanvasSessionStore.getState().draftId ?? draftId;
+    if (!latestDraftId) {
       onShowNotificationToast?.({
         title: "Publish failed",
         message: "Draft ID is not available yet. Please save and try again.",
@@ -5800,12 +5938,30 @@ const HierarchicalJourneyFlowView: React.FC<
             },
           },
         });
+
+        // Re-read draft right after duplicate-check so publish uses the
+        // freshest draft id available at this point.
+        if (journeyId) {
+          try {
+            await getJourneyDraft(journeyId);
+          } catch {
+            onShowNotificationToast?.({
+              title: "Publish blocked",
+              message:
+                "Unable to refresh latest draft after duplicate check. Please retry.",
+              variant: "error",
+            });
+            setIsCheckingDuplicate(false);
+            return;
+          }
+        }
+
         setEmDuplicateCheck(dupResult);
         setIsCheckingDuplicate(false);
         if (dupResult.duplicate_found) {
           // First click only performs duplicate check. For warn-only thresholds,
           // user must click Publish again to confirm and proceed.
-          if ((dupResult.threshold ?? 0) >= DUPLICATE_BLOCK_THRESHOLD) {
+          if (isDuplicateBlocked(dupResult)) {
             // Block publish — warning is shown in the footer
             return;
           }
@@ -5815,16 +5971,27 @@ const HierarchicalJourneyFlowView: React.FC<
         setIsCheckingDuplicate(false);
         // Non-fatal: proceed with publish if check fails
       }
-    } else if (
-      emDuplicateCheck.duplicate_found &&
-      (emDuplicateCheck.threshold ?? 0) >= DUPLICATE_BLOCK_THRESHOLD
-    ) {
+    } else if (isDuplicateBlocked(emDuplicateCheck)) {
       // Already checked and score is too high — block
       return;
     }
 
+    const publishDraftId = useCanvasSessionStore.getState().draftId ?? draftId;
+    if (!publishDraftId) {
+      onShowNotificationToast?.({
+        title: "Publish failed",
+        message: "Draft ID is not available yet. Please save and try again.",
+        variant: "error",
+      });
+      return;
+    }
+
     const payload: SaveJourneyTemplateRequest = {
-      draft_id: draftId,
+      draft_id: publishDraftId,
+      // Pass the live canvas state so the backend uses exactly what the user
+      // sees rather than whichever auto-saved draft the IH/backfill cycle last
+      // wrote.  The backend falls back to the stored draft when this is absent.
+      flow_json: currentDocument as unknown as Record<string, unknown>,
       template_name: templateName,
       template_description: templateDescription,
       tags: publishTemplateForm.tags,
@@ -5872,8 +6039,6 @@ const HierarchicalJourneyFlowView: React.FC<
     try {
       const result = await saveJourneyTemplate(
         payload,
-        templateStatus,
-        currTemplateId,
       );
       const templateId = result.template_id;
       setIsPublishTemplateDialogOpen(false);
@@ -5917,6 +6082,9 @@ const HierarchicalJourneyFlowView: React.FC<
     }
   }, [
     draftId,
+    currentDocument,
+    getJourneyDraft,
+    isDraftPutInFlight,
     publishTemplateForm,
     journeyTitle,
     onShowNotificationToast,
@@ -5990,7 +6158,13 @@ const HierarchicalJourneyFlowView: React.FC<
     } finally {
       setIsPublishingTemplate(false);
     }
-  }, []);
+  }, [
+    chatSessionId,
+    currTemplateId,
+    journeyTitle,
+    onShowNotificationToast,
+    publishTemplateForm,
+  ]);
 
   useEffect(() => {
     if (isCollabChat) {
@@ -7900,6 +8074,7 @@ const HierarchicalJourneyFlowView: React.FC<
         });
         setCurrentDocument(nextDoc);
 
+        beginDraftPutTracking();
         await updateJourneyDraft(
           journeyId,
           nextDraft as unknown as Record<string, unknown>,
@@ -7913,13 +8088,17 @@ const HierarchicalJourneyFlowView: React.FC<
           "[HierarchicalJourneyFlowView] Failed to save journey draft after delete:",
           err,
         );
+      } finally {
+        endDraftPutTracking();
       }
     },
     [
+      beginDraftPutTracking,
       journeyId,
       isJourneyReadOnly,
       currentDocument,
       storeDocument,
+      endDraftPutTracking,
       getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
@@ -8000,6 +8179,7 @@ const HierarchicalJourneyFlowView: React.FC<
           nextDraft,
         );
 
+        beginDraftPutTracking();
         await updateJourneyDraft(
           journeyId,
           payloadDraft as unknown as Record<string, unknown>,
@@ -8013,12 +8193,16 @@ const HierarchicalJourneyFlowView: React.FC<
           "[HierarchicalJourneyFlowView] Failed to save journey draft after add step:",
           err,
         );
+      } finally {
+        endDraftPutTracking();
       }
     },
     [
+      beginDraftPutTracking,
       journeyId,
       isJourneyReadOnly,
       currentDocument,
+      endDraftPutTracking,
       updateJourneyDraft,
       draftStreamHandlers,
       onDraftUpdated,
@@ -8170,7 +8354,7 @@ const HierarchicalJourneyFlowView: React.FC<
                   onClose={() => setIsHeaderMenuOpen(false)}
                   triggerRef={moreOptionsButtonRef}
                   onPublishTemplate={openPublishTemplateDialog}
-                  isPublishingTemplate={isPublishingTemplate}
+                  isPublishingTemplate={isPublishingTemplate || isDraftPutInFlight}
                   currTemplateStatus={templateStatus}
                   onRepublishTemplate={onRepublishTemplate}
                 />
@@ -8884,7 +9068,7 @@ const HierarchicalJourneyFlowView: React.FC<
             form={publishTemplateForm}
             adminUsers={adminUsers}
             isLoadingAdminUsers={isLoadingAdminUsers}
-            isPublishing={isPublishingTemplate}
+            isPublishing={isPublishingTemplate || isDraftPutInFlight}
             isJourneyApproved={isJourneyApproved}
             existingTemplateNames={existingTemplateNames}
             sourceType={readOnlyTemplateContext?.sourceType ?? null}
@@ -8892,7 +9076,11 @@ const HierarchicalJourneyFlowView: React.FC<
             readOnlyData={readOnlyTemplateContext ?? undefined}
             emDuplicateCheck={emDuplicateCheck}
             isCheckingDuplicate={isCheckingDuplicate}
-            onClose={() => setIsPublishTemplateDialogOpen(false)}
+            onClose={() => {
+              setIsPublishTemplateDialogOpen(false);
+              setIsTemplateDetailsReadOnly(false);
+              setReadOnlyTemplateContext(null);
+            }}
             onChange={handlePublishTemplateFormChange}
             onBack={handlePublishTemplateBackStep}
             onNext={handlePublishTemplateNextStep}

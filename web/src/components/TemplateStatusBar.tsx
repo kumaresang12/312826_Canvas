@@ -27,7 +27,16 @@ export interface TemplateContext {
   role?: string[];
   industry?: string[];
   tags?: string[];
-  sourceType?: string;
+  ticket_type?: string[];
+  tower?: string[];
+  sub_type?: string[];
+  tech_cluster?: string[];
+  compliance?: string[];
+  environment?: string[];
+  support_tier?: string[];
+  criticality?: string[];
+  geography?: string[];
+  autonomy_gate?: string[];
   sourceChatId?: string;
   chatSessionType?: string | null; // from chat session API "type" field
 }

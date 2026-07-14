@@ -1,5 +1,5 @@
 import { lazy, useEffect } from 'react';
-import type { RouteObject } from 'react-router-dom';
+import { Navigate, type RouteObject } from 'react-router-dom';
 
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
 import AmsDashboardPage from '../pages/AmsDashboardPage';
@@ -239,7 +239,11 @@ export const routes: RouteObject[] = [
       bypassLayout: true,
     },
   },
-  { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
+  // Keep old direct links working, but always render Worklist through the app shell.
+  {
+    path: ROUTE_PATHS.WORKLIST,
+    element: <Navigate replace to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.WORKLIST}`} />,
+  },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   { path: '*', element: <NotFoundPage /> },
 ];

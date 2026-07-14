@@ -130,6 +130,10 @@ class TemplateStatus(str, Enum):
 
 class JourneyTemplateRequest(BaseModel):
     draft_id: Optional[UUID] = None
+    # Optional: the caller may supply the complete canvas flow_json so the
+    # template is built from the exact state the user sees rather than
+    # whichever auto-saved draft was last written by the IH/backfill cycle.
+    flow_json: Optional[dict] = None
     template_name: str = Field(..., min_length=1)
     template_description: str = Field(..., min_length=1)
     mode: TemplateMode = TemplateMode.ASK
