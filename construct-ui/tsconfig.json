@@ -17,14 +17,6 @@
     "jsx": "react-jsx",
     "strict": true,
     "paths": {
-      "@riai/canvas-contracts/api/chat": ["../riai-framework/packages/shell-contracts/src/api/chat/index.ts"],
-      "@riai/canvas-contracts/api/project": ["../riai-framework/packages/shell-contracts/src/api/project/index.ts"],
-      "@riai/canvas-contracts/api/favorites": ["../riai-framework/packages/shell-contracts/src/api/favorites/index.ts"],
-      "@riai/canvas-contracts/sidebar": ["../riai-framework/packages/shell-contracts/src/sidebar/index.ts"],
-      "@riai/canvas-contracts": ["../riai-framework/packages/shell-contracts/src/index.ts"],
-      "@riai/canvas-shell/sidebar": ["../riai-framework/packages/shell/src/sidebar/index.ts"],
-      "@riai/canvas-shell": ["../riai-framework/packages/shell/src/index.ts"],
-      "@riai/canvas-ui": ["../riai-framework/packages/ui/src/index.ts"],
       "@reinvention-ai/canvas-core": ["../web/library/index.ts"],
       "@reinvention-ai/canvas-core/*": ["../web/library/*"],
       "@/*": ["../web/src/*"]

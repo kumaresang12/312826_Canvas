@@ -2,6 +2,7 @@
 // catch-all plugin (packages/legacy) that owns the whole path space for now; pages are
 // extracted into standalone @riai/canvas-* plugins over time (strangler — see
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
+import '@riai/canvas-ui/tokens';
 import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';

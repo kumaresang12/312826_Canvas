@@ -5,12 +5,10 @@ import tailwindcss from "@tailwindcss/vite";
 import { resolve, dirname, join, isAbsolute } from "path";
 import { fileURLToPath } from "url";
 
-// construct-ui consumes the RIAI framework from the sibling riai-framework/ SOURCE
-// (no vendored copy, no npm install) — see spec/canvas-riai-separation-plan.md §4.
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
-// Repo root (312826_Canvas) — the framework (../riai-framework) and the live legacy
-// app (../web) are both resolved from source outside construct-ui/.
+// Repo root (312826_Canvas) — the legacy app (../web) is resolved from source.
+// @riai/canvas-* packages are installed from CodeArtifact (see .npmrc).
 const repoRoot = resolve(__dirname, "..");
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -129,11 +127,7 @@ const federationPlugin = federation({
 
 function bundleBuckets() {
   function classify(id) {
-    if (
-      id.includes("/riai-framework/packages/") ||
-      id.includes("node_modules/@riai/canvas-")
-    )
-      return "canvas (framework)";
+    if (id.includes("node_modules/@riai/canvas-")) return "canvas (framework)";
     if (id.includes("/web/src/") || id.includes("/web/library/"))
       return "legacy (web)";
     if (
@@ -217,26 +211,6 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
-        // RIAI framework (the product's dependency) — from sibling source.
-        // Main barrels only — submodules are re-exported from the index.
-        "@riai/canvas-contracts": resolve(
-          __dirname,
-          "../riai-framework/packages/shell-contracts/src/index.ts",
-        ),
-        "@riai/canvas-shell": resolve(
-          __dirname,
-          "../riai-framework/packages/shell/src/index.ts",
-        ),
-        "@riai/canvas-ui": resolve(
-          __dirname,
-          "../riai-framework/packages/ui/src/index.ts",
-        ),
-        // runtime subpath only — the main @riai/canvas-federation index imports Vite
-        // (build-time) and must not be bundled into the browser app.
-        "@riai/canvas-federation/runtime": resolve(
-          __dirname,
-          "../riai-framework/packages/federation/src/runtime.ts",
-        ),
         // Legacy product (the live `web` app) — referenced from ../web SOURCE so `web`
         // stays the single source of truth (teams keep working there; construct-ui reflects it).
         // INTERIM: pages get migrated into real @riai/canvas-* plugins; web is deleted only at the
@@ -250,14 +224,22 @@ export default defineConfig(({ mode }) => {
           repoRoot,
           "web/library/index.ts",
         ),
+        // @riai/canvas-* subpath imports from legacy web/ files can't be resolved via normal
+        // node_modules traversal because web/ sits outside construct-ui/ and Vite walks the
+        // importer's directory tree, not construct-ui's. Pin these to construct-ui's own
+        // node_modules so they resolve correctly regardless of which source tree the file is in.
+        "@riai/canvas-federation/runtime": resolve(
+          __dirname,
+          "node_modules/@riai/canvas-federation/dist/runtime.js",
+        ),
         "@": resolve(repoRoot, "web/src"),
       },
       // Framework + legacy source live in sibling folders that each have their own
       // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
       // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
       // single instance from construct-ui's node_modules.
-      // NOTE: @riai/canvas-ui deps must also be deduped — Docker only installs construct-ui's
-      // deps, so Rollup must resolve canvas-ui's imports from here, not riai-framework/.
+      // Dedupe ensures a single copy of shared deps (react, router) even though
+      // the legacy web/ has its own node_modules with duplicate installs.
       dedupe: [
         "react",
         "react-dom",
