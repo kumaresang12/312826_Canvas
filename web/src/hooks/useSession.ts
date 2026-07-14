@@ -42,6 +42,7 @@ import {
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
   getLatestHistoryAgentValue,
+  getLatestHistoryModelValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
@@ -776,6 +777,7 @@ export const useSession = (
         // }
 
         const derivedAgentValue = getLatestHistoryAgentValue(historyRaw);
+        const derivedModelValue = getLatestHistoryModelValue(historyRaw);
         const resumedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId,
@@ -788,7 +790,18 @@ export const useSession = (
           templateId: sessionResponse?.template_id ?? null,
           messages,
           canvasState: currentSession?.canvasState || null,
-          ...(derivedAgentValue ? { metadata: { historyAgentValue: derivedAgentValue } } : {}),
+          ...(derivedAgentValue || derivedModelValue
+            ? {
+                metadata: {
+                  ...(derivedAgentValue
+                    ? { historyAgentValue: derivedAgentValue }
+                    : {}),
+                  ...(derivedModelValue
+                    ? { historyModelValue: derivedModelValue }
+                    : {}),
+                },
+              }
+            : {}),
           boundaryMessageId: historyResponse.boundary_message_id ?? null,
         };
 
@@ -971,6 +984,11 @@ export const useSession = (
           cachedTab.historyAgentValue === "Agent"
             ? cachedTab.historyAgentValue
             : undefined;
+        const cachedHistoryModelValue =
+          typeof cachedTab.historyModelValue === "string" &&
+          cachedTab.historyModelValue.trim()
+            ? cachedTab.historyModelValue.trim()
+            : undefined;
 
         const hydratedSession: SessionData = {
           sessionId: sessionIdParam,
@@ -982,9 +1000,17 @@ export const useSession = (
           title: cachedTab.title,
           journeyStatus: cachedTab.journeyStatus ?? undefined,
           messages: cachedTab.chatHistory ?? [],
-          metadata: cachedHistoryAgentValue
-            ? { historyAgentValue: cachedHistoryAgentValue }
-            : undefined,
+          metadata:
+            cachedHistoryAgentValue || cachedHistoryModelValue
+              ? {
+                  ...(cachedHistoryAgentValue
+                    ? { historyAgentValue: cachedHistoryAgentValue }
+                    : {}),
+                  ...(cachedHistoryModelValue
+                    ? { historyModelValue: cachedHistoryModelValue }
+                    : {}),
+                }
+              : undefined,
           canvasState:
             sessionRef.current?.sessionId === sessionIdParam
               ? (sessionRef.current.canvasState ?? null)
@@ -1116,6 +1142,11 @@ export const useSession = (
         session.metadata?.historyAgentValue === "Ask" ||
         session.metadata?.historyAgentValue === "Agent"
           ? session.metadata.historyAgentValue
+          : null,
+      historyModelValue:
+        typeof session.metadata?.historyModelValue === "string" &&
+        session.metadata.historyModelValue.trim()
+          ? session.metadata.historyModelValue.trim()
           : null,
       // Prefer the store's current boundaryMessageId over session.boundaryMessageId.
       // ChatPanel calls setBoundaryMessageId() directly to add/remove context; that
@@ -3387,11 +3418,10 @@ export const useSession = (
     cancelRequest,
   ]);
 
-  // Inject welcome message for template sessions on every open.
+  // Inject welcome message for template sessions.
   // locationState carries it on first open; sessionStorage carries it on reopen.
-  // _welcomeShownThisLoad prevents double-fire within a single mount; cleared on unmount so reopen shows it again.
-  // NOTE: Removed session?.messages from dependency array to prevent re-running when new messages arrive.
-  // The Set check alone is sufficient to prevent duplicates within a single mount.
+  // Guard against duplicates by checking existing assistant history before inject.
+  // Keep in-memory guard for current page load to avoid repeat fires from effect re-runs.
   useEffect(() => {
     const chatId = session?.sessionId;
     if (status !== "ready" || !chatId) return;
@@ -3404,11 +3434,31 @@ export const useSession = (
     }
     if (!welcomeMessage) return;
 
+    const normalizedWelcomeMessage = welcomeMessage.trim();
+    const welcomeAlreadyInHistory =
+      session?.messages?.some(
+        (message) =>
+          message.role === "assistant" &&
+          typeof message.content === "string" &&
+          message.content.trim() === normalizedWelcomeMessage,
+      ) ?? false;
+
+    if (welcomeAlreadyInHistory) {
+      _welcomeShownThisLoad.add(chatId);
+      return;
+    }
+
     try { sessionStorage.setItem(`welcome_msg_${chatId}`, welcomeMessage); } catch {}
     _welcomeShownThisLoad.add(chatId);
     addAssistantMessageOnly(welcomeMessage);
-    return () => { _welcomeShownThisLoad.delete(chatId); };
-  }, [status, session?.sessionId, locationState?.welcomeMessage, session?.chatType, addAssistantMessageOnly]);
+  }, [
+    status,
+    session?.sessionId,
+    session?.messages,
+    locationState?.welcomeMessage,
+    session?.chatType,
+    addAssistantMessageOnly,
+  ]);
 
   // Handler for metadata form submission
   const handleMetadataSubmit = useCallback((messageId: string) => {

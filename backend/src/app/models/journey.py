@@ -187,6 +187,7 @@ class JourneyTemplateRequest(BaseModel):
 class JourneyTemplateDraftRequest(BaseModel):
     template_id: UUID
     chat_id: UUID
+    model: str | None = None
 
 
 class PromptTemplateSeedResponse(BaseModel):
@@ -202,6 +203,7 @@ class JourneyStepExecutionRequest(BaseModel):
     chat_id: UUID
     journey_id: UUID
     steps: list[str]
+    model: str | None = None
 
 
 class JourneyReconnectStreamRequest(BaseModel):

@@ -77,10 +77,10 @@ data:
   # ==========================================================================
   # Integration Hub
   # ==========================================================================
-  IH_URL: "https://dev01.riai-le.accenture.com/riai/integration-hub"
+  IH_URL: "${IH_URL}"
   IH_TENANT_ID: "ihtenant1"
   IH_API_KEY: ""
-  IH_AUDIENCE: "integration-hub-backend-core"
+  IH_AUDIENCE: "${IH_AUDIENCE}"
   # ==========================================================================
   # Enterprise Memory
   # ==========================================================================

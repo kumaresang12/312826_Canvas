@@ -1637,7 +1637,8 @@ async def api_draft_for_journey_template(
             chat_id=request.chat_id,
             project_id=None,
             tenant_id=tenant_id,
-            user_id=user_id
+            user_id=user_id,
+            model=request.model if request.model is not None else None,
         )
         
         return StreamingResponse(stream, media_type="text/event-stream")
@@ -2246,6 +2247,7 @@ async def api_execute_journey_step(
             canvas_journey_id=request.journey_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            model=request.model,
         )
 
         return StreamingResponse(
@@ -2286,6 +2288,7 @@ async def stream_execute_steps(
     canvas_journey_id: UUID,
     tenant_id: str,
     user_id: str,
+    model: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream step execution events from IH, parse each SSE line, persist
     step/journey status, and yield SSE events to the frontend.
@@ -2367,8 +2370,8 @@ async def stream_execute_steps(
         payload["presigned_urls"] = presigned_urls
     if conversation_summary_str:
         payload["conversation_summary"] = conversation_summary_str
-
-    print("Payload for execute >>>", payload)
+    if model:
+        payload["model"] = model
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"

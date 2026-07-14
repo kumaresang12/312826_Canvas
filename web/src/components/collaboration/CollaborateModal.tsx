@@ -1,11 +1,21 @@
 import { Dropdown, type DropdownOption } from "@reinvention-ai/canvas-core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BsCheck } from "react-icons/bs";
-import { FiChevronDown, FiChevronUp, FiClock, FiUser, FiX } from "react-icons/fi";
-import { LuFileText, LuUsers } from "react-icons/lu";
+import {
+  FiChevronDown,
+  FiChevronUp,
+  FiClock,
+  FiSearch,
+  FiUser,
+  FiX,
+} from "react-icons/fi";
+import { LuUsers } from "react-icons/lu";
 
-import { useInviteStepCollaborators, useRevokeStepCollaborator } from "../../api/session-api";
+import {
+  useInviteStepCollaborators,
+  useRevokeStepCollaborator,
+} from "../../api/session-api";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { useNotificationStore } from "../../stores/notificationStore";
 import { resolveCollaboratorCollabId } from "../../utils/collaboratorIdentity";
@@ -26,8 +36,6 @@ type InviteUser = {
 
 type InviteRowSettings = {
   accessRole: AccessRole;
-  shareChat: boolean;
-  noteEnabled: boolean;
 };
 
 type ManageAccessUser = {
@@ -59,14 +67,28 @@ export interface CollaborateModalProps {
   contentTitle?: string;
   stepId?: string;
   collaborators?: CollaborateModalCollaborator[];
-  onCopyLink?: () => void;
   onInviteSent?: () => void;
 }
 
-const ACCESS_OPTIONS: DropdownOption[] = [
-  { id: "access-reviewer", value: "reviewer", label: "Reviewer" },
-  { id: "access-editor", value: "editor", label: "Editor" },
-  { id: "access-full-access", value: "full_access", label: "Full Access" },
+const COLLAB_ACCESS_OPTIONS: DropdownOption[] = [
+  {
+    id: "collab-access-reviewer",
+    value: "reviewer",
+    label: "Reviewer",
+    disabled: true,
+  },
+  {
+    id: "collab-access-full-access",
+    value: "full_access",
+    label: "Full Access collaborator",
+    disabled: true,
+  },
+  {
+    id: "collab-access-editor",
+    value: "editor",
+    label: "Editor",
+    disabled: false,
+  },
 ];
 
 const AVATAR_BACKGROUNDS = [
@@ -117,13 +139,11 @@ function mapCollabRole(role: string | undefined): AccessRole {
 
 function defaultSettings(): InviteRowSettings {
   return {
-    accessRole: "reviewer",
-    shareChat: true,
-    noteEnabled: true,
+    accessRole: "editor",
   };
 }
 
-function mapCanEditCollaboratorToInviteUser(
+function mapCollaboratorToInviteUser(
   collab: CollaborateModalCollaborator,
   index: number,
 ): InviteUser | null {
@@ -186,7 +206,6 @@ export function CollaborateModal({
   contentTitle = "Construct",
   stepId,
   collaborators = [],
-  onCopyLink,
   onInviteSent,
 }: CollaborateModalProps) {
   const { user: currentUser } = useAuth();
@@ -196,10 +215,13 @@ export function CollaborateModal({
     (s) => s.setInviteResponseToast,
   );
 
+  const searchInputId = useId();
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+
   const [activeTab, setActiveTab] = useState<CollaborateTab>("invite");
   const [searchQuery, setSearchQuery] = useState("");
-  const [availableUsers, setAvailableUsers] = useState<InviteUser[]>([]);
-  const [inviteUserIds, setInviteUserIds] = useState<string[] | null>(null);
+  const [showSearchResults, setShowSearchResults] = useState(false);
+  const [inviteUserIds, setInviteUserIds] = useState<string[]>([]);
   const [rowSettings, setRowSettings] = useState<
     Record<string, InviteRowSettings>
   >({});
@@ -219,25 +241,6 @@ export function CollaborateModal({
 
   const applyCollaboratorsResponse = useCallback(
     (allCollaborators: CollaborateModalCollaborator[]) => {
-      const inviteCollaborators = allCollaborators.filter(
-        (collab) =>
-          isInviteEligibleCollaborator(collab) &&
-          collab.user_id?.trim() &&
-          collab.user_id !== currentUser?.id,
-      );
-
-      const transformed = inviteCollaborators
-        .map((collab, index) => mapCanEditCollaboratorToInviteUser(collab, index))
-        .filter((user): user is InviteUser => user !== null);
-
-      setAvailableUsers(transformed);
-      setInviteUserIds(transformed.map((user) => user.userId));
-      setRowSettings(
-        Object.fromEntries(
-          transformed.map((user) => [user.userId, defaultSettings()]),
-        ),
-      );
-
       const manageCollaborators = allCollaborators.filter(
         (collab) => !isInviteEligibleCollaborator(collab),
       );
@@ -245,52 +248,75 @@ export function CollaborateModal({
         mapCollaboratorsToManageUsers(manageCollaborators);
       setManageUsers(fromCollaborators);
     },
-    [currentUser?.id],
+    [],
   );
 
   const currentUserName = currentUser?.name?.trim() || "You";
   const currentUserEmail = currentUser?.email?.trim() || "";
   const currentUserInitials = getInitials(currentUserName);
 
-  const usersById = useMemo(() => {
+  const inviteEligibleUsers = useMemo(() => {
+    return collaborators
+      .filter(
+        (collab) =>
+          isInviteEligibleCollaborator(collab) &&
+          collab.user_id?.trim() &&
+          collab.user_id !== currentUser?.id,
+      )
+      .map((collab, index) => mapCollaboratorToInviteUser(collab, index))
+      .filter((user): user is InviteUser => user !== null);
+  }, [collaborators, currentUser?.id]);
+
+  const inviteUsersById = useMemo(() => {
     const map = new Map<string, InviteUser>();
-    for (const user of availableUsers) {
+    for (const user of inviteEligibleUsers) {
       map.set(user.userId, user);
     }
     return map;
-  }, [availableUsers]);
+  }, [inviteEligibleUsers]);
 
-  const visibleInviteUsers = useMemo(() => {
-    if (inviteUserIds === null) return [];
-
-    const query = searchQuery.trim().toLowerCase();
+  const addedInviteUsers = useMemo(() => {
     return inviteUserIds
-      .map((id) => usersById.get(id))
-      .filter((user): user is InviteUser => {
-        if (!user) return false;
-        if (!query) return true;
-        return (
-          user.name.toLowerCase().includes(query) ||
-          user.email.toLowerCase().includes(query)
-        );
-      });
-  }, [inviteUserIds, searchQuery, usersById]);
+      .map((id) => inviteUsersById.get(id))
+      .filter((user): user is InviteUser => Boolean(user));
+  }, [inviteUserIds, inviteUsersById]);
 
-  const usersToInvite = useMemo(() => {
-    return visibleInviteUsers.filter((user) => {
-      const settings = rowSettings[user.userId] ?? defaultSettings();
-      return settings.shareChat;
+  const excludedUserIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (currentUser?.id) {
+      ids.add(currentUser.id);
+    }
+    for (const user of manageUsers) {
+      ids.add(user.id);
+    }
+    for (const userId of inviteUserIds) {
+      ids.add(userId);
+    }
+    return ids;
+  }, [currentUser?.id, inviteUserIds, manageUsers]);
+
+  const searchResults = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return [];
+
+    return inviteEligibleUsers.filter((user) => {
+      if (excludedUserIds.has(user.userId)) return false;
+      return (
+        user.name.toLowerCase().includes(query) ||
+        user.email.toLowerCase().includes(query)
+      );
     });
-  }, [rowSettings, visibleInviteUsers]);
+  }, [excludedUserIds, inviteEligibleUsers, searchQuery]);
 
-  const canSendInvite = usersToInvite.length > 0;
+  const canSendInvite = addedInviteUsers.length > 0;
 
   const manageAccessBadgeCount = manageUsers.length;
 
   const resetState = useCallback(() => {
     setActiveTab("invite");
     setSearchQuery("");
-    setInviteUserIds(null);
+    setShowSearchResults(false);
+    setInviteUserIds([]);
     setRowSettings({});
     setInviteSent(false);
     setManageUsers([]);
@@ -306,8 +332,7 @@ export function CollaborateModal({
     }
 
     if (!stepId) {
-      setAvailableUsers([]);
-      setInviteUserIds(null);
+      setInviteUserIds([]);
       setRowSettings({});
       setManageUsers([]);
       return;
@@ -341,6 +366,22 @@ export function CollaborateModal({
     return () => window.clearTimeout(timer);
   }, [userRemovedToast]);
 
+  useEffect(() => {
+    if (!isOpen || !showSearchResults) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setShowSearchResults(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isOpen, showSearchResults]);
+
   const updateRowSettings = (
     userId: string,
     patch: Partial<InviteRowSettings>,
@@ -354,8 +395,26 @@ export function CollaborateModal({
     }));
   };
 
+  const addInviteUser = (user: InviteUser) => {
+    setInviteUserIds((prev) =>
+      prev.includes(user.userId) ? prev : [...prev, user.userId],
+    );
+    setRowSettings((prev) => ({
+      ...prev,
+      [user.userId]: { accessRole: "editor" },
+    }));
+    setInviteSent(false);
+    setSearchQuery("");
+    setShowSearchResults(false);
+  };
+
   const removeInviteUser = (userId: string) => {
-    setInviteUserIds((prev) => (prev ?? []).filter((id) => id !== userId));
+    setInviteUserIds((prev) => prev.filter((id) => id !== userId));
+    setRowSettings((prev) => {
+      const next = { ...prev };
+      delete next[userId];
+      return next;
+    });
   };
 
   const updateManageUserRole = (userId: string, accessRole: AccessRole) => {
@@ -419,7 +478,7 @@ export function CollaborateModal({
   };
 
   const handleSendInvite = async () => {
-    if (usersToInvite.length === 0) return;
+    if (addedInviteUsers.length === 0) return;
 
     try {
       setIsSending(true);
@@ -427,7 +486,7 @@ export function CollaborateModal({
       if (stepId) {
         const inviteResponse = await inviteStepCollaborators(
           stepId,
-          usersToInvite.map((user) => ({
+          addedInviteUsers.map((user) => ({
             user_id: user.userId,
             collab_role:
               rowSettings[user.userId]?.accessRole ?? defaultSettings().accessRole,
@@ -441,7 +500,7 @@ export function CollaborateModal({
           ]),
         );
 
-        const invitedUsers: ManageAccessUser[] = usersToInvite.map(
+        const invitedUsers: ManageAccessUser[] = addedInviteUsers.map(
           (user, index) => ({
             id: user.userId,
             collabId: collabIdByUserId.get(user.userId),
@@ -456,9 +515,6 @@ export function CollaborateModal({
             accessRole:
               rowSettings[user.userId]?.accessRole ?? defaultSettings().accessRole,
             invitedAgo: "Just now",
-            inviteNote: rowSettings[user.userId]?.noteEnabled
-              ? "Read-only access — please leave comments only. No edits needed from your end."
-              : undefined,
           }),
         );
 
@@ -472,19 +528,21 @@ export function CollaborateModal({
         });
 
         const invitedIds = new Set(invitedUsers.map((manageUser) => manageUser.id));
-        setInviteUserIds((prev) =>
-          (prev ?? []).filter((id) => !invitedIds.has(id)),
-        );
-        setAvailableUsers((prev) =>
-          prev.filter((manageUser) => !invitedIds.has(manageUser.userId)),
-        );
+        setInviteUserIds((prev) => prev.filter((id) => !invitedIds.has(id)));
+        setRowSettings((prev) => {
+          const next = { ...prev };
+          for (const id of invitedIds) {
+            delete next[id];
+          }
+          return next;
+        });
 
         setInviteSent(true);
         onInviteSent?.();
         return;
       }
 
-      const invitedUsers: ManageAccessUser[] = usersToInvite.map(
+      const invitedUsers: ManageAccessUser[] = addedInviteUsers.map(
         (user, index) => ({
           id: user.userId,
           name: user.name,
@@ -498,9 +556,6 @@ export function CollaborateModal({
           accessRole:
             rowSettings[user.userId]?.accessRole ?? defaultSettings().accessRole,
           invitedAgo: "Just now",
-          inviteNote: rowSettings[user.userId]?.noteEnabled
-            ? "Read-only access — please leave comments only. No edits needed from your end."
-            : undefined,
         }),
       );
 
@@ -514,12 +569,14 @@ export function CollaborateModal({
       });
 
       const invitedIds = new Set(invitedUsers.map((user) => user.id));
-      setInviteUserIds((prev) =>
-        (prev ?? []).filter((id) => !invitedIds.has(id)),
-      );
-      setAvailableUsers((prev) =>
-        prev.filter((user) => !invitedIds.has(user.userId)),
-      );
+      setInviteUserIds((prev) => prev.filter((id) => !invitedIds.has(id)));
+      setRowSettings((prev) => {
+        const next = { ...prev };
+        for (const id of invitedIds) {
+          delete next[id];
+        }
+        return next;
+      });
 
       setInviteSent(true);
       onInviteSent?.();
@@ -633,27 +690,81 @@ export function CollaborateModal({
 
         {activeTab === "invite" ? (
           <div className="min-h-0 flex-1 overflow-auto px-5 pt-3.5">
-            <label
-              className="mb-1.5 block text-[11px] font-medium leading-[14px] text-gray-400"
-              htmlFor="collaborate-add-users"
-            >
-              Add Users
-            </label>
-            <input
-              id="collaborate-add-users"
-              type="text"
-              className="h-9 w-full rounded-md border border-gray-200 px-3 text-xs leading-4 text-[#1d163d] placeholder:text-gray-400 focus:border-[#46adb4] focus:outline-none focus:ring-2 focus:ring-[#46adb4]/15"
-              placeholder="Search by name or email address ..."
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              disabled={isSending}
-            />
+            <div ref={searchContainerRef} className="relative">
+              <label
+                className="mb-1.5 block text-[11px] font-medium leading-[14px] text-gray-400"
+                htmlFor={searchInputId}
+              >
+                Add Users
+              </label>
+              <div className="relative">
+                <FiSearch
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400"
+                  aria-hidden
+                />
+                <input
+                  id={searchInputId}
+                  type="text"
+                  className="h-9 w-full rounded-md border border-gray-200 pl-9 pr-3 text-xs leading-4 text-[#1d163d] placeholder:text-gray-400 focus:border-[#46adb4] focus:outline-none focus:ring-2 focus:ring-[#46adb4]/15"
+                  placeholder="Search by name or email address ..."
+                  value={searchQuery}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSearchQuery(value);
+                    setShowSearchResults(value.trim() !== "");
+                  }}
+                  onFocus={() => {
+                    if (searchQuery.trim() !== "") {
+                      setShowSearchResults(true);
+                    }
+                  }}
+                  disabled={isSending || !stepId}
+                />
+              </div>
+
+              {showSearchResults && stepId ? (
+                <div className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+                  <div className="max-h-56 overflow-y-auto p-2">
+                    {searchResults.length === 0 ? (
+                      <div className="py-3 text-center text-xs text-gray-400">
+                        No users found
+                      </div>
+                    ) : (
+                      searchResults.map((user) => (
+                        <button
+                          key={user.userId}
+                          type="button"
+                          className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-slate-50"
+                          onClick={() => addInviteUser(user)}
+                        >
+                          <div
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${user.avatarBg}`}
+                            aria-hidden
+                          >
+                            {user.initials.charAt(0)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold leading-4 text-[#1d163d]">
+                              {user.name}
+                              {user.email ? (
+                                <span className="font-normal text-gray-500">
+                                  , {user.email}
+                                </span>
+                              ) : null}
+                            </p>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
 
             <div className="mt-3.5">
-              <div className="grid grid-cols-[minmax(160px,1.6fr)_118px_52px_72px_24px] items-center gap-2 px-0.5 pb-2 text-[11px] font-medium leading-[14px] text-gray-400">
+              <div className="grid grid-cols-[minmax(160px,1.6fr)_minmax(180px,1fr)_72px_24px] items-center gap-2 px-0.5 pb-2 text-[11px] font-medium leading-[14px] text-gray-400">
                 <span className="pr-8">Users</span>
                 <span>Access</span>
-                <span>Note</span>
                 <span>Share Chat</span>
                 <span aria-hidden />
               </div>
@@ -662,17 +773,17 @@ export function CollaborateModal({
                 <div className="py-6 text-center text-xs text-gray-400">
                   No step selected for collaboration.
                 </div>
-              ) : visibleInviteUsers.length === 0 ? (
+              ) : addedInviteUsers.length === 0 ? (
                 <div className="py-6 text-center text-xs text-gray-400">
-                  No users match your search.
+                  Search and add users to invite.
                 </div>
               ) : (
-                visibleInviteUsers.map((user) => {
+                addedInviteUsers.map((user) => {
                   const settings = rowSettings[user.userId] ?? defaultSettings();
                   return (
                     <div
                       key={user.userId}
-                      className="grid grid-cols-[minmax(160px,1.6fr)_118px_52px_72px_24px] items-center gap-2 border-t border-gray-100 px-0.5 py-2.5"
+                      className="grid grid-cols-[minmax(160px,1.6fr)_minmax(180px,1fr)_72px_24px] items-center gap-2 border-t border-gray-100 px-0.5 py-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-2.5 pr-8">
                         <div
@@ -681,75 +792,40 @@ export function CollaborateModal({
                         >
                           {user.initials}
                         </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold leading-4 text-[#1d163d]">
-                            {user.name}
-                          </p>
-                          <p className="truncate text-[11px] leading-[14px] text-gray-400">
-                            {user.email}
-                          </p>
-                        </div>
+                        <p className="truncate text-xs font-semibold leading-4 text-[#1d163d]">
+                          {user.name}
+                        </p>
                       </div>
 
                       <div className="min-w-0">
                         <Dropdown
-                          options={ACCESS_OPTIONS}
+                          options={COLLAB_ACCESS_OPTIONS}
+                          size="sm"
                           value={settings.accessRole}
-                          onChange={(value) =>
+                          onChange={(value) => {
+                            if (value !== "editor") return;
                             updateRowSettings(user.userId, {
                               accessRole: value as AccessRole,
-                            })
-                          }
+                            });
+                          }}
                           disabled={isSending}
+                          dropdownDirection="auto"
                           className="w-full [&_[role=combobox]]:!h-8 [&_[role=combobox]]:!min-h-8 [&_[role=combobox]]:!rounded-md [&_[role=combobox]]:!border-gray-200 [&_[role=combobox]]:!text-xs"
+                          panelClassName="!z-[1300] !min-w-[220px]"
                         />
                       </div>
 
                       <div>
                         <button
                           type="button"
-                          className={`relative flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-400 ${
-                            settings.noteEnabled ? "text-gray-600" : ""
-                          }`}
-                          aria-label="Toggle note"
-                          aria-pressed={settings.noteEnabled}
-                          onClick={() =>
-                            updateRowSettings(user.userId, {
-                              noteEnabled: !settings.noteEnabled,
-                            })
-                          }
-                          disabled={isSending}
-                        >
-                          <LuFileText size={14} />
-                          {settings.noteEnabled ? (
-                            <span className="absolute -right-1 -top-1 flex h-3 w-3 items-center justify-center rounded-full bg-[#46adb4] text-white">
-                              <BsCheck size={8} />
-                            </span>
-                          ) : null}
-                        </button>
-                      </div>
-
-                      <div>
-                        <button
-                          type="button"
-                          className={`relative h-5 w-9 rounded-full transition-colors ${
-                            settings.shareChat ? "bg-[#46adb4]" : "bg-gray-200"
-                          }`}
+                          className="relative h-5 w-9 cursor-not-allowed rounded-full bg-gray-200 opacity-60"
                           role="switch"
-                          aria-checked={settings.shareChat}
-                          aria-label={`Share chat with ${user.name}`}
-                          onClick={() =>
-                            updateRowSettings(user.userId, {
-                              shareChat: !settings.shareChat,
-                            })
-                          }
-                          disabled={isSending}
+                          aria-checked={false}
+                          aria-disabled="true"
+                          aria-label={`Share chat with ${user.name} (disabled)`}
+                          disabled
                         >
-                          <span
-                            className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                              settings.shareChat ? "left-[18px]" : "left-0.5"
-                            }`}
-                          />
+                          <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm" />
                         </button>
                       </div>
 
@@ -815,12 +891,16 @@ export function CollaborateModal({
 
                       <div className="min-w-0">
                         <Dropdown
-                          options={ACCESS_OPTIONS}
+                          options={COLLAB_ACCESS_OPTIONS}
+                          size="sm"
                           value={user.accessRole}
-                          onChange={(value) =>
-                            updateManageUserRole(user.id, value as AccessRole)
-                          }
+                          onChange={(value) => {
+                            if (value !== "editor") return;
+                            updateManageUserRole(user.id, value as AccessRole);
+                          }}
+                          dropdownDirection="auto"
                           className="w-full [&_[role=combobox]]:!h-8 [&_[role=combobox]]:!min-h-8 [&_[role=combobox]]:!rounded-md [&_[role=combobox]]:!border-gray-200 [&_[role=combobox]]:!text-xs"
+                          panelClassName="!z-[1300] !min-w-[220px]"
                         />
                       </div>
 
@@ -894,19 +974,10 @@ export function CollaborateModal({
         )}
 
         {activeTab === "invite" ? (
-          <footer className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-gray-200 px-5 py-3.5">
-            <button
-              type="button"
-              className="justify-self-start rounded-md border border-gray-200 bg-white px-4 py-2 text-xs font-medium leading-4 text-[#1d163d] hover:bg-gray-50 disabled:opacity-55"
-              onClick={onCopyLink}
-              disabled={isSending}
-            >
-              Copy Link
-            </button>
-
+          <footer className="flex shrink-0 items-center justify-end gap-3 border-t border-gray-200 px-5 py-3.5">
             {inviteSent ? (
               <div
-                className="inline-flex h-[34px] items-center gap-1.5 justify-self-center rounded-full bg-gray-100 px-3.5 text-xs font-medium leading-4 text-gray-500"
+                className="inline-flex h-[34px] items-center gap-1.5 rounded-full bg-gray-100 px-3.5 text-xs font-medium leading-4 text-gray-500"
                 role="status"
                 aria-live="polite"
               >
@@ -915,13 +986,11 @@ export function CollaborateModal({
                 </span>
                 Invite Sent!
               </div>
-            ) : (
-              <span className="justify-self-center" aria-hidden />
-            )}
+            ) : null}
 
             <button
               type="button"
-              className="justify-self-end rounded-md bg-[#46adb4] px-4 py-2 text-xs font-medium leading-4 text-white hover:bg-[#3f9da4] disabled:opacity-55"
+              className="rounded-md bg-[#46adb4] px-4 py-2 text-xs font-medium leading-4 text-white hover:bg-[#3f9da4] disabled:opacity-55"
               onClick={() => void handleSendInvite()}
               disabled={isSending || !canSendInvite}
             >

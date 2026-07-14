@@ -78,6 +78,27 @@ import TemplateRemovalDialog from "./TemplateRemovalDialog";
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
 
+const extractSourceTypeFromTags = (tags: unknown): string | undefined => {
+  if (!tags) return undefined;
+
+  if (Array.isArray(tags)) {
+    const first = tags.find(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    );
+    return first?.trim();
+  }
+
+  if (typeof tags === "object") {
+    const record = tags as Record<string, unknown>;
+    const direct = record.source_type;
+    if (typeof direct === "string" && direct.trim().length > 0) {
+      return direct.trim();
+    }
+  }
+
+  return undefined;
+};
+
 /** Breakpoint by viewport width (px). >= 1440: large desktop; 1200–<1440: desktop. */
 function getPanelLimits(viewportWidth: number): {
   min: number;
@@ -475,6 +496,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const clearCanvasSession = useCanvasSessionStore(
     (state) => state.clearSession,
   );
+  const setSessionProjectId = useCanvasSessionStore(
+    (state) => state.setProjectId,
+  );
   const setSessionProjectName = useCanvasSessionStore(
     (state) => state.setProjectName,
   );
@@ -482,16 +506,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (state) => state.lastProjectUpdate,
   );
   const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
-  const initialModel = (
-    location.state as {
-      model?: string;
-    } | null
-  )?.model;
   const initialAskMode = (
     location.state as {
       askMode?: boolean | null;
     } | null
   )?.askMode;
+  const initialHomeModel = (
+    location.state as {
+      model?: string;
+    } | null
+  )?.model?.trim();
   const isReadOnly =
     (
       location.state as {
@@ -537,6 +561,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   } | null>(null);
   const approveTemplate = useApproveJourneyTemplate();
   const denyTemplate = useDenyJourneyTemplate();
+
+  const normalizeReEnableTemplateStatus = useCallback((status: unknown) => {
+    const normalized = String(status ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "_");
+
+    if (normalized === "pending_approval") return "Pending Approval";
+    if (normalized === "pending_removal") return "Pending Removal";
+    if (normalized === "rejected") return "Rejected";
+    return "Published";
+  }, []);
 
   // Keep template context in sync whenever the active chat changes —
   // either by URL navigation or by tab switch (currentChatIDState changes
@@ -713,6 +749,35 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setRemovalDialogOpen(true);
   }, [activeTemplateContext?.templateId]);
 
+  const handleEnableTemplate = useCallback(async () => {
+    if (!activeTemplateContext?.templateId) return;
+
+    try {
+      const response = await approveTemplate(activeTemplateContext.templateId);
+      setActiveTemplateContext((prev) => {
+        if (!prev) return prev;
+        const updated: TemplateContext = {
+          ...prev,
+          templateStatus: normalizeReEnableTemplateStatus(response.status),
+        };
+        persistTemplateContextForActiveChat(updated);
+        return updated;
+      });
+      setTemplateActionToast({
+        title: `${activeTemplateContext.templateName ?? "Template"} was re-enabled.`,
+        variant: "success",
+      });
+    } catch (err) {
+      console.error("Failed to re-enable template:", err);
+    }
+  }, [
+    activeTemplateContext?.templateId,
+    activeTemplateContext?.templateName,
+    persistTemplateContextForActiveChat,
+    approveTemplate,
+    normalizeReEnableTemplateStatus,
+  ]);
+
   const handleRemovalDialogConfirm = useCallback(
     async (reason: string) => {
       if (!activeTemplateContext?.templateId) return;
@@ -815,6 +880,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         role?: string[];
         industry?: string[];
         tags?: string[];
+        sourceType?: string;
         chatSessionType?: string;
       };
       setActiveTemplateContext((prev) => {
@@ -830,6 +896,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           role: detail.role ?? prev.role,
           industry: detail.industry ?? prev.industry,
           tags: detail.tags ?? prev.tags,
+          sourceType: detail.sourceType ?? prev.sourceType,
           chatSessionType: detail.chatSessionType ?? prev.chatSessionType,
         };
         const chatId = detail.chatSessionId ?? currentChatIdRef.current;
@@ -862,7 +929,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   }, [knownChatIds]);
 
   useEffect(() => {
-    currentChatIdRef.current = currentChatIDState;
+    currentChatIdRef.current = currentChatIDState ?? undefined;
   }, [currentChatIDState]);
 
   useEffect(() => {
@@ -1016,7 +1083,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         : initialAskMode === false
           ? "Agent"
           : undefined;
-
+  const historyModelValue =
+    typeof session?.metadata?.historyModelValue === "string" &&
+    session.metadata.historyModelValue.trim()
+      ? session.metadata.historyModelValue.trim()
+      : initialHomeModel;
   const effectiveRightPanelProjectId = useMemo(() => {
     if (session?.projectId) {
       return session.projectId;
@@ -1055,8 +1126,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       creatingChatSessionRef.current = true;
       setIsCreatingChatSession(true);
       pendingDraftMessageRef.current = { content, model, options };
+      const draftSelectedAgent = useTabUiStore
+        .getState()
+        .getSelectedAgent(DRAFT_TAB_ID);
+      const draftProjectId =
+        getTabSessionSnapshot(DRAFT_TAB_ID)?.projectId ?? null;
+      const draftSelectedModel = useTabUiStore
+        .getState()
+        .getSelectedModel(DRAFT_TAB_ID);
       try {
-        const created = await createChatSession();
+        const created = await createChatSession(
+          draftProjectId ? { project_id: draftProjectId } : undefined,
+        );
         const newChatId = created.chat_id;
         if (!newChatId)
           throw new Error("Chat session id missing in create response");
@@ -1065,7 +1146,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
         // Transition: swap DRAFT_TAB_ID → real chat_id.
         ensureTabContent(newChatId);
+        if (draftSelectedAgent) {
+          useTabUiStore
+            .getState()
+            .setSelectedAgent(newChatId, draftSelectedAgent);
+        }
+        if (draftSelectedModel) {
+          useTabUiStore
+            .getState()
+            .setSelectedModel(newChatId, draftSelectedModel);
+        }
+        removeTabUi(DRAFT_TAB_ID);
         setTabSessionSnapshot(newChatId, {
+          projectId: draftProjectId,
           journeyId: null,
           journeyStatus: null,
         });
@@ -1091,10 +1184,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         creatingChatSessionRef.current = false;
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       createChatSession,
       ensureTabContent,
+      getTabSessionSnapshot,
+      removeTabUi,
       setTabSessionSnapshot,
       setChatHistory,
       setCanvasDocument,
@@ -1301,16 +1395,42 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   /** Switches the UI to a draft tab immediately — no API call. The session is
    * created lazily when the user sends their first message. */
-  const handleCreateNewChatTab = () => {
-    if (creatingChatSessionRef.current) return;
-    // Already on the draft tab — nothing to do.
-    if (currentChatIDState === DRAFT_TAB_ID) return;
-    setCurrentChatIDState(DRAFT_TAB_ID);
-    setKnownChatIds((prev) =>
-      prev.includes(DRAFT_TAB_ID) ? prev : [...prev, DRAFT_TAB_ID],
-    );
-    pendingDraftMessageRef.current = null;
-  };
+  const handleCreateNewChatTab = useCallback(
+    (projectId?: string) => {
+      if (creatingChatSessionRef.current) return;
+      const nextProjectId = projectId ?? null;
+      setIsChatPanelCollapsed(false);
+      const applyDraftProjectContext = () => {
+        ensureTabContent(DRAFT_TAB_ID);
+        setTabSessionSnapshot(DRAFT_TAB_ID, {
+          projectId: nextProjectId,
+          journeyId: null,
+          journeyStatus: null,
+        });
+        setSessionProjectId(nextProjectId);
+      };
+      // Already on the draft tab — update its project context only.
+      if (currentChatIDState === DRAFT_TAB_ID) {
+        applyDraftProjectContext();
+        return;
+      }
+      // Draft tab reuses a sentinel ID — clear stale mode/input from a prior draft.
+      removeTabUi(DRAFT_TAB_ID);
+      applyDraftProjectContext();
+      setCurrentChatIDState(DRAFT_TAB_ID);
+      setKnownChatIds((prev) =>
+        prev.includes(DRAFT_TAB_ID) ? prev : [...prev, DRAFT_TAB_ID],
+      );
+      pendingDraftMessageRef.current = null;
+    },
+    [
+      currentChatIDState,
+      ensureTabContent,
+      removeTabUi,
+      setSessionProjectId,
+      setTabSessionSnapshot,
+    ],
+  );
 
   const handleStartNewChatTab = () => {
     if (creatingChatSessionRef.current) return;
@@ -1319,7 +1439,33 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     clearCanvasSession();
     setStrategyFlowDocument(null);
     useStrategyFlowStore.getState().setDocumentFreeze(false);
+    // Draft tab reuses a sentinel ID — reset mode before the tab is created.
+    removeTabUi(DRAFT_TAB_ID);
   };
+
+  useEffect(() => {
+    const routeState = location.state as {
+      openDraftChatTab?: boolean;
+      projectId?: string;
+      project_id?: string;
+    } | null;
+    if (!routeState?.openDraftChatTab) return;
+
+    handleCreateNewChatTab(routeState.projectId ?? routeState.project_id);
+
+    const nextState = { ...(routeState ?? {}) };
+    delete nextState.openDraftChatTab;
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: nextState,
+    });
+  }, [
+    handleCreateNewChatTab,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
 
   useEffect(() => {
     if (!isCreatingChatSession || !pendingNewChatId) {
@@ -1566,6 +1712,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       if (chatId === currentChatIDState) setCurrentChatIDState(undefined);
       setKnownChatIds((prev) => prev.filter((id) => id !== DRAFT_TAB_ID));
       pendingDraftMessageRef.current = null;
+      removeTabUi(DRAFT_TAB_ID);
       onChatTabClosed?.(chatId);
       return;
     }
@@ -1597,9 +1744,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
   // null = explicitly no chat (tab was closed); undefined = not yet initialised (use fallback).
-  const effectiveActiveChatId = currentChatIDState === null
-    ? undefined
-    : currentChatIDState ?? session?.sessionId;
+  const effectiveActiveChatId =
+    currentChatIDState === null
+      ? undefined
+      : (currentChatIDState ?? session?.sessionId);
   const canvasHasResolvedActiveSession =
     !isCreatingChatSession &&
     !!effectiveActiveChatId &&
@@ -1682,6 +1830,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     const routeState = location.state as {
       sessionId?: string;
       openDashboard?: boolean;
+      openDraftChatTab?: boolean;
     } | null;
     const isDashboardIntent =
       routeState?.openDashboard === true ||
@@ -1696,6 +1845,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     }
 
     if (dashboardIntentBootstrapRef.current && !currentChatIDState) {
+      return;
+    }
+
+    if (routeState?.openDraftChatTab === true && !currentChatIDState) {
       return;
     }
 
@@ -1968,6 +2121,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       ? cachedMessagesForCurrentChat
       : messages;
   const isChatLoading = shouldShowTabSwitchLoader;
+  const rightPanelChatSessionId = isDraftTab
+    ? DRAFT_TAB_ID
+    : (effectiveActiveChatId ?? session?.sessionId);
   const isPlaygroundRoute = location.pathname === ROUTE_PATHS.PLAYGROUND;
   const hasGradientBackground = isPlaygroundRoute;
   const isExpanded = useNotificationStore((s) => s.isExpanded);
@@ -1997,6 +2153,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       );
       return (containerW * clampedPercent) / 100;
     })();
+
+  const templateVisibility = String(activeTemplateContext?.visibility ?? "")
+    .trim()
+    .toLowerCase();
+  const isDisabledPrivateTemplate =
+    activeTemplateContext?.templateStatus === "Disabled" &&
+    (templateVisibility === "private" || templateVisibility === "");
 
   return (
     <>
@@ -2106,6 +2269,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       "template-noedit" &&
                     activeTemplateContext?.templateStatus !== "Published"
                   }
+                  isTemplateReadOnly={isDisabledPrivateTemplate}
                   templateName={activeTemplateContext?.templateName ?? ""}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
                   templateId={activeTemplateContext?.templateId ?? ""}
@@ -2208,6 +2372,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                             chatType: "template",
                           });
                       }}
+                      onEnableTemplate={handleEnableTemplate}
                       onWithdrawRemoval={
                         activeTemplateContext.templateStatus ===
                         "Pending Removal"
@@ -2243,8 +2408,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         onCloseChat: handleCloseChat,
                         onMetadataSubmit: handleMetadataSubmit,
                         projectId: effectiveRightPanelProjectId,
-                        chatSessionId:
-                          effectiveActiveChatId ?? session?.sessionId,
+                        chatSessionId: rightPanelChatSessionId,
                         onAddFileUploadMessages: addFileUploadMessages,
                         startTextStreamOnly,
                         onStartUploadStream: startUploadStream,
@@ -2254,19 +2418,23 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         onAppendPPTArtifact: appendPPTArtifactMessage,
                         onAddUserMessageOnly: addUserMessageOnly,
                         onAddAssistantMessageOnly: addAssistantMessageOnly,
-                        initialAgent: historyAgentValue,
-                        initialModel: initialModel,
-                        isReadOnly:
-                          isReadOnly ||
-                          activeTemplateContext?.templateStatus ===
-                            "Pending Removal",
-                        initialBoundaryMessageId: session?.boundaryMessageId,
+                        initialAgent: isDraftTab ? "Agent" : historyAgentValue,
+                        initialModel: isDraftTab ? "auto" : historyModelValue,
+                        isReadOnly: isDraftTab
+                          ? false
+                          : isReadOnly ||
+                            activeTemplateContext?.templateStatus ===
+                              "Pending Removal" ||
+                            isDisabledPrivateTemplate,
+                        initialBoundaryMessageId: isDraftTab
+                          ? undefined
+                          : session?.boundaryMessageId,
                         isTemplateNoEdit:
+                          isDisabledPrivateTemplate ||
                           (activeTemplateContext?.chatSessionType ===
                             "template-noedit" &&
                             activeTemplateContext?.templateStatus !==
-                              "Published") ??
-                          true,
+                              "Published"),
                       }}
                     />
                   </div>

@@ -402,7 +402,7 @@ function mockFetchNotifications(params: NotificationsListParams): NotificationsL
   };
 }
 
-function buildUniqueProjectOptions(items: Notification[]): NotificationProjectOption[] {
+export function buildUniqueProjectOptions(items: Notification[]): NotificationProjectOption[] {
   const deduped = new Map<string, NotificationProjectOption>();
 
   for (const item of items) {
