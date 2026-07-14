@@ -1,14 +1,23 @@
 // Shim for web/src/auth/hooks/useAuth — reads the shell-backed AuthContext provided by
-// the shim AuthProvider. Same shape web's useAuth returned, so legacy components are
-// unchanged. See ./AuthProvider.tsx and construct-ui/vite.config.ts (legacy-auth-shim).
+// the shim AuthProvider. If the provider is missing during early boot, return a safe
+// unauthenticated fallback instead of crashing the entire legacy tree.
 import { useContext } from 'react';
 
+import type { AuthContextValue } from './AuthProvider';
 import { AuthContext } from './AuthProvider';
+
+const fallbackAuth: AuthContextValue = {
+  status: 'loading',
+  user: null,
+  error: null,
+  login: () => {},
+  logout: () => {},
+  refreshSession: async () => {},
+  isAuthenticated: false,
+  userInfo: null,
+};
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
+  return context ?? fallbackAuth;
 }
