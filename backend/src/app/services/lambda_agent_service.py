@@ -990,6 +990,17 @@ async def deploy_http_agent_to_ecs(
             "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret,
             "KEYCLOAK_VERIFY_SSL": str(settings.keycloak_verify_ssl).lower(),
             **(
+                {
+                    "GUARDRAIL_ENABLED": "true",
+                    **({"GUARDRAIL_URL": settings.guardrail_url} if settings.guardrail_url else {}),
+                    **({"GUARDRAIL_TOKEN_URL": settings.guardrail_token_url} if settings.guardrail_token_url else {}),
+                    **({"GUARDRAIL_CLIENT_ID": settings.guardrail_client_id} if settings.guardrail_client_id else {}),
+                    **({"GUARDRAIL_CLIENT_SECRET": settings.guardrail_client_secret} if settings.guardrail_client_secret else {}),
+                }
+                if settings.guardrail_enabled
+                else {}
+            ),
+            **(
                 {"AGENT_BASE_URL": f"https://{settings.ecs_base_domain}/{user}/{application}"}
                 if protocol == "a2a" and settings.ecs_base_domain
                 else {}
