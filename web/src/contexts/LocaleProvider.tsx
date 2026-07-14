@@ -18,6 +18,12 @@ export type LocaleContextValue = {
 
 const LocaleContext = createContext<LocaleContextValue | undefined>(undefined);
 
+const fallbackLocaleContext: LocaleContextValue = {
+  locale: DEFAULT_LOCALE,
+  setLocale: () => {},
+  supportedLocales: SUPPORTED_LOCALES,
+};
+
 interface LocaleProviderProps {
   children: React.ReactNode;
 }
@@ -60,8 +66,5 @@ export const LocaleProvider: React.FC<LocaleProviderProps> = ({ children }) => {
 
 export const useLocale = (): LocaleContextValue => {
   const context = useContext(LocaleContext);
-  if (!context) {
-    throw new Error('useLocale must be used within a LocaleProvider');
-  }
-  return context;
+  return context ?? fallbackLocaleContext;
 };
