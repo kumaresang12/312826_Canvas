@@ -976,6 +976,7 @@ CMD ["server.handler"]
 
 _A2A_REQUIREMENTS_TEMPLATE = '''\
 python-dotenv>=1.0.0
+fastapi>=0.115.0
 starlette>=0.37.0
 sse-starlette>=2.0.0
 uvicorn>=0.34.0
