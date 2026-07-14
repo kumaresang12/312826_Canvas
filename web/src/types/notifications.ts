@@ -24,6 +24,7 @@ export type NotificationType =
   | 'tool_completed'
   | 'template_approval_requested'
   | 'template_submitted'
+  | 'template_submission_failed'
   | 'template_approved'
   | 'template_rejected'
   | 'template_disabled'

@@ -18,7 +18,7 @@ import {
   LuUndo2,
   LuRefreshCw,
 } from 'react-icons/lu';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import {
   getJourneyTemplateDetails,
@@ -236,12 +236,17 @@ const markAsCompletedButtonClassName =
 
 export default function WorklistView() {
   const navigate = useNavigate();
+  const location = useLocation();
   const listWorklistTasks = useListWorklistTasks();
   const listTemplateApprovals = useListTemplateApproverWorklistTasks();
   const approveTemplate = useApproveJourneyTemplate();
   const getWorklistFilters = useGetWorklistFilters();
   const filterAreaRef = useRef<HTMLDivElement | null>(null);
-  const [activeSection, setActiveSection] = useState<WorklistSection>('project_tasks');
+  const [activeSection, setActiveSection] = useState<WorklistSection>(() =>
+    new URLSearchParams(location.search).get('tab') === 'approvals'
+      ? 'approvals'
+      : 'project_tasks',
+  );
   const [items, setItems] = useState<WorklistItem[]>([]);
   const [approvalItems, setApprovalItems] = useState<TemplateApprovalItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -316,6 +321,14 @@ export default function WorklistView() {
   const patchWorklistTask = useUpdateWorklistTask();
   const [hasNewApprovals, setHasNewApprovals] = useState(false);
   const lastNotificationCountRef = useRef(0);
+
+  useEffect(() => {
+    setActiveSection(
+      new URLSearchParams(location.search).get('tab') === 'approvals'
+        ? 'approvals'
+        : 'project_tasks',
+    );
+  }, [location.search]);
 
   // Listen for new approval notifications and show banner
   useEffect(() => {
