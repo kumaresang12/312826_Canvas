@@ -9,6 +9,7 @@ import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
+import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 
 registerPlugins(pluginRegistry);
 
@@ -43,6 +44,7 @@ export function App() {
         }}
       >
         <CanvasAuthBridge />
+        <FloatingVideoPreview />
         <BrowserRouter basename={routerBasename}>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,
