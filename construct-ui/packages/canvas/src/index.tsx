@@ -12,7 +12,7 @@ const CanvasPage = React.lazy(() =>
 // not through LegacyApp, giving us a clean control point for sizing + chrome.
 //
 // bypassLayout: false — shell sidebar stays visible.
-// contentChrome: 'page' — no shell card frame or tab bar (canvas manages its own chrome).
+// contentChrome: 'tabular' — shell owns the card border + tab bar as one visual unit.
 const canvasPlugin: PluginModule = {
   id: 'riai-canvas-playground',
   routeManifest: {

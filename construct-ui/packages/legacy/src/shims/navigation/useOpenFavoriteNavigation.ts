@@ -80,8 +80,8 @@ export function useOpenFavoriteNavigation() {
             return;
           }
 
-          // No existing chat — create new one
-          const created = await createChatSession();
+          // No existing chat — create new one linked to the project
+          const created = await createChatSession({ project_id: item.project_id ?? undefined });
           const chatId = created.chat_id;
           if (!chatId) throw new Error('Chat session id missing in create response');
           navigate(`/playground/${chatId}`, {
