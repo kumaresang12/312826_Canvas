@@ -24,6 +24,7 @@ from app.models.agent import AgentBuildRequest
 from app.services.chat_service import get_ih_models
 from app.services.lambda_agent_service import (
     deploy_http_agent_to_lambda,
+    deploy_http_agent_to_ecs,
     delete_lambda_function,
     _is_aws_credential_error,
     _reset_aws_clients,
@@ -468,6 +469,20 @@ from guardrail_client import check_guardrail
 app = FastAPI(title="__AGENT_NAME__", description="Canvas agent: __DESCRIPTION__", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+# Strip the ALB path prefix (e.g. /user/app) injected by ECS listener rules.
+# ROOT_PATH is set by the deployer; empty in Lambda so this middleware is a no-op there.
+_ROOT_PATH = os.environ.get("ROOT_PATH", "").rstrip("/")
+
+@app.middleware("http")
+async def _strip_prefix_middleware(request, call_next):
+    if _ROOT_PATH:
+        path = request.scope.get("path", "")
+        if path == _ROOT_PATH or path.startswith(_ROOT_PATH + "/"):
+            stripped = path[len(_ROOT_PATH):] or "/"
+            request.scope["path"] = stripped
+            request.scope["raw_path"] = stripped.encode("utf-8")
+    return await call_next(request)
+
 _bearer = HTTPBearer(auto_error=False)
 handler = Mangum(app, lifespan="off")
 
@@ -576,6 +591,8 @@ async def execute(
                 "blocked": not guardrail.allowed,
                 "soft_warning": guardrail.soft_warning,
                 "user_message": guardrail.user_message,
+                "rule_violated": guardrail.rule_violated,
+                "reason": guardrail.reason,
                 "raw": guardrail.raw,
             }
         if guardrail is not None and not guardrail.allowed:
@@ -624,6 +641,15 @@ FROM public.ecr.aws/lambda/python:3.12
 COPY --from=builder /packages ${LAMBDA_TASK_ROOT}/
 COPY . ${LAMBDA_TASK_ROOT}/
 CMD ["server.handler"]
+'''
+
+_ECS_DOCKERFILE_TEMPLATE = '''\
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]
 '''
 
 _REQUIREMENTS_TEMPLATE = '''\
@@ -687,12 +713,14 @@ _TOKEN_LOCK = asyncio.Lock()
 
 
 class GuardrailResult:
-    __slots__ = ("allowed", "soft_warning", "user_message", "raw")
+    __slots__ = ("allowed", "soft_warning", "user_message", "rule_violated", "reason", "raw")
 
-    def __init__(self, allowed: bool, soft_warning: bool = False, user_message=None, raw=None) -> None:
+    def __init__(self, allowed: bool, soft_warning: bool = False, user_message=None, rule_violated=None, reason=None, raw=None) -> None:
         self.allowed = allowed
         self.soft_warning = soft_warning
         self.user_message = user_message
+        self.rule_violated = rule_violated
+        self.reason = reason
         self.raw = raw
 
 
@@ -732,11 +760,7 @@ async def check_guardrail(query: str, session_id: str):
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
                 _GUARDRAIL_URL,
-                json={
-                    "session_id": session_id or "default",
-                    "chat_id": session_id or "default",
-                    "message": query,
-                },
+                json={"prompt": query},
                 headers={
                     "Authorization": f"Bearer {token}",
                     "Content-Type": "application/json",
@@ -748,29 +772,36 @@ async def check_guardrail(query: str, session_id: str):
         logger.error("guardrail_check failed — %s. Failing open.", exc)
         return None
 
+    allowed = data.get("allowed", True)
     block = data.get("block", False)
     soft_warning = data.get("soft_warning", False)
     requires_confirmation = data.get("requires_confirmation", False)
+    rule_violated = data.get("rule_violated")
+    reason = data.get("reason")
     user_message = (
         data.get("message")
         or data.get("warning_message")
         or data.get("confirmation_message")
     )
 
-    if block:
+    if not allowed or block:
         return GuardrailResult(
             allowed=False,
             user_message=user_message or "Your message cannot be processed due to content policy restrictions.",
+            rule_violated=rule_violated,
+            reason=reason,
             raw=data,
         )
     if requires_confirmation:
         return GuardrailResult(
             allowed=False,
             user_message=user_message or "Your message requires review before it can be processed. Please revise and resend.",
+            rule_violated=rule_violated,
+            reason=reason,
             raw=data,
         )
     if soft_warning:
-        return GuardrailResult(allowed=True, soft_warning=True, user_message=user_message, raw=data)
+        return GuardrailResult(allowed=True, soft_warning=True, user_message=user_message, rule_violated=rule_violated, reason=reason, raw=data)
     return GuardrailResult(allowed=True, raw=data)
 '''
 
@@ -864,6 +895,8 @@ class CanvasAgentExecutor(AgentExecutor):
                                 "blocked": not guardrail.allowed,
                                 "soft_warning": guardrail.soft_warning,
                                 "user_message": guardrail.user_message,
+                                "rule_violated": guardrail.rule_violated,
+                                "reason": guardrail.reason,
                                 "raw": guardrail.raw,
                             }),
                         ),
@@ -1109,6 +1142,20 @@ routes.extend(create_jsonrpc_routes(request_handler, "/", enable_v0_3_compat=Tru
 
 _PUBLIC_PATHS = {"/ping", "/.well-known/agent-card.json"}
 
+# Strip the ALB path prefix (e.g. /user/app) injected by ECS listener rules.
+# ROOT_PATH is set by the deployer; empty in Lambda so this middleware is a no-op there.
+_ROOT_PATH = os.environ.get("ROOT_PATH", "").rstrip("/")
+
+
+async def strip_prefix_middleware(request: Request, call_next):
+    if _ROOT_PATH:
+        path = request.scope.get("path", "")
+        if path == _ROOT_PATH or path.startswith(_ROOT_PATH + "/"):
+            stripped = path[len(_ROOT_PATH):] or "/"
+            request.scope["path"] = stripped
+            request.scope["raw_path"] = stripped.encode("utf-8")
+    return await call_next(request)
+
 
 async def validate_token_middleware(request: Request, call_next):
     if request.url.path in _PUBLIC_PATHS:
@@ -1128,6 +1175,8 @@ async def validate_token_middleware(request: Request, call_next):
 
 app = Starlette(routes=routes)
 app.add_middleware(BaseHTTPMiddleware, dispatch=validate_token_middleware)
+# strip_prefix added last so it executes first (Starlette middleware is LIFO)
+app.add_middleware(BaseHTTPMiddleware, dispatch=strip_prefix_middleware)
 
 
 handler = Mangum(app, lifespan="off")
@@ -1298,9 +1347,14 @@ agent_graph = build_graph()'''
         agent_slug=agent_slug,
         http_description=True,
     )
+    _http_dockerfile = (
+        _ECS_DOCKERFILE_TEMPLATE
+        if settings.agent_deployment_target == "ecs"
+        else _DOCKERFILE_TEMPLATE
+    )
     (build_dir / "server.py").write_text(server_py, encoding="utf-8")
     (build_dir / "guardrail_client.py").write_text(_GUARDRAIL_CLIENT_TEMPLATE, encoding="utf-8")
-    (build_dir / "Dockerfile").write_text(_DOCKERFILE_TEMPLATE, encoding="utf-8")
+    (build_dir / "Dockerfile").write_text(_http_dockerfile, encoding="utf-8")
     (build_dir / "requirements.txt").write_text(_REQUIREMENTS_TEMPLATE, encoding="utf-8")
 
     manifest_files = ["instructions.md", "agent.py", "guardrail_client.py", "server.py", "requirements.txt", "Dockerfile", ".env.example"]
@@ -1498,18 +1552,27 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         except Exception as exc:
             logger.warning("Agent %s: could not resolve tenant_id (%s)", agent_id, exc)
 
-        logger.info("Deploying agent %s to Lambda", agent_id)
-        function_url, source_meta = await deploy_http_agent_to_lambda(
-            agent_id, build_dir, payload.name, tenant_id,
-            em_config=payload.em_config.model_dump() if payload.em_config else None,
-            protocol="http",
-        )
+        if settings.agent_deployment_target == "ecs":
+            logger.info("Deploying agent %s to ECS via GitHub Actions", agent_id)
+            function_url, source_meta = await deploy_http_agent_to_ecs(
+                agent_id, build_dir, payload.name, tenant_id,
+                em_config=payload.em_config.model_dump() if payload.em_config else None,
+                protocol="http",
+            )
+            function_url = function_url.rstrip("/") + "/"
+        else:
+            logger.info("Deploying agent %s to Lambda", agent_id)
+            function_url, source_meta = await deploy_http_agent_to_lambda(
+                agent_id, build_dir, payload.name, tenant_id,
+                em_config=payload.em_config.model_dump() if payload.em_config else None,
+                protocol="http",
+            )
 
         runtime_config = {
             "type": "http",
             "protocol": "http",
             "build_dir": str(build_dir),
-            "deployment": "lambda",
+            "deployment": settings.agent_deployment_target,
             "http_config": {
                 "url": f"{function_url}execute",
                 "http_method": "POST",
@@ -1654,9 +1717,14 @@ agent_graph = build_graph()'''
         (build_dir / "em_tool.py").write_text(_EM_TOOL_TEMPLATE, encoding="utf-8")
     if has_web_search:
         (build_dir / "web_search_tool.py").write_text(_WEB_SEARCH_TOOL_TEMPLATE, encoding="utf-8")
+    _a2a_dockerfile = (
+        _ECS_DOCKERFILE_TEMPLATE
+        if settings.agent_deployment_target == "ecs"
+        else _A2A_DOCKERFILE_TEMPLATE
+    )
     (build_dir / "server.py").write_text(server_py, encoding="utf-8")
     (build_dir / "guardrail_client.py").write_text(_GUARDRAIL_CLIENT_TEMPLATE, encoding="utf-8")
-    (build_dir / "Dockerfile").write_text(_A2A_DOCKERFILE_TEMPLATE, encoding="utf-8")
+    (build_dir / "Dockerfile").write_text(_a2a_dockerfile, encoding="utf-8")
     (build_dir / "requirements.txt").write_text(_A2A_REQUIREMENTS_TEMPLATE, encoding="utf-8")
 
     manifest_files = [
@@ -1772,32 +1840,40 @@ async def run_a2a_build_pipeline(
         except Exception as exc:
             logger.warning("Agent %s: could not resolve tenant_id (%s)", agent_id, exc)
 
-        logger.info("Deploying A2A agent %s to Lambda", agent_id)
-        function_url, source_meta = await deploy_http_agent_to_lambda(
-            agent_id, build_dir, payload.name, tenant_id,
-            em_config=payload.em_config.model_dump() if payload.em_config else None,
-            protocol="a2a",
-        )
+        if settings.agent_deployment_target == "ecs":
+            logger.info("Deploying A2A agent %s to ECS via GitHub Actions", agent_id)
+            function_url, source_meta = await deploy_http_agent_to_ecs(
+                agent_id, build_dir, payload.name, tenant_id,
+                em_config=payload.em_config.model_dump() if payload.em_config else None,
+                protocol="a2a",
+            )
+        else:
+            logger.info("Deploying A2A agent %s to Lambda", agent_id)
+            function_url, source_meta = await deploy_http_agent_to_lambda(
+                agent_id, build_dir, payload.name, tenant_id,
+                em_config=payload.em_config.model_dump() if payload.em_config else None,
+                protocol="a2a",
+            )
 
-        # Set AGENT_BASE_URL now that the function URL is known — populates the AgentCard.
-        try:
-            from app.services.lambda_agent_service import _get_lambda_client, _wait_for_lambda_last_update
-            function_name = f"canvas-a2a-agent-{agent_id[:8]}"
-            lc = _get_lambda_client()
-            existing_env = (lc.get_function_configuration(FunctionName=function_name)
-                            .get("Environment", {}).get("Variables", {}))
-            existing_env["AGENT_BASE_URL"] = function_url
-            _wait_for_lambda_last_update(function_name)
-            lc.update_function_configuration(FunctionName=function_name, Environment={"Variables": existing_env})
-            logger.info("A2A agent %s: AGENT_BASE_URL set to %s", agent_id, function_url)
-        except Exception as env_exc:
-            logger.warning("A2A agent %s: could not set AGENT_BASE_URL: %s", agent_id, env_exc)
+            # Set AGENT_BASE_URL now that the function URL is known — populates the AgentCard.
+            try:
+                from app.services.lambda_agent_service import _get_lambda_client, _wait_for_lambda_last_update
+                function_name = f"canvas-a2a-agent-{agent_id[:8]}"
+                lc = _get_lambda_client()
+                existing_env = (lc.get_function_configuration(FunctionName=function_name)
+                                .get("Environment", {}).get("Variables", {}))
+                existing_env["AGENT_BASE_URL"] = function_url
+                _wait_for_lambda_last_update(function_name)
+                lc.update_function_configuration(FunctionName=function_name, Environment={"Variables": existing_env})
+                logger.info("A2A agent %s: AGENT_BASE_URL set to %s", agent_id, function_url)
+            except Exception as env_exc:
+                logger.warning("A2A agent %s: could not set AGENT_BASE_URL: %s", agent_id, env_exc)
 
         runtime_config = {
             "type": "a2a",
             "protocol": "a2a",
             "build_dir": str(build_dir),
-            "deployment": "lambda",
+            "deployment": settings.agent_deployment_target,
             "a2a_config": {
                 "url": function_url,
                 "agent_name": payload.name,
@@ -2183,6 +2259,10 @@ def invoke_http_agent_sync(
                 f"HTTP agent returned {response.status_code}: {response.text[:500]}"
             )
         data = response.json()
+        logger.info(
+            "Agent /execute raw response — session: %s, status: %d, body: %s",
+            session_id, response.status_code, data,
+        )
 
     tool_calls: list = []
     if isinstance(data, str):
@@ -2200,7 +2280,12 @@ def invoke_http_agent_sync(
     else:
         output = str(data)
 
-    return {"output": output, "elapsed": time.perf_counter() - start, "tool_calls": tool_calls}
+    elapsed = time.perf_counter() - start
+    logger.info(
+        "Agent /execute parsed — session: %s, output_len: %d, tool_calls: %d, elapsed: %.3fs",
+        session_id, len(output), len(tool_calls), elapsed,
+    )
+    return {"output": output, "elapsed": elapsed, "tool_calls": tool_calls}
 
 
 def invoke_http_agent_streaming(
@@ -2228,8 +2313,11 @@ def invoke_http_agent_streaming(
         result_queue.put(None)
 
 
-def delete_http_server(agent_id: str, protocol: str = "http") -> None:
-    """Delete the Lambda function deployment."""
+def delete_http_server(agent_id: str, protocol: str = "http", deployment: str = "lambda") -> None:
+    """Delete the agent deployment."""
+    if deployment == "ecs":
+        logger.info("Delete [%s]: ECS agent — no Lambda function to remove", agent_id)
+        return
     try:
         delete_lambda_function(agent_id, protocol=protocol)
         logger.info("Delete [%s]: deleted Lambda function", agent_id)

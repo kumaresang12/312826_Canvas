@@ -1146,9 +1146,14 @@ async def handle_content_event(event_data: Dict[str, Any], state: Dict, context:
                 )
             return events, state
 
-        stream_content_event = {"type": "content", "content": f"{content_str}\n\n"}
-        _append_journey_run_content(state, stream_content_event.get("content"))
-        logger.debug("Deferred post-journey narrative content: accumulated but not emitted")
+        # Defer narrative content — will be flushed at end of stream so the
+        # frontend still sees it (e.g. the PPT question form that IH sends after
+        # journey_run_completed on the reconnect / canvas-execute paths).
+        # Preserve the \n\n delimiter so multi-chunk sequences stay separated
+        # and JSON fences remain detectable when chunks are joined at flush time.
+        deferred: list = state.setdefault("deferred_post_journey_content", [])
+        deferred.append(content_str + "\n\n")
+        logger.debug("Deferred post-journey narrative content: will flush at stream end")
         return events, state
 
     # In ask-mode streams the IH content is processed by generate_ask_mode_output
@@ -3661,12 +3666,112 @@ async def process_ih_sse_lines(
             if sse_events:
                 for ev in sse_events:
                     yield ev
-            else:
+            elif event_type != "content":
                 # handle_stream_event returned nothing — forward the original event.
+                # Content events are always handled by handle_content_event (emitted,
+                # deferred, or intentionally suppressed); an empty return means
+                # "handled, nothing to forward" and must NOT fall through here or
+                # deferred content would be emitted a second time from the flush.
                 yield "data: " + json.dumps(event_data) + "\n\n"
         except Exception:
             logger.debug("handle_stream_event failed; forwarding raw event", exc_info=True)
             yield "data: " + json.dumps(event_data) + "\n\n"
+
+    # Flush deferred post-journey narrative content (e.g. the PPT question form
+    # sent by IH after journey_run_completed on reconnect/canvas-execute paths).
+    # On the chat-panel execute path (chat_service.py) these events arrive before
+    # journey_run_completed so they are already emitted live; this flush only fires
+    # for the reconnect and canvas-execute paths where ordering differs.
+    deferred_chunks = stream_state.get("deferred_post_journey_content") or []
+    if deferred_chunks:
+        from app.helpers.response_formatter import (  # noqa: PLC0415
+            ensure_ppt_buttons,
+            extract_standalone_json_fences,
+            transform_json_to_mcp_ui,
+        )
+
+        full_deferred = "".join(str(c) for c in deferred_chunks)
+
+        # Mirror the /stream path in chat_service: extract JSON fences from the
+        # FULL accumulated response (journey steps + deferred PPT offer) so the
+        # LLM has the same rich context and consistently produces the correct
+        # button set (all three: Generate PPT, Generate DOCX, No Thanks).
+        # journey_run_content is already finalised by the time deferred flush runs.
+        journey_content = stream_state.get("journey_run_content") or ""
+        full_context = journey_content + full_deferred
+        _, _mcp_src, _ = extract_standalone_json_fences(full_context)
+
+        # Display text comes from the deferred content only — we must not
+        # re-emit the journey steps that were already streamed to the client.
+        _text_part, _, _ = extract_standalone_json_fences(full_deferred)
+
+        _mcp_ui_payload: str | None = None
+        if _mcp_src:
+            try:
+                _should_emit, _mcp_ui_payload = await transform_json_to_mcp_ui(_mcp_src)
+                if not _should_emit:
+                    _mcp_ui_payload = None
+            except Exception:
+                logger.debug("Deferred flush: MCP UI transform failed", exc_info=True)
+                _mcp_ui_payload = None
+
+        if _text_part:
+            yield "data: " + json.dumps({"type": "content", "content": _text_part}) + "\n\n"
+        if _mcp_ui_payload:
+            _mcp_ui_payload, _rectified = ensure_ppt_buttons(_mcp_ui_payload)
+            if _rectified:
+                logger.warning(
+                    "Deferred flush: MCP UI was missing PPT buttons — rectified before emit"
+                )
+            yield (
+                "data: "
+                + json.dumps({
+                    "type": "mcp-ui",
+                    "placement": "chat",
+                    "content": _mcp_ui_payload,
+                    "rectified": _rectified,
+                })
+                + "\n\n"
+            )
+        elif not _text_part:
+            # No transform and no text — emit the raw content as fallback
+            yield "data: " + json.dumps({"type": "content", "content": full_deferred}) + "\n\n"
+
+        # Persist to conversation history so the content and MCP UI button
+        # survive a page refresh.
+        # Log the deferred post-journey content to conversation history.
+        # - Canvas-execute path: no log_conversation_message in context → call
+        #   log_conversation_message directly.
+        # - Reconnect path: log_conversation_message is set to
+        #   reconnect_log_if_missing (idempotent) → call it so the button is
+        #   persisted when the original execute stream was interrupted before
+        #   journey_run_completed (the common reason reconnect is needed).
+        _log_fn = stream_context.get("log_conversation_message")
+        _skip_log = stream_context.get("skip_deferred_content_log", False)
+        if not _skip_log:
+            _chat_id = stream_context.get("chat_id")
+            _tenant_id = stream_context.get("tenant_id")
+            _user_id = stream_context.get("user_id")
+            if _chat_id and _tenant_id and _user_id:
+                _log_kwargs = dict(
+                    chat_id=_chat_id,
+                    project_id=None,
+                    tenant_id=str(_tenant_id),
+                    user_id=str(_user_id),
+                    message=_text_part or full_deferred,
+                    raw_message=full_deferred,
+                    role="assistant",
+                    message_type="chat_message",
+                    mcp_ui=_mcp_ui_payload,
+                )
+                try:
+                    if callable(_log_fn):
+                        _log_fn(**_log_kwargs)
+                    else:
+                        log_conversation_message(**_log_kwargs)
+                    logger.debug("Logged deferred post-journey content to conversation history")
+                except Exception:
+                    logger.warning("Failed to log deferred post-journey content", exc_info=True)
 
     for ev in _ih_debug.build_sse_events():
         yield ev

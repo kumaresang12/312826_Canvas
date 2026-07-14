@@ -25,6 +25,7 @@ class VisualizationListResponse(BaseModel):
 
 
 class CollaboratorInfo(BaseModel):
+    collab_id: Optional[UUID] = None
     user_id: str
     user_name: str
     collab_status: str
@@ -35,6 +36,7 @@ class VisualizationEditPermissionResponse(BaseModel):
     can_edit: bool
     edit_mode: str
     can_manage: bool
+    collab_id: Optional[UUID] = None
     reason: Optional[str] = None
     collaborators: Optional[List[CollaboratorInfo]] = None
 
@@ -92,4 +94,15 @@ class CollabInviteDecisionResponse(BaseModel):
     project_id: Optional[UUID] = None
     user_id: str
     collab_status: str
+    message: str
+
+
+class CollabRevokeResponse(BaseModel):
+    collab_id: UUID
+    step_id: Optional[UUID] = None
+    journey_id: Optional[UUID] = None
+    project_id: Optional[UUID] = None
+    user_id: str
+    collab_status: str
+    chat_sessions_removed: int
     message: str

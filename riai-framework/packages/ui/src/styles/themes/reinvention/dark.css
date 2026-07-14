@@ -1,0 +1,16 @@
+/* ============================================================
+   Reinvention AI — Brand Palette (Dark Mode)
+   
+   Dark mode overrides for Reinvention teal brand.
+   Applied when BOTH [data-theme="reinvention"] AND
+   [data-mode="dark"] are present on <html>.
+   
+   Currently no overrides needed — semantic-dark.css handles
+   the remapping. Add overrides here only if specific brand
+   shades need adjustment in dark mode.
+   ============================================================ */
+
+[data-theme="reinvention"][data-mode="dark"] {
+  /* No brand palette overrides needed for dark mode.
+     If specific shades need tweaking, add them here. */
+}

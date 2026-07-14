@@ -25,12 +25,12 @@ plugins                 →  peer deps on ui + contracts; NEVER import shell
 
 ## What Framework Packages Own
 
-| Package | Owns | Does NOT own |
-|---|---|---|
-| `@riai/canvas-contracts` | TypeScript interfaces and event types that define the plugin ↔ shell seam | Any implementation — no `.tsx`, no runtime code |
-| `@riai/canvas-ui` | Design tokens, shared components, Tailwind preset | Product-specific components, RIAI styles |
-| `@riai/canvas-shell` | Auth, routing, plugin registry, layout, lifecycle | Product routes, tenant config, product-specific adapters |
-| `@riai/canvas-federation` | Vite config factory for MF remotes, `registerConfiguredRemotePlugins()` | Knowledge of which specific remotes exist |
+| Package                   | Owns                                                                      | Does NOT own                                             |
+| ------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `@riai/canvas-contracts`  | TypeScript interfaces and event types that define the plugin ↔ shell seam | Any implementation — no `.tsx`, no runtime code          |
+| `@riai/canvas-ui`         | Design tokens, shared components, Tailwind preset                         | Product-specific components, RIAI styles                 |
+| `@riai/canvas-shell`      | Auth, routing, plugin registry, layout, lifecycle                         | Product routes, tenant config, product-specific adapters |
+| `@riai/canvas-federation` | Vite config factory for MF remotes, `registerConfiguredRemotePlugins()`   | Knowledge of which specific remotes exist                |
 
 ---
 
@@ -39,11 +39,13 @@ plugins                 →  peer deps on ui + contracts; NEVER import shell
 `shell-contracts` is the seam between shell and plugins. Changes here affect all consumers.
 
 **Add to contracts when:**
+
 - Defining a new lifecycle hook that plugins can implement (`onLoad`, `onUnload`, etc.)
 - Adding to `CanvasEventMap` for a framework-level event (auth, routing)
 - Extending `PluginModule` with a new optional field
 
 **Do NOT add to contracts:**
+
 - Product-level event types (those go in `construct-ui/packages/contracts/`)
 - Implementation code — `shell-contracts` is interfaces only
 - Anything that creates a runtime dep (`shell-contracts` has zero deps)
@@ -55,6 +57,7 @@ plugins                 →  peer deps on ui + contracts; NEVER import shell
 Shell changes are high-blast-radius. They affect every app built on Canvas.
 
 Before merging a shell change:
+
 - Run `pnpm typecheck` across the full monorepo
 - Run `pnpm test` — architecture tests will catch boundary violations
 - Check that `construct-ui` still builds (`pnpm build` inside `construct-ui/`)
@@ -73,6 +76,37 @@ New shell exports must be re-evaluated: is this something a plugin should ever c
 
 ---
 
+## TypeScript Configuration Standards
+
+### `paths` Without `baseUrl`
+
+**Use `paths` without `baseUrl` in tsconfig.json** (TypeScript 4.1+ behavior):
+
+```json
+{
+  "compilerOptions": {
+    "paths": { "@/*": ["./src/*"] }
+  }
+}
+```
+
+**Do NOT add `baseUrl`:**
+
+```json
+{
+  "compilerOptions": {
+    "baseUrl": ".", // ❌ Avoid — triggers deprecation warnings
+    "paths": { "@/*": ["./src/*"] }
+  }
+}
+```
+
+**Why:** TypeScript 4.1+ (Nov 2020) made `baseUrl` optional when using `paths`. Paths now resolve relative to the tsconfig.json location automatically. Adding `baseUrl` triggers VSCode warnings that it's a legacy feature designed for AMD module loaders and not recommended for modern projects.
+
+**If you see review comments suggesting to add `baseUrl`:** This is outdated advice from pre-4.1 behavior. Modern TypeScript (5.0+) with `"moduleResolution": "bundler"` does not need it. Verify with `pnpm run typecheck` — if it passes, the config is correct.
+
+---
+
 ## Tests
 
 Co-locate unit and component tests next to the source file they cover:
@@ -84,6 +118,7 @@ packages/shell/src/providers/
 ```
 
 Central `tests/` is for cross-cutting suites only:
+
 - `tests/architecture/` — dependency law, plugin contract shape (scans all packages)
 - `tests/bundle/` — Rollup chunk boundary rules
 - `tests/cli/` — scaffold output tests

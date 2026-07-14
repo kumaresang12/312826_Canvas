@@ -127,6 +127,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
     isEmpty: noPreview,
   } = useStepVisualization(effectiveStepId, "markdown", {
     enabled: Boolean(effectiveStepId),
+    journeyId,
   });
 
   const apiMarkdown = resolvedVisualization?.primary ?? null;

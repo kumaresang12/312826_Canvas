@@ -34,10 +34,11 @@ function extractCompletedStepUuid(
  */
 export function prefetchCompletedStepVisualizations(
   stepIds: Iterable<string>,
+  journeyId: string,
 ): void {
   for (const stepId of stepIds) {
     if (UUID_RE.test(stepId)) {
-      void prefetchStepVisualizations(stepId);
+      void prefetchStepVisualizations(stepId, journeyId);
     }
   }
 }
@@ -45,6 +46,7 @@ export function prefetchCompletedStepVisualizations(
 export function handleStepCompletionVisualizationPrefetch(
   metadata: Record<string, unknown> | null | undefined,
   prefetchedIds: Set<string>,
+  journeyId: string,
 ): void {
   if (!metadata) return;
 
@@ -54,7 +56,7 @@ export function handleStepCompletionVisualizationPrefetch(
   }
 
   prefetchedIds.add(stepUuid);
-  void refreshStepVisualizations(stepUuid);
+  void refreshStepVisualizations(stepUuid, journeyId);
 }
 
 export { UUID_RE as VISUALIZATION_STEP_UUID_RE };

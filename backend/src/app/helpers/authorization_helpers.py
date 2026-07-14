@@ -162,20 +162,59 @@ def _find_step_in_drafts(
     step_id_text: str,
     tenant_id: str,
 ) -> tuple[Journey | None, dict[str, Any] | None]:
-    draft_stmt = (
-        select(JourneyDraft, Journey)
-        .join(Journey, JourneyDraft.journey_id == Journey.journey_id)
-        .where(Journey.tenant_id == tenant_id)
-        .order_by(desc(JourneyDraft.updated_at))
-    )
-    rows = db.exec(draft_stmt).all()
+    """Locate the journey and step object for a given step_id text.
 
-    for draft, journey in rows:
-        flow_json = getattr(draft, "flow_json", None)
-        for step_obj in _iter_flow_steps(flow_json):
-            if str(step_obj.get("id") or "").strip() == step_id_text:
-                return journey, step_obj
-    return None, None
+    Uses a DB-side JSONB ``LIKE`` search to find the matching journey first,
+    then loads **only that one draft** to extract the step dict.  This avoids
+    pulling every tenant draft into Python memory (which would be O(n drafts)
+    and could OOM the pod on large tenants).
+    """
+    try:
+        row = db.exec(
+            sa_text(
+                """
+                SELECT jd.journey_id
+                FROM journey_draft jd
+                JOIN journey j ON jd.journey_id = j.journey_id
+                WHERE j.tenant_id  = :tenant_id
+                  AND jd.flow_json::text LIKE :step_pattern
+                ORDER BY jd.updated_at DESC
+                LIMIT 1
+                """
+            ).bindparams(tenant_id=tenant_id, step_pattern=f"%{step_id_text}%")
+        ).first()
+    except Exception:
+        logger.debug("_find_step_in_drafts: JSONB search failed", exc_info=True)
+        return None, None
+
+    if row is None:
+        return None, None
+
+    journey_id = row[0]
+
+    journey = db.exec(
+        select(Journey).where(
+            Journey.journey_id == journey_id,
+            Journey.tenant_id == tenant_id,
+        )
+    ).first()
+    if journey is None:
+        return None, None
+
+    # Load only the single matching draft to extract the step dict.
+    draft = db.exec(
+        select(JourneyDraft)
+        .where(JourneyDraft.journey_id == journey_id)
+        .order_by(desc(JourneyDraft.updated_at))
+    ).first()
+    if draft is None:
+        return journey, None
+
+    for step_obj in _iter_flow_steps(getattr(draft, "flow_json", None)):
+        if str(step_obj.get("id") or "").strip() == step_id_text:
+            return journey, step_obj
+
+    return journey, None
 
 
 def resolve_step_context(
@@ -464,14 +503,26 @@ def is_user_journey_owner(
     tenant_id: str,
     journey_id: UUID | None,
 ) -> bool:
-    """Return True when the user owns the journey via JourneyChatSession."""
+    """Return True when the user owns the journey via a standard-chat JourneyChatSession.
+
+    ``collab-chat`` sessions are explicitly excluded: when a collaborator accepts
+    an invite, ``_ensure_collab_chat_session`` inserts a ``JourneyChatSession``
+    row with ``type = 'collab-chat'``.  Without the type filter that row would
+    match and incorrectly elevate the collaborator to journey owner.
+    """
     if journey_id is None:
         return False
 
-    owner_link_stmt = select(JourneyChatSession).where(
-        JourneyChatSession.journey_id == journey_id,
-        JourneyChatSession.tenant_id == tenant_id,
-        JourneyChatSession.user_id == user_id,
+    owner_link_stmt = (
+        select(JourneyChatSession)
+        .join(ChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+        .where(
+            JourneyChatSession.journey_id == journey_id,
+            JourneyChatSession.tenant_id == tenant_id,
+            JourneyChatSession.user_id == user_id,
+            ChatSession.type == "standard-chat",
+            ChatSession.is_deleted == False,  # noqa: E712
+        )
     )
     return db.exec(owner_link_stmt).first() is not None
 
@@ -595,6 +646,7 @@ def get_step_collaborators(
 
     return [
         {
+            "collab_id": str(r.id),
             "user_id": str(r.user_id),
             "user_name": user_name_map.get(str(r.user_id), str(r.user_id)),
             "collab_status": r.collab_status,
@@ -741,4 +793,67 @@ def evaluate_step_edit_permission(
         if owns_session:
             db.close()
 
+
+def resolve_visualization_read_access(
+    db: Session,
+    *,
+    journey_id: UUID,
+    step_id: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Enforce read access for a step visualization.
+
+    Access is granted when ANY of the following conditions is true (evaluated in order):
+
+    1. **Journey owner** — the requester has a ``standard-chat`` JourneyChatSession
+       for this journey.  ``collab-chat`` sessions are explicitly excluded so that
+       accepted collaborators cannot be mistaken for the owner.
+
+    2. **Accepted collaborator** — the requester has a JourneyCollaborator row for
+       this journey + step with ``collab_status = 'accepted'``.
+
+    Raises PermissionError when none of the conditions are met.
+    To add a new access condition, append an early-return branch before the final raise.
+    """
+    # Condition 1: journey owner via a standard-chat session.
+    # Filter by user_id directly so the query checks existence rather than
+    # selecting an arbitrary row and comparing — avoids false denials when
+    # multiple standard-chat sessions exist for the same journey.
+    owner_exists = db.exec(
+        select(JourneyChatSession.user_id)
+        .join(ChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+        .where(
+            JourneyChatSession.journey_id == journey_id,
+            JourneyChatSession.tenant_id == tenant_id,
+            JourneyChatSession.user_id == user_id,
+            ChatSession.type == "standard-chat",
+            ChatSession.is_deleted == False,  # noqa: E712
+        )
+        .limit(1)
+    ).first()
+
+    if owner_exists is not None:
+        return  # access granted — journey owner
+
+    # Condition 2: accepted collaborator for this specific step.
+    accepted_collab = db.exec(
+        select(JourneyCollaborator)
+        .where(
+            JourneyCollaborator.journey_id == journey_id,
+            JourneyCollaborator.step_id == step_id,
+            JourneyCollaborator.user_id == user_id,
+            JourneyCollaborator.collab_status == "accepted",
+        )
+        .limit(1)
+    ).first()
+
+    if accepted_collab is not None:
+        return  # access granted — accepted collaborator
+
+    # No condition matched.
+    raise PermissionError(
+        "Access denied: you are not the journey owner and do not have an accepted "
+        "collaborator invite for this step."
+    )
 

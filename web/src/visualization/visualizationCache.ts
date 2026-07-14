@@ -30,6 +30,8 @@ const inFlightByStepId = new Map<
   Promise<VisualizationListApiResponse>
 >();
 const stepListeners = new Map<string, Set<() => void>>();
+/** Stores the known journeyId for each stepId so cache fetches use the correct URL. */
+const journeyIdByStepId = new Map<string, string>();
 
 function notifyStepListeners(stepId: string): void {
   stepListeners.get(stepId)?.forEach((listener) => listener());
@@ -94,12 +96,15 @@ export function invalidateAllStepVisualizations(): void {
 
   snapshots.clear();
   inFlightByStepId.clear();
+  // intentionally keep journeyIdByStepId — journey associations are stable
 
   affectedStepIds.forEach((stepId) => notifyStepListeners(stepId));
 }
 
 export type GetStepVisualizationsOptions = {
   force?: boolean;
+  /** Journey the step belongs to — required for the new scoped endpoint. */
+  journeyId?: string;
 };
 
 function setLoadingSnapshot(
@@ -127,6 +132,17 @@ export async function getStepVisualizations(
   }
 
   const normalizedId = stepId.trim();
+
+  // Store journey association for this step so future fetches use the right URL.
+  if (options?.journeyId) {
+    journeyIdByStepId.set(normalizedId, options.journeyId);
+  }
+
+  const resolvedJourneyId = journeyIdByStepId.get(normalizedId)?.trim() ?? "";
+  if (!resolvedJourneyId) {
+    throw new Error("journeyId is required to fetch visualization");
+  }
+
   const current = getStepVisualizationSnapshot(normalizedId);
 
   if (!options?.force && current.status === "ready" && current.list) {
@@ -141,7 +157,7 @@ export async function getStepVisualizations(
   const staleList = options?.force ? current.list : null;
   setLoadingSnapshot(normalizedId, staleList);
 
-  const fetchPromise = fetchStepVisualizations(normalizedId)
+  const fetchPromise = fetchStepVisualizations(normalizedId, resolvedJourneyId)
     .then((list) => {
       if (inFlightByStepId.get(normalizedId) !== fetchPromise) {
         return list;
@@ -179,10 +195,20 @@ export async function getStepVisualizations(
  * Start loading when idle; no-op when already loading or ready.
  * Used by display hooks — prefetch helpers call getStepVisualizations directly.
  */
-export function ensureStepVisualizationLoaded(stepId: string): void {
+export function ensureStepVisualizationLoaded(stepId: string, journeyId?: string): void {
   if (!stepId || stepId.trim().length === 0) return;
 
   const normalizedId = stepId.trim();
+
+  // Store journey association whenever provided.
+  if (journeyId?.trim()) {
+    journeyIdByStepId.set(normalizedId, journeyId.trim());
+  }
+
+  if (!journeyIdByStepId.get(normalizedId)?.trim()) {
+    return;
+  }
+
   const current = getStepVisualizationSnapshot(normalizedId);
 
   if (
@@ -193,17 +219,20 @@ export function ensureStepVisualizationLoaded(stepId: string): void {
     return;
   }
 
-  void getStepVisualizations(normalizedId).catch(() => undefined);
+  void getStepVisualizations(normalizedId, { journeyId }).catch(() => undefined);
 }
 
 /**
  * Warm cache for a step. Never throws to callers — failures are stored on cache state.
  */
-export async function prefetchStepVisualizations(stepId: string): Promise<void> {
+export async function prefetchStepVisualizations(
+  stepId: string,
+  journeyId?: string,
+): Promise<void> {
   if (!stepId || stepId.trim().length === 0) return;
 
   try {
-    await getStepVisualizations(stepId);
+    await getStepVisualizations(stepId, { journeyId });
   } catch {
     // Prefetch is best-effort; error is on cache state for display hooks.
   }
@@ -212,10 +241,13 @@ export async function prefetchStepVisualizations(stepId: string): Promise<void> 
 /**
  * Invalidate then prefetch — used when a step newly completes.
  */
-export async function refreshStepVisualizations(stepId: string): Promise<void> {
+export async function refreshStepVisualizations(
+  stepId: string,
+  journeyId?: string,
+): Promise<void> {
   if (!stepId || stepId.trim().length === 0) return;
   invalidateStepVisualizations(stepId);
-  await prefetchStepVisualizations(stepId);
+  await prefetchStepVisualizations(stepId, journeyId);
 }
 
 /** Test-only reset */
@@ -223,4 +255,5 @@ export function resetVisualizationCacheForTests(): void {
   snapshots.clear();
   inFlightByStepId.clear();
   stepListeners.clear();
+  journeyIdByStepId.clear();
 }

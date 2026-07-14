@@ -42,6 +42,7 @@ import {
   extractMarkdownTitle,
   getConversationTitleFromSessionMessages,
   getLatestHistoryAgentValue,
+  getLatestHistoryModelValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
@@ -769,6 +770,7 @@ export const useSession = (
         // }
 
         const derivedAgentValue = getLatestHistoryAgentValue(historyRaw);
+        const derivedModelValue = getLatestHistoryModelValue(historyRaw);
         const resumedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId,
@@ -780,7 +782,18 @@ export const useSession = (
           title: sessionResponse?.title ?? undefined,
           messages,
           canvasState: currentSession?.canvasState || null,
-          ...(derivedAgentValue ? { metadata: { historyAgentValue: derivedAgentValue } } : {}),
+          ...(derivedAgentValue || derivedModelValue
+            ? {
+                metadata: {
+                  ...(derivedAgentValue
+                    ? { historyAgentValue: derivedAgentValue }
+                    : {}),
+                  ...(derivedModelValue
+                    ? { historyModelValue: derivedModelValue }
+                    : {}),
+                },
+              }
+            : {}),
           boundaryMessageId: historyResponse.boundary_message_id ?? null,
         };
 
@@ -963,6 +976,11 @@ export const useSession = (
           cachedTab.historyAgentValue === "Agent"
             ? cachedTab.historyAgentValue
             : undefined;
+        const cachedHistoryModelValue =
+          typeof cachedTab.historyModelValue === "string" &&
+          cachedTab.historyModelValue.trim()
+            ? cachedTab.historyModelValue.trim()
+            : undefined;
 
         const hydratedSession: SessionData = {
           sessionId: sessionIdParam,
@@ -974,9 +992,17 @@ export const useSession = (
           title: cachedTab.title,
           journeyStatus: cachedTab.journeyStatus ?? undefined,
           messages: cachedTab.chatHistory ?? [],
-          metadata: cachedHistoryAgentValue
-            ? { historyAgentValue: cachedHistoryAgentValue }
-            : undefined,
+          metadata:
+            cachedHistoryAgentValue || cachedHistoryModelValue
+              ? {
+                  ...(cachedHistoryAgentValue
+                    ? { historyAgentValue: cachedHistoryAgentValue }
+                    : {}),
+                  ...(cachedHistoryModelValue
+                    ? { historyModelValue: cachedHistoryModelValue }
+                    : {}),
+                }
+              : undefined,
           canvasState:
             sessionRef.current?.sessionId === sessionIdParam
               ? (sessionRef.current.canvasState ?? null)
@@ -1022,27 +1048,26 @@ export const useSession = (
           useStepProgressStore.getState().resetProgress(sessionIdParam);
         }
 
-        // Restore ask-mode canvas markdown from cached history.
-        // runResumeSession does this via the API response, but the cached path
-        // skips it, leaving askModeItemsByChatSession empty on revisits.
-        const cachedMsgs = cachedTab.chatHistory ?? [];
-        for (let i = cachedMsgs.length - 1; i >= 0; i--) {
-          const msg = cachedMsgs[i];
-          // A journey message is the most-recent canvas — skip markdown restore
-          if (msg.canvasData?.kind === "journey") break;
-          if (msg.canvasData?.kind === "ask" && msg.canvasData.markdown) {
-            window.dispatchEvent(
-              new CustomEvent("llm-system-event", {
-                detail: {
-                  event: "ask_mode_context",
-                  markdown: msg.canvasData.markdown,
-                  title: msg.canvasData.title ?? "Details",
-                  chatSessionId: sessionIdParam,
-                },
-              }),
-            );
-            break;
-          }
+        // Restore ask-mode canvas markdown from the tab store.
+        // canvasData.kind === "ask" is never set by mergeHistoryCanvasData so scanning
+        // chatHistory for it is dead code. The stored askModeMarkdown is written by
+        // runResumeSession (API path) and is the reliable source for cached restores.
+        // NOTE: do NOT gate on journey canvas data — askModeMarkdown is only stored when
+        // the cold-path reverse scan confirmed markdown is MORE RECENT than any journey.
+        // The old journey check caused cross-tab contamination: switching from a tab with
+        // a journey in history would suppress the markdown restore on every subsequent switch.
+        const storedMarkdown = useTabContentStore.getState().contentByChatId[sessionIdParam]?.askModeMarkdown;
+        if (storedMarkdown) {
+          window.dispatchEvent(
+            new CustomEvent("llm-system-event", {
+              detail: {
+                event: "ask_mode_context",
+                markdown: storedMarkdown.markdown,
+                title: storedMarkdown.title,
+                chatSessionId: sessionIdParam,
+              },
+            }),
+          );
         }
 
         return;
@@ -1109,6 +1134,11 @@ export const useSession = (
         session.metadata?.historyAgentValue === "Ask" ||
         session.metadata?.historyAgentValue === "Agent"
           ? session.metadata.historyAgentValue
+          : null,
+      historyModelValue:
+        typeof session.metadata?.historyModelValue === "string" &&
+        session.metadata.historyModelValue.trim()
+          ? session.metadata.historyModelValue.trim()
           : null,
       // Prefer the store's current boundaryMessageId over session.boundaryMessageId.
       // ChatPanel calls setBoundaryMessageId() directly to add/remove context; that

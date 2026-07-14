@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import {
+  buildUniqueProjectOptions,
   deleteNotification as apiDeleteNotification,
   fetchNotifications,
   fetchNotificationProjectOptions,
@@ -44,23 +45,81 @@ export interface NotificationToast {
   variant: 'success' | 'error';
 }
 
+function buildListFetchKey(
+  filters: NotificationFiltersState,
+  sortBy: NotificationSortOption
+): string {
+  return JSON.stringify({ filters, sortBy });
+}
+
+function mergeProjectOptions(
+  existing: { id: string; name: string }[],
+  items: Notification[]
+): { id: string; name: string }[] {
+  const merged = new Map(existing.map((option) => [option.name.toLowerCase(), option]));
+  for (const option of buildUniqueProjectOptions(items)) {
+    merged.set(option.name.toLowerCase(), option);
+  }
+  return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function usesClientSidePagination(filters: NotificationFiltersState): boolean {
+  return filters.projectIds.length === 0;
+}
+
+function displayPageSize(isExpanded: boolean): number {
+  return isExpanded ? NOTIFICATIONS_MAX_PAGE_SIZE : NOTIFICATIONS_PAGE_SIZE;
+}
+
+/** Derive the list shown in the UI from fetched data + how many items are visible. */
+function syncListView(
+  allItems: Notification[],
+  visibleCount: number,
+  serverHasMore: boolean,
+  fallbackNotifications: Notification[] = []
+): { notifications: Notification[]; hasMore: boolean } {
+  const source = allItems.length > 0 ? allItems : fallbackNotifications;
+  const safeVisible = Math.min(Math.max(visibleCount, 0), source.length);
+  return {
+    notifications: source.slice(0, safeVisible),
+    hasMore: safeVisible < source.length || serverHasMore,
+  };
+}
+
+function updateNotificationInList(
+  allItems: Notification[],
+  id: string,
+  updater: (notification: Notification) => Notification
+): Notification[] {
+  return allItems.map((notification) =>
+    notification.id === id ? updater(notification) : notification
+  );
+}
+
 export interface NotificationStore {
   isOpen: boolean;
-  /** When true, expanded view is shown in main content area (layout hides main, shows expanded slot). */
   isExpanded: boolean;
   unreadCount: number;
+  /** Full fetched list (source of truth for list data). */
+  allItems: Notification[];
+  /** How many items from allItems are currently shown in the panel. */
+  visibleCount: number;
+  /** Slice of allItems shown in the UI — kept in sync via syncListView. */
   notifications: Notification[];
   loading: boolean;
   loadingMore: boolean;
   hasMore: boolean;
   nextPage?: number;
   nextCursor: string | null;
+  serverNextPage: number;
+  serverHasMore: boolean;
+  lastListFetchKey: string | null;
   filters: NotificationFiltersState;
   sortBy: NotificationSortOption;
   projectOptions: { id: string; name: string }[];
+  projectOptionsFullyLoaded: boolean;
   currentUser: User | null;
   inviteResponseToast: NotificationToast | null;
-  /** Notification IDs for which a collab invite response (accept/decline) succeeded — used to hide buttons without a backend round-trip. */
   respondedInviteIds: Set<string>;
 
   openPanel: () => void;
@@ -79,124 +138,208 @@ export interface NotificationStore {
   deleteNotification: (id: string) => Promise<void>;
   loadMore: () => void;
   loadNotifications: (append: boolean, pageSize?: number) => Promise<void>;
+  ensureProjectOptions: () => Promise<void>;
   refreshUnreadCount: () => Promise<void>;
+}
+
+function resetListForRefetch(): Pick<
+  NotificationStore,
+  | 'nextPage'
+  | 'nextCursor'
+  | 'serverHasMore'
+  | 'serverNextPage'
+  | 'lastListFetchKey'
+  | 'allItems'
+  | 'visibleCount'
+  | 'notifications'
+  | 'hasMore'
+> {
+  return {
+    nextPage: 1,
+    nextCursor: null,
+    serverHasMore: false,
+    serverNextPage: 2,
+    lastListFetchKey: null,
+    allItems: [],
+    visibleCount: 0,
+    notifications: [],
+    hasMore: false,
+  };
 }
 
 export const useNotificationStore = create<NotificationStore>((set, get) => ({
   isOpen: false,
   isExpanded: false,
   unreadCount: 0,
+  allItems: [],
+  visibleCount: 0,
   notifications: [],
   loading: false,
   loadingMore: false,
   hasMore: false,
   nextPage: 1,
   nextCursor: null,
+  serverNextPage: 2,
+  serverHasMore: false,
+  lastListFetchKey: null,
   filters: DEFAULT_FILTERS,
   sortBy: 'newest_first',
   projectOptions: [],
+  projectOptionsFullyLoaded: false,
   currentUser: null,
   inviteResponseToast: null,
   respondedInviteIds: new Set<string>(),
 
   openPanel: () => set({ isOpen: true }),
   closePanel: () => set({ isOpen: false, isExpanded: false }),
-  togglePanel: () => set((s) => ({ isOpen: !s.isOpen })),
-  setExpanded: (expanded) => set({ isExpanded: expanded }),
+  togglePanel: () => set((state) => ({ isOpen: !state.isOpen })),
+
+  setExpanded: (expanded) => {
+    set((state) => {
+      const sourceLen = state.allItems.length > 0
+        ? state.allItems.length
+        : state.notifications.length;
+      const visibleCount = expanded
+        ? sourceLen
+        : Math.min(NOTIFICATIONS_PAGE_SIZE, sourceLen);
+      return {
+        isExpanded: expanded,
+        visibleCount,
+        ...syncListView(state.allItems, visibleCount, state.serverHasMore, state.notifications),
+      };
+    });
+  },
 
   setFilters: (patch) => {
-    set((s) => ({ filters: { ...s.filters, ...patch }, nextPage: 1, nextCursor: null }));
+    set((state) => ({
+      filters: { ...state.filters, ...patch },
+      ...resetListForRefetch(),
+    }));
   },
 
   setSortBy: (sort) => {
-    set({ sortBy: sort, nextPage: 1, nextCursor: null });
+    set({
+      sortBy: sort,
+      ...resetListForRefetch(),
+    });
   },
 
   setCurrentUser: (user) => set({ currentUser: user }),
-
   setInviteResponseToast: (toast) => set({ inviteResponseToast: toast }),
 
   markInviteResponded: (notificationId) => {
-    set((s) => {
-      const next = new Set(s.respondedInviteIds);
+    set((state) => {
+      const next = new Set(state.respondedInviteIds);
       next.add(notificationId);
       return { respondedInviteIds: next };
     });
   },
 
   markAsRead: (id) => {
-    const state = get();
-    const userId = state.currentUser?.id;
-    // Fire-and-forget with error handling; local state updates immediately
+    const userId = get().currentUser?.id;
     apiMarkRead(id, userId).catch((err) => {
       console.warn(`Failed to mark notification ${id} as read on server:`, err);
-      // Revert local state on failure
-      set((s) => {
-        const item = s.notifications.find((n) => n.id === id);
-        if (item?.status === 'read') {
-          return {
-            notifications: s.notifications.map((n) =>
-              n.id === id ? { ...n, status: 'unread' as const } : n
-            ),
-            unreadCount: s.unreadCount + 1,
-          };
+      set((state) => {
+        const item = state.allItems.find((notification) => notification.id === id);
+        if (item?.status !== 'read') {
+          return state;
         }
-        return s;
+        const allItems = updateNotificationInList(state.allItems, id, (notification) => ({
+          ...notification,
+          status: 'unread' as const,
+        }));
+        return {
+          allItems,
+          unreadCount: state.unreadCount + 1,
+          ...syncListView(allItems, state.visibleCount, state.serverHasMore),
+        };
       });
     });
-    set((s) => {
-      const item = s.notifications.find((n) => n.id === id);
+
+    set((state) => {
+      const item = state.allItems.find((notification) => notification.id === id)
+        ?? state.notifications.find((notification) => notification.id === id);
       const wasUnread = item?.status === 'unread';
+      const allItems = state.allItems.length > 0
+        ? updateNotificationInList(state.allItems, id, (notification) => ({
+            ...notification,
+            status: 'read' as const,
+          }))
+        : state.allItems;
+      const notifications = state.allItems.length > 0
+        ? syncListView(allItems, state.visibleCount, state.serverHasMore).notifications
+        : state.notifications.map((notification) =>
+            notification.id === id ? { ...notification, status: 'read' as const } : notification
+          );
       return {
-        notifications: s.notifications.map((n) =>
-          n.id === id ? { ...n, status: 'read' as const } : n
-        ),
-        unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
+        allItems,
+        notifications,
+        unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
       };
     });
   },
 
   markAsUnread: (id) => {
-    const state = get();
-    const userId = state.currentUser?.id;
-    // Fire-and-forget with error handling; local state updates immediately
+    const userId = get().currentUser?.id;
     apiMarkUnread(id, userId).catch((err) => {
       console.warn(`Failed to mark notification ${id} as unread on server:`, err);
-      // Revert local state on failure
-      set((s) => {
-        const item = s.notifications.find((n) => n.id === id);
-        if (item?.status === 'unread') {
-          return {
-            notifications: s.notifications.map((n) =>
-              n.id === id ? { ...n, status: 'read' as const } : n
-            ),
-            unreadCount: Math.max(0, s.unreadCount - 1),
-          };
+      set((state) => {
+        const item = state.allItems.find((notification) => notification.id === id);
+        if (item?.status !== 'unread') {
+          return state;
         }
-        return s;
+        const allItems = updateNotificationInList(state.allItems, id, (notification) => ({
+          ...notification,
+          status: 'read' as const,
+        }));
+        return {
+          allItems,
+          unreadCount: Math.max(0, state.unreadCount - 1),
+          ...syncListView(allItems, state.visibleCount, state.serverHasMore),
+        };
       });
     });
-    set((s) => {
-      const item = s.notifications.find((n) => n.id === id);
+
+    set((state) => {
+      const item = state.allItems.find((notification) => notification.id === id)
+        ?? state.notifications.find((notification) => notification.id === id);
       const wasRead = item?.status === 'read';
+      const allItems = state.allItems.length > 0
+        ? updateNotificationInList(state.allItems, id, (notification) => ({
+            ...notification,
+            status: 'unread' as const,
+          }))
+        : state.allItems;
+      const notifications = state.allItems.length > 0
+        ? syncListView(allItems, state.visibleCount, state.serverHasMore).notifications
+        : state.notifications.map((notification) =>
+            notification.id === id ? { ...notification, status: 'unread' as const } : notification
+          );
       return {
-        notifications: s.notifications.map((n) =>
-          n.id === id ? { ...n, status: 'unread' as const } : n
-        ),
-        unreadCount: wasRead ? s.unreadCount + 1 : s.unreadCount,
+        allItems,
+        notifications,
+        unreadCount: wasRead ? state.unreadCount + 1 : state.unreadCount,
       };
     });
   },
 
   markAllAsRead: async () => {
-    const state = get();
-    const userId = state.currentUser?.id;
+    const userId = get().currentUser?.id;
     try {
       await apiMarkAllRead(userId);
-      set((s) => ({
-        notifications: s.notifications.map((n) => ({ ...n, status: 'read' as const })),
-        unreadCount: 0,
-      }));
+      set((state) => {
+        const markRead = (notification: Notification) => ({
+          ...notification,
+          status: 'read' as const,
+        });
+        const allItems = state.allItems.map(markRead);
+        const notifications = state.notifications.map(markRead);
+        return {
+          allItems: state.allItems.length > 0 ? allItems : state.allItems,
+          unreadCount: 0,
+          ...syncListView(allItems, state.visibleCount, state.serverHasMore, notifications),
+        };
+      });
     } catch (error) {
       console.error('Failed to mark all notifications as read:', error);
       throw error;
@@ -204,16 +347,27 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   hideNotification: async (id) => {
-    const state = get();
-    const userId = state.currentUser?.id;
+    const userId = get().currentUser?.id;
     try {
       await apiHideNotification(id, userId);
-      set((s) => {
-        const item = s.notifications.find((n) => n.id === id);
+      set((state) => {
+        const item = state.allItems.find((notification) => notification.id === id)
+          ?? state.notifications.find((notification) => notification.id === id);
         const wasUnread = item?.status === 'unread';
+        const allItems = state.allItems.filter((notification) => notification.id !== id);
+        if (allItems.length > 0) {
+          const visibleCount = Math.min(state.visibleCount, allItems.length);
+          return {
+            allItems,
+            visibleCount,
+            unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
+            ...syncListView(allItems, visibleCount, state.serverHasMore),
+          };
+        }
         return {
-          notifications: s.notifications.filter((n) => n.id !== id),
-          unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
+          allItems,
+          notifications: state.notifications.filter((notification) => notification.id !== id),
+          unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
         };
       });
     } catch (error) {
@@ -223,16 +377,27 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   deleteNotification: async (id) => {
-    const state = get();
-    const userId = state.currentUser?.id;
+    const userId = get().currentUser?.id;
     try {
       await apiDeleteNotification(id, userId);
-      set((s) => {
-        const item = s.notifications.find((n) => n.id === id);
+      set((state) => {
+        const item = state.allItems.find((notification) => notification.id === id)
+          ?? state.notifications.find((notification) => notification.id === id);
         const wasUnread = item?.status === 'unread';
+        const allItems = state.allItems.filter((notification) => notification.id !== id);
+        if (allItems.length > 0) {
+          const visibleCount = Math.min(state.visibleCount, allItems.length);
+          return {
+            allItems,
+            visibleCount,
+            unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
+            ...syncListView(allItems, visibleCount, state.serverHasMore),
+          };
+        }
         return {
-          notifications: s.notifications.filter((n) => n.id !== id),
-          unreadCount: wasUnread ? Math.max(0, s.unreadCount - 1) : s.unreadCount,
+          allItems,
+          notifications: state.notifications.filter((notification) => notification.id !== id),
+          unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
         };
       });
     } catch (error) {
@@ -248,61 +413,131 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     }
   },
 
+  ensureProjectOptions: async () => {
+    const state = get();
+    if (state.projectOptionsFullyLoaded || !state.currentUser?.id) {
+      return;
+    }
+    try {
+      const projectOptions = await fetchNotificationProjectOptions(state.currentUser.id);
+      set({ projectOptions, projectOptionsFullyLoaded: true });
+    } catch (error) {
+      console.error('Failed to load notification project options', error);
+    }
+  },
+
   loadNotifications: async (append, pageSize) => {
     const state = get();
-    const { filters, sortBy, nextPage, nextCursor, isExpanded, currentUser } = state;
-    const userId = currentUser?.id;
+    const userId = state.currentUser?.id;
 
     if (!userId) {
       console.warn('Cannot load notifications: user not authenticated');
       return;
     }
 
-    if (append) {
-      set({ loadingMore: true });
-    } else {
-      set({ loading: true, nextPage: 1, nextCursor: null });
+    if (!append && !state.isOpen) {
+      return;
     }
-    const pageToFetch = append ? (nextPage ?? 1) : 1;
-    const cursor = append ? (nextCursor ?? undefined) : undefined;
-    // Backend validates page_size <= 100, so cap expanded/default requests accordingly.
-    const requestedPageSize = pageSize ?? (isExpanded ? NOTIFICATIONS_MAX_PAGE_SIZE : NOTIFICATIONS_PAGE_SIZE);
+
+    const fetchKey = buildListFetchKey(state.filters, state.sortBy);
+    const clientPagination = usesClientSidePagination(state.filters);
+    const pageSizeForDisplay = displayPageSize(state.isExpanded);
+
+    if (!append) {
+      if (state.loading) {
+        return;
+      }
+      if (state.lastListFetchKey === fetchKey && state.allItems.length > 0) {
+        if (!state.isExpanded) {
+          const visibleCount = Math.min(pageSizeForDisplay, state.allItems.length);
+          set({
+            visibleCount,
+            ...syncListView(state.allItems, visibleCount, state.serverHasMore),
+          });
+        }
+        return;
+      }
+      set({ loading: true, ...resetListForRefetch() });
+    } else if (state.loadingMore || state.loading) {
+      return;
+    } else if (clientPagination && state.visibleCount < state.allItems.length) {
+      set({ loadingMore: true });
+      const visibleCount = Math.min(
+        state.visibleCount + pageSizeForDisplay,
+        state.allItems.length
+      );
+      set({
+        visibleCount,
+        loadingMore: false,
+        ...syncListView(state.allItems, visibleCount, state.serverHasMore),
+      });
+      return;
+    } else {
+      set({ loadingMore: true });
+    }
+
+    const pageToFetch = append
+      ? (clientPagination ? state.serverNextPage : (state.nextPage ?? 1))
+      : 1;
+    const cursor = append && !clientPagination ? (state.nextCursor ?? undefined) : undefined;
+    const requestedPageSize = pageSize
+      ?? (clientPagination ? NOTIFICATIONS_MAX_PAGE_SIZE : pageSizeForDisplay);
     const effectivePageSize = Math.min(requestedPageSize, NOTIFICATIONS_MAX_PAGE_SIZE);
+
     try {
       const res = await fetchNotifications({
-        search: filters.search || undefined,
-        projectIds: filters.projectIds.length ? filters.projectIds : undefined,
-        types: filters.types.length ? filters.types : undefined,
-        priorities: filters.priorities.length ? filters.priorities : undefined,
-        status: filters.status,
-        sortBy,
+        search: state.filters.search || undefined,
+        projectIds: state.filters.projectIds.length ? state.filters.projectIds : undefined,
+        types: state.filters.types.length ? state.filters.types : undefined,
+        priorities: state.filters.priorities.length ? state.filters.priorities : undefined,
+        status: state.filters.status,
+        sortBy: state.sortBy,
         pageSize: effectivePageSize,
         page: pageToFetch,
         cursor,
       }, userId);
 
-      const shouldRefreshProjectOptions = !append && state.projectOptions.length === 0;
-      const projectOptions = shouldRefreshProjectOptions
-        ? await fetchNotificationProjectOptions(userId)
+      const serverHasMore = Boolean(res.nextPage ?? res.nextCursor);
+      const projectOptions = clientPagination
+        ? mergeProjectOptions(state.projectOptions, res.items)
         : state.projectOptions;
 
-      const hasMore = Boolean(res.nextPage ?? res.nextCursor);
-      if (append) {
-        set((s) => ({
-          notifications: [...s.notifications, ...res.items],
-          hasMore,
-          nextPage: res.nextPage ?? s.nextPage,
-          nextCursor: res.nextCursor ?? null,
-        }));
-      } else {
+      if (!append) {
+        const allItems = res.items;
+        const visibleCount = clientPagination
+          ? (state.isExpanded ? allItems.length : Math.min(pageSizeForDisplay, allItems.length))
+          : allItems.length;
         set({
-          notifications: res.items,
-          hasMore,
+          allItems,
+          visibleCount,
+          serverHasMore,
+          serverNextPage: res.nextPage ?? 2,
           nextPage: res.nextPage,
           nextCursor: res.nextCursor ?? null,
           projectOptions,
+          lastListFetchKey: fetchKey,
+          ...syncListView(allItems, visibleCount, serverHasMore),
         });
+        return;
       }
+
+      const allItems = [...state.allItems, ...res.items];
+      const visibleCount = clientPagination
+        ? state.visibleCount + (state.isExpanded
+          ? res.items.length
+          : Math.min(pageSizeForDisplay, res.items.length))
+        : allItems.length;
+
+      set({
+        allItems,
+        visibleCount,
+        serverHasMore,
+        serverNextPage: res.nextPage ?? state.serverNextPage,
+        nextPage: res.nextPage ?? state.nextPage,
+        nextCursor: res.nextCursor ?? null,
+        projectOptions,
+        ...syncListView(allItems, visibleCount, serverHasMore),
+      });
     } catch (error) {
       console.error('Failed to load notifications', error);
     } finally {
@@ -311,8 +546,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   refreshUnreadCount: async () => {
-    const state = get();
-    const userId = state.currentUser?.id;
+    const userId = get().currentUser?.id;
     if (!userId) {
       console.warn('Cannot refresh unread count: user not authenticated');
       return;
