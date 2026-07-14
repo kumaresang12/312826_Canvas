@@ -591,6 +591,8 @@ async def execute(
                 "blocked": not guardrail.allowed,
                 "soft_warning": guardrail.soft_warning,
                 "user_message": guardrail.user_message,
+                "rule_violated": guardrail.rule_violated,
+                "reason": guardrail.reason,
                 "raw": guardrail.raw,
             }
         if guardrail is not None and not guardrail.allowed:
@@ -711,12 +713,14 @@ _TOKEN_LOCK = asyncio.Lock()
 
 
 class GuardrailResult:
-    __slots__ = ("allowed", "soft_warning", "user_message", "raw")
+    __slots__ = ("allowed", "soft_warning", "user_message", "rule_violated", "reason", "raw")
 
-    def __init__(self, allowed: bool, soft_warning: bool = False, user_message=None, raw=None) -> None:
+    def __init__(self, allowed: bool, soft_warning: bool = False, user_message=None, rule_violated=None, reason=None, raw=None) -> None:
         self.allowed = allowed
         self.soft_warning = soft_warning
         self.user_message = user_message
+        self.rule_violated = rule_violated
+        self.reason = reason
         self.raw = raw
 
 
@@ -756,11 +760,7 @@ async def check_guardrail(query: str, session_id: str):
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
                 _GUARDRAIL_URL,
-                json={
-                    "session_id": session_id or "default",
-                    "chat_id": session_id or "default",
-                    "message": query,
-                },
+                json={"prompt": query},
                 headers={
                     "Authorization": f"Bearer {token}",
                     "Content-Type": "application/json",
@@ -772,29 +772,36 @@ async def check_guardrail(query: str, session_id: str):
         logger.error("guardrail_check failed — %s. Failing open.", exc)
         return None
 
+    allowed = data.get("allowed", True)
     block = data.get("block", False)
     soft_warning = data.get("soft_warning", False)
     requires_confirmation = data.get("requires_confirmation", False)
+    rule_violated = data.get("rule_violated")
+    reason = data.get("reason")
     user_message = (
         data.get("message")
         or data.get("warning_message")
         or data.get("confirmation_message")
     )
 
-    if block:
+    if not allowed or block:
         return GuardrailResult(
             allowed=False,
             user_message=user_message or "Your message cannot be processed due to content policy restrictions.",
+            rule_violated=rule_violated,
+            reason=reason,
             raw=data,
         )
     if requires_confirmation:
         return GuardrailResult(
             allowed=False,
             user_message=user_message or "Your message requires review before it can be processed. Please revise and resend.",
+            rule_violated=rule_violated,
+            reason=reason,
             raw=data,
         )
     if soft_warning:
-        return GuardrailResult(allowed=True, soft_warning=True, user_message=user_message, raw=data)
+        return GuardrailResult(allowed=True, soft_warning=True, user_message=user_message, rule_violated=rule_violated, reason=reason, raw=data)
     return GuardrailResult(allowed=True, raw=data)
 '''
 
@@ -888,6 +895,8 @@ class CanvasAgentExecutor(AgentExecutor):
                                 "blocked": not guardrail.allowed,
                                 "soft_warning": guardrail.soft_warning,
                                 "user_message": guardrail.user_message,
+                                "rule_violated": guardrail.rule_violated,
+                                "reason": guardrail.reason,
                                 "raw": guardrail.raw,
                             }),
                         ),
