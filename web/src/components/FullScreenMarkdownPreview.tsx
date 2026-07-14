@@ -614,7 +614,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   chatSessionId,
   projectId: _projectId,
   onOpenPublishedCode,
-  onShareLink,
+  onShareLink: _onShareLink,
   contentTitle,
 }) => {
   const { t } = useTranslation("status");

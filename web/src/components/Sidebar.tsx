@@ -1538,8 +1538,135 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     const { projectId } = sidebarContextMenu;
     setSidebarContextMenu(null);
-    void handleOpenProjectPanel(projectId);
-  }, [handleOpenProjectPanel, isCreatingProjectSession, sidebarContextMenu]);
+    if (isCanvasShellRoute) {
+      window.dispatchEvent(
+        new CustomEvent("new-draft-chat-tab", {
+          detail: { projectId, project_id: projectId },
+        }),
+      );
+      return;
+    }
+
+    navigate(ROUTE_PATHS.PLAYGROUND, {
+      state: {
+        openDraftChatTab: true,
+        projectId,
+        project_id: projectId,
+        chatInitiator: "journey-page",
+      },
+    });
+  }, [
+    isCanvasShellRoute,
+    isCreatingProjectSession,
+    navigate,
+    sidebarContextMenu,
+  ]);
+
+  const handleLeaveCollabChat = useCallback(async () => {
+    if (
+      !sidebarContextMenu ||
+      sidebarContextMenu.kind !== "chat" ||
+      isLeavingCollabChat
+    ) {
+      return;
+    }
+
+    const chatId = sidebarContextMenu.chatId;
+    const chat = recentChats.find((item) => item.chat_id === chatId);
+    if (!chat || chat.type !== "collab-chat") {
+      setSidebarContextMenu(null);
+      return;
+    }
+
+    const resolveLeaveTarget = (
+      collaboration: ChatSessionData["collaboration"],
+    ) =>
+      (collaboration ?? []).find(
+        (entry) => entry.collab_id?.trim() && entry.step_id?.trim(),
+      );
+
+    let leaveTarget = resolveLeaveTarget(chat.collaboration);
+
+    setIsLeavingCollabChat(true);
+    try {
+      if (!leaveTarget?.step_id || !leaveTarget.collab_id) {
+        const chatDetails = await getChatSessionById(chatId);
+        leaveTarget = resolveLeaveTarget(chatDetails.collaboration);
+      }
+
+      if (!leaveTarget?.step_id || !leaveTarget.collab_id) {
+        showToast({
+          title: "Couldn't leave collaboration",
+          message: "Collaboration details are missing for this chat.",
+          variant: "error",
+        });
+        setSidebarContextMenu(null);
+        return;
+      }
+
+      const response = await leaveStepCollaborator(
+        leaveTarget.step_id,
+        leaveTarget.collab_id,
+      );
+
+      setRecentChats((prev) =>
+        prev.filter((item) => item.chat_id !== chatId),
+      );
+      setSidebarContextMenu(null);
+
+      showToast({
+        title: "Left collaboration",
+        message:
+          response.message?.trim() || "You have left this collab chat.",
+        variant: "success",
+      });
+
+      const currentState =
+        (location.state as
+          | {
+              sessionId?: string;
+            }
+          | null) ?? null;
+      const pathSessionId = useCanvasSessionStore.getState().chatId ?? undefined;
+      const activeSessionId = currentState?.sessionId ?? pathSessionId;
+
+      useCanvasSessionStore.getState().removePersistedTab(`chat:${chatId}`);
+
+      window.dispatchEvent(
+        new CustomEvent("canvas-chat-session-deleted", {
+          detail: { chatSessionId: chatId },
+        }),
+      );
+
+      const isCanvasMounted = pathname === ROUTE_PATHS.PLAYGROUND;
+      if (activeSessionId === chatId && !isCanvasMounted) {
+        navigate(ROUTE_PATHS.HOME, { replace: true });
+      }
+    } catch (error) {
+      console.error("Failed to leave collab chat", error);
+      const detail =
+        error instanceof Error && error.message.trim() !== ""
+          ? error.message
+          : "Something went wrong. Please try again.";
+      showToast({
+        title: "Couldn't leave collaboration",
+        message: detail,
+        variant: "error",
+      });
+    } finally {
+      setIsLeavingCollabChat(false);
+    }
+  }, [
+    getChatSessionById,
+    isLeavingCollabChat,
+    leaveStepCollaborator,
+    location.state,
+    navigate,
+    pathname,
+    recentChats,
+    sidebarContextMenu,
+    showToast,
+  ]);
 
   const handleLeaveCollabChat = useCallback(async () => {
     if (

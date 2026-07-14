@@ -35,7 +35,7 @@ const SCROLL_STEPS_PER_CLICK = 2;
 const STEP_CONTENT_WIDTH_PX = STEP_WIDTH_PX - 2 * STEP_PADDING_X_PX;
 const MAX_VISIBLE_STEPS_WITHOUT_ARROWS = 4;
 
-const Preview: React.FC<PreviewProps> = ({ document: doc, journeyId }) => {
+const Preview: React.FC<PreviewProps> = ({ document: doc, journeyId, journeyId }) => {
   const { t } = useTranslation('chat');
   const steps = doc?.steps ?? [];
   const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();

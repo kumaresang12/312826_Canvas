@@ -67,7 +67,7 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
 
   return (
     <RemoteErrorBoundary
-      title={tabTitle}
+      title={app.tabTitle}
       remoteEntryUrl={app.remoteEntry}
       packagePath={app.packagePath}
       onRetry={() => setRetryKey((k) => k + 1)}

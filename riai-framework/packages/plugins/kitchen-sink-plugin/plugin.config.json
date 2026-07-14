@@ -1,9 +1,0 @@
-{
-  "id": "kitchen-sink-plugin",
-  "name": "Contract Showcase Plugin",
-  "version": "0.0.1",
-  "description": "Live examples of every PluginModule contract feature: multiple routes, useAuth, requiredGroups, bypassLayout",
-  "icon": "🔬",
-  "category": "example",
-  "author": "RIAI Team"
-}

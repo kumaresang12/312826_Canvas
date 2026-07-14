@@ -6,16 +6,13 @@ import { fileURLToPath } from 'url';
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = resolve(__dirname, '..');
 
-// Test config for construct-ui. Mirrors vite.config.ts's aliases so tests resolve the same
-// imports (the framework from source, the legacy app from ../web). Same co-location
-// convention as riai-framework: `*.test.{ts,tsx}` next to the source it covers.
+// Test config for construct-ui. `@riai/canvas-*` resolve from node_modules (installed from
+// CodeArtifact); only the legacy `../web` aliases remain. Co-located tests: `*.test.{ts,tsx}`
+// next to the source they cover.
 export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@riai/canvas-contracts': resolve(__dirname, '../riai-framework/packages/shell-contracts/src/index.ts'),
-      '@riai/canvas-ui': resolve(__dirname, '../riai-framework/packages/ui/src/index.ts'),
-      '@riai/canvas-shell': resolve(__dirname, '../riai-framework/packages/shell/src/index.ts'),
       '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),
       '@reinvention-ai/canvas-core': resolve(repoRoot, 'web/library/index.ts'),
       '@': resolve(repoRoot, 'web/src'),

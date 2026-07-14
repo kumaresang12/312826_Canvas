@@ -1,9 +1,14 @@
 # ═══════════════════════════════════════════════════════════════════════════
 # Construct UI - React/TypeScript Frontend (Canvas Shell + Plugins)
 #
-# Docker context: repo root (312826_Canvas/) — both riai-framework/ source
-# and the legacy web/ source are resolved at Vite build time via path aliases,
-# so they must be present in the build context alongside construct-ui/.
+# Docker context: repo root (312826_Canvas/). @riai/canvas-* are installed from AWS
+# CodeArtifact (see construct-ui/.npmrc); the legacy web/ source is still resolved at Vite
+# build time via path aliases, so web/ must be present in the build context.
+#
+# CodeArtifact auth for @riai/canvas-*: the reusable build workflow (pnpm-build-publish.yml)
+# runs `aws codeartifact login` and passes the resulting ~/.npmrc to this build as a Docker
+# secret (`secret-files: npmrc`). The dependencies stage mounts it (--mount=type=secret,id=npmrc)
+# and appends the auth token to .npmrc so the install can fetch @riai/* from CodeArtifact.
 # ═══════════════════════════════════════════════════════════════════════════
 
 FROM node:22-alpine AS base
@@ -15,22 +20,26 @@ WORKDIR /app
 # ═══════════════════════════════════════════════════════════════════════════
 # Dependencies stage
 #
-# construct-ui is a member of the root pnpm workspace (pnpm-workspace.yaml
-# lists "construct-ui", "construct-ui/packages/*", and
-# "riai-framework/packages/federation" for web's workspace dep). A single
-# pnpm install at the workspace root installs deps for all workspace members.
+# construct-ui is a member of the root pnpm workspace (pnpm-workspace.yaml lists
+# "construct-ui", "construct-ui/packages/*"). A single pnpm install at the workspace root
+# installs deps for all members; @riai/canvas-* come from CodeArtifact (needs auth — see above).
 # ═══════════════════════════════════════════════════════════════════════════
 
 FROM base AS dependencies
 
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY .npmrc package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY web/package.json ./web/
 COPY web/library/package.json ./web/library/
-COPY construct-ui/package.json ./construct-ui/
+COPY construct-ui/.npmrc construct-ui/package.json ./construct-ui/
 COPY construct-ui/packages/legacy/package.json ./construct-ui/packages/legacy/
 COPY riai-framework/packages/federation/package.json ./riai-framework/packages/federation/
 
-RUN pnpm install --frozen-lockfile
+# Mount the CI-provided CodeArtifact npmrc secret and append its auth token to the workspace
+# .npmrc so @riai/canvas-* resolve from CodeArtifact. The `if` guard makes the secret optional,
+# so a plain local `docker build` (no secret) still works for public deps.
+RUN --mount=type=secret,id=npmrc \
+    if [ -f /run/secrets/npmrc ]; then cat /run/secrets/npmrc >> .npmrc; fi && \
+    pnpm install --frozen-lockfile
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Build stage
@@ -45,8 +54,6 @@ ENV VITE_BASE_PATH=${VITE_BASE_PATH}
 ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN echo "VITE_BASE_PATH=${VITE_BASE_PATH}"
 
-# riai-framework sources — resolved via Vite path aliases at build time
-COPY riai-framework ./riai-framework
 # Legacy web/ sources — needed for @/ and @reinvention-ai/canvas-core aliases
 COPY web ./web
 # Root tsconfig.base.json referenced by construct-ui/tsconfig.json

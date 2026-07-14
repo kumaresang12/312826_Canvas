@@ -17,7 +17,7 @@ export type MicroFrontendAppConfig = {
   remoteEntry: string;
   /** Path from `web/` to the cloned remote package (for error messages). */
   packagePath: string;
-  tabTitleKey: string;
+  tabTitle: string;
   openEvent: MicroFrontendOpenEvent;
   route?: string;
   gallery?: {
@@ -41,7 +41,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       (import.meta.env.VITE_EM_REMOTE_URL as string | undefined)?.trim() ||
       `${typeof window !== 'undefined' ? window.location.origin : ''}/riai/canvas-em-web/remoteEntry.js`,
     packagePath: '../../312826_canvas-enterprise-memory/web',
-    tabTitleKey: 'microFrontends?.enterprise-memory-admin',
+    tabTitle: 'Enterprise Memory Admin',
     openEvent: 'open-enterprise-memory-admin',
     route: '/home/enterprise-memory-admin',
     gallery: {

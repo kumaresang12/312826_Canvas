@@ -133,6 +133,7 @@ async def upload_document(
             role="User",
             message_type="document",
             source="canvas",
+            model_used=model,
             minio_bucket_name=settings.minio_bucket_name,
             document_path=document_path,
         )
@@ -151,6 +152,7 @@ async def upload_document(
                 role="User",
                 message_type="chat_message",
                 source="canvas",
+                model_used=model,
                 minio_bucket_name=settings.minio_bucket_name,
                 document_path=document_path,
             )

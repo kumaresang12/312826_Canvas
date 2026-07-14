@@ -10,6 +10,7 @@ import {
   useCanvasSessionStore,
   getChatIdsFromPersistedTabs,
   CANVAS_ACTIVE_CHAT_TAB_KEY,
+  isBrowserPageReload,
   shouldRestoreTabPersistence,
   clearCanvasTabPersistence,
   readPersistedTabsFromStorage,
@@ -17,6 +18,9 @@ import {
   isDashboardOnlyReload,
   stripPlaygroundShellIntents,
 } from "../stores/canvasSessionStore";
+
+const CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY =
+  "canvas-empty-draft-reload-redirect";
 
 /**
  * Strategy Page (Playground)
@@ -32,6 +36,20 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const [playgroundBootstrap] = useState(() => ({
+    chatId: getBootstrapChatIdFromPersistence(),
+    dashboardOnly: isDashboardOnlyReload(),
+  }));
+  const [shouldGoHomeAfterDraftOnlyRefresh] = useState(() => {
+    try {
+      return (
+        isBrowserPageReload() &&
+        sessionStorage.getItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY) === "1"
+      );
+    } catch {
+      return false;
+    }
+  });
   const [playgroundBootstrap] = useState(() => ({
     chatId: getBootstrapChatIdFromPersistence(),
     dashboardOnly: isDashboardOnlyReload(),
@@ -88,9 +106,22 @@ const JourneyPage: React.FC = () => {
   const currentChatIDRef = useRef<string | null>(null);
   /** Tab-bar selection in flight — blocks stale location.state.sessionId from reverting the session. */
   const pendingTabBarSessionRef = useRef<string | null>(null);
+  /**
+   * The most recently closed active chat ID. Guards the initialization effect
+   * against re-hydrating the closed session via a stale location.state.sessionId
+   * when currentChatID transitions through null after tab close.
+   */
+  const justClosedChatIdRef = useRef<string | null>(null);
+  /** Tab-bar selection in flight — blocks stale location.state.sessionId from reverting the session. */
+  const pendingTabBarSessionRef = useRef<string | null>(null);
 
   useEffect(() => {
     currentChatIDRef.current = currentChatID;
+    if (currentChatID) {
+      playgroundShellMountedRef.current = true;
+      // Lift the guard once a new session is active.
+      justClosedChatIdRef.current = null;
+    }
     if (currentChatID) {
       playgroundShellMountedRef.current = true;
     }
@@ -141,8 +172,20 @@ const JourneyPage: React.FC = () => {
     navigateRef.current = navigate;
   }, [navigate]);
 
+  useEffect(() => {
+    if (!shouldGoHomeAfterDraftOnlyRefresh) return;
+    try {
+      sessionStorage.removeItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    clearCanvasTabPersistence();
+    navigate(ROUTE_PATHS.HOME, { replace: true });
+  }, [navigate, shouldGoHomeAfterDraftOnlyRefresh]);
+
   // On mount: keep tab persistence only on genuine browser reload (F5).
   useEffect(() => {
+    if (shouldGoHomeAfterDraftOnlyRefresh) return;
     const storedTabs = readPersistedTabsFromStorage();
     const storedChatIds = getChatIdsFromPersistedTabs(storedTabs);
     const activeChatTabKey = sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
@@ -175,7 +218,7 @@ const JourneyPage: React.FC = () => {
     if (!shouldRestoreTabPersistence()) {
       clearCanvasTabPersistence();
     }
-  }, []);
+  }, [shouldGoHomeAfterDraftOnlyRefresh]);
 
   const trackPlaygroundChatSession = useCallback(
     (sessionId: string) => {
@@ -191,17 +234,16 @@ const JourneyPage: React.FC = () => {
 
       if (currentChatIDRef.current !== chatId) return;
 
-      // Canvas selects the next tab (or navigates home) before this runs.
-      // Do not navigate to /playground with sessionId undefined — that triggered
-      // spurious bootstrap / createChatSession while the next tab was switching.
-      // Clear the active tab key so savedChatSessionId doesn't resurrect a stale session.
-      try {
-        sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
-      } catch {
-        // ignore quota / private-mode errors
-      }
+      // Canvas already picked the next tab (Dashboard / Worklist / first chat).
+      // Never auto-select another chat from persistence — that steals focus from UI tabs.
+      // Clear the active tab key from sessionStorage so savedChatSessionId doesn't
+      // resurrect a stale session (e.g. Python tab appearing after Java tab is closed).
+      sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
       pendingTabBarSessionRef.current = null;
       if (currentChatIDRef.current === chatId) {
+        // Record the closed ID so the initialization effect does not re-hydrate
+        // this session from a stale location.state.sessionId.
+        justClosedChatIdRef.current = chatId;
         setCurrentChatID(null);
       }
     },
@@ -226,6 +268,12 @@ const JourneyPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (shouldGoHomeAfterDraftOnlyRefresh) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
     const state = locationStateRef.current as {
       sessionId?: string;
       conversationTitle?: string;
@@ -239,6 +287,7 @@ const JourneyPage: React.FC = () => {
       openAmsRemediateChat?: boolean;
       amsChatSessionId?: string;
       openDashboard?: boolean;
+      openDraftChatTab?: boolean;
     } | null;
     const stateSessionId = state?.sessionId;
     const isAmsRemediateIntent =
@@ -284,8 +333,26 @@ const JourneyPage: React.FC = () => {
       null;
     const initKey = requestedSessionId || (reloadWithDashboardOnly ? "__dashboard__" : "__create__");
 
+    // Guard: the only resolved session is the one that was just closed.
+    // location.state.sessionId is not cleared when a tab closes (the close path
+    // never navigates), so when currentChatID transitions to null the stale
+    // sessionId would otherwise cause an immediate re-hydration of the closed
+    // session into whatever tab is now active.
+    if (requestedSessionId && requestedSessionId === justClosedChatIdRef.current) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
     if (isDashboardOpenIntent) {
       dashboardModeRef.current = true;
+      playgroundShellMountedRef.current = true;
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (state?.openDraftChatTab === true && !requestedSessionId) {
       playgroundShellMountedRef.current = true;
       setIsPageLoading(false);
       setError(null);
@@ -434,6 +501,7 @@ const JourneyPage: React.FC = () => {
           openAmsRemediateChat?: boolean;
           amsChatSessionId?: string;
           openDashboard?: boolean;
+          openDraftChatTab?: boolean;
         } | null;
 
         const chatInitiator = latestState?.chatInitiator
@@ -490,6 +558,7 @@ const JourneyPage: React.FC = () => {
             openAmsRemediateChat: latestState?.openAmsRemediateChat,
             amsChatSessionId: latestState?.amsChatSessionId,
             openDashboard: latestState?.openDashboard,
+            openDraftChatTab: latestState?.openDraftChatTab,
             templateId: (
               locationStateRef.current as { templateId?: string } | null
             )?.templateId,
@@ -519,6 +588,7 @@ const JourneyPage: React.FC = () => {
     location.state,
     isDashboardIntent,
     isAgentCreationIntent,
+    shouldGoHomeAfterDraftOnlyRefresh,
     trackPlaygroundChatSession,
   ]);
 
