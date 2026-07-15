@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "predev": "node scripts/sync-public-assets.mjs",
+    "predev": "node scripts/clean-vite-cache.mjs && node scripts/sync-public-assets.mjs",
     "prebuild": "node scripts/sync-public-assets.mjs"
   },
   "comment": "@riai/canvas-* are installed from AWS CodeArtifact (see .npmrc). The extra runtime deps below (@module-federation/runtime, @untitledui/icons, react-aria-components, recharts, tailwind-merge) are transitive deps of the canvas packages, kept explicit for the Docker build; prune any that resolve transitively once verified.",
@@ -23,9 +23,11 @@
     "@riai/canvas-shell": "0.0.2-alpha.1",
     "@riai/canvas-ui": "0.0.2-alpha.1",
     "@untitledui/icons": "^0.0.22",
+    "i18next": "^26.3.1",
     "react": "^18.3.1",
     "react-aria-components": "^1.19.0",
     "react-dom": "^18.3.1",
+    "react-i18next": "^17.0.8",
     "react-router-dom": "^6.28.0",
     "recharts": "^3.9.0",
     "tailwind-merge": "^3.6.0"

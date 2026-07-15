@@ -141,6 +141,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     customLogger: logger,
+    // Keep the optimizer cache outside node_modules — Windows AV often locks
+    // node_modules/.vite and triggers EPERM on deps_temp → deps renames.
+    cacheDir: resolve(__dirname, '.vite'),
     base: env.VITE_BASE_PATH || '/',
     plugins: [
       tailwindcss(),
@@ -160,6 +163,9 @@ export default defineConfig(({ mode }) => {
         '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),
         '@reinvention-ai/canvas-core': resolve(repoRoot, 'web/library/index.ts'),
         '@': resolve(repoRoot, 'web/src'),
+        // web/src is source-aliased but node_modules resolve from construct-ui — fall back to web's install.
+        i18next: resolve(repoRoot, 'web/node_modules/i18next'),
+        'react-i18next': resolve(repoRoot, 'web/node_modules/react-i18next'),
       },
       // Framework + legacy source live in sibling folders that each have their own
       // node_modules. Without dedupe, their `import 'react'`/'react-router-dom' would
@@ -175,6 +181,8 @@ export default defineConfig(({ mode }) => {
         'react-aria-components',
         '@untitledui/icons',
         'tailwind-merge',
+        'i18next',
+        'react-i18next',
       ],
     },
     optimizeDeps: {
@@ -184,6 +192,7 @@ export default defineConfig(({ mode }) => {
       // startup, which blocks the dev server for minutes. Legacy deps are discovered
       // lazily as pages load instead (a first-load re-optimize may prompt one reload).
       exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+      include: ['i18next', 'react-i18next'],
     },
     server: {
       port: 3000,
