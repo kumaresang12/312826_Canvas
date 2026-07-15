@@ -5401,7 +5401,6 @@ export interface JourneyTemplateDetailsResponse {
   visibility?: string;
   template_type?: string;
   mode?: string;
-  tags?: Record<string, unknown> | string[] | null;
   role?: string[];
   buyer_persona?: Array<Record<string, unknown>>;
   industry?: string[];
@@ -5421,12 +5420,14 @@ export interface JourneyTemplateDetailsResponse {
   approver_id?: string | null;
   approver_name?: string | null;
   approver_comments?: string | null;
+  approved_journey_version_id?: string | null;
   source_journey_id?: string | null;
   source_type?: string | null;
   chat_id?: string | null;
   journey_id?: string | null;
   flow_json?: Record<string, unknown>;
   execution_payload?: Record<string, unknown>;
+  type?: string | null;
   has_unsubmitted_journey_changes?: boolean;
   chat_session_type?: string | null;
   created_at?: string | null;

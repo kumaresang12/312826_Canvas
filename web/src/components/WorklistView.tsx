@@ -646,6 +646,7 @@ export default function WorklistView() {
           : undefined,
         sourceChatId: chatIdFromTemplate ?? undefined,
         chatSessionType: details.chat_session_type ?? "template-noedit",
+        approvedJourneyVersionId: details.approved_journey_version_id
       };
 
       const openTemplateInAppTab = (chatId: string) => {
@@ -690,6 +691,7 @@ export default function WorklistView() {
               isViewTask: true,
               chatInitiator: 'journey-page',
               templateContext,
+              templateDetailsFromApi: details,
             },
           },
         );

@@ -15,6 +15,7 @@ export interface TemplateContext {
   templateStatus: TemplateStatusBarStatus;
   creatorId?: string | null;
   approverId?: string | null;
+  approvedJourneyVersionId?: string | null;
   creatorName?: string;
   createdAt?: string;
   templateDescription?: string;
@@ -103,6 +104,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     creatorId,
     approverId,
     sourceType,
+    approvedJourneyVersionId
   } = context;
   const chipStyle =
     STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
@@ -133,7 +135,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     );
 
   const withdrawAction =
-    templateStatus === "Pending Approval"
+    templateStatus === "Pending Approval" && approvedJourneyVersionId == null
       ? { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
         ? { label: "Withdraw Removal", handler: onWithdrawRemoval }
