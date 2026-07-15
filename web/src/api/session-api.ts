@@ -1659,13 +1659,7 @@ export async function executeJourneyAllSteps(
         model: resolveChatModelForSession(params.chatId, params.model),
       }),
       signal,
-    },
-    body: JSON.stringify({
-      chat_id: params.chatId,
-      journey_id: params.journeyId,
-      steps: [],
-    }),
-    signal,
+    }
   });
 
   if (!response.ok) {
