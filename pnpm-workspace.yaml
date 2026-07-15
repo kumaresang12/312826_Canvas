@@ -4,4 +4,3 @@ packages:
   - "vscode-fork"
   - "construct-ui"
   - "construct-ui/packages/*"
-  - "riai-framework/packages/federation"

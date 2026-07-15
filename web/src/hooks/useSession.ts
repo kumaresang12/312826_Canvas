@@ -3296,6 +3296,7 @@ export const useSession = (
             session.projectId,
             undefined,
             initialAskMode ?? false,
+            initialModel,
           );
         } catch (err) {
           console.error("Failed to upload initial files:", err);
