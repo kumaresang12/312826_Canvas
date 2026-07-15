@@ -1660,7 +1660,7 @@ export async function executeJourneyAllSteps(
       }),
       signal,
     }
-  });
+  );
 
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
