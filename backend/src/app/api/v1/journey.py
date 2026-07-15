@@ -65,8 +65,6 @@ from app.services.journey_service import (
     list_journey_versions_for_user,
     get_journey_version_for_user,
     backfill_pending_step_outputs_for_draft_response,
-    build_ih_phases_from_flow_json,
-    build_template_execution_payload,
     create_template_journey_from_ih,
     publish_template_for_review,
     cancel_template_review,
@@ -1180,10 +1178,16 @@ async def api_template_duplicate_check(
     Returns the EM duplicate-check response including a similarity score.
     Score >= 0.95 means a near-identical template exists (FE should disable publish).
     Score < 0.95 means a similar template exists (FE should warn but allow publish).
-    If EM is not configured or unavailable, returns {"available": false}.
+    EM must be available to complete this check. Configuration or upstream EM
+    failures are surfaced as BFF errors, including the available upstream
+    reason, rather than being represented as a successful ``available: false``
+    response.
     """
     if not settings.em_api_url:
-        return {"available": False, "reason": "EM not configured"}
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Enterprise Memory duplicate check is not configured",
+        )
 
     access_token = credentials.credentials
 
@@ -1224,11 +1228,25 @@ async def api_template_duplicate_check(
                 response.status_code,
                 response.text,
             )
-            return {"available": False, "reason": f"EM error {response.status_code}"}
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=(
+                    "Enterprise Memory duplicate check failed "
+                    f"(HTTP {response.status_code}): {response.text[:1000]}"
+                ),
+            )
         return response.json()
     except Exception as e:
+        if isinstance(e, HTTPException):
+            raise
         logger.warning("EM duplicate-check unavailable: %s", e)
-        return {"available": False, "reason": str(e)}
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                "Enterprise Memory duplicate check is unavailable: "
+                f"{str(e)}"
+            ),
+        ) from e
 
 
 @router.post("/save/template")
@@ -1244,8 +1262,6 @@ async def api_save_promptlibrary_template(
         # the source draft first, then obtain the copied workflow id before
         # creating any template/local/worklist/notification rows.
         ih_workflow_id: str | None = None
-        authored_flow_json: dict = {}
-        copied_execution_payload: dict = {}
         if request.template_type == TemplateType.JOURNEY:
             with Session(engine) as db_session:
                 source_draft = db_session.get(JourneyDraft, request.draft_id)
@@ -1260,16 +1276,23 @@ async def api_save_promptlibrary_template(
                 tenant_id=tenant_id,
                 user_id=str(user_id),
             )
-            authored_flow_json = (
-                request.flow_json
-                if isinstance(request.flow_json, dict) and request.flow_json
-                else validated_draft.get("flow_json") or {}
+            latest_draft_id = str(validated_draft.get("draft_id") or "")
+            if not latest_draft_id:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Latest journey draft has no draft id",
+                )
+            latest_execution_payload = validated_draft.get("execution_payload") or {}
+            ih_phases = (
+                latest_execution_payload.get("matches")
+                if isinstance(latest_execution_payload, dict)
+                else None
             )
-            ih_phases = build_ih_phases_from_flow_json(authored_flow_json)
-            copied_execution_payload = build_template_execution_payload(
-                validated_draft.get("execution_payload"),
-                ih_phases,
-            )
+            if not isinstance(ih_phases, list) or not ih_phases:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Latest journey draft has no execution payload matches",
+                )
             ih_workflow_id = await create_ih_journey(
                 phases=ih_phases,
                 access_token=credentials.credentials,
@@ -1284,9 +1307,9 @@ async def api_save_promptlibrary_template(
             #     )
 
             template = create_journey_template_for_user(
-                draft_id=str(request.draft_id),
-                flow_json_override=authored_flow_json,
-                execution_payload_override=copied_execution_payload,
+                # Use the exact draft selected above (updated_at DESC), so the
+                # stored template and IH copy always use the same latest state.
+                draft_id=latest_draft_id,
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
@@ -1405,8 +1428,8 @@ async def api_save_promptlibrary_template(
                 template_id=str(template_id),
                 template_name=request.template_name,
                 project_id=template_dict.get("project_id"),
-                flow_json=authored_flow_json,
-                execution_payload=copied_execution_payload,
+                flow_json=template_dict.get("flow_json") or {},
+                execution_payload=template_dict.get("execution_payload") or {},
                 ih_workflow_id=ih_workflow_id,
                 tenant_id=tenant_id,
                 user_id=str(user_id),

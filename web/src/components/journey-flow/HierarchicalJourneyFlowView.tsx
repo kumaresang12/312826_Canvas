@@ -5967,9 +5967,17 @@ const HierarchicalJourneyFlowView: React.FC<
           }
           return;
         }
-      } catch {
+      } catch (error) {
         setIsCheckingDuplicate(false);
-        // Non-fatal: proceed with publish if check fails
+        onShowNotificationToast?.({
+          title: "Duplicate check failed",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Unable to check for duplicate templates. Please try again.",
+          variant: "error",
+        });
+        return;
       }
     } else if (isDuplicateBlocked(emDuplicateCheck)) {
       // Already checked and score is too high — block
@@ -5988,10 +5996,6 @@ const HierarchicalJourneyFlowView: React.FC<
 
     const payload: SaveJourneyTemplateRequest = {
       draft_id: publishDraftId,
-      // Pass the live canvas state so the backend uses exactly what the user
-      // sees rather than whichever auto-saved draft the IH/backfill cycle last
-      // wrote.  The backend falls back to the stored draft when this is absent.
-      flow_json: currentDocument as unknown as Record<string, unknown>,
       template_name: templateName,
       template_description: templateDescription,
       tags: publishTemplateForm.tags,

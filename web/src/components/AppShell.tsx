@@ -340,7 +340,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -2323,6 +2323,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 {isTemplateBarVisible && (
                   <TemplateStatusBar
                     context={activeTemplateContext}
+                    currentUserId={user?.id ?? null}
                     onDiscard={
                       activeTemplateContext.templateStatus ===
                       "Pending Approval"
@@ -2340,6 +2341,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                             detail: context,
                           }),
                         );
+
                       // The persisted chat context can predate the template
                       // metadata. Fetch on click so View Details always shows
                       // the same tags/business context as the template list.
