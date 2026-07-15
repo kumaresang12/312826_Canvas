@@ -1,0 +1,61 @@
+{
+  "deleteConfirmation": {
+    "closeAria": "Megerősítő párbeszédpanel bezárása",
+    "defaultTitle": "Biztos benne?",
+    "defaultDescription": "Ez a művelet nem vonható vissza. Ez véglegesen törli a projektet és az összes kapcsolódó adatot.",
+    "cancel": "Nem, mégse",
+    "confirm": "Igen, folytatom",
+    "archiving": "Archiválás..."
+  },
+  "archiveProject": {
+    "title": "Archiválja a projektet?",
+    "description": "Megosztott állapotban van, és a kapcsolódó lépések és feladatok is érintve lesznek. Ez a művelet később visszavonható."
+  },
+  "deleteChat": {
+    "title": "Törli a csevegést?",
+    "description": "Ez a művelet nem vonható vissza. A kiválasztott csevegés véglegesen törlődik."
+  },
+  "duplicateProject": {
+    "closeAria": "Duplikált névmegerősítés bezárása",
+    "title": "A projekt neve már létezik",
+    "existingName": "Már létezik \"{{name}}\" nevű projekt. Szeretne folytatni?",
+    "continueHintStart": "A kiválasztás",
+    "continueHintWill": "fogja",
+    "continueLabel": "Folytatás",
+    "actions": {
+      "saveAs": "a projektet menteni mint",
+      "createAs": "a projektet létrehozni mint"
+    },
+    "editName": "Név szerkesztése",
+    "continue": "Folytatás"
+  },
+  "hitl": {
+    "title": "Beavatkozás szükséges",
+    "step": "Lépés: {{name}}",
+    "options": {
+      "retry": "Újrapróbálás",
+      "skip": "Kihagyás",
+      "abort": "Megszakítás"
+    }
+  },
+  "dateRange": {
+    "ariaLabel": "Dátumtartomány kiválasztása",
+    "title": "Dátumtartomány kiválasztása",
+    "selectStartEnd": "Válasszon kezdő- és végdátumot",
+    "closeAria": "Dátumtartomány párbeszédpanel bezárása",
+    "previousMonth": "Előző hónap megjelenítése",
+    "nextMonth": "Következő hónap megjelenítése",
+    "clear": "Törlés",
+    "applyFilter": "Szűrő alkalmazása",
+    "weekdays": ["V", "H", "K", "SZ", "CS", "P", "SZ"]
+  },
+  "helpPreview": {
+    "presentation": "Prezentáció előnézete",
+    "document": "Dokumentum előnézete",
+    "enterFullscreen": "Teljes képernyő",
+    "exitFullscreen": "Kilépés a teljes képernyőből",
+    "download": "Letöltés",
+    "closeAria": "Dokumentum előnézet bezárása",
+    "loadingPresentation": "Prezentáció előnézetének betöltése..."
+  }
+}

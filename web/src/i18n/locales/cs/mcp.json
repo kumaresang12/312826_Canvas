@@ -1,0 +1,56 @@
+{
+  "fieldFallback": {
+    "unsupportedType": "Nepodporovaný typ pole: {{type}}"
+  },
+  "button": {
+    "submit": "Odeslat",
+    "noThanks": "Ne, díky"
+  },
+  "documentViewer": {
+    "preview": "Náhled dokumentu",
+    "documentNumber": "Dokument {{number}}",
+    "loadingPreview": "Načítání náhledu…",
+    "previewUnavailable": "Náhled pro tento dokument není k dispozici. K otevření nebo stažení použijte níže uvedené odkazy.",
+    "download": "Stáhnout",
+    "editInWord": "Upravit ve Wordu",
+    "editInExcel": "Upravit v Excelu",
+    "editInPowerPoint": "Upravit v PowerPointu"
+  },
+  "renderer": {
+    "loadError": "Nelze načíst obsah MCP.",
+    "continue": "Pokračovat",
+    "unsupportedType": "Nepodporovaný typ MCP UI: {{type}}."
+  },
+  "cellValue": {
+    "empty": "—"
+  },
+  "amsTicketDetails": {
+    "title": "Podrobnosti ticketu",
+    "sections": {
+      "status": "Stav",
+      "context": "Kontext",
+      "description": "Popis",
+      "serviceLevel": "Úroveň služby",
+      "relatedIncidents": "Související incidenty"
+    },
+    "fields": {
+      "assignmentGroup": "Skupina přiřazení",
+      "assignee": "Přiřazený",
+      "businessService": "Obchodní služba",
+      "affectedUsers": "Postižení uživatelé",
+      "linkedChange": "Propojená změna",
+      "firstReported": "Prvně nahlášeno"
+    },
+    "sla": {
+      "response": "SLA odezvy",
+      "resolution": "SLA řešení"
+    },
+    "opened": "Otevřeno {{date}}",
+    "emptyValue": "-"
+  },
+  "canvasPanel": {
+    "regionLabel": "Komponenty Canvas",
+    "tabPanelLabel": "Obsah Canvas",
+    "selectTab": "Vyberte kartu pro zobrazení obsahu"
+  }
+}

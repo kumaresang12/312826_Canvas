@@ -1,0 +1,65 @@
+{
+  "generic": {
+    "noResults": "Nenhum resultado encontrado!",
+    "noResultsForQuery": "Não encontramos nenhum resultado para '{{query}}'",
+    "noItemsFound": "Nenhum item encontrado",
+    "noData": "Sem dados",
+    "noMatchingResults": "Nenhum resultado correspondente foi encontrado"
+  },
+  "journey": {
+    "title": "Inicie sua jornada de reinvenção",
+    "subtitle": "Aproveite inteligência, sinais e agentes para impulsionar mudanças",
+    "stages": {
+      "thinking": "Pensando / analisando",
+      "building": "Construindo sua ideia",
+      "details": "Trabalhando nos detalhes"
+    }
+  },
+  "notifications": {
+    "title": "Ainda sem notificações.",
+    "subtitle": "As notificações dos seus projetos aparecerão aqui."
+  },
+  "projects": {
+    "imageAlt": "Sem projetos",
+    "noResultsTitle": "Nenhum resultado encontrado!",
+    "noResultsForQuery": "Não encontramos nenhum resultado para '{{query}}'",
+    "emptyTitle": "Ainda sem projetos",
+    "emptySubtitle": "Crie um novo projeto para começar"
+  },
+  "favorites": {
+    "title": "Ainda sem favoritos",
+    "subtitle": "Marque itens como favoritos para vê-los aqui"
+  },
+  "activityLog": {
+    "noActivity": "Nenhuma atividade disponível",
+    "noMatchingResults": "Nenhum resultado correspondente foi encontrado",
+    "notFound": "Nenhum registro de atividade encontrado!",
+    "emptyYet": "Ainda sem atividade.",
+    "imageAlt": "Sem registro de atividade"
+  },
+  "agents": {
+    "selectStep": "Selecione uma etapa para ver os detalhes do agente.",
+    "noMapped": "Nenhum agente foi mapeado ainda.",
+    "noAssigned": "Nenhum agente atribuído a esta etapa.",
+    "noSimilar": "Nenhum agente similar disponível."
+  },
+  "agentPreview": {
+    "title": "Visualizar agente",
+    "greeting": "Olá! Sou seu {{name}}.",
+    "tryQuestion": "Tente me fazer uma pergunta!"
+  },
+  "preview": {
+    "noStepPreview": "Nenhuma visualização encontrada para esta etapa"
+  },
+  "contexts": {
+    "noneAvailable": "Nenhum contexto disponível para este projeto ainda.",
+    "noMatchSearch": "Nenhum contexto corresponde à sua pesquisa.",
+    "notFound": "Nenhum contexto encontrado!",
+    "addContext": "Adicionar contexto",
+    "uploadHint": "Arraste e solte arquivos aqui ou clique em Adicionar contexto para fazer upload."
+  },
+  "visualization": {
+    "title": "Nenhuma visualização disponível",
+    "subtitle": "Esta etapa ainda não tem uma visualização."
+  }
+}

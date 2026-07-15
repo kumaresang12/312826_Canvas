@@ -215,6 +215,32 @@ function isDraftDocTab(tab: DocTab | undefined): boolean {
 const CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY =
   "canvas-empty-draft-reload-redirect";
 
+/**
+ * Every locale translation of "New tab" (canvas.json → newTab).
+ * Used to normalise titles that were incorrectly persisted as a translated
+ * string instead of the canonical English sentinel "New tab".
+ */
+const NEW_TAB_LOCALE_STRINGS = new Set([
+  "new tab",            // en
+  "nouvel onglet",      // fr
+  "nueva pestaña",      // es
+  "neuer tab",          // de
+  "nuova scheda",       // it
+  "علامة تبويب جديدة", // ar
+  "新しいタブ",          // ja
+  "새 탭",              // ko
+  "nova aba",           // pt
+  "nová karta",         // cs
+  "új lap",             // hu
+  "新标签页",            // zh
+]);
+
+/** Returns true when a stored tab title is just a locale-specific "New tab" and should be treated as untitled. */
+function isNewTabSentinel(title: string | null | undefined): boolean {
+  if (!title) return true;
+  return NEW_TAB_LOCALE_STRINGS.has(title.trim().toLowerCase());
+}
+
 type ViewTab = "journey-canvas" | "preview";
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 50;
@@ -357,10 +383,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const [journeyTimingById, setJourneyTimingById] = useState<
     Record<string, JourneyExecutionTimingResponse | null>
   >({});
-  const defaultTitle =
-    isTemplatePreview && templateName
-      ? templateName
-      : sessionTitle || t("newTab");
+  const defaultTitle = sessionTitle || "New tab"; // sentinel — translated at render time only
   const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
   const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
 
@@ -1605,7 +1628,8 @@ const Canvas: React.FC<CanvasProps> = ({
     // Sidebar/recent-session navigation changed the active chat to one that is not yet
     // represented in canvas tabs. Create a new tab so each session remains isolated.
     const newTabId = `chat-${activeChatSessionId}`;
-    const titleFromStore = getConversationTitle(activeChatSessionId)?.trim();
+    const titleFromStoreRaw = getConversationTitle(activeChatSessionId)?.trim();
+    const titleFromStore = isNewTabSentinel(titleFromStoreRaw) ? undefined : titleFromStoreRaw;
     const titleFromRouteState =
       locationState?.sessionId === activeChatSessionId
         ? locationState?.conversationTitle?.trim()
@@ -1615,7 +1639,7 @@ const Canvas: React.FC<CanvasProps> = ({
         ? titleFromStore
         : titleFromRouteState && titleFromRouteState.length > 0
           ? titleFromRouteState
-          : t("newTab");
+          : "New tab"; // sentinel — translated at render time only
 
     setDocTabs((prev) => {
       if (prev.some((tab) => tab.chatSessionId === activeChatSessionId)) {
@@ -1674,14 +1698,15 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    const titleFromStore = getConversationTitle(requestedChatId)?.trim();
+    const titleFromStoreRaw = getConversationTitle(requestedChatId)?.trim();
+    const titleFromStore = isNewTabSentinel(titleFromStoreRaw) ? undefined : titleFromStoreRaw;
     const titleFromRouteState = locationState?.conversationTitle?.trim();
     const newTabTitle =
       titleFromStore && titleFromStore.length > 0
         ? titleFromStore
         : titleFromRouteState && titleFromRouteState.length > 0
           ? titleFromRouteState
-          : t("newTab");
+          : "New tab"; // sentinel — translated at render time only
     const newTabId = `chat-${requestedChatId}`;
 
     setDocTabs((prev) => {
@@ -3615,14 +3640,15 @@ const Canvas: React.FC<CanvasProps> = ({
         return;
       }
 
-      const titleFromStore = getConversationTitle(chatSessionId)?.trim();
+      const titleFromStoreRaw = getConversationTitle(chatSessionId)?.trim();
+      const titleFromStore = isNewTabSentinel(titleFromStoreRaw) ? undefined : titleFromStoreRaw;
       const titleFromEvent = customEvent.detail?.chatTitle?.trim();
       const nextTitle =
         titleFromStore && titleFromStore.length > 0
           ? titleFromStore
           : titleFromEvent && titleFromEvent.length > 0
             ? titleFromEvent
-            : t("newTab");
+            : "New tab"; // sentinel — translated at render time only via tabDisplayTitleLocalized
       const tabId = customEvent.detail?.tabId ?? `chat-${chatSessionId}`;
 
       if (nextTitle && nextTitle !== "New tab") {
@@ -3748,7 +3774,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
     const currentTitle = activeTab?.title?.trim();
     if (!currentTitle) return t("journeyPlanTitle");
-    if (currentTitle.toLowerCase() === t("newTab").toLowerCase()) {
+    if (currentTitle.toLowerCase() === "new tab") { // compare against sentinel, not translated string
       return t("journeyPlanTitle");
     }
     return currentTitle;
@@ -3818,12 +3844,14 @@ const Canvas: React.FC<CanvasProps> = ({
                     tab.microFrontendId != null
                       ? tab.title
                       : (conversationTitle ?? tab.title);
+                  const tabDisplayTitleLocalized =
+                    tabDisplayTitle === "New tab" ? t("newTab") : tabDisplayTitle;
                   return (
                     <div
                       key={tab.id}
                       role="tab"
                       aria-selected={activeDocTabId === tab.id}
-                      aria-label={t("documentTab", { title: tabDisplayTitle })}
+                      aria-label={t("documentTab", { title: tabDisplayTitleLocalized })}
                       tabIndex={0}
                       className={`app-canvas__doc-tab app-canvas__doc-tab--selectable ${activeDocTabId === tab.id ? "app-canvas__doc-tab--active" : ""}`}
                       onClick={() => handleSelectDocTab(tab.id)}
@@ -3835,19 +3863,19 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <span className="app-canvas__doc-tab-title">
-                        {tabDisplayTitle}
+                        {tabDisplayTitleLocalized}
                       </span>
                       <span
                         className="app-canvas__doc-tab-hover-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap"
                         aria-hidden
                       >
-                        {tabDisplayTitle}
+                        {tabDisplayTitleLocalized}
                       </span>
                       {/* {docTabs.length > 1 && tab.id !== 'default' && ( */}
                       <button
                         type="button"
                         className="app-canvas__doc-tab-close"
-                        aria-label={t("closeTab", { title: tabDisplayTitle })}
+                        aria-label={t("closeTab", { title: tabDisplayTitleLocalized })}
                         onClick={(e) => handleCloseDocTab(e, tab.id)}
                         onMouseDown={(e) => e.stopPropagation()}
                       >

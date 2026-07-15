@@ -1,0 +1,49 @@
+{
+  "newTab": "新标签页",
+  "agentCreation": "创建智能体",
+  "amsDashboard": "AMS 仪表板",
+  "dashboard": "仪表板",
+  "userDashboard": "用户仪表板",
+  "agents": "智能体",
+  "mcpCanvas": "MCP Canvas",
+  "newChat": "新建对话",
+  "marketplace": "市场",
+  "collections": "收藏集",
+  "projects": "项目",
+  "worklist": "工作列表",
+  "favorites": "收藏夹",
+  "journeyPlanTitle": "您的旅程计划",
+  "saveFailed": "保存失败",
+  "journeySaved": "旅程已保存",
+  "journeyNotAvailable": "旅程暂不可用，请稍后重试。",
+  "journeySavedMessage": "此旅程的新版本已保存。",
+  "journeySaveRetry": "无法保存旅程，请重试。",
+  "projectSavedSuccessfully": "项目保存成功！",
+  "documentTabs": "文档标签页",
+  "documentTab": "文档：{{title}}",
+  "closeTab": "关闭 {{title}}",
+  "resizeContentPanel": "调整内容面板大小",
+  "closeContentPanel": "关闭内容面板",
+  "resizeStepConfigPanel": "调整步骤配置面板大小",
+  "openLocalExplorer": "打开本地文件夹浏览器",
+  "resizeChatPanel": "调整对话面板大小",
+  "rightPanel": {
+    "chatRequiresProps": "对话面板需要属性",
+    "noPanelSelected": "未选择面板",
+    "unknownPanelType": "未知面板类型"
+  },
+  "canvasWorkspace": {
+    "defaultTitle": "Canvas",
+    "previousView": "上一个画布视图",
+    "nextView": "下一个画布视图",
+    "awaitingOutput": "等待智能体输出…"
+  },
+  "canvasEngine": {
+    "title": "Canvas 引擎就绪",
+    "initialized": "引擎已初始化：✓",
+    "nodes": "节点：{{count}}",
+    "connections": "连接：{{count}}",
+    "selected": "已选择：{{count}}",
+    "addNode": "添加节点"
+  }
+}

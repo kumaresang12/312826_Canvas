@@ -1,14 +1,18 @@
-export type AppLocale = 'en' | 'fr' | 'es' | 'de' | 'it' | 'ar' | 'ja' | 'ko';
+export type AppLocale = 'en' | 'fr' | 'es' | 'de' | 'it' | 'ar' | 'ja' | 'ko' | 'pt' | 'cs' | 'hu' | 'zh';
 
 export const SUPPORTED_LOCALES: readonly AppLocale[] = [
   'en',
   'fr',
-  'es',
-  'de',
+  // 'es',  // Spanish
+  'de', 
   'it',
-  'ar',
+  // 'ar',   // Arabic
   'ja',
-  'ko',
+  // 'ko',  // Korean
+  'pt',
+  'cs',
+  'hu',
+  'zh',
 ] as const;
 
 export const DEFAULT_LOCALE: AppLocale = 'en';

@@ -1,0 +1,47 @@
+{
+  "header": {
+    "primaryNavAria": "主导航",
+    "support": "支持",
+    "supportAria": "支持",
+    "toggleDarkMode": "切换深色模式",
+    "notifications": "通知",
+    "unreadNotifications": "{{count}} 条未读通知"
+  },
+  "userMenu": {
+    "aria": "用户菜单",
+    "settings": "设置",
+    "logout": "退出登录",
+    "avatarAlt": "用户头像"
+  },
+  "routes": {
+    "home": "首页",
+    "dashboard": "仪表板",
+    "worklist": "工作列表",
+    "marketplace": "市场",
+    "projects": "项目",
+    "projectDetail": "项目",
+    "agents": "智能体",
+    "favorites": "收藏夹",
+    "collections": "收藏集",
+    "amsIncidents": "AMS 事故管理",
+    "support": "支持",
+    "enterpriseMemoryAdmin": "企业记忆管理员",
+    "playground": "Canvas",
+    "promptLibrary": "提示词库",
+    "archive": "存档",
+    "createAgent": "创建智能体",
+    "reviewAndPublish": "审查并发布"
+  },
+  "canvasTabs": {
+    "dashboard": "仪表板",
+    "documentViewer": "文档查看器",
+    "document": "文档",
+    "amsticketdetails": "AMS 工单详情"
+  },
+  "microFrontends": {
+    "enterprise-memory-admin": "企业记忆管理员",
+    "loading": "正在加载 {{title}}…",
+    "loadFailed": "无法加载 {{title}}",
+    "retry": "重试"
+  }
+}

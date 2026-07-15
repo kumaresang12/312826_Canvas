@@ -80,7 +80,23 @@
     "dialogAria": "Modell- und Brain-Optionen",
     "reinventionHub": "Reinvention Integration Hub",
     "customOrchestration": "Custom Orchestration Engine",
-    "auto": "Auto"
+    "auto": "Auto",
+    "models": {
+      "auto": "Automatisch",
+      "sonnet46": "Claude Sonnet 4.6",
+      "qwen3Next80b": "Qwen3-Next-80B-A3B-Instruct",
+      "gpt4o": "GPT-4o",
+      "gemini25Pro": "Gemini 2.5 Pro",
+      "gemini15Ultra": "Gemini 1.5 Ultra",
+      "claudeHaiku45": "Claude Haiku 4.5",
+      "claudeSonnet45": "Claude Sonnet 4.5",
+      "claudeSonnet37": "Claude Sonnet 3.7",
+      "gpt4oMini": "GPT-4o Mini",
+      "vertexGemini31FlashLite": "Vertex Gemini 3.1 Flash Lite",
+      "claudeOpus47": "Claude Opus 4.7",
+      "gpt5Mini": "GPT-5 Mini",
+      "gpt55": "GPT-5.5"
+    }
   },
   "stepPreview": {
     "visualizationFailed": "Visualisierung fehlgeschlagen",

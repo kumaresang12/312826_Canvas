@@ -1,0 +1,202 @@
+{
+  "tabs": {
+    "user-guide": "Felhasználói útmutató",
+    "product-walkthrough": "Terméktour",
+    "training": "Képzés"
+  },
+  "categories": {
+    "getting-started": "Kezdő lépések",
+    "chat": "Csevegés",
+    "projects": "Projektek",
+    "journeys": "Utak",
+    "agent-mapping-execution": "Ügynökhozzárendelés és végrehajtás",
+    "human-in-the-loop-hitl": "Emberi felügyelet (HITL)",
+    "execution-history-audit": "Végrehajtási előzmények és audit",
+    "marketplace-favorites": "Piactér és kedvencek",
+    "what-is-coming-after-mvp": "Mi következik az MVP után"
+  },
+  "bestPractices": "Az online dokumentumokban lévő nagy felbontású képek miatt végezzen Frissítést (Ctrl + F5 Windows-on vagy Command + Option + R Mac-en), és a legjobb megtekintési élmény érdekében használjon Google Chrome-ot.",
+  "page": {
+    "title": "Súgó és támogatás",
+    "subtitle": "Kapjon segítséget kérdéseivel, jelentsen problémákat, és találja meg a hasznos forrásokat a zökkenőmentes működés érdekében.",
+    "bestPracticesLabel": "Bevált gyakorlatok",
+    "resourcesTitle": "Erőforrások",
+    "faqTitle": "Gyakran ismételt kérdések",
+    "faqSubtitle": "Minden, amit a termékről és egyéb információkról tudni kell.",
+    "contactSupport": "Nem találja a keresett választ? További részletekért forduljon a",
+    "showMore": "Több megjelenítése",
+    "loadingResources": "Erőforrások betöltése…",
+    "noResources": "Még nincsenek elérhető erőforrások.",
+    "videoUnavailable": "A videó nem elérhető",
+    "videoUnavailableHint": "Ezzel a mintával tesztelje a hiányzó API forrás kezelését.",
+    "watchVideo": "Videó megtekintése",
+    "openResource": "Erőforrás megnyitása",
+    "previewUnavailable": "Az előnézet nem érhető el ehhez a dokumentumhoz.",
+    "openResourceAria": "{{title}} előnézetének megnyitása",
+    "copyright": "© 2026 Accenture. Minden jog fenntartva."
+  },
+  "faq": {
+    "items": {
+      "getting-started-access": {
+        "question": "Hogyan férhetek hozzá a Reinvention.AI-hoz?",
+        "answer": "Nyissa meg a Reinvention.AI alkalmazás URL-jét a böngészőjében, kattintson az SSO-val való bejelentkezésre, és hitelesítse magát vállalati hitelesítő adataival. Előfordulhat, hogy további ellenőrzésre lesz szükség, például OTP-re vagy MFA-ra. A hitelesítés után a rendszer átirányítja a kezdőlapjára a hozzárendelt szerepkör és jogosultságok alapján."
+      },
+      "getting-started-who-can-use": {
+        "question": "Ki használhatja a Reinvention.AI-t?",
+        "answer": "A platform az Accenture belső csapatai számára érhető el, beleértve az értékesítést, tanácsadást, mérnöki tevékenységet, biztonságot és üzemeltetést, valamint az ügyfélszervezetek számára, ahol a platformot telepítették és konfigurálták. A hozzáférés szerepköralapú; mit láthat és tehet, azt az adminisztrátor által hozzárendelt jogosultságok határozzák meg."
+      },
+      "getting-started-login-trouble": {
+        "question": "Mi történik, ha problémáim vannak a bejelentkezéssel?",
+        "answer": "Használja a Kapcsolatba lépés az IT-támogatással opciót a bejelentkezési képernyőn. Győződjön meg arról, hogy érvényes vállalati hitelesítő adatokkal rendelkezik, és hogy a Reinvention.AI hozzáférési jogosultságai engedélyezve vannak a fiókjához."
+      },
+      "getting-started-landing-screen": {
+        "question": "Mi látható a bejelentkezés utáni kezdőképernyőn?",
+        "answer": "A kezdőképernyő gyors hozzáférést biztosít a Csevegéshez mint elsődleges kiindulóponthoz, prompt javaslatokat a kezdéshez, navigációs panelt az összes platform-funkcióhoz, értesítési panelt a feladatokat prioritás szerint megjelenítve, és a profilt a bal alsó sarokban. A világos és sötét mód között is válthat."
+      },
+      "chat-primary-entry-point": {
+        "question": "Mi a Csevegés és miért érdemes ott kezdeni?",
+        "answer": "A Csevegés a Reinvention.AI-ban végzett összes munka elsődleges belépési pontja. Természetes nyelvben rögzíti a szándékát, és azonnal a vállalati és projektszintű kontextushoz igazítja, így gyorsan haladhat egy ötlettől a felismerésig, tervezésig vagy teljes végrehajtásig anélkül, hogy eszközt kellene váltania."
+      },
+      "chat-three-modes": {
+        "question": "Melyek a három Csevegési mód és mikor érdemes mindegyiket használni?",
+        "answer": "A Kérdezés mód gyors kérdésekre, tisztázásra és felfedezésre szolgál, és kontextuális válaszokat ad anélkül, hogy munkafolyamatot indítana. A Tervezés mód stratégiához és strukturált gondolkodáshoz való, és felülvizsgálatra szánt vázlat utat vagy végrehajtási tervet generál. Az Ügynök mód végponttól végpontig tartó végrehajtásra szolgál, értelmezi a szándékot, létrehoz vagy kiválaszt egy utat, ügynököket rendel hozzá tevékenységekhez, és előre viszi a munkát. A módot a mód-választóból választja ki a bemenet elküldése előtt."
+      },
+      "chat-automatic-execution": {
+        "question": "A Csevegés automatikusan végrehajtja a munkát, amikor elküldök egy promptot?",
+        "answer": "Nem. Még az Ügynök módban sem hajtódik végre semmi automatikusan. A válaszokat és a javasolt munkafolyamatokat először felülvizsgálatra mutatja be. A végrehajtás csak akkor kezdődik, amikor Ön kifejezetten előlépteti a kimenetet egy projektbe vagy útba, és jóváhagyja azt."
+      },
+      "chat-session-context": {
+        "question": "A Csevegés emlékszik-e az előző munkameneteim kontextusára?",
+        "answer": "A Csevegés munkamenet-specifikus kontextust tart fenn egyetlen munkameneten belül. Ha egy projekten belül dolgozik, a projektszintű kontextus, mint az ügyfél, iparág és leírás, automatikusan érvényes az adott projekt alatti új munkamenetekre. Az egyéni csevegési előzmények azonban minden munkamenet esetén privátak maradnak, és nem osztódnak meg a munkamenetek között."
+      },
+      "chat-structured-forms": {
+        "question": "Mik azok a strukturált űrlapok a Csevegésben?",
+        "answer": "Tervező vagy Ügynök módban a rendszer strukturált űrlapot mutathat be a csevegésen belül a szükséges bemenetek, például célok, paraméterek vagy korlátok gyűjtéséhez. Egy űrlap elküldése nem indítja el a végrehajtást. Egyszerűen javítja a rendszer által generált válasz teljességét és minőségét."
+      },
+      "chat-model-selection": {
+        "question": "Válthatom-e a Csevegési munkamenetben használt AI modellt?",
+        "answer": "Igen. Automatikus módban a rendszer kiválasztja a legmegfelelőbb modellt. Manuális módban Ön kifejezetten választhat modellt a munkamenethez. A kiválasztott modell az egész munkamenetre érvényes, hacsak nem változtatja meg."
+      },
+      "projects-what-is-project": {
+        "question": "Mi a Projekt és mikor van rá szükségem?",
+        "answer": "A projekt egy strukturált tároló, amely összekapcsolja a kapcsolódó csevegési munkameneteket, utakat, végrehajtási tevékenységeket, kontextuális információkat, mint az ügyfél, iparág és leírás, valamint csapattagokat. Projektre akkor van szüksége, ha munkáját több munkameneten keresztül meg kívánja őrizni és megosztani, másokkal együttműködni, vagy irányítást és nyomon követhetőséget kíván fenntartani egy kezdeményezés felett."
+      },
+      "projects-work-without-project": {
+        "question": "Dolgozhatok projekt létrehozása nélkül?",
+        "answer": "Igen, egyszerű vagy feltáró munkához. Az önálló csevegési munkamenetek jól működnek egyedi feladatokhoz. Ha azonban a munkája összetettebbé válik, ha másokkal szeretne együttműködni, vagy ha azt szeretné, hogy az utak és kimenetek egyetlen munkamenten túl is megmaradjanak, projektre van szükség. A rendszer javasolni fogja annak létrehozását, amikor azt észleli, hogy a komplexitás megnőtt."
+      },
+      "projects-how-created": {
+        "question": "Hogyan hozható létre Projekt?",
+        "answer": "Háromféleképpen: manuálisan a Projektek kiválasztásával a navigációs panelből és a Projekt létrehozása gombra kattintva; egy rendszer ajánlás elfogadásával, amely a csevegés közepén jelenik meg, amikor a munkamenet összetetté válik; vagy egy meglévő csevegési munkamenet projektté alakításával a Projekt létrehozása opcióval az aktív munkamenet nézetében."
+      },
+      "projects-team-members": {
+        "question": "Projekt szükséges a csapattagok hozzáadása előtt?",
+        "answer": "Igen. A rendszer kikényszeríti a projekt létrehozását, amikor bevezetik az együttműködést. Ha csapattagot próbál hozzárendelni egy út tevékenységéhez projekt nélkül, a rendszer először projekt létrehozására kéri. Ez biztosítja, hogy minden együttműködő végrehajtás irányított, auditálható határon belül történjen."
+      },
+      "projects-chat-history-access": {
+        "question": "Adja-e a projekthez való hozzáadás hozzáférést a csevegési előzményeimhez?",
+        "answer": "Nem. A projekttagság hozzáférést ad a csapattagoknak a megosztott projekt kontextushoz, utakhoz és kimenetekhez, nem az egyéni csevegési előzményekhez. Az egyéni csevegési beszélgetések minden munkamenet esetén privátak maradnak."
+      },
+      "projects-removed-member-work": {
+        "question": "Mi történik a projektből eltávolított csapattag munkájával?",
+        "answer": "Egy felhasználó eltávolításakor a rendszer azonosítja az általa tulajdonolt aktív munkát, és kéri Önt annak újra hozzárendelésére vagy hozzárendeletlenül hagyására. Hozzáférésük azonnal visszavonásra kerül."
+      },
+      "journeys-what-is-journey": {
+        "question": "Mi az Út?",
+        "answer": "Az út a végrehajtási terv, amely egy üzleti célt strukturált, nyomon követhető és irányítható munkává alakít. Fázisokból, tevékenységekből, függőségekből és végrehajtási konfigurációból áll. Ahol a Csevegés rögzíti a szándékát és a Projektek szervezik a munkáját, az Utak azok, ahol a munka ténylegesen megtörténik."
+      },
+      "journeys-how-created": {
+        "question": "Hogyan jön létre egy Út?",
+        "answer": "Az utak a rendszer által generálhatók a Csevegésből származó bevitel alapján, előre elkészített sablonokból választhatók az Út könyvtárból, vagy manuálisan hozhatók létre. Böngészhet és szűrhet egy egységes Prompt könyvtárban is a strukturált munkafolyamatok gyors elindításához."
+      },
+      "journeys-lifecycle-states": {
+        "question": "Milyen életciklus-állapotokon megy keresztül egy út Tevékenység?",
+        "answer": "Minden tevékenység egy meghatározott életciklust követ: Vázlat, ahol csak neve van és nem futtatható; Meghatározott, ahol hozzáadnak egy leírást és ügynökhozzárendelésre alkalmassá válik; Felülvizsgálatra kész, ahol egy ügynök hozzá van rendelve és irányítási jóváhagyásra vár; Végrehajtásra jóváhagyott, ahol futtatásra engedélyezett, amint a kiváltók és függőségek teljesülnek; Végrehajtás alatt, ahol aktívan fut; és végül Befejezett vagy Sikertelen."
+      },
+      "journeys-modify-after-start": {
+        "question": "Módosíthatom-e az utat, miután elkezdett?",
+        "answer": "Módosíthatja a még nem kezdett tevékenységeket átrendezéssel, felosztással, leírások módosításával vagy hozzárendelések frissítésével. A már végrehajtott vagy befejezett tevékenységek nem módosíthatók. Ez megőrzi a végrehajtási rekord integritását és auditálhatóságát."
+      },
+      "journeys-execution-triggers": {
+        "question": "Milyen végrehajtási kiváltók állnak rendelkezésre az út Tevékenységeihez?",
+        "answer": "Az Automatikus azt jelenti, hogy egy tevékenység azonnal fut, amint jóváhagyják és a függőségek teljesülnek. A Manuális azt jelenti, hogy egy tevékenység csak akkor fut, ha Ön kifejezetten elindítja. Az Ütemezett azt jelenti, hogy egy tevékenység meghatározott dátumban és időpontban fut, opcionális ismétlődéssel. A kiváltók csak a jövőbeli végrehajtásokra vonatkoznak."
+      },
+      "journeys-parallel-activities": {
+        "question": "Futhatnak-e az út Tevékenységei egyszerre?",
+        "answer": "Igen. Az utak támogatják a soros szekvenálást, ahol a tevékenységek egymás után futnak, a párhuzamos szekvenálást, ahol az egymástól nem függő tevékenységek egyidejűleg futnak, és az elágazást, ahol különböző végrehajtási útvonalak kerülnek megvalósításra eredmények vagy döntések alapján."
+      },
+      "agent-mapping-what-is": {
+        "question": "Mi az ügynökhozzárendelés?",
+        "answer": "Az ügynökhozzárendelés egy futtatható képesség, egy ügynök, hozzárendelése egy út tevékenységéhez, ami a tevékenységet egy tervből valami futtathatóvá alakítja. Az ügynök elvégezhet elemzést, eszközöket vagy rendszereket hívhat meg, felhasználókkal léphet kapcsolatba, vagy strukturált kimeneteket generálhat."
+      },
+      "agent-mapping-how": {
+        "question": "Hogyan rendel a rendszer ügynököket a Tevékenységekhez?",
+        "answer": "A hozzárendelés kétféleképpen történhet. A rendszer által vezérelt hozzárendelés az, ahol a platform automatikusan ajánl és rendel hozzá egy megfelelő ügynököt a tevékenység típusa és szándéka alapján, ami előrelendíti a tevékenységet a Felülvizsgálatra kész állapot felé. A felhasználó által vezérelt hozzárendelés az, ahol Ön maga választja ki és rendeli hozzá az ügynököt, rugalmasságot biztosítva, ha az automatikus ajánlás nem megfelelő."
+      },
+      "agent-mapping-sources": {
+        "question": "Honnan jönnek az ügynökök? Hozhatok-e sajátot?",
+        "answer": "Az ügynökök a platformból magából, Accenture által vagy vállalat által épített könyvtárakból, partner és ökoszisztéma-szolgáltatóktól, vagy ahol engedélyezett, felhasználók által létrehozott ügynököktől is jöhetnek. Minden ügynököt telepíteni kell a Piactérről a Regisztrációba, mielőtt hozzárendelhetők lennének egy tevékenységhez."
+      },
+      "agent-mapping-marketplace-vs-registry": {
+        "question": "Mi a különbség a Piactér és a Regisztráció között?",
+        "answer": "A Piactér az összes ügynököt és képességet mutatja, amelyek elérhetők az Ön bérlőjének. A Regisztráció csak azokat az ügynököket tartalmazza, amelyek már telepítve vannak és készen állnak az utakban való használatra. Egy ügynöknek léteznie kell a Regisztrációban, mielőtt hozzárendelhetők lenne egy tevékenységhez. Nem minden felhasználónak van jogosultsága ügynökök telepítésére, mert ezt a bérlő konfigurációja irányítja."
+      },
+      "agent-mapping-execution-modes": {
+        "question": "Milyen végrehajtási módok állnak rendelkezésre?",
+        "answer": "Az Ügynök által vezérelt teljes mértékben automatizált és az ügynök önállóan hajtja végre a tevékenységet. Az Ember által vezérelt egy felhasználó manuális végrehajtása hozzárendelt ügynök nélkül. A Hibrid vagy HITL azt jelenti, hogy az ügynök végrehajtja, de megáll az emberi ellenőrzési pontoknál, jóváhagyásoknál vagy bemeneteknél meghatározott pontokon."
+      },
+      "agent-mapping-failure": {
+        "question": "Mi történik, ha egy Tevékenység végrehajtás közben meghiúsul?",
+        "answer": "A tevékenység Sikertelen állapotba kerül. A hiba részletei rögzítve és láthatók az út vásznán. Az út megáll a sikertelen tevékenységnél. A jogosultságaitól és a tevékenység konfigurációjától függően lehetséges, hogy kijavíthatja a bemeneteket, újrafuttathatja a tevékenységet, vagy folytathatja az utat az elejéről való újraindítás nélkül. Minden újrakísérlet megmarad a végrehajtási előzményekben."
+      },
+      "hitl-what-is-task": {
+        "question": "Mi a HITL feladat és mikor jön létre?",
+        "answer": "Az Emberi felügyelet feladat akkor jön létre, amikor egy tevékenységhez kifejezett emberi bevitelre vagy döntésre van szükség, mielőtt a végrehajtás folytatódhat. Ez kiváltódhat, amikor egy tevékenységhez jóváhagyás vagy érvényesítés szükséges, amikor az ügynöknek felhasználói bevitelre van szüksége a folytatáshoz, amikor a bizalmi küszöbök vagy üzleti szabályok emberi felügyeletet igényelnek, vagy amikor a hozzárendelt felhasználó offline van az interakcióhoz kötött végrehajtás során."
+      },
+      "hitl-how-will-i-know": {
+        "question": "Honnan tudom, hogy HITL feladat vár rám?",
+        "answer": "A platform értesítést küld a pontos tevékenységre és a feladat kontextusára mutató közvetlen hivatkozással. A feladat megnyitásakor megjelenik a tevékenység részletei, a releváns bemenetek és kimenetek, a szükséges művelet, mint jóváhagyás, elutasítás vagy bevitel nyújtása, valamint a tevékenység kontextusa és előzményei."
+      },
+      "hitl-journey-while-pending": {
+        "question": "Mi történik az úttal, amíg egy HITL feladat függőben van?",
+        "answer": "Az út megáll az emberi bevitelre várakozó tevékenységnél. Amint Ön teljesíti a HITL feladatot, az Ön művelete rögzítésre kerül, a tevékenység életciklusa frissül, és az út végrehajtása ott folytatódik automatikusan, ahol szükséges, manuális orchestráció nélkül."
+      },
+      "execution-history-where-to-see": {
+        "question": "Hol láthatom, mi lett végrehajtva?",
+        "answer": "A végrehajtási előzmények mind a tevékenységszinten elérhetők, beleértve az egyéni kísérleteket, használt bemeneteket, generált kimeneteket, hibákat és emberi műveleteket, mind az útszinten, beleértve a végponttól végpontig tartó sorrendet, a teljes eltelt időt és a végső eredményeket. Nem kell engedélyeznie semmilyen naplózást, mert a platform normál működésének részeként automatikusan rögzítve van."
+      },
+      "execution-history-full-audit-trail": {
+        "question": "Van-e teljes auditnaplója arról, ki mit tett?",
+        "answer": "Igen. A Reinvention.AI megőrizhetetlen auditnaplót vezet, amely rögzíti, ki indította el a végrehajtást, melyik ügynökök futottak és mikor, milyen jóváhagyások vagy felülvizsgálatok történtek, milyen változtatások történtek a végrehajtás előtt vagy közben, és mikor kerültek sor újrakísérletekre vagy újravégrehajtásokra. Az auditnapló megmarad akkor is, ha az utakat utólag módosítják."
+      },
+      "execution-history-monitor-running": {
+        "question": "Figyelhetem-e az utat, amíg fut?",
+        "answer": "Igen. A tevékenységállapotok valós időben dinamikusan frissülnek az út vásznán. Az aktív tevékenységek animált indikátorokat jelenítenek meg, a befejezett és sikertelen tevékenységek vizuálisan megkülönböztethetők, és a HITL szünetek egyértelműen meg vannak jelölve. A haladást közvetlenül figyelemmel kísérheti anélkül, hogy külső eszközre vagy jelentésre támaszkodna."
+      },
+      "execution-history-output-lineage": {
+        "question": "A kimenetek visszavezethetők-e az eredetükre?",
+        "answer": "Igen. Minden kimenet megőrzi a teljes leszármazási sorát: az eredeti csevegési munkamenetet, a kapcsolódó utat és tevékenységet, az azt előállító ügynököt vagy emberi műveletet, és a végrehajtás időbélyegét. Ez a leszármazási sor megmarad még akkor is, ha a tartalmat szerkesztik, felülvizsgálják vagy újrahasználják."
+      },
+      "marketplace-what-is": {
+        "question": "Mi a Piactér?",
+        "answer": "A Piactér az Ön bérlőjének elérhető ügynökök és képességek kurált katalógusa. Alkalmazásboltként működik, ahol böngészhet, értékelhet és telepíthet, amire szüksége van. Csak a telepített eszközök jelennek meg a Regisztrációban és válnak elérhetővé ügynökhozzárendeléshez. Ez az elválasztás biztosítja az irányítást és megakadályozza az ellenőrizetlen végrehajtást."
+      },
+      "favorites-how-to-save": {
+        "question": "Hogyan menthetem az általam gyakran használt elemeket?",
+        "answer": "Használja a Kedvencek funkciót. A projekteket és csevegési munkameneteket megjelölheti kedvencként a projektlistából, a részletek oldaláról vagy a Kedvencek nézetből. A kedvencek megjelennek a személyes Kedvencek munkaterületen, és privátak a fiókjában. Nem láthatók és nem osztódnak meg más felhasználókkal, és nem befolyásolják a projekt konfigurációját vagy az út végrehajtását."
+      },
+      "coming-after-mvp-dashboard": {
+        "question": "Lesz-e Irányítópult az összes projektem és utam láthatóságával? [Hamarosan]",
+        "answer": "Igen. Egy dedikált Irányítópult nézet tervezett az MVP utáni kiadásra. Egy helyen fogja felszínre hozni a végrehajtási állapotot, teljesítménymutatókat és KPI-nyomkövetést a projektek között. Egyelőre a végrehajtás figyelése az egyéni út szintjén érhető el."
+      },
+      "coming-after-mvp-structured-content": {
+        "question": "A Strukturált tartalom gazdagabb szerkesztési képességekkel rendelkezik majd? [Hamarosan]",
+        "answer": "A jelenlegi MVP dedikált szerkesztőben jeleníti meg a strukturált tartalmat, például a csevegésen és utakon keresztül generált dokumentumokat, terveket és kimeneteket, leszármazási nyomkövetéssel. Gazdagabb együttműködő szerkesztési funkciók, beleértve a megjegyzéseket, javaslatokat és a többfelhasználós közös szerkesztést, tervezve vannak egy jövőbeli kiadásra."
+      },
+      "coming-after-mvp-worklist": {
+        "question": "Lesz-e Munkálista nézet az összes hozzám rendelt feladat egy helyen való kezeléséhez? [Hamarosan]",
+        "answer": "Egy egységes Munkálista, amely az összes Önhöz rendelt feladatot megmegjeleníti, beleértve a HITL műveleteket, jóváhagyásokat és tevékenységhozzárendeléseket, az utak és projektek között, tervezett az MVP utáni kiadásra."
+      }
+    }
+  }
+}

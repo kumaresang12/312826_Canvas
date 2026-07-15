@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "newTab": "Nová karta"
+  },
+  "journey": {
+    "saveActivity": "Uložit aktivitu",
+    "cancel": "Zrušit",
+    "add": "Přidat",
+    "notAvailableInCollabChat": "Není k dispozici v chatu pro spolupráci",
+    "projectSettings": "Nastavení projektu",
+    "save": "Uložit",
+    "moreOptions": "Více možností",
+    "zoomOut": "Oddálit",
+    "zoomIn": "Přiblížit",
+    "fitToView": "Přizpůsobit zobrazení",
+    "pan": "Posunout",
+    "viewOptions": "Možnosti zobrazení",
+    "refresh": "Obnovit",
+    "previewAfterRun": "Náhled dostupný po spuštění cesty",
+    "previewClickJourney": "Náhled (klikněte pro Cestu)",
+    "journeyClickPreview": "Cesta (klikněte pro Náhled)",
+    "togglePreviewJourneyAria": "Přepínat mezi Náhledem a Cestou",
+    "viewProject": "Zobrazit projekt",
+    "saveJourney": "Uložit cestu",
+    "menu": "Menu"
+  },
+  "chat": {
+    "copyMessage": "Kopírovat zprávu",
+    "history": "Historie",
+    "copied": "Zkopírováno",
+    "downloadMarkdown": "Stáhnout jako Markdown",
+    "collabLockReason": "Tento chat je pouze pro spolupráci. Odesílání zpráv je pro chatovací relace spolupráce zakázáno."
+  },
+  "project": {
+    "downloadFile": "Stáhnout soubor",
+    "requiredToSave": "Vyžadováno pro uložení projektu"
+  }
+}

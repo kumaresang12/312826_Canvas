@@ -1,0 +1,38 @@
+{
+  "canvas": {
+    "newTab": "Új lap"
+  },
+  "journey": {
+    "saveActivity": "Tevékenység mentése",
+    "cancel": "Mégse",
+    "add": "Hozzáadás",
+    "notAvailableInCollabChat": "Nem elérhető a kollab csevegésben",
+    "projectSettings": "Projektbeállítások",
+    "save": "Mentés",
+    "moreOptions": "További lehetőségek",
+    "zoomOut": "Kicsinyítés",
+    "zoomIn": "Nagyítás",
+    "fitToView": "Illesztés nézethez",
+    "pan": "Mozgatás",
+    "viewOptions": "Nézeti beállítások",
+    "refresh": "Frissítés",
+    "previewAfterRun": "Az előnézet az út futtatása után érhető el",
+    "previewClickJourney": "Előnézet (kattintson az Úthoz)",
+    "journeyClickPreview": "Út (kattintson az Előnézethez)",
+    "togglePreviewJourneyAria": "Váltás az Előnézet és az Út között",
+    "viewProject": "Projekt megtekintése",
+    "saveJourney": "Út mentése",
+    "menu": "Menü"
+  },
+  "chat": {
+    "copyMessage": "Üzenet másolása",
+    "history": "Előzmények",
+    "copied": "Másolva",
+    "downloadMarkdown": "Letöltés Markdown formátumban",
+    "collabLockReason": "Ez a csevegés csak együttműködésre szolgál. Üzenetek küldése le van tiltva kollab csevegési munkamenetekhez."
+  },
+  "project": {
+    "downloadFile": "Fájl letöltése",
+    "requiredToSave": "A projekt mentéséhez szükséges"
+  }
+}

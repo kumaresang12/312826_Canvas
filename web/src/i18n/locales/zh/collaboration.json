@@ -1,0 +1,33 @@
+{
+  "status": {
+    "connected": "就绪",
+    "connecting": "加载中…",
+    "reconnecting": "重新连接中…",
+    "disconnected": "离线",
+    "error": "错误"
+  },
+  "save": {
+    "default": "保存",
+    "saving": "保存中…",
+    "saved": "已保存 ✓",
+    "error": "保存失败"
+  },
+  "discard": "放弃",
+  "saveDocumentAria": "保存文档",
+  "discardChangesAria": "放弃更改",
+  "loadingEditor": "正在加载编辑器…",
+  "invite": {
+    "searchPlaceholder": "按姓名或电子邮件搜索...",
+    "loadingMembers": "正在加载团队成员...",
+    "noMembersFound": "未找到团队成员",
+    "noMatchingMembers": "没有匹配的团队成员",
+    "selectAll": "全选 ({{count}})",
+    "accepted": "✓ 已接受",
+    "cancel": "取消",
+    "sending": "发送中...",
+    "sendInvite_one": "发送邀请 ({{count}})",
+    "sendInvite_other": "发送邀请 ({{count}})",
+    "invitationSent": "邀请发送成功",
+    "sendFailed": "发送邀请失败"
+  }
+}

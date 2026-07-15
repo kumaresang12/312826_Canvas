@@ -1,0 +1,65 @@
+{
+  "generic": {
+    "noResults": "Žádné výsledky nenalezeny!",
+    "noResultsForQuery": "Pro '{{query}}' jsme nenašli žádné výsledky",
+    "noItemsFound": "Žádné položky nenalezeny",
+    "noData": "Žádná data",
+    "noMatchingResults": "Nebyly nalezeny žádné odpovídající výsledky"
+  },
+  "journey": {
+    "title": "Zahajte svou reinvenční cestu",
+    "subtitle": "Využijte inteligenci, signály a agenty k řízení změn",
+    "stages": {
+      "thinking": "Přemýšlení / analýza",
+      "building": "Budování vašeho nápadu",
+      "details": "Propracování detailů"
+    }
+  },
+  "notifications": {
+    "title": "Zatím žádná oznámení.",
+    "subtitle": "Oznámení pro vaše projekty se zobrazí zde."
+  },
+  "projects": {
+    "imageAlt": "Žádné projekty",
+    "noResultsTitle": "Žádné výsledky nenalezeny!",
+    "noResultsForQuery": "Pro '{{query}}' jsme nenašli žádné výsledky",
+    "emptyTitle": "Zatím žádné projekty",
+    "emptySubtitle": "Vytvořte nový projekt pro začátek"
+  },
+  "favorites": {
+    "title": "Zatím žádné oblíbené",
+    "subtitle": "Záložkujte položky, abyste je zde viděli"
+  },
+  "activityLog": {
+    "noActivity": "Žádná aktivita není k dispozici",
+    "noMatchingResults": "Nebyly nalezeny žádné odpovídající výsledky",
+    "notFound": "Žádný záznam aktivity nenalezen!",
+    "emptyYet": "Zatím žádná aktivita.",
+    "imageAlt": "Žádný záznam aktivity"
+  },
+  "agents": {
+    "selectStep": "Vyberte krok pro zobrazení podrobností agenta.",
+    "noMapped": "Zatím nebyli namapováni žádní agenti.",
+    "noAssigned": "Žádný agent přiřazen k tomuto kroku.",
+    "noSimilar": "Žádní podobní agenti nejsou k dispozici."
+  },
+  "agentPreview": {
+    "title": "Náhled agenta",
+    "greeting": "Dobrý den! Jsem váš {{name}}.",
+    "tryQuestion": "Zkuste mi položit otázku!"
+  },
+  "preview": {
+    "noStepPreview": "Pro tento krok nebyl nalezen žádný náhled"
+  },
+  "contexts": {
+    "noneAvailable": "Pro tento projekt zatím nejsou k dispozici žádné kontexty.",
+    "noMatchSearch": "Žádné kontexty neodpovídají vašemu hledání.",
+    "notFound": "Žádné kontexty nenalezeny!",
+    "addContext": "Přidat kontext",
+    "uploadHint": "Přetáhněte soubory sem nebo klikněte na Přidat kontext pro nahrání."
+  },
+  "visualization": {
+    "title": "Žádná vizualizace není k dispozici",
+    "subtitle": "Tento krok zatím nemá vizualizaci."
+  }
+}

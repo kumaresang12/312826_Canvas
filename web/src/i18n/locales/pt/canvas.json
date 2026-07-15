@@ -1,0 +1,49 @@
+{
+  "newTab": "Nova aba",
+  "agentCreation": "Criação de agente",
+  "amsDashboard": "Painel AMS",
+  "dashboard": "Painel",
+  "userDashboard": "Painel do usuário",
+  "agents": "Agentes",
+  "mcpCanvas": "MCP Canvas",
+  "newChat": "Novo chat",
+  "marketplace": "Marketplace",
+  "collections": "Coleções",
+  "projects": "Projetos",
+  "worklist": "Lista de trabalho",
+  "favorites": "Favoritos",
+  "journeyPlanTitle": "Seu Plano de Jornada",
+  "saveFailed": "Falha ao salvar",
+  "journeySaved": "Jornada salva",
+  "journeyNotAvailable": "A jornada ainda não está disponível. Por favor, tente novamente.",
+  "journeySavedMessage": "Uma nova versão desta jornada foi salva.",
+  "journeySaveRetry": "Não foi possível salvar a jornada. Por favor, tente novamente.",
+  "projectSavedSuccessfully": "Projeto salvo com sucesso!",
+  "documentTabs": "Abas de documento",
+  "documentTab": "Documento: {{title}}",
+  "closeTab": "Fechar {{title}}",
+  "resizeContentPanel": "Redimensionar painel de conteúdo",
+  "closeContentPanel": "Fechar painel de conteúdo",
+  "resizeStepConfigPanel": "Redimensionar painel de configuração de etapa",
+  "openLocalExplorer": "Abrir explorador de pasta local",
+  "resizeChatPanel": "Redimensionar painel de chat",
+  "rightPanel": {
+    "chatRequiresProps": "O painel de chat requer propriedades",
+    "noPanelSelected": "Nenhum painel selecionado",
+    "unknownPanelType": "Tipo de painel desconhecido"
+  },
+  "canvasWorkspace": {
+    "defaultTitle": "Canvas",
+    "previousView": "Vista anterior do canvas",
+    "nextView": "Próxima vista do canvas",
+    "awaitingOutput": "Aguardando saída do agente…"
+  },
+  "canvasEngine": {
+    "title": "Motor Canvas Pronto",
+    "initialized": "Motor inicializado: ✓",
+    "nodes": "Nós: {{count}}",
+    "connections": "Conexões: {{count}}",
+    "selected": "Selecionado: {{count}}",
+    "addNode": "Adicionar nó"
+  }
+}

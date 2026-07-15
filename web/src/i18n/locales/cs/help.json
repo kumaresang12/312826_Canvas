@@ -1,0 +1,202 @@
+{
+  "tabs": {
+    "user-guide": "Uživatelská příručka",
+    "product-walkthrough": "Průvodce produktem",
+    "training": "Školení"
+  },
+  "categories": {
+    "getting-started": "Začínáme",
+    "chat": "Chat",
+    "projects": "Projekty",
+    "journeys": "Cesty",
+    "agent-mapping-execution": "Mapování a spouštění agentů",
+    "human-in-the-loop-hitl": "Člověk ve smyčce (HITL)",
+    "execution-history-audit": "Historie spouštění a audit",
+    "marketplace-favorites": "Tržiště a oblíbené",
+    "what-is-coming-after-mvp": "Co přijde po MVP"
+  },
+  "bestPractices": "Kvůli obrázkům s vysokým rozlišením v online dokumentech proveďte Obnovení (Ctrl + F5 ve Windows nebo Command + Option + R na Macu) a pro nejlepší zážitek použijte prohlížeč Google Chrome.",
+  "page": {
+    "title": "Nápověda a podpora",
+    "subtitle": "Získejte pomoc s vašimi dotazy, nahlaste problémy a najděte užitečné zdroje, aby vše fungovalo hladce.",
+    "bestPracticesLabel": "Osvědčené postupy",
+    "resourcesTitle": "Zdroje",
+    "faqTitle": "Nejčastěji kladené dotazy",
+    "faqSubtitle": "Vše, co potřebujete vědět o produktu a dalších informacích.",
+    "contactSupport": "Nenašli jste odpověď, kterou hledáte? Pro více informací kontaktujte",
+    "showMore": "Zobrazit více",
+    "loadingResources": "Načítání zdrojů…",
+    "noResources": "Zatím nejsou k dispozici žádné zdroje.",
+    "videoUnavailable": "Video není k dispozici",
+    "videoUnavailableHint": "Použijte tuto ukázku k testování zpracování chybějícího zdroje API.",
+    "watchVideo": "Sledovat video",
+    "openResource": "Otevřít zdroj",
+    "previewUnavailable": "Náhled pro tento dokument není k dispozici.",
+    "openResourceAria": "Otevřít náhled pro {{title}}",
+    "copyright": "© 2026 Accenture. Všechna práva vyhrazena."
+  },
+  "faq": {
+    "items": {
+      "getting-started-access": {
+        "question": "Jak přistupuji k Reinvention.AI?",
+        "answer": "Otevřete URL aplikace Reinvention.AI ve svém prohlížeči, klikněte na Přihlásit se přes SSO a ověřte se svými podnikovými přihlašovacími údaji. Může být požadováno další ověření, jako je OTP nebo MFA. Po ověření budete přesměrováni na svou domovskou stránku na základě přiřazené role a oprávnění."
+      },
+      "getting-started-who-can-use": {
+        "question": "Kdo může používat Reinvention.AI?",
+        "answer": "Platforma je dostupná pro interní týmy Accenture včetně prodeje, poradenství, inženýrství, bezpečnosti a provozu, jakož i pro klientské organizace, kde byla platforma nasazena a nakonfigurována. Přístup je založen na rolích; co můžete vidět a dělat závisí na oprávněních přiřazených vaším správcem."
+      },
+      "getting-started-login-trouble": {
+        "question": "Co se stane, když mám problémy s přihlášením?",
+        "answer": "Použijte možnost Kontaktovat IT podporu na přihlašovací obrazovce. Ujistěte se, že máte platné podnikové přihlašovací údaje a že přístupová oprávnění pro Reinvention.AI byla povolena pro váš účet."
+      },
+      "getting-started-landing-screen": {
+        "question": "Co je na úvodní obrazovce po přihlášení?",
+        "answer": "Úvodní obrazovka vám poskytuje rychlý přístup k Chatu jako vašemu primárnímu výchozímu bodu, návrhům promptů, které vám pomohou začít, navigačnímu panelu pro všechny funkce platformy, panelu oznámení zobrazujícímu úkoly podle priority a vašemu profilu v levém dolním rohu. Můžete také přepínat mezi světlým a tmavým režimem."
+      },
+      "chat-primary-entry-point": {
+        "question": "Co je Chat a proč bych měl/a začít právě tam?",
+        "answer": "Chat je primárním vstupním bodem pro veškerou práci v Reinvention.AI. Zachycuje váš záměr v přirozeném jazyce a okamžitě ho zasazuje do podnikového a projektového kontextu, takže můžete rychle přejít od nápadu k přehledu, plánování nebo úplné realizaci bez přepínání nástrojů."
+      },
+      "chat-three-modes": {
+        "question": "Jaké jsou tři režimy Chatu a kdy mám každý použít?",
+        "answer": "Režim Dotaz je pro rychlé otázky, objasnění a průzkum a vrací kontextové odpovědi bez spuštění jakéhokoli pracovního postupu. Režim Plán je pro strategii a strukturované myšlení a generuje návrh cesty nebo plán realizace ke kontrole. Režim Agent je pro komplexní realizaci a interpretuje váš záměr, vytváří nebo vybírá cestu, mapuje agenty k aktivitám a pohání práci vpřed. Režim vybíráte v selektoru režimů před odesláním vstupu."
+      },
+      "chat-automatic-execution": {
+        "question": "Spouští Chat automaticky práci, když odešlu prompt?",
+        "answer": "Ne. I v režimu Agent se nic nespouští automaticky. Odpovědi a navrhované pracovní postupy jsou nejprve předloženy ke kontrole. Realizace začíná pouze tehdy, když explicitně povýšíte výstup do projektu nebo cesty a schválíte ho."
+      },
+      "chat-session-context": {
+        "question": "Pamatuje si Chat kontext z mých předchozích relací?",
+        "answer": "Chat udržuje kontext specifický pro relaci v rámci jedné konverzace. Pokud pracujete v rámci projektu, kontext na úrovni projektu, jako je klient, odvětví a popis, je automaticky aplikován na nové relace v rámci tohoto projektu. Individuální historie chatů však zůstávají soukromé pro každou relaci a nejsou sdíleny napříč relacemi."
+      },
+      "chat-structured-forms": {
+        "question": "Co jsou strukturované formuláře v Chatu?",
+        "answer": "V režimu Plán nebo Agent může systém v chatu prezentovat strukturovaný formulář pro shromáždění požadovaných vstupů, jako jsou cíle, parametry nebo omezení. Odeslání formuláře nespouští realizaci. Pouze zlepšuje úplnost a kvalitu odpovědi, kterou systém generuje."
+      },
+      "chat-model-selection": {
+        "question": "Mohu přepnout model AI použitý v chatovací relaci?",
+        "answer": "Ano. V automatickém režimu systém vybere nejvhodnější model. V ručním režimu můžete explicitně zvolit model pro relaci. Vybraný model platí pro celou relaci, pokud ho nezměníte."
+      },
+      "projects-what-is-project": {
+        "question": "Co je Projekt a kdy ho potřebuji?",
+        "answer": "Projekt je strukturovaný kontejner, který seskupuje související chatovací relace, cesty, aktivity realizace, kontextové informace jako klient, odvětví a popis, a členy týmu. Projekt potřebujete vždy, když chcete zachovat a sdílet práci napříč více relacemi, spolupracovat s ostatními nebo udržovat správu a sledovatelnost iniciativy."
+      },
+      "projects-work-without-project": {
+        "question": "Mohu pracovat bez vytvoření projektu?",
+        "answer": "Ano, pro jednoduchou nebo průzkumnou práci. Samostatné chatovací relace fungují dobře pro jednorázové úkoly. Pokud však vaše práce roste na složitosti, pokud chcete spolupracovat s ostatními nebo pokud chcete, aby cesty a výstupy přetrvávaly i po jedné relaci, je potřeba projekt. Systém doporučí jeho vytvoření, když zjistí, že složitost vzrostla."
+      },
+      "projects-how-created": {
+        "question": "Jak lze Projekt vytvořit?",
+        "answer": "Existují tři způsoby: ručně výběrem Projekty z navigačního panelu a kliknutím na Vytvořit projekt; přijetím doporučení systému, které se zobrazí uprostřed chatu, když vaše relace zesloživí; nebo převodem existující chatovací relace na projekt pomocí možnosti Vytvořit projekt v zobrazení aktivní relace."
+      },
+      "projects-team-members": {
+        "question": "Je projekt nutný, než mohu přidat členy týmu?",
+        "answer": "Ano. Systém vynucuje vytvoření projektu kdykoli je zavedena spolupráce. Pokud se pokusíte přiřadit člena týmu k aktivitě cesty bez projektu, budete vyzváni k jeho vytvoření. Tím je zajištěno, že veškerá spolupracující realizace probíhá v rámci řízeného a auditovatelného rozsahu."
+      },
+      "projects-chat-history-access": {
+        "question": "Dává přidání někoho do projektu přístup k mé historii chatu?",
+        "answer": "Ne. Členství v projektu dává členům týmu přístup ke sdílenému projektovému kontextu, cestám a výstupům, nikoli k individuálním historiím chatů. Individuální chatové konverzace zůstávají soukromé pro každou relaci."
+      },
+      "projects-removed-member-work": {
+        "question": "Co se stane s prací přiřazenou členovi týmu, který byl odebrán z projektu?",
+        "answer": "Při odebrání uživatele systém identifikuje veškerou aktivní práci, kterou vlastní, a vyzve vás k přeřazení nebo ponechání bez přiřazení. Jejich přístup je okamžitě odvolán."
+      },
+      "journeys-what-is-journey": {
+        "question": "Co je Cesta?",
+        "answer": "Cesta je plán realizace, který přeměňuje obchodní cíl na strukturovanou, sledovatelnou a spravovatelnou práci. Skládá se z fází, aktivit, závislostí a konfigurace realizace. Zatímco Chat zachycuje váš záměr a Projekty organizují vaši práci, Cesty jsou způsob, jak se práce skutečně provádí."
+      },
+      "journeys-how-created": {
+        "question": "Jak se Cesta vytvoří?",
+        "answer": "Cesty mohou být generovány systémem na základě vašeho vstupu z Chatu, vybrány z předem vytvořených šablon v Knihovně cest, nebo vytvořeny ručně. Můžete také procházet a filtrovat sjednocenou Knihovnu promptů pro rychlé spuštění strukturovaných pracovních postupů."
+      },
+      "journeys-lifecycle-states": {
+        "question": "Jakými stavy životního cyklu prochází Aktivita cesty?",
+        "answer": "Každá aktivita sleduje definovaný životní cyklus: Návrh, kde má pouze název a nelze ji spustit; Definovaná, kde je přidán popis a stává se způsobilá pro mapování agentů; Připravena ke kontrole, kde je mapován agent a čeká na schválení správy; Schválena k realizaci, kde je povolena ke spuštění, jakmile jsou splněny spouštěče a závislosti; V realizaci, kde aktivně běží; a nakonec Dokončena nebo Selhala."
+      },
+      "journeys-modify-after-start": {
+        "question": "Mohu upravit cestu poté, co začala?",
+        "answer": "Můžete upravovat aktivity, které ještě nebyly zahájeny, přeuspořádáním, rozdělením, změnou popisů nebo aktualizací přiřazení. Aktivity, které již byly provedeny nebo dokončeny, nelze upravit. Tím se zachovává integrita a auditovatelnost záznamu realizace."
+      },
+      "journeys-execution-triggers": {
+        "question": "Jaké spouštěče realizace jsou dostupné pro Aktivity cesty?",
+        "answer": "Automatické znamená, že aktivita běží, jakmile je schválena a závislosti jsou splněny. Ruční znamená, že aktivita běží pouze tehdy, když ji explicitně spustíte. Naplánované znamená, že aktivita běží v definované datum a čas s volitelným opakováním. Spouštěče platí pouze pro budoucí realizace."
+      },
+      "journeys-parallel-activities": {
+        "question": "Mohou Aktivity v cestě běžet současně?",
+        "answer": "Ano. Cesty podporují sériové sekvenování, kde aktivity běží jedna po druhé, paralelní sekvenování, kde aktivity bez vzájemných závislostí běží současně, a větvení, kde jsou různé cesty realizace zvoleny na základě výsledků nebo rozhodnutí."
+      },
+      "agent-mapping-what-is": {
+        "question": "Co je mapování agentů?",
+        "answer": "Mapování agentů je proces přiřazení spustitelné schopnosti, agenta, k aktivitě cesty, čímž se aktivita přeměňuje z plánu na něco, co může běžet. Agent může provádět analýzy, vyvolávat nástroje nebo systémy, interagovat s uživateli nebo generovat strukturované výstupy."
+      },
+      "agent-mapping-how": {
+        "question": "Jak systém mapuje agenty k Aktivitám?",
+        "answer": "Mapování může probíhat dvěma způsoby. Mapování řízené systémem je tam, kde platforma automaticky doporučuje a přiřazuje vhodného agenta na základě typu aktivity a záměru, čímž posouvá aktivitu směrem k Připravena ke kontrole. Mapování řízené uživatelem je tam, kde explicitně vyberete a přiřadíte agenta sami, což vám dává flexibilitu, když automatické doporučení nevyhovuje."
+      },
+      "agent-mapping-sources": {
+        "question": "Odkud agenti pocházejí? Mohu přinést svého vlastního?",
+        "answer": "Agenti mohou pocházet ze samotné platformy, z knihoven vytvořených Accenture nebo podnikem, od partnerů a poskytovatelů ekosystému, nebo, kde je to povoleno, od uživateli vytvořených agentů. Všichni agenti musí být nainstalováni z Tržiště do Registru, než mohou být mapováni k aktivitě."
+      },
+      "agent-mapping-marketplace-vs-registry": {
+        "question": "Jaký je rozdíl mezi Tržištěm a Registrem?",
+        "answer": "Tržiště zobrazuje všechny agenty a schopnosti dostupné pro vašeho nájemce. Registr obsahuje pouze agenty, kteří již byli nainstalováni a jsou připraveni k použití v cestách. Agent musí existovat v Registru, než může být přiřazen k aktivitě. Ne všichni uživatelé mají oprávnění instalovat agenty, protože toto je řízeno konfigurací vašeho nájemce."
+      },
+      "agent-mapping-execution-modes": {
+        "question": "Jaké režimy realizace jsou dostupné?",
+        "answer": "Vedené agentem je plně automatizované a agent provádí aktivitu nezávisle. Vedené člověkem je ruční provedení uživatelem bez mapovaného agenta. Hybridní nebo HITL znamená, že agent provádí, ale zastavuje se u lidských kontrolních bodů, schválení nebo vstupů v definovaných bodech."
+      },
+      "agent-mapping-failure": {
+        "question": "Co se stane, když Aktivita selže během realizace?",
+        "answer": "Aktivita přechází do stavu Selhala. Podrobnosti selhání jsou zaznamenány a viditelné na plátně cesty. Cesta se pozastaví u selhané aktivity. V závislosti na vašich oprávněních a konfiguraci aktivity můžete být schopni opravit vstupy, znovu spustit aktivitu nebo pokračovat v cestě bez restartování od začátku. Všechny pokusy o opakování jsou zachovány v historii realizace."
+      },
+      "hitl-what-is-task": {
+        "question": "Co je úkol HITL a kdy je vytvořen?",
+        "answer": "Úkol Člověk ve smyčce je vytvořen, když aktivita vyžaduje explicitní lidský vstup nebo rozhodnutí, než může realizace pokračovat. To může být spuštěno, když aktivita vyžaduje schválení nebo validaci, když agent potřebuje vstup uživatele k pokračování, když prahy důvěry nebo obchodní pravidla vyžadují lidský dohled, nebo když je přiřazený uživatel offline během realizace závislé na interakci."
+      },
+      "hitl-how-will-i-know": {
+        "question": "Jak zjistím, že na mě čeká úkol HITL?",
+        "answer": "Platforma odešle oznámení s přímým odkazem na přesnou aktivitu a kontext úkolu. Otevření úkolu zobrazí podrobnosti aktivity, relevantní vstupy a výstupy, požadovanou akci, jako je schválení, odmítnutí nebo poskytnutí vstupu, a kontext a historii aktivity."
+      },
+      "hitl-journey-while-pending": {
+        "question": "Co se stane s cestou, zatímco úkol HITL čeká na vyřízení?",
+        "answer": "Cesta se pozastaví u aktivity čekající na lidský vstup. Jakmile dokončíte úkol HITL, vaše akce je zaznamenána, životní cyklus aktivity je aktualizován a realizace cesty se automaticky obnoví tam, kde to je vhodné, bez nutnosti ruční orchestrace."
+      },
+      "execution-history-where-to-see": {
+        "question": "Kde mohu vidět, co bylo realizováno?",
+        "answer": "Historie realizace je dostupná jak na úrovni aktivity, včetně individuálních pokusů, použitých vstupů, vygenerovaných výstupů, chyb a lidských akcí, tak na úrovni cesty, včetně sekvence od začátku do konce, celkového uplynulého času a konečných výsledků. Nemusíte povolovat žádné protokolování, protože je zachyceno automaticky jako součást normálního provozu platformy."
+      },
+      "execution-history-full-audit-trail": {
+        "question": "Existuje úplná auditní stopa toho, kdo co dělal?",
+        "answer": "Ano. Reinvention.AI udržuje neměnnou auditní stopu, která zaznamenává, kdo zahájil realizaci, kteří agenti běželi a kdy, jaká schválení nebo recenze byly provedeny, jaké změny byly provedeny před nebo během realizace, a kdy došlo k opakováním nebo re-realizacím. Auditní stopa je zachována i tehdy, když jsou cesty upraveny zpětně."
+      },
+      "execution-history-monitor-running": {
+        "question": "Mohu monitorovat cestu, zatímco běží?",
+        "answer": "Ano. Stavy aktivit se dynamicky aktualizují na plátně cesty v reálném čase. Aktivní aktivity zobrazují animované indikátory, dokončené a selhané aktivity jsou vizuálně odlišeny a pauzy HITL jsou jasně označeny. Průběh můžete monitorovat přímo bez spoléhání na jakýkoli externí nástroj nebo zprávu."
+      },
+      "execution-history-output-lineage": {
+        "question": "Jsou výstupy sledovatelné zpět k jejich původu?",
+        "answer": "Ano. Každý výstup si zachovává svůj kompletní původ: původní chatovací relaci, přidruženou cestu a aktivitu, agenta nebo lidskou akci, která ho vytvořila, a timestamp realizace. Tento původ je zachován i tehdy, když je obsah upraven, recenzován nebo znovu použit."
+      },
+      "marketplace-what-is": {
+        "question": "Co je Tržiště?",
+        "answer": "Tržiště je kurátorský katalog agentů a schopností dostupných pro vašeho nájemce. Funguje jako obchod s aplikacemi, kde procházíte, hodnotíte a instalujete to, co potřebujete. Pouze nainstalovaná aktiva se zobrazují v Registru a jsou dostupná pro mapování agentů. Toto oddělení zajišťuje správu a zabraňuje nekontrolované realizaci."
+      },
+      "favorites-how-to-save": {
+        "question": "Jak uložím položky, které používám často?",
+        "answer": "Použijte Oblíbené. Projekty a chatovací relace můžete označit jako oblíbené ze seznamu projektů, stránky podrobností nebo zobrazení Oblíbené. Oblíbené se zobrazují ve vašem osobním pracovním prostoru Oblíbené a jsou soukromé pro váš účet. Nejsou viditelné ani sdíleny s ostatními uživateli a neovlivňují konfiguraci projektu ani realizaci cesty."
+      },
+      "coming-after-mvp-dashboard": {
+        "question": "Bude k dispozici Přehled s přehledností všech mých projektů a cest? [Připravujeme]",
+        "answer": "Ano. Vyhrazené zobrazení Přehledu je plánováno pro vydání po MVP. Bude zobrazovat stav realizace, výkonnostní metriky a sledování KPI napříč projekty na jednom místě. Pro nyní je monitoring realizace dostupný na úrovni jednotlivé cesty."
+      },
+      "coming-after-mvp-structured-content": {
+        "question": "Bude mít Strukturovaný obsah bohatší editační schopnosti? [Připravujeme]",
+        "answer": "Aktuální MVP zobrazuje strukturovaný obsah, jako jsou dokumenty, plány a výstupy generované prostřednictvím chatu a cest, ve vyhrazeném editoru se sledováním původu. Bohatší funkce pro spolupracující editaci, včetně komentářů, návrhů a spolupráce více uživatelů, jsou plánované pro budoucí vydání."
+      },
+      "coming-after-mvp-worklist": {
+        "question": "Bude k dispozici zobrazení Pracovní seznam pro správu přiřazených úkolů na jednom místě? [Připravujeme]",
+        "answer": "Sjednocený Pracovní seznam, který zobrazí všechny úkoly přiřazené vám, včetně akcí HITL, schválení a přiřazení aktivit, napříč cestami a projekty, je plánován pro vydání po MVP."
+      }
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "fieldFallback": {
+    "unsupportedType": "Nem támogatott mezőtípus: {{type}}"
+  },
+  "button": {
+    "submit": "Küldés",
+    "noThanks": "Nem, köszönöm"
+  },
+  "documentViewer": {
+    "preview": "Dokumentum előnézete",
+    "documentNumber": "{{number}}. dokumentum",
+    "loadingPreview": "Előnézet betöltése…",
+    "previewUnavailable": "Az előnézet nem érhető el ehhez a dokumentumhoz. A megnyitáshoz vagy letöltéshez használja az alábbi hivatkozásokat.",
+    "download": "Letöltés",
+    "editInWord": "Szerkesztés Wordben",
+    "editInExcel": "Szerkesztés Excelben",
+    "editInPowerPoint": "Szerkesztés PowerPointban"
+  },
+  "renderer": {
+    "loadError": "Nem sikerült betölteni az MCP tartalmat.",
+    "continue": "Folytatás",
+    "unsupportedType": "Nem támogatott MCP UI típus: {{type}}."
+  },
+  "cellValue": {
+    "empty": "—"
+  },
+  "amsTicketDetails": {
+    "title": "Jegy részletei",
+    "sections": {
+      "status": "Állapot",
+      "context": "Kontextus",
+      "description": "Leírás",
+      "serviceLevel": "Szolgáltatási szint",
+      "relatedIncidents": "Kapcsolódó incidensek"
+    },
+    "fields": {
+      "assignmentGroup": "Hozzárendelési csoport",
+      "assignee": "Felelős",
+      "businessService": "Üzleti szolgáltatás",
+      "affectedUsers": "Érintett felhasználók",
+      "linkedChange": "Kapcsolódó változtatás",
+      "firstReported": "Először jelentve"
+    },
+    "sla": {
+      "response": "Válasz SLA",
+      "resolution": "Megoldás SLA"
+    },
+    "opened": "Megnyitva: {{date}}",
+    "emptyValue": "-"
+  },
+  "canvasPanel": {
+    "regionLabel": "Canvas komponensek",
+    "tabPanelLabel": "Canvas tartalom",
+    "selectTab": "Válasszon fület a tartalom megtekintéséhez"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "panel": {
+    "title": "Értesítések",
+    "label": "Értesítések",
+    "expandedLabel": "Értesítések (kibontva)",
+    "markAllRead": "Mind megjelölése olvasottként",
+    "searchPlaceholder": "Keresés",
+    "unreadCountAria": "{{count}} olvasatlan",
+    "closeAria": "Értesítések bezárása",
+    "expandAria": "Értesítések kibontása",
+    "minimizeAria": "Értesítések minimalizálása",
+    "filterAria": "Értesítések szűrése",
+    "sortAria": "Értesítések rendezése"
+  },
+  "filters": {
+    "dialogAria": "Értesítések szűrése",
+    "title": "Szűrők",
+    "projects": "Projektek",
+    "status": "Állapot",
+    "read": "Olvasott",
+    "unread": "Olvasatlan",
+    "clearAll": "Összes törlése",
+    "apply": "Alkalmaz"
+  },
+  "sort": {
+    "title": "Rendezés",
+    "newestFirst": "Legújabb előre",
+    "oldestFirst": "Legrégebbi előre"
+  },
+  "item": {
+    "optionsAria": "Értesítés beállításai",
+    "markAsRead": "Megjelölés olvasottként",
+    "markAsUnread": "Megjelölés olvasatlanként",
+    "viewTask": "Feladat megtekintése",
+    "accept": "Elfogadás",
+    "decline": "Elutasítás",
+    "processing": "Feldolgozás…",
+    "unreadState": "olvasatlan",
+    "readState": "olvasott"
+  },
+  "detail": {
+    "selectToView": "Válasszon értesítést a részletek megtekintéséhez",
+    "keyDetails": "Főbb részletek",
+    "stepLabel": "Lépés",
+    "projectLabel": "Projekt"
+  },
+  "time": {
+    "justNow": "Épp most",
+    "minutesAgo": "{{count}} perce",
+    "hoursAgo": "{{count}} órája",
+    "daysAgo": "{{count}} napja"
+  }
+}

@@ -679,16 +679,16 @@ const Sidebar: React.FC<SidebarProps> = ({
   }, [pathname]);
 
   const menuItems = [
-    { id: "NewChat", label: "New chat", iconSrc: img("star.svg") },
-    { id: "Dashboard", label: "Dashboard", iconSrc: img("home.svg") },
-    // { id: "Worklist", label: "Worklist", iconSrc: img("clipboard.svg") },
+    { id: "NewChat", label: t("nav?.newChat"), iconSrc: img("star.svg") },
+    { id: "Dashboard", label: t("nav?.dashboard"), iconSrc: img("home.svg") },
+    // { id: "Worklist", label: t("nav?.worklist"), iconSrc: img("clipboard.svg") },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
     // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
-    { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
-    { id: "Projects", label: "Projects", iconSrc: projectsIcon },
-    { id: "Agents", label: "Agents", iconSrc: agentNavIcon },
-    { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
+    { id: "Marketplace", label: t("nav?.marketplace"), iconSrc: img("grid.svg") },
+    { id: "Projects", label: t("nav?.projects"), iconSrc: projectsIcon },
+    { id: "Agents", label: t("nav?.agents"), iconSrc: agentNavIcon },
+    { id: "Favorites", label: t("nav?.favorites"), iconSrc: bookmarkIcon },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 

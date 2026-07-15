@@ -81,8 +81,28 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
   const showAmsDashboardTile = getBooleanConfig('VITE_CANVAS_AMS_DASHBOARD');
   const showEnterpriseMemoryDashboardTile = true;
 
+  const allGalleryItems = useMemo<DashboardGalleryItem[]>(() => {
+    const configItems: DashboardGalleryItem[] = DASHBOARD_GALLERY_ITEM_CONFIGS.map(
+      ({ titleKey, ...rest }) => ({ ...rest, title: t(titleKey) }),
+    );
+    const mfItems: DashboardGalleryItem[] = getMicroFrontendGalleryItems().map((item) => ({
+      ...item,
+      title: MICRO_FRONTEND_TITLE_KEYS[item.id] ? t(MICRO_FRONTEND_TITLE_KEYS[item.id]) : item.title,
+    }));
+    return [...configItems, ...mfItems];
+  }, [t]);
+
+  const filterTabs = useMemo(
+    () => [
+      { id: 'recent' as DashboardGroup, label: t('filters?.recent') },
+      { id: 'owned' as DashboardGroup, label: t('filters?.ownedByMe') },
+      { id: 'shared' as DashboardGroup, label: t('filters?.sharedWithMe') },
+    ],
+    [t],
+  );
+
   const dashboardItems = useMemo(() => {
-    return DASHBOARD_GALLERY_ITEMS.filter((item) => {
+    return allGalleryItems.filter((item) => {
       if (item.id === 'ams-dashboard') {
         return showAmsDashboardTile;
       }
