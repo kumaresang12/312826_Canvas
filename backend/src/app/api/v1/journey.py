@@ -74,6 +74,7 @@ from app.services.journey_service import (
     disable_template,
     request_removal,
     get_chat_session_type_for_journey,
+    has_unsubmitted_template_journey_changes,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
@@ -1981,6 +1982,12 @@ async def api_get_template_details(
                 )
             ).first()
 
+            has_unsubmitted_changes = (
+                has_unsubmitted_template_journey_changes(_s, tmpl)
+                if tmpl is not None
+                else False
+            )
+
         if not tmpl:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -2028,6 +2035,7 @@ async def api_get_template_details(
             "approved_journey_version_id": str(tmpl.approved_journey_version_id) if tmpl.approved_journey_version_id else None,
             "flow_json": tmpl.flow_json or {"steps": []},
             "execution_payload": tmpl.execution_payload or {},
+            "has_unsubmitted_journey_changes": has_unsubmitted_changes,
             "created_at": tmpl.created_at.isoformat() if tmpl.created_at else None,
         }
 

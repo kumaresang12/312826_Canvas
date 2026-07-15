@@ -2559,10 +2559,22 @@ def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow:
             if step_id:
                 key = f"id:{step_id}"
             else:
-                key = "new:{subphase}:{order}:{title}".format(
+                # A canvas draft includes a newly added step twice: first in
+                # the flat ``steps`` index (where ``order`` is global), then
+                # under ``phases[].subPhases[].steps`` (where it is local to
+                # the subphase).  They are one activity even though those two
+                # positions differ.  Do not use order in this fallback key;
+                # candidates are collected from the flat index first, so its
+                # global position remains the one used in the IH prompt.
+                key = "new:{subphase}:{title}:{description}".format(
                     subphase=step.get("subPhaseId") or "",
-                    order=step.get("stepIndex", step.get("order", "")),
                     title=step.get("stepName") or step.get("title") or "",
+                    description=(
+                        step.get("stepDescription")
+                        or step.get("description")
+                        or step.get("step_description")
+                        or ""
+                    ),
                 )
             if key in seen:
                 continue

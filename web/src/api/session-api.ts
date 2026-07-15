@@ -5427,6 +5427,7 @@ export interface JourneyTemplateDetailsResponse {
   flow_json?: Record<string, unknown>;
   execution_payload?: Record<string, unknown>;
   type?: string | null;
+  has_unsubmitted_journey_changes?: boolean;
   chat_session_type?: string | null;
   created_at?: string | null;
 }
@@ -6137,7 +6138,15 @@ export async function discardTemplate(templateId: string): Promise<void> {
   }
 }
 
-export async function requestTemplateRemoval(templateId: string, comment?: string): Promise<void> {
+export interface TemplateRemovalRequestResponse {
+  template_id: string;
+  status: string;
+}
+
+export async function requestTemplateRemoval(
+  templateId: string,
+  comment?: string,
+): Promise<TemplateRemovalRequestResponse> {
   const response = await authFetch(
     `${API_BASE_URL}/v1/journeys/template/${templateId}/request-removal`,
     {
@@ -6157,6 +6166,8 @@ export async function requestTemplateRemoval(templateId: string, comment?: strin
         : `Failed to request template removal (HTTP ${response.status})`;
     throw new Error(message);
   }
+
+  return response.json() as Promise<TemplateRemovalRequestResponse>;
 }
 
 export interface TemplateChatSessionTypeResponse {

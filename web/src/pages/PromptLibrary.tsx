@@ -964,6 +964,8 @@ const PromptLibrary: React.FC = () => {
     [],
   );
   const [myTemplates, setMyTemplates] = React.useState<MyTemplateCardItem[]>([]);
+  const [templateListRefreshVersion, setTemplateListRefreshVersion] =
+    React.useState(0);
   const [disableDialogTemplate, setDisableDialogTemplate] =
     React.useState<MyTemplateCardItem | null>(null);
   const [disableConfirmationStep, setDisableConfirmationStep] =
@@ -1167,7 +1169,7 @@ const PromptLibrary: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeLibraryView, fetchParams]);
+  }, [activeLibraryView, fetchParams, templateListRefreshVersion]);
 
   const activeRoleFilterCount =
     selectedSellerRoles.length === sellerRoles.length
@@ -1281,6 +1283,10 @@ const PromptLibrary: React.FC = () => {
     [],
   );
 
+  const refreshTemplateList = React.useCallback((): void => {
+    setTemplateListRefreshVersion((currentVersion) => currentVersion + 1);
+  }, []);
+
   const handleReEnableTemplate = React.useCallback(
     (prompt: MyTemplateCardItem): void => {
       approveTemplate(prompt.promptId, {
@@ -1303,8 +1309,12 @@ const PromptLibrary: React.FC = () => {
     (prompt: MyTemplateCardItem): void => {
       if (prompt.visibility === "Private") {
         requestTemplateRemoval(prompt.promptId)
-          .then(() => {
-            handleMyTemplateStatusChange(prompt.promptId, "Disabled");
+          .then((response) => {
+            handleMyTemplateStatusChange(
+              prompt.promptId,
+              mapTemplateStatus(response.status),
+            );
+            refreshTemplateList();
           })
           .catch((err: unknown) => {
             console.error("Failed to disable private template:", err);
@@ -1316,7 +1326,7 @@ const PromptLibrary: React.FC = () => {
       setDisableConfirmationStep(true);
       setDisableReason("");
     },
-    [handleMyTemplateStatusChange],
+    [handleMyTemplateStatusChange, refreshTemplateList],
   );
 
   const closeDisableTemplateDialog = React.useCallback((): void => {
@@ -1337,8 +1347,12 @@ const PromptLibrary: React.FC = () => {
 
     setIsDisabling(true);
     requestTemplateRemoval(disableDialogTemplate.promptId, disableReason.trim() || undefined)
-      .then(() => {
-        handleMyTemplateStatusChange(disableDialogTemplate.promptId, "Disabled");
+      .then((response) => {
+        handleMyTemplateStatusChange(
+          disableDialogTemplate.promptId,
+          mapTemplateStatus(response.status),
+        );
+        refreshTemplateList();
         setDisableDialogTemplate(null);
         setDisableConfirmationStep(false);
         setIsDisabling(false);
@@ -1347,7 +1361,12 @@ const PromptLibrary: React.FC = () => {
         console.error("Failed to request template removal:", err);
         setIsDisabling(false);
       });
-  }, [disableDialogTemplate, disableReason, handleMyTemplateStatusChange]);
+  }, [
+    disableDialogTemplate,
+    disableReason,
+    handleMyTemplateStatusChange,
+    refreshTemplateList,
+  ]);
 
   const closeDiscardTemplateDialog = React.useCallback((): void => {
     setDiscardDialogTemplate(null);
@@ -1518,8 +1537,12 @@ const PromptLibrary: React.FC = () => {
           }
 
           requestTemplateRemoval(prompt.promptId)
-            .then(() => {
-              handleMyTemplateStatusChange(prompt.promptId, "Pending Removal");
+            .then((response) => {
+              handleMyTemplateStatusChange(
+                prompt.promptId,
+                mapTemplateStatus(response.status),
+              );
+              refreshTemplateList();
             })
             .catch((err: unknown) => {
               console.error("Failed to request template removal:", err);
@@ -1531,6 +1554,7 @@ const PromptLibrary: React.FC = () => {
       handlePromptClick,
       handleReEnableTemplate,
       openDisableTemplateDialog,
+      refreshTemplateList,
       openWithdrawDialog,
       setCommentsDialogTemplate,
     ],
