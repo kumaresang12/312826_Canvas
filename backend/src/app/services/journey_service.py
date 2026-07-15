@@ -1851,6 +1851,9 @@ def create_journey_template_for_user(
                 if journey_record and journey_record.project_id
                 else None,
                 "project_name": template.template_name,
+                "source_type": (
+                    journey_record.source_type if journey_record else "User-created"
+                ) or "User-created",
                 "execution_payload": template.execution_payload or {},
                 "flow_json": template.flow_json or {},
             }
@@ -2244,6 +2247,7 @@ def create_template_journey_from_ih(
     creator_name: str | None = None,
     project_name: str = "",
     worklist_task_id: str | None = None,
+    source_type: str = "User-created",
 ) -> dict:
     """Persist a template-based journey created via IH ``POST /v1/journeys``.
 
@@ -2324,7 +2328,10 @@ def create_template_journey_from_ih(
         execution_payload=execution_payload,
         project_id=str(resolved_project_id) if resolved_project_id else None,
         tenant_id=tenant_id,
-        source_type=EXTERNAL_REF_SOURCE_TEMPLATE,
+        # ``source_type`` is a user-facing provenance label.  Preserve the
+        # authored journey's source (for example, ``User-created``); the
+        # template-copy provenance remains in ``external_ref.source``.
+        source_type=source_type or "User-created",
         repo_config=None,
         ih_workflow_id=ih_workflow_id,
         external_ref=external_ref,

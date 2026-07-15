@@ -626,6 +626,7 @@ export default function WorklistView() {
           item.createdOn,
         templateDescription: details.template_description ?? undefined,
         visibility: details.visibility ?? undefined,
+        sourceType: details.source_type ?? item.sourceType,
         role: details.role ?? undefined,
         industry: details.industry ?? undefined,
         buyerPersona: Array.isArray(details.buyer_persona)

@@ -1588,6 +1588,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           role: detail.role ?? undefined,
           industry: detail.industry ?? undefined,
           tags: detail.tags ?? undefined,
+          sourceType: detail.source_type ?? undefined,
           ticket_type: detail.ticket_type ?? undefined,
           tower: detail.tower ?? undefined,
           sub_type: detail.sub_type ?? undefined,
@@ -2340,6 +2341,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                               visibility:
                                 detail.visibility ??
                                 activeTemplateContext.visibility,
+                              sourceType:
+                                detail.source_type ??
+                                activeTemplateContext.sourceType,
                               createdAt:
                                 detail.created_at ??
                                 activeTemplateContext.createdAt,
