@@ -18,6 +18,7 @@ import {
   discardTemplate,
   useApproveJourneyTemplate,
   requestTemplateRemoval,
+  getJourneyTemplateDetails,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from '../router/paths';
@@ -270,6 +271,8 @@ type PromptLibraryCardItem = {
   templateName?: string;
   creatorId?: string | null;
   approverId?: string | null;
+  approverName?: string;
+  approverComments?: string;
   chatId?: string;
   newJourneyId?: string;
   sourceChatId?: string;
@@ -287,6 +290,8 @@ type PromptLibraryCardItem = {
   cxoPersonas: string[];
   vpPersonas: string[];
   variant: "prompt" | "journey";
+  chatSessionType?: string | null;
+  approvedJourneyVersionId?: string | null;
 };
 
 export type MyTemplateCardItem = PromptLibraryCardItem & {
@@ -1445,6 +1450,7 @@ const PromptLibrary: React.FC = () => {
     setIsCreatingSession(true);
     setErrorToast(null);
     try {
+      const tempDetails = await getJourneyTemplateDetails(prompt.templateId ?? "");
       // Journey template: navigate to the pre-created template chat session.
       // Canvas loads the existing journey from HTML; no IH stream is triggered.
       // templateContext is passed so the status bar renders at the bottom.
@@ -1469,12 +1475,15 @@ const PromptLibrary: React.FC = () => {
               sourceType: sourceTypeChip,
               buyerPersona: prompt.buyerPersonaChips?.map((group) => ({ group, cxo_level: prompt.cxoPersonas ?? [], vp_level: prompt.vpPersonas ?? [] })),
               sourceChatId: prompt.sourceChatId,
+              approvedJourneyVersionId: tempDetails.approved_journey_version_id,
+              chatSessionType: tempDetails.type,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
           state: {
             sessionId: prompt.chatId,
             ...(templateContext && { templateContext }),
+            templateDetailsFromApi: tempDetails,
           },
         });
         setIsCreatingSession(false);

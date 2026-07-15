@@ -83,7 +83,8 @@ const extractSourceTypeFromTags = (tags: unknown): string | undefined => {
 
   if (Array.isArray(tags)) {
     const first = tags.find(
-      (value): value is string => typeof value === "string" && value.trim().length > 0,
+      (value): value is string =>
+        typeof value === "string" && value.trim().length > 0,
     );
     return first?.trim();
   }
@@ -530,7 +531,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       const fromState =
         (location.state as { templateContext?: TemplateContext } | null)
           ?.templateContext ?? null;
-      if (fromState) return fromState;
+      if (fromState) {
+        return fromState;
+      }
 
       const chatId = location.pathname.split("/").pop();
       if (!chatId) return null;
@@ -1126,13 +1129,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     if (status !== "ready") return;
     if (!activeTemplateContext?.templateId) return;
-    const templateIdFromUrl = new URLSearchParams(location.search).get("templateId");
+    const templateIdFromUrl = new URLSearchParams(location.search).get(
+      "templateId",
+    );
     if (!templateIdFromUrl && !session?.chatType?.includes("template")) {
       const chatId = currentChatIDState ?? location.pathname.split("/").pop();
       if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
       setActiveTemplateContext(null);
     }
-  }, [status, session?.chatType, location.search, currentChatIDState, location.pathname]);
+  }, [
+    status,
+    session?.chatType,
+    location.search,
+    currentChatIDState,
+    location.pathname,
+  ]);
 
   /** Creates the real session then queues the message so it fires once the worker is ready. */
   const handleFirstMessageOnDraftTab = useCallback(
@@ -1552,6 +1563,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus(rawStatus),
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
+          approvedJourneyVersionId: detail.approved_journey_version_id,
           creatorName: detail.creator_name ?? undefined,
           createdAt: detail.created_at ?? undefined,
           templateDescription: detail.template_description ?? undefined,
@@ -1599,7 +1611,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           geography: detail.geography ?? undefined,
           autonomy_gate: detail.autonomy_gate ?? undefined,
         };
-
         setActiveTemplateContext(updated);
         persistTemplateContextForActiveChat(updated);
       })
@@ -1631,7 +1642,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     getJourneyTemplateDetails(templateId)
       .then((detail) => {
         if (cancelled) return;
-
         setActiveTemplateContext((prev) => {
           if (!prev || prev.templateId !== templateId) return prev;
 
@@ -1666,16 +1676,23 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     if (status !== "ready") return;
     if (!activeTemplateContext?.templateId) return;
-    const templateIdFromUrl = new URLSearchParams(location.search).get("templateId");
+    const templateIdFromUrl = new URLSearchParams(location.search).get(
+      "templateId",
+    );
     if (!session?.chatType?.includes("template") && !templateIdFromUrl) return;
-    const fetchDetails = async () => {
-      const resp = await getJourneyTemplateDetails(
-        activeTemplateContext.templateId ?? "",
-      );
-      setCommentsState(resp);
-    };
-    fetchDetails();
-  }, [activeTemplateContext?.templateId, status, session?.chatType, location.search]);
+    const templateFromState =
+      (
+        location.state as {
+          templateDetailsFromApi?: JourneyTemplateDetailsResponse;
+        } | null
+      )?.templateDetailsFromApi ?? null;
+    setCommentsState(templateFromState);
+  }, [
+    activeTemplateContext?.templateId,
+    status,
+    session?.chatType,
+    location.search,
+  ]);
 
   // Auto-delete a just-created session if its first stream call fails (worker sets error).
   useEffect(() => {
@@ -2176,9 +2193,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const templateVisibility = String(activeTemplateContext?.visibility ?? "")
     .trim()
     .toLowerCase();
+
   const isDisabledPrivateTemplate =
     activeTemplateContext?.templateStatus === "Disabled" &&
     (templateVisibility === "private" || templateVisibility === "");
+
+  const isTemplateBarVisible =
+    activeTemplateContext?.templateId &&
+    activeTemplateContext?.chatSessionType === "template-noedit" &&
+    isJourneyTabActive &&
+    activeTemplateContext?.templateStatus !== "Published";
 
   return (
     <>
@@ -2296,113 +2320,107 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     activeTemplateContext?.chatSessionType || ""
                   }
                 />
-                {activeTemplateContext?.templateId &&
-                  activeTemplateContext?.chatSessionType ===
-                    "template-noedit" &&
-                  isJourneyTabActive &&
-                  activeTemplateContext?.templateStatus !== "Published" && (
-                    <TemplateStatusBar
-                      context={activeTemplateContext}
-                      currentUserId={user?.id ?? null}
-                      onDiscard={
-                        activeTemplateContext.templateStatus ===
-                        "Pending Approval"
-                          ? handleDiscard
-                          : undefined
-                      }
-                      onApproveTemplate={handleTemplateApprove}
-                      onRejectTemplate={handleTemplateReject}
-                      onApproveRemoval={handleApproveRemoval}
-                      onRejectRemoval={handleRejectRemoval}
-                      onViewDetails={() => {
-                        const openDetails = (context: TemplateContext) =>
-                          window.dispatchEvent(
-                            new CustomEvent("open-template-details-dialog", {
-                              detail: context,
-                            }),
-                          );
-
-                        // The persisted chat context can predate the template
-                        // metadata. Fetch on click so View Details always shows
-                        // the same tags/business context as the template list.
-                        void getJourneyTemplateDetails(
-                          activeTemplateContext.templateId!,
-                        )
-                          .then((detail) =>
-                            openDetails({
-                              ...activeTemplateContext,
-                              templateName:
-                                detail.template_name ??
-                                activeTemplateContext.templateName,
-                              templateDescription:
-                                detail.template_description ??
-                                activeTemplateContext.templateDescription,
-                              visibility:
-                                detail.visibility ??
-                                activeTemplateContext.visibility,
-                              createdAt:
-                                detail.created_at ??
-                                activeTemplateContext.createdAt,
-                              tags: detail.tags ?? activeTemplateContext.tags,
-                              ticket_type:
-                                detail.ticket_type ??
-                                activeTemplateContext.ticket_type,
-                              tower: detail.tower ?? activeTemplateContext.tower,
-                              sub_type:
-                                detail.sub_type ??
-                                activeTemplateContext.sub_type,
-                              tech_cluster:
-                                detail.tech_cluster ??
-                                activeTemplateContext.tech_cluster,
-                              compliance:
-                                detail.compliance ??
-                                activeTemplateContext.compliance,
-                              environment:
-                                detail.environment ??
-                                activeTemplateContext.environment,
-                              support_tier:
-                                detail.support_tier ??
-                                activeTemplateContext.support_tier,
-                              criticality:
-                                detail.criticality ??
-                                activeTemplateContext.criticality,
-                              geography:
-                                detail.geography ??
-                                activeTemplateContext.geography,
-                              autonomy_gate:
-                                detail.autonomy_gate ??
-                                activeTemplateContext.autonomy_gate,
-                            }),
-                          )
-                          .catch(() => openDetails(activeTemplateContext));
-                      }}
-                      onEditTemplateClick={() => {
-                        // setEnableActionsOnEditTemplate(true)
-                        setActiveTemplateContext((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                chatSessionType: "template",
-                              }
-                            : null,
+                {isTemplateBarVisible && (
+                  <TemplateStatusBar
+                    context={activeTemplateContext}
+                    currentUserId={user?.id ?? null}
+                    onDiscard={
+                      activeTemplateContext.templateStatus ===
+                      "Pending Approval"
+                        ? handleDiscard
+                        : undefined
+                    }
+                    onApproveTemplate={handleTemplateApprove}
+                    onRejectTemplate={handleTemplateReject}
+                    onApproveRemoval={handleApproveRemoval}
+                    onRejectRemoval={handleRejectRemoval}
+                    onViewDetails={() => {
+                      const openDetails = (context: TemplateContext) =>
+                        window.dispatchEvent(
+                          new CustomEvent("open-template-details-dialog", {
+                            detail: context,
+                          }),
                         );
-                        useTabContentStore
-                          .getState()
-                          .setSessionSnapshot(currentChatIDState ?? "", {
-                            chatType: "template",
-                          });
-                      }}
-                      onEnableTemplate={handleEnableTemplate}
-                      onWithdrawRemoval={
-                        activeTemplateContext.templateStatus ===
-                        "Pending Removal"
-                          ? () => setWithdrawDialogTemplate(true)
-                          : undefined
-                      }
-                      commentsDisabled={false}
-                      onViewComments={() => setCommentsDialogTemplate(true)}
-                    />
-                  )}
+
+                      // The persisted chat context can predate the template
+                      // metadata. Fetch on click so View Details always shows
+                      // the same tags/business context as the template list.
+                      void getJourneyTemplateDetails(
+                        activeTemplateContext.templateId!,
+                      )
+                        .then((detail) =>
+                          openDetails({
+                            ...activeTemplateContext,
+                            templateName:
+                              detail.template_name ??
+                              activeTemplateContext.templateName,
+                            templateDescription:
+                              detail.template_description ??
+                              activeTemplateContext.templateDescription,
+                            visibility:
+                              detail.visibility ??
+                              activeTemplateContext.visibility,
+                            createdAt:
+                              detail.created_at ??
+                              activeTemplateContext.createdAt,
+                            tags: detail.tags ?? activeTemplateContext.tags,
+                            ticket_type:
+                              detail.ticket_type ??
+                              activeTemplateContext.ticket_type,
+                            tower: detail.tower ?? activeTemplateContext.tower,
+                            sub_type:
+                              detail.sub_type ?? activeTemplateContext.sub_type,
+                            tech_cluster:
+                              detail.tech_cluster ??
+                              activeTemplateContext.tech_cluster,
+                            compliance:
+                              detail.compliance ??
+                              activeTemplateContext.compliance,
+                            environment:
+                              detail.environment ??
+                              activeTemplateContext.environment,
+                            support_tier:
+                              detail.support_tier ??
+                              activeTemplateContext.support_tier,
+                            criticality:
+                              detail.criticality ??
+                              activeTemplateContext.criticality,
+                            geography:
+                              detail.geography ??
+                              activeTemplateContext.geography,
+                            autonomy_gate:
+                              detail.autonomy_gate ??
+                              activeTemplateContext.autonomy_gate,
+                          }),
+                        )
+                        .catch(() => openDetails(activeTemplateContext));
+                    }}
+                    onEditTemplateClick={() => {
+                      // setEnableActionsOnEditTemplate(true)
+                      setActiveTemplateContext((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              chatSessionType: "template",
+                            }
+                          : null,
+                      );
+                      useTabContentStore
+                        .getState()
+                        .setSessionSnapshot(currentChatIDState ?? "", {
+                          chatType: "template",
+                        });
+                    }}
+                    onEnableTemplate={handleEnableTemplate}
+                    onWithdrawRemoval={
+                      activeTemplateContext.templateStatus === "Pending Removal"
+                        ? () => setWithdrawDialogTemplate(true)
+                        : undefined
+                    }
+                    commentsDisabled={false}
+                    onViewComments={() => setCommentsDialogTemplate(true)}
+                  />
+                )}
               </div>
               {typeof rightPanelWrapperWidth === "number" && (
                 <div
