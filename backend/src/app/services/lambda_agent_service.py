@@ -954,6 +954,53 @@ async def deploy_http_agent_to_ecs(
     _build_events.emit(agent_id, {"type": "status", "step": "2/3", "message": "Deploying your agent to ECS…"})
     set_build_progress(agent_id, "2/3", "Deploying your agent to ECS…")
 
+    ecs_keycloak_url = (settings.keycloak_url or "").strip()
+    ecs_keycloak_realm = (settings.keycloak_realm or "").strip()
+    ecs_auth_audiences = [
+        item for item in {
+            (settings.keycloak_client_id or "").strip(),
+            (settings.keycloak_bff_client_id or "").strip(),
+            (settings.agentcore_qa_client_id or "").strip(),
+        } if item
+    ]
+
+    ecs_env: dict = {
+        "LOG_LEVEL": "INFO",
+        "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
+        "LLM_PROXY_API_KEY": settings.llm_proxy_api_key or "",
+        "PORT": str(settings.ecs_container_port),
+        "AGENT_ID": agent_id,
+        "AGENT_NAME": agent_name,
+        "DEPLOYMENT_TYPE": "ecs",
+        "DEPLOYMENT_METHOD": "github-actions",
+        "KEYCLOAK_URL": ecs_keycloak_url,
+        "KEYCLOAK_REALM": ecs_keycloak_realm,
+        "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
+        "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
+        "AGENT_AUTH_AUDIENCES": ",".join(ecs_auth_audiences),
+        "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
+        "WEB_SEARCH_PROVIDER": settings.web_search_provider or "parallel",
+        "WEB_SEARCH_NUM_RESULTS": "5",
+        "TAVILY_API_KEY": settings.tavily_api_key or "",
+        "PARALLEL_API_KEY": settings.parallel_api_key or "",
+    }
+
+    if em_config:
+        ecs_env.update({
+            "EM_BASE_URL": em_config.get("base_url", ""),
+            "EM_TENANT_ID": em_config.get("tenant_id", ""),
+            "EM_CLASSIFICATION_CONTEXT": _sanitize_classification_context(em_config.get("classification_context")),
+            "EM_LANGUAGE": em_config.get("language", "en"),
+            "EM_SIMILARITY_PERCENTAGE": str(em_config.get("similarity_percentage", 60)),
+            "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
+            "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids") or []),
+            "EM_TOKEN_AUDIENCE": em_config.get("em_token_audience", "enterprise-memory-backend-core"),
+            "KEYCLOAK_ENABLED": "true",
+        })
+
+    if protocol == "a2a" and settings.ecs_base_domain:
+        ecs_env["AGENT_BASE_URL"] = f"https://{settings.ecs_base_domain}/{user}/{application}"
+
     config_json = json.dumps({
         "image": {
             "dockerfile": "Dockerfile",
@@ -967,24 +1014,7 @@ async def deploy_http_agent_to_ecs(
             "health_check_path": "/health",
             "command": ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", str(settings.ecs_container_port)],
         },
-        "env": {
-            "LOG_LEVEL": "INFO",
-            "KEYCLOAK_URL": settings.keycloak_url,
-            "KEYCLOAK_REALM": settings.keycloak_realm,
-            "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id,
-            "LLM_PROXY_URL": settings.llm_proxy_url,
-            "LLM_PROXY_API_KEY": settings.llm_proxy_api_key,
-            "WEB_SEARCH_PROVIDER": settings.web_search_provider,
-            "TAVILY_API_KEY": settings.tavily_api_key,
-            "PARALLEL_API_KEY": settings.parallel_api_key,
-            "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret,
-            "KEYCLOAK_VERIFY_SSL": str(settings.keycloak_verify_ssl).lower(),
-            **(
-                {"AGENT_BASE_URL": f"https://{settings.ecs_base_domain}/{user}/{application}"}
-                if protocol == "a2a" and settings.ecs_base_domain
-                else {}
-            ),
-        },
+        "env": ecs_env,
     })
 
     deployer = GithubDeployer(
