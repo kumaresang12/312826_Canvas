@@ -9159,7 +9159,11 @@ const HierarchicalJourneyFlowView: React.FC<
             isPublishing={isPublishingTemplate || isDraftPutInFlight}
             isJourneyApproved={isJourneyApproved}
             existingTemplateNames={existingTemplateNames}
-            sourceType={readOnlyTemplateContext?.sourceType ?? null}
+            sourceType={
+              readOnlyTemplateContext?.sourceType ??
+              journeyTiming?.source_type ??
+              "User-created"
+            }
             readOnly={isTemplateDetailsReadOnly}
             readOnlyData={readOnlyTemplateContext ?? undefined}
             emDuplicateCheck={emDuplicateCheck}

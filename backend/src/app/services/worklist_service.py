@@ -44,7 +44,9 @@ _SORT_BY_SQL: dict[WorklistSortField, str] = {
 
 _TEMPLATE_APPROVER_SORT_BY_SQL: dict[TemplateApproverSortField, str] = {
     TemplateApproverSortField.TEMPLATE_NAME: "LOWER(COALESCE(jt.template_name, wt.step_name, ''))",
-    TemplateApproverSortField.SOURCE_TYPE: "LOWER(COALESCE(j.source_type, ''))",
+    TemplateApproverSortField.SOURCE_TYPE: (
+        "LOWER(COALESCE(NULLIF(source_j.source_type, ''), j.source_type, ''))"
+    ),
     TemplateApproverSortField.TYPE: "LOWER(COALESCE(wt.task_category, 'step'))",
     TemplateApproverSortField.CREATED_BY: "LOWER(COALESCE(jt.creator_name, ''))",
     TemplateApproverSortField.CREATED_ON: "jt.created_at",
@@ -985,7 +987,7 @@ def list_template_approver_worklist_tasks(
                     """
                     (
                         LOWER(COALESCE(jt.template_name, '')) LIKE %s
-                        OR LOWER(COALESCE(j.source_type, '')) LIKE %s
+                        OR LOWER(COALESCE(NULLIF(source_j.source_type, ''), j.source_type, '')) LIKE %s
                         OR LOWER(COALESCE(wt.task_category, '')) LIKE %s
                         OR LOWER(COALESCE(jt.creator_name, '')) LIKE %s
                         OR LOWER(COALESCE(jt.status, '')) LIKE %s
@@ -998,7 +1000,9 @@ def list_template_approver_worklist_tasks(
                 value.strip().lower() for value in query.source_types if value.strip()
             ]
             if normalized_source_types:
-                where_clauses.append("LOWER(COALESCE(j.source_type, '')) = ANY(%s)")
+                where_clauses.append(
+                    "LOWER(COALESCE(NULLIF(source_j.source_type, ''), j.source_type, '')) = ANY(%s)"
+                )
                 params.append(normalized_source_types)
 
             normalized_types = [value.strip().lower() for value in query.types if value.strip()]
@@ -1031,6 +1035,8 @@ def list_template_approver_worklist_tasks(
                       ON jt.template_id = wt.template_id
                     LEFT JOIN journey j
                       ON j.journey_id = wt.journey_id
+                    LEFT JOIN journey source_j
+                      ON source_j.journey_id = jt.source_journey_id
                     WHERE {where_sql}
                     ORDER BY COALESCE(wt.template_id::text, wt.task_id::text), wt.assigned_at DESC
                 ) AS deduped
@@ -1043,7 +1049,7 @@ def list_template_approver_worklist_tasks(
                     wt.task_id,
                     wt.template_id,
                     COALESCE(NULLIF(BTRIM(jt.template_name), ''), NULLIF(BTRIM(wt.step_name), ''), '') AS template_name,
-                    j.source_type,
+                    COALESCE(NULLIF(source_j.source_type, ''), j.source_type) AS source_type,
                     COALESCE(wt.task_category, 'step') AS type,
                     jt.creator_id AS creator_id,
                     jt.creator_name AS created_by,
@@ -1066,6 +1072,8 @@ def list_template_approver_worklist_tasks(
                       ON jt.template_id = wt.template_id
                     LEFT JOIN journey j
                       ON j.journey_id = wt.journey_id
+                    LEFT JOIN journey source_j
+                      ON source_j.journey_id = jt.source_journey_id
                     WHERE {where_sql}
                     ORDER BY COALESCE(wt.template_id::text, wt.task_id::text), wt.assigned_at DESC
                 ) AS wt
@@ -1073,6 +1081,8 @@ def list_template_approver_worklist_tasks(
                   ON jt.template_id = wt.template_id
                 LEFT JOIN journey j
                   ON j.journey_id = wt.journey_id
+                LEFT JOIN journey source_j
+                  ON source_j.journey_id = jt.source_journey_id
                 ORDER BY {sort_sql} {sort_order} NULLS LAST, wt.assigned_at DESC
                 LIMIT %s OFFSET %s
             """

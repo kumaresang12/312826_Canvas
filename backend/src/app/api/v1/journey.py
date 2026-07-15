@@ -1440,6 +1440,7 @@ async def api_save_promptlibrary_template(
                 creator_name=actor_name,
                 project_name=_project_name_for_task if worklist_task_id else "",
                 worklist_task_id=worklist_task_id,
+                source_type=str(template_dict.get("source_type") or "User-created"),
             )
             template_chat_id = str(finalized["chat_id"])
 
@@ -1970,7 +1971,7 @@ async def api_get_template_details(
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
 
-        from app.db.models import JourneyTemplate as JourneyTemplateModel
+        from app.db.models import Journey, JourneyTemplate as JourneyTemplateModel
         from sqlmodel import Session, select as sql_select
         from app.db.engine import engine
 
@@ -1986,6 +1987,11 @@ async def api_get_template_details(
                 has_unsubmitted_template_journey_changes(_s, tmpl)
                 if tmpl is not None
                 else False
+            )
+            source_journey = (
+                _s.get(Journey, tmpl.source_journey_id)
+                if tmpl is not None and tmpl.source_journey_id is not None
+                else None
             )
 
         if not tmpl:
@@ -2031,6 +2037,8 @@ async def api_get_template_details(
             "approver_name": tmpl.approver_name,
             "approver_comments": tmpl.approver_comments,
             "source_journey_id": str(tmpl.source_journey_id) if tmpl.source_journey_id else None,
+            "source_type": (source_journey.source_type if source_journey else None)
+            or "User-created",
             "pending_journey_version_id": str(tmpl.pending_journey_version_id) if tmpl.pending_journey_version_id else None,
             "approved_journey_version_id": str(tmpl.approved_journey_version_id) if tmpl.approved_journey_version_id else None,
             "flow_json": tmpl.flow_json or {"steps": []},

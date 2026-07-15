@@ -5422,6 +5422,7 @@ export interface JourneyTemplateDetailsResponse {
   approver_comments?: string | null;
   approved_journey_version_id?: string | null;
   source_journey_id?: string | null;
+  source_type?: string | null;
   chat_id?: string | null;
   journey_id?: string | null;
   flow_json?: Record<string, unknown>;
