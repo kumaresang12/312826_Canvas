@@ -44,4 +44,18 @@ describe("TemplateStatusBar", () => {
     expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Discard Template" })).toBeNull();
   });
+
+  it("does not show enable action without handler", () => {
+    render(
+      <TemplateStatusBar
+        context={{
+          ...baseContext,
+          templateStatus: "Disabled",
+        }}
+        currentUserId="approver-1"
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Enable Template" })).toBeNull();
+  });
 });
