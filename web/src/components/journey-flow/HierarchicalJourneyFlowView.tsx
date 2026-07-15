@@ -76,6 +76,7 @@ import {
   fetchJourneyTemplates,
   DuplicateJourneyTemplateError,
   type SaveJourneyTemplateRequest,
+  getJourneyTemplateDetails,
   republishJourneyTemplate,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
@@ -3318,6 +3319,7 @@ interface HeaderMoreOptionsMenuProps {
   onPublishTemplate: () => void;
   isPublishingTemplate: boolean;
   currTemplateStatus: string;
+  hasUnsubmittedJourneyChanges?: boolean;
   onRepublishTemplate: () => void;
 }
 
@@ -3328,6 +3330,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
   onPublishTemplate,
   isPublishingTemplate,
   currTemplateStatus,
+  hasUnsubmittedJourneyChanges,
   onRepublishTemplate,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -3395,8 +3398,13 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
           <button
             type="button"
             role="menuitem"
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-            disabled={isPublishingTemplate}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isPublishingTemplate || hasUnsubmittedJourneyChanges === false}
+            title={
+              hasUnsubmittedJourneyChanges === false
+                ? "Make a journey change before re-publishing for review."
+                : undefined
+            }
             onClick={() => {
               onRepublishTemplate();
               onClose();
@@ -5695,6 +5703,8 @@ const HierarchicalJourneyFlowView: React.FC<
 
   const [openStepMenuKey, setOpenStepMenuKey] = useState<string | null>(null);
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const [hasUnsubmittedJourneyChanges, setHasUnsubmittedJourneyChanges] =
+    useState<boolean | undefined>(undefined);
   const [isPublishingTemplate, setIsPublishingTemplate] = useState(false);
   const isPublishingRef = useRef(false);
   const draftPutInFlightCountRef = useRef(0);
@@ -5747,6 +5757,29 @@ const HierarchicalJourneyFlowView: React.FC<
 
   const location = useLocation();
   const navigate = useNavigate();
+
+  const refreshRepublishEligibility = useCallback(async () => {
+    if (!currTemplateId) {
+      setHasUnsubmittedJourneyChanges(undefined);
+      return;
+    }
+
+    try {
+      const detail = await getJourneyTemplateDetails(currTemplateId);
+      setHasUnsubmittedJourneyChanges(
+        detail.has_unsubmitted_journey_changes ?? undefined,
+      );
+    } catch {
+      // Do not block the menu on a refresh failure; publish-for-review still
+      // performs the same authoritative check on the backend.
+      setHasUnsubmittedJourneyChanges(undefined);
+    }
+  }, [currTemplateId]);
+
+  useEffect(() => {
+    if (!isHeaderMenuOpen) return;
+    void refreshRepublishEligibility();
+  }, [isHeaderMenuOpen, refreshRepublishEligibility]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -8086,6 +8119,7 @@ const HierarchicalJourneyFlowView: React.FC<
           draftStreamHandlers ?? undefined,
         );
         onDraftUpdated?.();
+        void refreshRepublishEligibility();
       } catch (err) {
         setCurrentDocument(previousDoc);
         console.warn(
@@ -8107,6 +8141,7 @@ const HierarchicalJourneyFlowView: React.FC<
       updateJourneyDraft,
       draftStreamHandlers,
       onDraftUpdated,
+      refreshRepublishEligibility,
     ],
   );
 
@@ -8191,6 +8226,7 @@ const HierarchicalJourneyFlowView: React.FC<
           draftStreamHandlers ?? undefined,
         );
         onDraftUpdated?.();
+        void refreshRepublishEligibility();
       } catch (err) {
         setCurrentDocument(previousDoc);
         console.warn(
@@ -8210,6 +8246,7 @@ const HierarchicalJourneyFlowView: React.FC<
       updateJourneyDraft,
       draftStreamHandlers,
       onDraftUpdated,
+      refreshRepublishEligibility,
     ],
   );
 
@@ -8360,6 +8397,7 @@ const HierarchicalJourneyFlowView: React.FC<
                   onPublishTemplate={openPublishTemplateDialog}
                   isPublishingTemplate={isPublishingTemplate || isDraftPutInFlight}
                   currTemplateStatus={templateStatus}
+                  hasUnsubmittedJourneyChanges={hasUnsubmittedJourneyChanges}
                   onRepublishTemplate={onRepublishTemplate}
                 />
 
