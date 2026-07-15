@@ -179,9 +179,9 @@ def search_knowledge_base(query: str) -> str:
     em_token = _resolve_em_token()
 
     # [1] Config snapshot — confirms what the Lambda was deployed with
-    logger.info(
-        "search_knowledge_base: url=%s tenant=%s ingestion_ids=%s authenticated=%s",
-        _EM_BASE_URL, _EM_TENANT_ID, _EM_INGESTION_IDS, bool(em_token),
+    logger.debug(
+        "search_knowledge_base: authenticated=%s ingestion_id_count=%d",
+        bool(em_token), len(_EM_INGESTION_IDS or []),
     )
 
     headers = {
@@ -210,9 +210,9 @@ def search_knowledge_base(query: str) -> str:
                     payload["ingestion_id"] = ingestion_id
 
                 # [2] Per-request detail — shows exactly what is being sent to EM
-                logger.info(
-                    "search_knowledge_base: POST %s/v1/retrieval ingestion_id=%s",
-                    _EM_BASE_URL.rstrip("/"), ingestion_id,
+                logger.debug(
+                    "search_knowledge_base: POST %s/v1/retrieval ingestion_id_set=%s",
+                    _EM_BASE_URL.rstrip("/"), bool(ingestion_id),
                 )
 
                 resp = client.post(
@@ -249,8 +249,7 @@ def search_knowledge_base(query: str) -> str:
         return f"Knowledge base search failed: {exc}"
 
     # [5] Result summary — confirms whether anything useful came back
-    logger.info("search_knowledge_base: returning %d chunk(s) for query=%r", len(all_texts), query[:80])
-
+    logger.info("search_knowledge_base: returning %d chunk(s)", len(all_texts))
     if not all_texts:
         return "No relevant information found in the knowledge base."
     return "\\n\\n---\\n\\n".join(all_texts)
