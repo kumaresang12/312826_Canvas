@@ -11,8 +11,8 @@ describe('getRoleByEmail', () => {
     expect(getRoleByEmail('')).toBe(DEFAULT_ROLE);
   });
 
-  it('returns the default role for any email, including formerly mapped users', () => {
-    expect(getRoleByEmail('julie.sweet@accenture.com')).toBe(DEFAULT_ROLE);
-    expect(getRoleByEmail('someone@example.com')).toBe(DEFAULT_ROLE);
+  it('returns the default role for any email', () => {
+    expect(getRoleByEmail('user@example.com')).toBe(DEFAULT_ROLE);
+    expect(getRoleByEmail('another.user@example.org')).toBe(DEFAULT_ROLE);
   });
 });
