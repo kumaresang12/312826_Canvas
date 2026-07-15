@@ -62,7 +62,7 @@ import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
 import { useCanvasStore } from "../../stores/useCanvasStore";
 import { useFlowKindStore } from "../../stores/useFlowKindStore";
-import { getAccessToken } from "../../auth/authUtils";
+import { getAccessToken, getCurrentUser } from "../../auth/authUtils";
 import { HitlActionModal } from "./HitlActionModal";
 import {
   API_BASE_URL,
@@ -6256,7 +6256,12 @@ const HierarchicalJourneyFlowView: React.FC<
     listUsers()
       .then((users) => {
         if (!cancelled) {
-          setAdminUsers(users);
+          const requesterId = getCurrentUser()?.id;
+          setAdminUsers(
+            requesterId
+              ? users.filter((user) => user.user_id !== requesterId)
+              : users,
+          );
         }
       })
       .catch((error) => {
