@@ -894,6 +894,9 @@ async def stream_chat_handler(
             message_type="chat_message",
             model_used=payload.model if payload is not None else None,
             ask_mode=ask_mode,
+            version_id=payload.version_id,
+            is_draft=payload.version_id is not None,
+            version_tag=None,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -904,6 +907,7 @@ async def stream_chat_handler(
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
                 ask_mode=ask_mode,
+                version_id=payload.version_id,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,

@@ -24,6 +24,7 @@ from app.db.models import (
     JourneyChatSession,
     JourneyCollaborator,
     JourneyDraft,
+    JourneyVersion,
     JourneyStepExecution,
     Project,
     ProjectTeamMember,
@@ -172,6 +173,19 @@ def _get_chat_session_project_id(chat_id: UUID, tenant_id: str) -> str | None:
             tenant_id,
             exc_info=True,
         )
+        return None
+
+
+def _get_version_seq(version_id: UUID) -> int | None:
+    """Return version_seq for a journey version, or None when not found."""
+    try:
+        with Session(engine) as session:
+            version = session.exec(
+                select(JourneyVersion).where(JourneyVersion.journey_version_id == version_id)
+            ).first()
+            return version.version_seq if version else None
+    except Exception:
+        logger.debug("Failed to resolve version_seq for version_id=%s", version_id, exc_info=True)
         return None
 
 
@@ -1841,6 +1855,7 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    version_id: UUID | None = None,
     external_ref: dict | None = None,
     itsm_mode: bool = False,
     generate_title: bool = False,
@@ -1875,6 +1890,9 @@ async def stream_and_log_chat_completion(
 
     _stream_start_time = time.monotonic()
     _title_task: asyncio.Task | None = None  # concurrent title generation task
+    _stream_journey_id = draft_update_context.get("journey_id") if isinstance(draft_update_context, dict) else None
+    _version_seq: int | None = _get_version_seq(version_id) if version_id else None
+    _version_tag_draft: str | None = f"v{_version_seq}-draft" if _version_seq is not None else None
 
     # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
@@ -2124,6 +2142,9 @@ async def stream_and_log_chat_completion(
                     model_used=model_for_payload,
                     time_taken_ms=_total_ms,
                     ask_mode=ask_mode,
+                    version_id=version_id,
+                    is_draft=version_id is not None,
+                    version_tag=_version_tag_draft,
                 )
             except Exception:
                 logger.exception("Failed to persist project-init canned response to DB")
@@ -2159,6 +2180,9 @@ async def stream_and_log_chat_completion(
         "itsm_mode": itsm_mode,
         "incident_id": (external_ref or {}).get("incident_id", "") if itsm_mode else "",
         "execution_source": "chatpanel",
+        "version_id": version_id,
+        "is_draft": version_id is not None,
+        "version_tag": _version_tag_draft,
     }
 
     try:
@@ -2418,6 +2442,9 @@ async def stream_and_log_chat_completion(
                                                 time_taken_ms=_elapsed_ms,
                                                 pending_chain_events=_stream_state.get("pending_chain_events"),
                                                 ask_mode=ask_mode,
+                                                version_id=_stream_context.get("version_id"),
+                                                is_draft=bool(_stream_context.get("is_draft", False)),
+                                                version_tag=_stream_context.get("version_tag"),
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
@@ -2655,6 +2682,9 @@ async def stream_and_log_chat_completion(
                         time_taken_ms=_elapsed_ms,
                         pending_chain_events=_stream_state.get("pending_chain_events"),
                         ask_mode=ask_mode,
+                        version_id=_stream_context.get("version_id"),
+                        is_draft=bool(_stream_context.get("is_draft", False)),
+                        version_tag=_stream_context.get("version_tag"),
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
@@ -3013,6 +3043,9 @@ async def handleIHResponse(
     time_taken_ms: int | None = None,
     pending_chain_events: list | None = None,
     ask_mode: bool = False,
+    version_id: UUID | None = None,
+    is_draft: bool = False,
+    version_tag: str | None = None,
     journey_description: str | None = None,
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
@@ -3061,6 +3094,9 @@ async def handleIHResponse(
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
                 ask_mode=ask_mode,
+                version_id=version_id,
+                is_draft=is_draft,
+                version_tag=version_tag,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -3148,6 +3184,9 @@ async def handleIHResponse(
                     mcp_ui=mcp_ui_to_store,
                     time_taken_ms=time_taken_ms,
                     ask_mode=ask_mode,
+                    version_id=version_id,
+                    is_draft=is_draft,
+                    version_tag=version_tag,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
@@ -3174,6 +3213,9 @@ async def handleIHResponse(
                             raw_message=f"<!-- workflow_id: `{_wf_id}` -->",
                             role="system",
                             message_type="workflow_id",
+                            version_id=version_id,
+                            is_draft=is_draft,
+                            version_tag=version_tag,
                         )
                         logger.debug("Saved workflow_id row: %s", _wf_id)
                 except Exception:
@@ -3204,6 +3246,9 @@ async def handleIHResponse(
                             raw_message=_ep_raw,
                             role="system",
                             message_type="execution_payload",
+                            version_id=version_id,
+                            is_draft=is_draft,
+                            version_tag=version_tag,
                         )
                         logger.debug("Saved execution_payload row for chat %s", chat_id)
                 except Exception:
@@ -3261,6 +3306,9 @@ async def handleIHResponse(
                     token_count=token_count,
                     minio_bucket_name=minio_bucket_name,
                     document_path=document_path,
+                    version_id=version_id,
+                    is_draft=is_draft,
+                    version_tag=version_tag,
                 )
 
                 # attach workflow event to journey message if available
@@ -3379,6 +3427,9 @@ async def handleIHResponse(
                             token_count=token_count,
                             minio_bucket_name=minio_bucket_name,
                             document_path=document_path,
+                            version_id=version_id,
+                            is_draft=is_draft,
+                            version_tag=version_tag,
                         )
                     except Exception:
                         logger.exception(

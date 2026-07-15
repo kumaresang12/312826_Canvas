@@ -75,6 +75,7 @@ class ChatStreamRequest(BaseModel):
     share_project_context: bool = False
     model: str | None = None
     ask_mode: bool = False
+    version_id: UUID | None = None
 
 
 class ChatStreamEvent(BaseModel):
