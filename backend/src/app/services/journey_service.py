@@ -3533,6 +3533,51 @@ def _get_template_for_admin_action(
     return tmpl
 
 
+def has_unsubmitted_template_journey_changes(
+    session: Session,
+    template: JourneyTemplate,
+) -> bool:
+    """Return whether the backing journey differs from the last submitted template.
+
+    ``JourneyTemplate.flow_json`` and ``execution_payload`` are updated whenever
+    a template is submitted for review.  They are therefore the persisted
+    baseline for both published and rejected templates; no additional version
+    column is necessary.
+    """
+    if not template.new_journey_id:
+        return False
+
+    latest_draft = session.exec(
+        select(JourneyDraft)
+        .where(JourneyDraft.journey_id == template.new_journey_id)
+        .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
+    ).first()
+    if latest_draft is None:
+        return False
+
+    def _canonical_state(flow_json: Any, execution_payload: Any) -> str:
+        return json.dumps(
+            {
+                # Ignore execution/runtime-only flow changes when deciding
+                # whether the author changed the reviewable journey content.
+                "flow_json": _strip_runtime_fields_from_flow_json(
+                    flow_json if isinstance(flow_json, dict) else {}
+                ),
+                "execution_payload": (
+                    execution_payload if isinstance(execution_payload, dict) else {}
+                ),
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+    return _canonical_state(
+        latest_draft.flow_json,
+        latest_draft.execution_payload,
+    ) != _canonical_state(template.flow_json, template.execution_payload)
+
+
 def publish_template_for_review(
     *,
     template_id: str,
@@ -3624,6 +3669,15 @@ def publish_template_for_review(
                 raise NotFoundError(
                     message="No draft found for the template backing journey",
                     resource="journey_draft",
+                )
+
+            if not has_unsubmitted_template_journey_changes(session, tmpl):
+                raise ValidationError(
+                    message=(
+                        "No journey changes have been made since the previous "
+                        "template submission. Edit the journey before re-publishing."
+                    ),
+                    details={"template_id": template_id},
                 )
 
             latest_version = session.exec(
