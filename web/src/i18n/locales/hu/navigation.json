@@ -1,0 +1,47 @@
+{
+  "header": {
+    "primaryNavAria": "Elsődleges navigáció",
+    "support": "Támogatás",
+    "supportAria": "Támogatás",
+    "toggleDarkMode": "Sötét mód váltása",
+    "notifications": "Értesítések",
+    "unreadNotifications": "{{count}} olvasatlan értesítés"
+  },
+  "userMenu": {
+    "aria": "Felhasználói menü",
+    "settings": "Beállítások",
+    "logout": "Kijelentkezés",
+    "avatarAlt": "Felhasználói avatar"
+  },
+  "routes": {
+    "home": "Főoldal",
+    "dashboard": "Irányítópult",
+    "worklist": "Munkálista",
+    "marketplace": "Piactér",
+    "projects": "Projektek",
+    "projectDetail": "Projekt",
+    "agents": "Ügynökök",
+    "favorites": "Kedvencek",
+    "collections": "Gyűjtemények",
+    "amsIncidents": "AMS incidenskezelés",
+    "support": "Támogatás",
+    "enterpriseMemoryAdmin": "Vállalati memória adminisztrátor",
+    "playground": "Canvas",
+    "promptLibrary": "Prompt könyvtár",
+    "archive": "Archívum",
+    "createAgent": "Ügynök létrehozása",
+    "reviewAndPublish": "Áttekintés és közzététel"
+  },
+  "canvasTabs": {
+    "dashboard": "Irányítópult",
+    "documentViewer": "Dokumentummegtekintő",
+    "document": "Dokumentum",
+    "amsticketdetails": "AMS jegydetailok"
+  },
+  "microFrontends": {
+    "enterprise-memory-admin": "Vállalati memória adminisztrátor",
+    "loading": "{{title}} betöltése…",
+    "loadFailed": "Nem sikerült betölteni: {{title}}",
+    "retry": "Újrapróbálás"
+  }
+}

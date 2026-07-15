@@ -1,0 +1,170 @@
+{
+  "header": {
+    "title": "所有仪表板",
+    "subtitle": "您从所有工具中偏好的仪表板集合。",
+    "showMore": "显示更多"
+  },
+  "filters": {
+    "recent": "最近",
+    "ownedByMe": "我的",
+    "sharedWithMe": "与我共享"
+  },
+  "emptyState": {
+    "noDashboards": "此部分未找到仪表板。"
+  },
+  "items": {
+    "amsIncidentManagement": "AMS 事故管理",
+    "worklist": "工作列表",
+    "userDashboard": "用户仪表板",
+    "enterpriseMemoryAdmin": "企业记忆管理员"
+  },
+  "thumbnail": {
+    "active": "活跃",
+    "previewAlt": "{{title}} 缩略图预览"
+  },
+  "overview": {
+    "welcomeBack": "欢迎回来，{{name}} 👋",
+    "welcome": "欢迎 👋",
+    "snapshotLine": "以下是您的实时工作区快照。",
+    "viewAll": "查看全部",
+    "openProject": "打开项目：{{title}}",
+    "openFavorite": "打开收藏：{{label}}",
+    "untitledProject": "未命名项目",
+    "emptyDash": "—",
+    "summaryNone": "{{label}}：无",
+    "summaryCount": "{{label}}：{{count}}",
+    "sections": {
+      "marketplace": "市场",
+      "activeOpportunities": "活跃机会",
+      "preOpportunities": "预备机会",
+      "activeProjects": "活跃项目",
+      "keyTasks": "关键任务",
+      "favorites": "收藏夹"
+    },
+    "stats": {
+      "activeOpportunities": "活跃机会",
+      "activeProjects": "活跃项目",
+      "keyTasks": "关键任务",
+      "favorites": "收藏夹"
+    },
+    "marketplaceStats": {
+      "aiAgents": "AI 智能体",
+      "industries": "行业",
+      "newAgents": "新智能体",
+      "inLast30Days": "近 30 天"
+    },
+    "empty": {
+      "opportunities": "当前没有活跃机会。",
+      "preOpportunities": "当前没有预备机会。",
+      "projects": "没有活跃项目可显示。",
+      "tasks": "当前没有关键任务。",
+      "favorites": "暂无收藏。"
+    },
+    "errors": {
+      "marketplace": "无法加载市场数据，请稍后重试。",
+      "opportunities": "无法加载机会，请稍后重试。",
+      "preOpportunities": "无法加载预备机会，请稍后重试。",
+      "projects": "无法加载项目，请稍后重试。",
+      "tasks": "无法加载任务，请稍后重试。",
+      "favorites": "无法加载收藏夹，请稍后重试。"
+    },
+    "marketplaceExplore": "在市场中探索智能体、工具等更多内容。",
+    "loadingTasks": "正在加载任务…",
+    "favoriteLabels": {
+      "project": "项目：",
+      "chat": "对话：",
+      "agent": "智能体：",
+      "tool": "工具：",
+      "favorite": "收藏：",
+      "projectFallback": "项目 ({{id}}…)"
+    }
+  },
+  "ams": {
+    "title": "AMS 事故管理",
+    "subtitle": "与 ServiceNow 同步的实时事故管理仪表板。",
+    "openInServiceNow": "在 ServiceNow 中打开",
+    "tabs": {
+      "dashboard": "仪表板",
+      "askAi": "询问 AI"
+    },
+    "askAiDisabledHint": "修复事故以启用询问 AI",
+    "cards": {
+      "incidentsAssigned": "分配给您的事故",
+      "meanTimeToResponse": "平均响应时间",
+      "ticketsByPriority": "按优先级分类的工单",
+      "total": "总计",
+      "open": "开放",
+      "pending": "待处理",
+      "onHold": "搁置中",
+      "hours": "小时",
+      "responseTrend": "响应趋势"
+    },
+    "trend": {
+      "vsLastWeek": "{{value}}% 与上周相比",
+      "naVsLastWeek": "不适用 与上周相比"
+    },
+    "allTickets": "所有工单",
+    "filters": "筛选器",
+    "statusFilter": {
+      "title": "状态",
+      "selectedCount": "已选 {{count}} 个筛选器",
+      "clearAll": "全部清除"
+    },
+    "status": {
+      "resolved": "已解决",
+      "inProgress": "进行中",
+      "new": "新建",
+      "onHold": "搁置中"
+    },
+    "table": {
+      "idAndSummary": "ID 与摘要",
+      "status": "状态",
+      "application": "应用程序",
+      "assignedTo": "分配给",
+      "priority": "优先级",
+      "completion": "完成情况",
+      "lastUpdated": "上次更新",
+      "ownedBy": "所有者",
+      "action": "操作",
+      "noTickets": "没有可用的工单。",
+      "completed": "已完成",
+      "unassigned": "未分配",
+      "emptyValue": "-"
+    },
+    "actions": {
+      "remediate": "修复",
+      "starting": "启动中…",
+      "execute": "执行",
+      "open": "打开"
+    },
+    "pagination": {
+      "noResults": "无结果",
+      "showing": "显示 {{from}}–{{to}}，共 {{total}}",
+      "previousPage": "上一页",
+      "nextPage": "下一页"
+    },
+    "askAi": {
+      "loadingContext": "正在为询问 AI 加载事故上下文...",
+      "selectIncident": "从仪表板选择事故以在询问 AI 中加载预览。",
+      "backToDashboard": "返回仪表板",
+      "owner": "所有者 {{name}}"
+    },
+    "ticketTypes": {
+      "changeRequest": "变更请求",
+      "incident": "事故",
+      "problem": "问题",
+      "task": "任务",
+      "ticket": "工单"
+    },
+    "toast": {
+      "unableExecutePlan": "无法执行计划",
+      "missingChatOrJourney": "此事故缺少对话或旅程引用。",
+      "couldNotLoadSteps": "无法加载旅程步骤。",
+      "failedStartExecution": "启动执行失败",
+      "remediationStarted": "修复已开始",
+      "journeyKickedOff": "已为 {{incidentId}} 启动旅程。",
+      "unableStartRemediation": "无法开始修复",
+      "failedStartRemediation": "启动修复失败"
+    }
+  }
+}

@@ -1,0 +1,310 @@
+{
+  "general": {
+    "labels": {
+      "projectName": "Projekt neve",
+      "projectType": "Projekt típusa",
+      "description": "Leírás",
+      "client": "Ügyfél",
+      "industry": "Iparág",
+      "githubRepositoryLink": "GitHub tároló hivatkozás",
+      "branchName": "Ág neve",
+      "patToken": "PAT token",
+      "startDate": "Kezdési dátum",
+      "endDate": "Befejezési dátum"
+    },
+    "placeholders": {
+      "projectName": "Adja meg a projekt nevét",
+      "projectType": "Típus kiválasztása",
+      "description": "Adja meg a projekt leírását",
+      "client": "Ügyfél kiválasztása",
+      "industry": "Iparág kiválasztása",
+      "githubRepositoryLink": "https://github.com/tulajdonos/repo",
+      "branchName": "main",
+      "patToken": "Személyes hozzáférési token",
+      "date": "ÉÉÉÉ.HH.NN"
+    },
+    "requiredSrOnly": " (kötelező)"
+  },
+  "configurationTabs": {
+    "tabs": {
+      "general": "Általános",
+      "context": "Kontextus",
+      "teamMembers": "Csapattagok",
+      "policies": "Szabályzatok",
+      "activityLog": "Tevékenységnapló"
+    },
+    "header": {
+      "createProject": "Projekt létrehozása",
+      "projectDetails": "Projekt részletei"
+    },
+    "aria": {
+      "resizePanel": "Projektkonfigurációs panel átméretezése",
+      "saveProject": "Projekt mentése",
+      "updateProject": "Projekt frissítése",
+      "close": "Bezárás",
+      "tab": "{{tab}} lap"
+    },
+    "messages": {
+      "fixGeneralFields": "Kérjük, javítsa ki az Általános lapon lévő mezőket.",
+      "noChangesToUpdate": "Nincsenek frissítendő változtatások.",
+      "projectUpdated": "A projekt sikeresen frissítve.",
+      "projectUpdatedWithName": "A '{{name}}' projekt sikeresen frissítve.",
+      "projectSaved": "A projekt sikeresen mentve.",
+      "projectSavedWithName": "A '{{name}}' projekt sikeresen mentve.",
+      "noChangesMade": "Nem történtek változtatások a projektben",
+      "contextDefaultName": "Kontextus",
+      "projectContextDefaultName": "Projekt kontextus",
+      "saveFailedDefault": "A projekt mentése sikertelen. Kérjük, próbálja újra."
+    },
+    "saving": {
+      "savingProject": "Projekt mentése...",
+      "updatingProject": "Projekt frissítése..."
+    }
+  },
+  "context": {
+    "headers": {
+      "contexts": "Kontextusok",
+      "contextsWithCount": "Kontextusok ({{count}})"
+    },
+    "buttons": {
+      "addContext": "Kontextus hozzáadása",
+      "cancel": "Mégse",
+      "update": "Frissítés",
+      "submit": "Küldés",
+      "disable": "Letiltás",
+      "duplicate": "Duplikálás",
+      "delete": "Törlés",
+      "browse": "Tallózás"
+    },
+    "labels": {
+      "editContext": "Kontextus szerkesztése",
+      "addNewContexts": "Új kontextusok hozzáadása",
+      "contextName": "Kontextus neve",
+      "description": "Leírás",
+      "document": "Dokumentum",
+      "documents": "Dokumentumok",
+      "currentFiles": "Jelenlegi fájl(ok) — töltsen fel új fájlt a lecseréléséhez:",
+      "dragAndDrop": "Húzza ide"
+    },
+    "placeholders": {
+      "searchContexts": "Kontextusok keresése",
+      "contextName": "Adja meg a kontextus nevét",
+      "description": "Adjon hozzá rövid leírást a kontextusról (opcionális)"
+    },
+    "aria": {
+      "uploadContextFiles": "Kontextus fájlok feltöltése",
+      "uploadContextDocument": "Kontextus dokumentum feltöltése",
+      "dragDropOrBrowseFile": "Húzzon ide fájlt, vagy kattintson a tallózáshoz",
+      "removeSelectedDocument": "Kiválasztott dokumentum eltávolítása",
+      "removeDocument": "{{label}} eltávolítása",
+      "downloadDocument": "{{label}} letöltése",
+      "selectContext": "{{title}} kiválasztása",
+      "toggleContext": "{{title}} váltása",
+      "editContext": "{{title}} szerkesztése",
+      "copyContext": "{{title}} másolása"
+    },
+    "messages": {
+      "uploadedFileDescription": "Feltöltött fájl kontextusa ehhez a projekthez.",
+      "attachmentsPrefix": "Mellékletek:",
+      "copyFailed": "Nem sikerült másolni a kontextus részleteit.",
+      "contextLimitReached": "Legfeljebb {{max}} kontextust adhat hozzá.",
+      "contextNameRequired": "A kontextus neve kötelező.",
+      "contextFileRequiredForCreate": "Kontextus létrehozásához legalább egy fájl szükséges.",
+      "noDescriptionProvided": "Nincs megadott leírás.",
+      "contextLimitRemaining": "Csak {{count}} további kontextus engedélyezett."
+    }
+  },
+  "teamMembers": {
+    "titleWithCount": "Csapattagok ({{count}})",
+    "projectDescription": "A projektben felülvizsgálatra és együttműködésre vonatkozó csapattagok listája",
+    "projectOwner": "Projekt tulajdonosa",
+    "addMembers": "Tagok hozzáadása",
+    "searchByNameOrEmail": "Keresés név vagy e-mail alapján",
+    "search": "Keresés",
+    "addEmailOrNamesAria": "E-mail vagy nevek hozzáadása",
+    "filterUsersAria": "Felhasználók szűrése",
+    "selectRole": "Szerepkör kiválasztása",
+    "calendarForAria": "Naptár {{name}} számára",
+    "removeMemberAria": "{{name}} eltávolítása",
+    "loadingUsers": "Felhasználók betöltése...",
+    "loadUsersFailed": "Felhasználók betöltése sikertelen: {{error}}",
+    "noUsersFound": "Nem találhatók felhasználók",
+    "noEmail": "nincs-email",
+    "reset": "Visszaállítás",
+    "add": "Hozzáadás",
+    "currentUser": "Jelenlegi felhasználó",
+    "roles": {
+      "Sub Journey Owner": "Alút tulajdonosa",
+      "Journey Orchestrator": "Út orkesztrátora",
+      "Step Owner": "Lépés tulajdonosa",
+      "Step Executor": "Lépés végrehajtója",
+      "Reviewer": "Felülvizsgáló"
+    }
+  },
+  "assignMembers": {
+    "projectRequiredMessage": "Az újrahozzárendelés engedélyezéséhez projekt létrehozása szükséges",
+    "createProject": "Projekt létrehozása",
+    "titleWithCount": "Csapattagok ({{count}})",
+    "addMembers": "Tagok hozzáadása",
+    "searchByNameOrEmail": "Keresés név vagy e-mail alapján",
+    "noUsersFound": "Nem találhatók felhasználók",
+    "cancel": "Mégse",
+    "add": "Hozzáadás",
+    "selectRole": "Szerepkör kiválasztása",
+    "setDueDateAria": "Határidő beállítása {{name}} számára",
+    "removeMemberAria": "{{name}} eltávolítása",
+    "roles": {
+      "Review": "Felülvizsgálat",
+      "Approve": "Jóváhagyás",
+      "Provide Input": "Bevitel biztosítása"
+    }
+  },
+  "detail": {
+    "labels": {
+      "allProjects": "Összes projekt",
+      "createdOn": "Létrehozva",
+      "overview": "Áttekintés",
+      "chatSessions": "Csevegési munkamenetek",
+      "general": "Általános",
+      "teamMembers": "Csapattagok",
+      "activityLog": "Tevékenységnapló",
+      "context": "Kontextus",
+      "policies": "Szabályzatok",
+      "updateContext": "Kontextus frissítése",
+      "addNewContext": "Új kontextus hozzáadása",
+      "projectName": "Projekt neve",
+      "projectType": "Projekt típusa",
+      "industry": "Iparág",
+      "description": "Leírás",
+      "client": "Ügyfél",
+      "githubRepositoryLink": "GitHub tároló hivatkozás",
+      "branchName": "Ág neve",
+      "patToken": "PAT token",
+      "startDate": "Kezdési dátum",
+      "endDate": "Befejezési dátum",
+      "contextName": "Kontextus neve",
+      "document": "Dokumentum",
+      "documents": "Dokumentumok",
+      "existingDocuments": "Meglévő dokumentumok",
+      "lastAccessed": "Utoljára elért",
+      "models": "Modellek",
+      "agentSelectionPolicy": "Ügynök-kiválasztási szabályzat",
+      "lastAccessedSuffix": "Utoljára elért:"
+    },
+    "placeholders": {
+      "projectName": "Adja meg a projekt nevét",
+      "projectType": "Projekt típusának kiválasztása",
+      "industry": "Iparág kiválasztása",
+      "description": "Adjon rövid leírást a projektről",
+      "client": "Ügyfél kiválasztása",
+      "patToken": "Személyes hozzáférési token",
+      "contextName": "Adja meg a kontextus nevét",
+      "contextDescription": "Adja meg a leírást",
+      "selectModel": "Modell kiválasztása",
+      "selectPolicy": "Szabályzat kiválasztása"
+    },
+    "values": {
+      "notSpecified": "Nincs megadva",
+      "unknownMember": "Ismeretlen",
+      "maskedToken": "********"
+    },
+    "actions": {
+      "edit": "Szerkesztés",
+      "archive": "Archiválás",
+      "restore": "Visszaállítás",
+      "restoring": "Visszaállítás...",
+      "submit": "Küldés",
+      "add": "Hozzáadás",
+      "cancel": "Mégse",
+      "available": "Elérhető",
+      "openChat": "Csevegés megnyitása"
+    },
+    "aria": {
+      "projectFavoriteAdd": "Hozzáadás a kedvencekhez",
+      "projectFavoriteRemove": "Eltávolítás a kedvencekből",
+      "chatFavoriteAdd": "Hozzáadás a kedvencekhez",
+      "chatFavoriteRemove": "Eltávolítás a kedvencekből",
+      "moreOptions": "További lehetőségek",
+      "openChat": "Csevegés megnyitása",
+      "updatingProject": "Projekt frissítése",
+      "editActions": "Szerkesztési műveletek",
+      "removeDocument": "Dokumentum eltávolítása",
+      "dragDropOrBrowseDocument": "Húzzon ide dokumentumot, vagy kattintson a tallózáshoz",
+      "edit": "Szerkesztés",
+      "copy": "Másolás",
+      "resizePanel": "Projekt részletei panel átméretezése",
+      "editProject": "Projekt szerkesztése",
+      "bookmarkSession": "Munkamenet könyvjelzője",
+      "sessionMenu": "Munkamenet menü",
+      "openSession": "Munkamenet megnyitása"
+    },
+    "messages": {
+      "chatTitleFallback": "Csevegés neve",
+      "loadingProject": "Projekt betöltése...",
+      "projectNotFound": "A projekt nem található",
+      "backToAllProjects": "Vissza az összes projekthez",
+      "projectArchived": "A(z) {{name}} projekt az archívumba helyezve.",
+      "projectRestored": "A(z) {{name}} projekt sikeresen visszaállítva.",
+      "projectRestoreFailed": "Nem sikerült visszaállítani a projektet. Kérjük, próbálja újra.",
+      "projectDeleteFailed": "A projekt törlése sikertelen",
+      "projectSavedSuccessfully": "A projekt sikeresen mentve.",
+      "saveProjectFailed": "A projekt mentése sikertelen",
+      "noContextsAvailable": "Még nincsenek elérhető kontextusok ehhez a projekthez.",
+      "noPolicyAvailable": "Nem érhető el szabályzat",
+      "noChatSessions": "Nincsenek csevegési munkamenetek ehhez a projekthez.",
+      "contextAdded": "Kontextus hozzáadva",
+      "contextNameRequired": "A kontextus neve kötelező.",
+      "contextFileRequired": "Legalább egy fájl szükséges.",
+      "contextFileRequiredCreate": "Kontextus létrehozásához legalább egy fájl szükséges.",
+      "maxContexts": "Legfeljebb {{max}} kontextust adhat hozzá.",
+      "contextUpdateMissingId": "Nem frissíthető: Ez a kontextus nem rendelkezik szerverodalas azonosítóval.",
+      "contextUpdateDocumentRequired": "A kontextus frissítéséhez legalább egy dokumentum szükséges.",
+      "loadingProjectDetails": "Projekt részleteinek betöltése...",
+      "noProjectLinked": "Ehhez a munkamenethez még nincs projekt kapcsolva.",
+      "loadProjectDetailsFailed": "A projekt részleteinek betöltése sikertelen",
+      "noProjectMetadata": "Nem érhetők el projekt metaadatok.",
+      "noChatSessionsLinked": "Nincsenek ehhez a projekthez kapcsolt csevegési munkamenetek.",
+      "noTeamMembers": "Nincsenek megadott csapattagok.",
+      "chatTitleUntitled": "Névtelen",
+      "contextFallbackName": "Kontextus {{index}}"
+    },
+    "activityLog": {
+      "searchPlaceholder": "Naplók keresése",
+      "aria": {
+        "search": "Naplók keresése",
+        "filter": "Szűrés",
+        "date": "Dátum",
+        "sort": "Rendezés",
+        "download": "Letöltés",
+        "sortMenu": "Tevékenységnapló rendezése",
+        "downloadMenu": "Letöltés"
+      },
+      "filter": {
+        "selectFilters": "Szűrők kiválasztása",
+        "sectionWithCount": "Szekció ({{count}})",
+        "usersWithCount": "Felhasználók ({{count}})",
+        "activityTypeWithCount": "Tevékenység típusa ({{count}})",
+        "inactive": "Inaktív",
+        "clearAll": "Összes törlése",
+        "apply": "Alkalmaz"
+      },
+      "sections": {
+        "general": "Általános",
+        "context": "Kontextus",
+        "teamMembers": "Csapattagok",
+        "chatSessions": "Csevegési munkamenetek",
+        "policies": "Szabályzatok",
+        "overview": "Áttekintés",
+        "agent": "Ügynök"
+      },
+      "sort": {
+        "newest": "Legújabb",
+        "oldest": "Legrégebbi"
+      },
+      "export": {
+        "csv": "CSV",
+        "pdf": "PDF"
+      }
+    }
+  }
+}

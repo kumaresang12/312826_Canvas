@@ -1,0 +1,61 @@
+{
+  "deleteConfirmation": {
+    "closeAria": "关闭确认对话框",
+    "defaultTitle": "确定吗？",
+    "defaultDescription": "此操作无法撤销。这将永久删除该项目及其所有关联数据。",
+    "cancel": "不，取消",
+    "confirm": "是的，继续",
+    "archiving": "归档中..."
+  },
+  "archiveProject": {
+    "title": "归档项目？",
+    "description": "该项目处于共享状态，关联的步骤和任务也会受到影响。此操作稍后可以撤销。"
+  },
+  "deleteChat": {
+    "title": "删除对话？",
+    "description": "此操作无法撤销。所选对话将被永久删除。"
+  },
+  "duplicateProject": {
+    "closeAria": "关闭重复名称确认",
+    "title": "项目名称已存在",
+    "existingName": "名为\"{{name}}\"的项目已存在。是否要继续？",
+    "continueHintStart": "选择",
+    "continueHintWill": "将",
+    "continueLabel": "继续",
+    "actions": {
+      "saveAs": "将项目另存为",
+      "createAs": "将项目创建为"
+    },
+    "editName": "编辑名称",
+    "continue": "继续"
+  },
+  "hitl": {
+    "title": "需要操作",
+    "step": "步骤：{{name}}",
+    "options": {
+      "retry": "重试",
+      "skip": "跳过",
+      "abort": "中止"
+    }
+  },
+  "dateRange": {
+    "ariaLabel": "选择日期范围",
+    "title": "选择日期范围",
+    "selectStartEnd": "选择开始和结束日期",
+    "closeAria": "关闭日期范围对话框",
+    "previousMonth": "显示上个月",
+    "nextMonth": "显示下个月",
+    "clear": "清除",
+    "applyFilter": "应用筛选器",
+    "weekdays": ["日", "一", "二", "三", "四", "五", "六"]
+  },
+  "helpPreview": {
+    "presentation": "演示文稿预览",
+    "document": "文档预览",
+    "enterFullscreen": "进入全屏",
+    "exitFullscreen": "退出全屏",
+    "download": "下载",
+    "closeAria": "关闭文档预览",
+    "loadingPresentation": "正在加载演示文稿预览..."
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "deleteConfirmation": {
+    "closeAria": "Fechar diálogo de confirmação",
+    "defaultTitle": "Tem certeza?",
+    "defaultDescription": "Esta ação não pode ser desfeita. Isso excluirá permanentemente o projeto e todos os dados associados.",
+    "cancel": "Não, cancelar",
+    "confirm": "Sim, prosseguir",
+    "archiving": "Arquivando..."
+  },
+  "archiveProject": {
+    "title": "Arquivar projeto?",
+    "description": "Está em estado compartilhado e as etapas e tarefas associadas também serão afetadas. Esta ação pode ser desfeita posteriormente."
+  },
+  "deleteChat": {
+    "title": "Excluir chat?",
+    "description": "Esta ação não pode ser desfeita. O chat selecionado será removido permanentemente."
+  },
+  "duplicateProject": {
+    "closeAria": "Fechar confirmação de nome duplicado",
+    "title": "Nome de projeto já existe",
+    "existingName": "Já existe um projeto com o nome \"{{name}}\". Deseja continuar?",
+    "continueHintStart": "Selecionar",
+    "continueHintWill": "irá",
+    "continueLabel": "Continuar",
+    "actions": {
+      "saveAs": "salvar o projeto como",
+      "createAs": "criar o projeto como"
+    },
+    "editName": "Editar nome",
+    "continue": "Continuar"
+  },
+  "hitl": {
+    "title": "Ação necessária",
+    "step": "Etapa: {{name}}",
+    "options": {
+      "retry": "Tentar novamente",
+      "skip": "Pular",
+      "abort": "Cancelar"
+    }
+  },
+  "dateRange": {
+    "ariaLabel": "Selecionar intervalo de datas",
+    "title": "Selecionar intervalo de datas",
+    "selectStartEnd": "Selecione a data de início e fim",
+    "closeAria": "Fechar diálogo de intervalo de datas",
+    "previousMonth": "Mostrar mês anterior",
+    "nextMonth": "Mostrar próximo mês",
+    "clear": "Limpar",
+    "applyFilter": "Aplicar filtro",
+    "weekdays": ["DO", "SE", "TE", "QU", "QU", "SE", "SÁ"]
+  },
+  "helpPreview": {
+    "presentation": "Visualização de apresentação",
+    "document": "Visualização de documento",
+    "enterFullscreen": "Entrar em tela cheia",
+    "exitFullscreen": "Sair da tela cheia",
+    "download": "Baixar",
+    "closeAria": "Fechar visualização do documento",
+    "loadingPresentation": "Carregando visualização da apresentação..."
+  }
+}

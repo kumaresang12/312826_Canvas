@@ -145,6 +145,78 @@ import helpKo from './locales/ko/help.json';
 import projectKo from './locales/ko/project.json';
 import pagesKo from './locales/ko/pages.json';
 import mcpKo from './locales/ko/mcp.json';
+import navigationPt from './locales/pt/navigation.json';
+import agentCreationPt from './locales/pt/agentCreation.json';
+import collaborationPt from './locales/pt/collaboration.json';
+import commonPt from './locales/pt/common.json';
+import dashboardPt from './locales/pt/dashboard.json';
+import sidebarPt from './locales/pt/sidebar.json';
+import statusPt from './locales/pt/status.json';
+import emptyStatePt from './locales/pt/emptyState.json';
+import dialogsPt from './locales/pt/dialogs.json';
+import tooltipsPt from './locales/pt/tooltips.json';
+import canvasPt from './locales/pt/canvas.json';
+import chatPt from './locales/pt/chat.json';
+import journeyPt from './locales/pt/journey.json';
+import notificationsPt from './locales/pt/notifications.json';
+import helpPt from './locales/pt/help.json';
+import projectPt from './locales/pt/project.json';
+import pagesPt from './locales/pt/pages.json';
+import mcpPt from './locales/pt/mcp.json';
+import navigationCs from './locales/cs/navigation.json';
+import agentCreationCs from './locales/cs/agentCreation.json';
+import collaborationCs from './locales/cs/collaboration.json';
+import commonCs from './locales/cs/common.json';
+import dashboardCs from './locales/cs/dashboard.json';
+import sidebarCs from './locales/cs/sidebar.json';
+import statusCs from './locales/cs/status.json';
+import emptyStateCs from './locales/cs/emptyState.json';
+import dialogsCs from './locales/cs/dialogs.json';
+import tooltipsCs from './locales/cs/tooltips.json';
+import canvasCs from './locales/cs/canvas.json';
+import chatCs from './locales/cs/chat.json';
+import journeyCs from './locales/cs/journey.json';
+import notificationsCs from './locales/cs/notifications.json';
+import helpCs from './locales/cs/help.json';
+import projectCs from './locales/cs/project.json';
+import pagesCs from './locales/cs/pages.json';
+import mcpCs from './locales/cs/mcp.json';
+import navigationHu from './locales/hu/navigation.json';
+import agentCreationHu from './locales/hu/agentCreation.json';
+import collaborationHu from './locales/hu/collaboration.json';
+import commonHu from './locales/hu/common.json';
+import dashboardHu from './locales/hu/dashboard.json';
+import sidebarHu from './locales/hu/sidebar.json';
+import statusHu from './locales/hu/status.json';
+import emptyStateHu from './locales/hu/emptyState.json';
+import dialogsHu from './locales/hu/dialogs.json';
+import tooltipsHu from './locales/hu/tooltips.json';
+import canvasHu from './locales/hu/canvas.json';
+import chatHu from './locales/hu/chat.json';
+import journeyHu from './locales/hu/journey.json';
+import notificationsHu from './locales/hu/notifications.json';
+import helpHu from './locales/hu/help.json';
+import projectHu from './locales/hu/project.json';
+import pagesHu from './locales/hu/pages.json';
+import mcpHu from './locales/hu/mcp.json';
+import navigationZh from './locales/zh/navigation.json';
+import agentCreationZh from './locales/zh/agentCreation.json';
+import collaborationZh from './locales/zh/collaboration.json';
+import commonZh from './locales/zh/common.json';
+import dashboardZh from './locales/zh/dashboard.json';
+import sidebarZh from './locales/zh/sidebar.json';
+import statusZh from './locales/zh/status.json';
+import emptyStateZh from './locales/zh/emptyState.json';
+import dialogsZh from './locales/zh/dialogs.json';
+import tooltipsZh from './locales/zh/tooltips.json';
+import canvasZh from './locales/zh/canvas.json';
+import chatZh from './locales/zh/chat.json';
+import journeyZh from './locales/zh/journey.json';
+import notificationsZh from './locales/zh/notifications.json';
+import helpZh from './locales/zh/help.json';
+import projectZh from './locales/zh/project.json';
+import pagesZh from './locales/zh/pages.json';
+import mcpZh from './locales/zh/mcp.json';
 import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, type AppLocale, SUPPORTED_LOCALES } from './types';
 import { applyDocumentLocale } from './documentLocale';
 
@@ -329,6 +401,86 @@ void i18n.use(initReactI18next).init({
       project: projectKo,
       pages: pagesKo,
       mcp: mcpKo,
+    },
+    pt: {
+      agentCreation: agentCreationPt,
+      collaboration: collaborationPt,
+      common: commonPt,
+      dashboard: dashboardPt,
+      navigation: navigationPt,
+      sidebar: sidebarPt,
+      status: statusPt,
+      emptyState: emptyStatePt,
+      dialogs: dialogsPt,
+      tooltips: tooltipsPt,
+      canvas: canvasPt,
+      chat: chatPt,
+      journey: journeyPt,
+      notifications: notificationsPt,
+      help: helpPt,
+      project: projectPt,
+      pages: pagesPt,
+      mcp: mcpPt,
+    },
+    cs: {
+      agentCreation: agentCreationCs,
+      collaboration: collaborationCs,
+      common: commonCs,
+      dashboard: dashboardCs,
+      navigation: navigationCs,
+      sidebar: sidebarCs,
+      status: statusCs,
+      emptyState: emptyStateCs,
+      dialogs: dialogsCs,
+      tooltips: tooltipsCs,
+      canvas: canvasCs,
+      chat: chatCs,
+      journey: journeyCs,
+      notifications: notificationsCs,
+      help: helpCs,
+      project: projectCs,
+      pages: pagesCs,
+      mcp: mcpCs,
+    },
+    hu: {
+      agentCreation: agentCreationHu,
+      collaboration: collaborationHu,
+      common: commonHu,
+      dashboard: dashboardHu,
+      navigation: navigationHu,
+      sidebar: sidebarHu,
+      status: statusHu,
+      emptyState: emptyStateHu,
+      dialogs: dialogsHu,
+      tooltips: tooltipsHu,
+      canvas: canvasHu,
+      chat: chatHu,
+      journey: journeyHu,
+      notifications: notificationsHu,
+      help: helpHu,
+      project: projectHu,
+      pages: pagesHu,
+      mcp: mcpHu,
+    },
+    zh: {
+      agentCreation: agentCreationZh,
+      collaboration: collaborationZh,
+      common: commonZh,
+      dashboard: dashboardZh,
+      navigation: navigationZh,
+      sidebar: sidebarZh,
+      status: statusZh,
+      emptyState: emptyStateZh,
+      dialogs: dialogsZh,
+      tooltips: tooltipsZh,
+      canvas: canvasZh,
+      chat: chatZh,
+      journey: journeyZh,
+      notifications: notificationsZh,
+      help: helpZh,
+      project: projectZh,
+      pages: pagesZh,
+      mcp: mcpZh,
     },
   },
   lng: initialLocale,

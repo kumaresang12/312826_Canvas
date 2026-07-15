@@ -1,0 +1,228 @@
+{
+  "popover": {
+    "close": "关闭",
+    "addPhase": {
+      "title": "添加阶段",
+      "description": "为您的旅程创建一个新阶段",
+      "label": "阶段名称",
+      "confirmAria": "确认并添加阶段"
+    },
+    "addStep": {
+      "title": "添加新步骤",
+      "description": "为您的旅程创建一个新步骤",
+      "label": "步骤名称",
+      "confirmAria": "确认并添加步骤"
+    }
+  },
+  "labels": {
+    "newActivity": "新活动",
+    "newStep": "新步骤",
+    "newSubStep": "新子步骤",
+    "newPhase": "新阶段"
+  },
+  "placeholders": {
+    "activityName": "输入活动名称",
+    "description": "描述",
+    "stepName": "输入步骤名称",
+    "subStepName": "输入子步骤名称",
+    "phaseName": "输入阶段名称"
+  },
+  "menu": {
+    "open": "打开",
+    "addActivity": "添加活动",
+    "addSubActivity": "添加子活动",
+    "addSubStep": "添加子步骤",
+    "assignMembers": "分配成员",
+    "moveToPhase": "移至阶段",
+    "mapAgent": "映射智能体",
+    "execute": "执行",
+    "copy": "复制",
+    "deactivate": "停用",
+    "teamMembers": "团队成员",
+    "share": "共享",
+    "download": "下载"
+  },
+  "context": {
+    "run": "运行",
+    "configure": "配置",
+    "duplicate": "复制",
+    "edit": "编辑",
+    "delete": "删除"
+  },
+  "actions": {
+    "showMore": "显示更多",
+    "showLess": "显示更少",
+    "addPhase": "+ 添加阶段",
+    "addStep": "+ 添加步骤",
+    "addStepBelow": "在下方添加步骤"
+  },
+  "badges": {
+    "executionCompleted": "执行完成",
+    "draftStep": "草稿步骤",
+    "definedStep": "已定义步骤",
+    "executionInProgress": "执行中",
+    "executionInProgressShort": "执行中",
+    "readyForExecution": "准备执行",
+    "readyForExecutionShort": "准备执行",
+    "agentMissing": "智能体缺失",
+    "cannotBeExecuted": "无法执行",
+    "underReview": "审查中",
+    "info": "信息",
+    "journeyExecuted": "旅程已执行"
+  },
+  "nodes": {
+    "start": "开始",
+    "finish": "结束"
+  },
+  "phase": {
+    "label": "阶段 {{num}}",
+    "titleAria": "阶段标题",
+    "titleEditableAria": "阶段标题：{{title}}。点击编辑。"
+  },
+  "timer": {
+    "durationCompleted": "旅程持续时间完成",
+    "durationRunning": "旅程持续时间运行中",
+    "completed": "已完成"
+  },
+  "viewToggle": {
+    "canvasView": "画布视图",
+    "previewAfterRun": "旅程运行后可查看预览",
+    "previewClickForJourney": "预览（点击查看旅程）",
+    "journeyClickForPreview": "旅程（点击查看预览）",
+    "toggleAria": "在预览和旅程之间切换",
+    "save": "保存",
+    "users": "用户",
+    "share": "共享",
+    "download": "下载"
+  },
+  "summary": {
+    "defaultTitle": "您的旅程计划",
+    "defaultDescription": "使用 {{count}}+ 个智能体的智能 AI 旅程"
+  },
+  "preview": {
+    "title": "预览",
+    "thisStep": "此步骤",
+    "unsavedChanges": "您有未保存的编辑。请在切换步骤前保存或放弃更改。",
+    "openEditorTitle": "在代码编辑器中打开存储库",
+    "goToEditor": "前往编辑器",
+    "switchToReadOnly": "切换到只读预览",
+    "editCollaboratively": "协作编辑",
+    "edit": "编辑",
+    "view": "查看",
+    "editAfterCompletion": "仅在步骤完成后才能启用编辑",
+    "manageCollaborators": "管理协作者",
+    "manage": "管理",
+    "expandPhase": "展开阶段以查看执行输出。",
+    "codeGenerated": "您的代码已成功生成，可供审查。",
+    "codeGeneratedHint": "您可以在代码编辑器视图中浏览。",
+    "applicationDeployed": "您的应用程序已成功部署。",
+    "applicationAccess": "您可以在此处访问您生成的应用程序：",
+    "executionNotStartedTitle": "执行尚未开始",
+    "failedToLoadContent": "内容加载失败。",
+    "selectAnotherStep": "请选择其他步骤或稍后重试。",
+    "noStepPreview": "此步骤未找到预览",
+    "selectStepToPreview": "选择步骤以查看其预览",
+    "visualizationImageAlt": "可视化图像",
+    "badge": {
+      "completed": "已完成",
+      "inProgress": "进行中",
+      "error": "错误",
+      "notStarted": "未开始"
+    },
+    "aria": {
+      "phasesSteps": "旅程阶段和步骤",
+      "stepPanel": "步骤预览面板"
+    }
+  },
+  "aria": {
+    "close": "关闭",
+    "addStep": "添加步骤",
+    "addPhase": "添加阶段",
+    "move": "移动",
+    "moreOptions": "更多选项",
+    "expandSubSteps": "展开子步骤",
+    "collapseSubSteps": "折叠子步骤",
+    "step": "步骤：{{title}}",
+    "stepActions": "步骤操作",
+    "savingJourney": "保存旅程"
+  },
+  "toasts": {
+    "savedTitle": "旅程已保存",
+    "savedMessage": "此旅程的新版本已保存。",
+    "saveFailedTitle": "保存失败",
+    "saveFailedMessage": "无法保存旅程，请重试。"
+  },
+  "stepConfig": {
+    "title": "配置",
+    "saveStep": "保存步骤",
+    "savingStep": "保存步骤中",
+    "stepLocked": "步骤已锁定（已完成或进行中）",
+    "stepLockedTitle": "无法编辑已完成或进行中的步骤",
+    "closeStepConfig": "关闭步骤配置",
+    "closeStepList": "关闭步骤列表",
+    "resizeStepsList": "调整步骤列表大小",
+    "noStepData": "没有可用的步骤数据。步骤 ID：{{stepId}}",
+    "exploreAgents": "浏览智能体",
+    "completed": "已完成",
+    "assignedAgent": "已将 {{agentName}} 分配到步骤\"{{stepName}}\""
+  },
+  "stepTabs": {
+    "overview": "概览",
+    "agent": "智能体",
+    "teamMembers": "团队成员",
+    "history": "历史记录"
+  },
+  "stepOverview": {
+    "stepName": "步骤名称",
+    "executionMode": "执行模式",
+    "agent": "智能体",
+    "human": "人工",
+    "description": "描述",
+    "stepType": "步骤类型",
+    "executionDateTime": "执行日期和时间",
+    "document": "文档",
+    "uploadDocuments": "上传文档",
+    "dragDropBrowse": "拖放文件或点击浏览",
+    "dragAndDrop": "拖放 /",
+    "removeFile": "删除 {{fileName}}",
+    "stepTypes": {
+      "task": "任务",
+      "checkpoint": "检查点",
+      "action": "动作",
+      "independent": "独立",
+      "dependent": "依赖",
+      "parallel": "并行",
+      "container": "容器",
+      "subJourney": "子旅程",
+      "prerequisite": "前提条件",
+      "decision": "决策",
+      "review": "审查"
+    }
+  },
+  "stepExecutionHistory": {
+    "status": "状态",
+    "workflow": "工作流",
+    "started": "已开始",
+    "mode": "模式",
+    "actor": "执行者",
+    "statusValues": {
+      "success": "成功",
+      "failed": "失败",
+      "running": "运行中"
+    }
+  },
+  "hierarchy": {
+    "subPhase": "子阶段",
+    "activity": "活动",
+    "activities": "活动",
+    "inProgress": "进行中",
+    "completed": "已完成",
+    "yetToStart": "尚未开始",
+    "unableToRunSteps": "无法运行选定的步骤。",
+    "moveAlt": "移动",
+    "moreOptionsAlt": "更多选项",
+    "stepsAlt": "步骤",
+    "activitiesAlt": "活动",
+    "phaseAlt": "阶段"
+  }
+}

@@ -9,6 +9,10 @@ const DATE_LOCALE_BY_APP_LOCALE: Record<AppLocale, string> = {
   ar: 'ar-SA',
   ja: 'ja-JP',
   ko: 'ko-KR',
+  pt: 'pt-PT',
+  cs: 'cs-CZ',
+  hu: 'hu-HU',
+  zh: 'zh-CN',
 };
 
 export function getDateLocale(language: string): string {

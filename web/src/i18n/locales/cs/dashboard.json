@@ -1,0 +1,170 @@
+{
+  "header": {
+    "title": "Všechny přehledy",
+    "subtitle": "Kolekce vašich preferovaných přehledů ze všech vašich nástrojů.",
+    "showMore": "Zobrazit více"
+  },
+  "filters": {
+    "recent": "Nedávné",
+    "ownedByMe": "V mém vlastnictví",
+    "sharedWithMe": "Sdíleno se mnou"
+  },
+  "emptyState": {
+    "noDashboards": "V této sekci nebyly nalezeny žádné přehledy."
+  },
+  "items": {
+    "amsIncidentManagement": "Správa incidentů AMS",
+    "worklist": "Pracovní seznam",
+    "userDashboard": "Uživatelský přehled",
+    "enterpriseMemoryAdmin": "Správa podnikové paměti"
+  },
+  "thumbnail": {
+    "active": "Aktivní",
+    "previewAlt": "Náhled miniatury {{title}}"
+  },
+  "overview": {
+    "welcomeBack": "Vítejte zpět, {{name}} 👋",
+    "welcome": "Vítejte 👋",
+    "snapshotLine": "Zde je váš snímek pracovního prostoru v reálném čase.",
+    "viewAll": "Zobrazit vše",
+    "openProject": "Otevřít projekt: {{title}}",
+    "openFavorite": "Otevřít oblíbené: {{label}}",
+    "untitledProject": "Projekt bez názvu",
+    "emptyDash": "—",
+    "summaryNone": "{{label}}: žádný",
+    "summaryCount": "{{label}}: {{count}}",
+    "sections": {
+      "marketplace": "Tržiště",
+      "activeOpportunities": "Aktivní příležitosti",
+      "preOpportunities": "Před-příležitosti",
+      "activeProjects": "Aktivní projekty",
+      "keyTasks": "Klíčové úkoly",
+      "favorites": "Oblíbené"
+    },
+    "stats": {
+      "activeOpportunities": "Aktivní příležitosti",
+      "activeProjects": "Aktivní projekty",
+      "keyTasks": "Klíčové úkoly",
+      "favorites": "Oblíbené"
+    },
+    "marketplaceStats": {
+      "aiAgents": "AI Agenti",
+      "industries": "Odvětví",
+      "newAgents": "Noví agenti",
+      "inLast30Days": "Za posledních 30 dní"
+    },
+    "empty": {
+      "opportunities": "V současné době nejsou žádné aktivní příležitosti.",
+      "preOpportunities": "V současné době nejsou žádné před-příležitosti.",
+      "projects": "Nejsou žádné aktivní projekty k zobrazení.",
+      "tasks": "V tuto chvíli nejsou žádné klíčové úkoly.",
+      "favorites": "Zatím žádné oblíbené."
+    },
+    "errors": {
+      "marketplace": "Nelze načíst data tržiště. Zkuste to prosím znovu později.",
+      "opportunities": "Nelze načíst příležitosti. Zkuste to prosím znovu později.",
+      "preOpportunities": "Nelze načíst před-příležitosti. Zkuste to prosím znovu později.",
+      "projects": "Nelze načíst projekty. Zkuste to prosím znovu později.",
+      "tasks": "Nelze načíst úkoly. Zkuste to prosím znovu později.",
+      "favorites": "Nelze načíst oblíbené. Zkuste to prosím znovu později."
+    },
+    "marketplaceExplore": "Prozkoumejte agenty, nástroje a další na tržišti.",
+    "loadingTasks": "Načítání úkolů…",
+    "favoriteLabels": {
+      "project": "Projekt:",
+      "chat": "Chat:",
+      "agent": "Agent:",
+      "tool": "Nástroj:",
+      "favorite": "Oblíbené:",
+      "projectFallback": "Projekt ({{id}}…)"
+    }
+  },
+  "ams": {
+    "title": "Správa incidentů AMS",
+    "subtitle": "Přehled správy incidentů v reálném čase synchronizovaný ze ServiceNow.",
+    "openInServiceNow": "Otevřít v ServiceNow",
+    "tabs": {
+      "dashboard": "Přehled",
+      "askAi": "Zeptat se AI"
+    },
+    "askAiDisabledHint": "Vyřešte incident pro povolení funkce Zeptat se AI",
+    "cards": {
+      "incidentsAssigned": "Incidenty přiřazené vám",
+      "meanTimeToResponse": "Střední doba odezvy",
+      "ticketsByPriority": "Tickety podle priority",
+      "total": "Celkem",
+      "open": "Otevřené",
+      "pending": "Čekající",
+      "onHold": "Pozastavené",
+      "hours": "hod",
+      "responseTrend": "trend odezvy"
+    },
+    "trend": {
+      "vsLastWeek": "{{value}}% vs minulý týden",
+      "naVsLastWeek": "N/A vs minulý týden"
+    },
+    "allTickets": "Všechny tickety",
+    "filters": "Filtry",
+    "statusFilter": {
+      "title": "Stav",
+      "selectedCount": "{{count}} filtrů vybráno",
+      "clearAll": "Vymazat vše"
+    },
+    "status": {
+      "resolved": "Vyřešeno",
+      "inProgress": "Probíhá",
+      "new": "Nové",
+      "onHold": "Pozastaveno"
+    },
+    "table": {
+      "idAndSummary": "ID a shrnutí",
+      "status": "Stav",
+      "application": "Aplikace",
+      "assignedTo": "Přiřazeno",
+      "priority": "Priorita",
+      "completion": "Dokončení",
+      "lastUpdated": "Naposledy aktualizováno",
+      "ownedBy": "Vlastník",
+      "action": "Akce",
+      "noTickets": "Žádné tickety nejsou k dispozici.",
+      "completed": "Dokončeno",
+      "unassigned": "Nepřiřazeno",
+      "emptyValue": "-"
+    },
+    "actions": {
+      "remediate": "Napravit",
+      "starting": "Spouštění…",
+      "execute": "Spustit",
+      "open": "Otevřít"
+    },
+    "pagination": {
+      "noResults": "Žádné výsledky",
+      "showing": "Zobrazení {{from}}–{{to}} z {{total}}",
+      "previousPage": "Předchozí stránka",
+      "nextPage": "Další stránka"
+    },
+    "askAi": {
+      "loadingContext": "Načítání kontextu incidentu pro Zeptat se AI...",
+      "selectIncident": "Vyberte incident z přehledu pro načtení náhledu v Zeptat se AI.",
+      "backToDashboard": "Zpět na přehled",
+      "owner": "Vlastník {{name}}"
+    },
+    "ticketTypes": {
+      "changeRequest": "Žádost o změnu",
+      "incident": "Incident",
+      "problem": "Problém",
+      "task": "Úkol",
+      "ticket": "Ticket"
+    },
+    "toast": {
+      "unableExecutePlan": "Nelze spustit plán",
+      "missingChatOrJourney": "Chybí odkaz na chat nebo cestu pro tento incident.",
+      "couldNotLoadSteps": "Nelze načíst kroky cesty.",
+      "failedStartExecution": "Spuštění selhalo",
+      "remediationStarted": "Náprava zahájena",
+      "journeyKickedOff": "Cesta zahájena pro {{incidentId}}.",
+      "unableStartRemediation": "Nelze zahájit nápravu",
+      "failedStartRemediation": "Zahájení nápravy selhalo"
+    }
+  }
+}

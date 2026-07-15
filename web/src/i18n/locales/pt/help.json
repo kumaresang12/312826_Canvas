@@ -1,0 +1,202 @@
+{
+  "tabs": {
+    "user-guide": "Guia do usuário",
+    "product-walkthrough": "Tour pelo produto",
+    "training": "Treinamento"
+  },
+  "categories": {
+    "getting-started": "Primeiros passos",
+    "chat": "Chat",
+    "projects": "Projetos",
+    "journeys": "Jornadas",
+    "agent-mapping-execution": "Mapeamento e execução de agentes",
+    "human-in-the-loop-hitl": "Humano no ciclo (HITL)",
+    "execution-history-audit": "Histórico de execução e auditoria",
+    "marketplace-favorites": "Marketplace e favoritos",
+    "what-is-coming-after-mvp": "O que vem após o MVP"
+  },
+  "bestPractices": "Devido às imagens de alta resolução nos documentos online, faça um Atualizar (Ctrl + F5 no Windows ou Command + Option + R no Mac) e use o Google Chrome para a melhor experiência de visualização.",
+  "page": {
+    "title": "Ajuda e suporte",
+    "subtitle": "Obtenha assistência com suas dúvidas, reporte problemas e encontre recursos úteis para manter tudo funcionando bem.",
+    "bestPracticesLabel": "Melhores práticas",
+    "resourcesTitle": "Recursos",
+    "faqTitle": "Perguntas frequentes",
+    "faqSubtitle": "Tudo o que você precisa saber sobre o produto e outras informações.",
+    "contactSupport": "Não encontrou a resposta que procurava? Para mais detalhes, entre em contato",
+    "showMore": "Mostrar mais",
+    "loadingResources": "Carregando recursos…",
+    "noResources": "Nenhum recurso disponível ainda.",
+    "videoUnavailable": "Vídeo indisponível",
+    "videoUnavailableHint": "Use este exemplo para testar o tratamento de fonte de API ausente.",
+    "watchVideo": "Assistir vídeo",
+    "openResource": "Abrir recurso",
+    "previewUnavailable": "Visualização indisponível para este documento.",
+    "openResourceAria": "Abrir visualização para {{title}}",
+    "copyright": "© 2026 Accenture. Todos os direitos reservados."
+  },
+  "faq": {
+    "items": {
+      "getting-started-access": {
+        "question": "Como acesso o Reinvention.AI?",
+        "answer": "Abra a URL do aplicativo Reinvention.AI no seu navegador, clique em Login com SSO e autentique-se com suas credenciais corporativas. Você pode ser solicitado a fazer verificação adicional, como OTP ou MFA. Uma vez autenticado, você é redirecionado para sua página inicial com base na sua função e permissões atribuídas."
+      },
+      "getting-started-who-can-use": {
+        "question": "Quem pode usar o Reinvention.AI?",
+        "answer": "A plataforma está disponível para equipes internas da Accenture, incluindo vendas, consultoria, engenharia, segurança e operações, bem como para organizações clientes onde a plataforma foi implantada e configurada. O acesso é baseado em funções; o que você pode ver e fazer depende das permissões que seu administrador atribuiu."
+      },
+      "getting-started-login-trouble": {
+        "question": "O que acontece se eu tiver problemas para fazer login?",
+        "answer": "Use a opção Contatar suporte de TI na tela de login. Certifique-se de ter credenciais corporativas válidas e que as permissões de acesso ao Reinvention.AI tenham sido habilitadas para sua conta."
+      },
+      "getting-started-landing-screen": {
+        "question": "O que está na tela inicial após fazer login?",
+        "answer": "A tela inicial oferece acesso rápido ao Chat como seu ponto de partida principal, sugestões de prompts para ajudá-lo a começar, um painel de navegação para todos os recursos da plataforma, um painel de notificações mostrando tarefas por prioridade e seu perfil no canto inferior esquerdo. Você também pode alternar entre os modos claro e escuro."
+      },
+      "chat-primary-entry-point": {
+        "question": "O que é o Chat e por que devo começar por ele?",
+        "answer": "O Chat é o principal ponto de entrada para todo o trabalho no Reinvention.AI. Ele captura sua intenção em linguagem natural e imediatamente a fundamenta no contexto empresarial e do projeto, para que você possa passar rapidamente de uma ideia para insight, planejamento ou execução completa sem trocar de ferramentas."
+      },
+      "chat-three-modes": {
+        "question": "Quais são os três modos de Chat e quando devo usar cada um?",
+        "answer": "O modo Perguntar é para questões rápidas, esclarecimentos e exploração e retorna respostas contextuais sem acionar nenhum fluxo de trabalho. O modo Planejar é para estratégia e pensamento estruturado e gera um esboço de jornada ou plano de execução para revisão. O modo Agente é para execução de ponta a ponta e interpreta sua intenção, cria ou seleciona uma jornada, mapeia agentes para atividades e impulsiona o trabalho para frente. Você seleciona o modo no seletor de modos antes de enviar sua entrada."
+      },
+      "chat-automatic-execution": {
+        "question": "O Chat executa automaticamente o trabalho quando envio um prompt?",
+        "answer": "Não. Mesmo no modo Agente, nada é executado automaticamente. As respostas e os fluxos de trabalho propostos são apresentados para sua revisão primeiro. A execução só começa quando você explicitamente promove uma saída para um projeto ou jornada e a aprova."
+      },
+      "chat-session-context": {
+        "question": "O Chat lembra o contexto das minhas sessões anteriores?",
+        "answer": "O Chat mantém contexto específico da sessão dentro de uma única conversa. Se você estiver trabalhando dentro de um projeto, o contexto de nível de projeto, como cliente, setor e descrição, é automaticamente aplicado a novas sessões nesse projeto. No entanto, os históricos de chat individuais permanecem privados para cada sessão e não são compartilhados entre sessões."
+      },
+      "chat-structured-forms": {
+        "question": "O que são formulários estruturados no Chat?",
+        "answer": "No modo Planejar ou Agente, o sistema pode apresentar um formulário estruturado dentro do chat para coletar entradas necessárias, como objetivos, parâmetros ou restrições. Enviar um formulário não aciona a execução. Simplesmente melhora a integridade e a qualidade da resposta que o sistema gera."
+      },
+      "chat-model-selection": {
+        "question": "Posso trocar o modelo de IA usado em uma sessão de Chat?",
+        "answer": "Sim. No modo Auto, o sistema seleciona o modelo mais apropriado. No modo Manual, você pode escolher explicitamente o modelo para a sessão. O modelo selecionado se aplica a toda a sessão, a menos que você o altere."
+      },
+      "projects-what-is-project": {
+        "question": "O que é um Projeto e quando preciso de um?",
+        "answer": "Um projeto é um contêiner estruturado que agrupa sessões de chat relacionadas, jornadas, atividades de execução, informações contextuais como cliente, setor e descrição, e membros da equipe. Você precisa de um projeto sempre que quiser persistir e compartilhar trabalho em várias sessões, colaborar com outros ou manter governança e rastreabilidade sobre uma iniciativa."
+      },
+      "projects-work-without-project": {
+        "question": "Posso trabalhar sem criar um projeto?",
+        "answer": "Sim, para trabalho simples ou exploratório. Sessões de chat independentes funcionam bem para tarefas únicas. No entanto, se seu trabalho crescer em complexidade, se você quiser colaborar com outros ou se quiser que as jornadas e saídas persistam além de uma única sessão, um projeto é necessário. O sistema recomendará criar um quando detectar que a complexidade aumentou."
+      },
+      "projects-how-created": {
+        "question": "Como um Projeto pode ser criado?",
+        "answer": "Existem três maneiras: manualmente, selecionando Projetos no painel de navegação e clicando em Criar Projeto; aceitando uma recomendação do sistema que aparece no meio do chat quando sua sessão fica complexa; ou convertendo uma sessão de chat existente em um projeto usando a opção Criar Projeto na visualização da sessão ativa."
+      },
+      "projects-team-members": {
+        "question": "Um projeto é necessário antes de poder adicionar membros da equipe?",
+        "answer": "Sim. O sistema impõe a criação de projeto sempre que a colaboração é introduzida. Se você tentar atribuir um membro da equipe a uma atividade de jornada sem um projeto, será solicitado a criar um primeiro. Isso garante que toda a execução colaborativa aconteça dentro de um limite governado e auditável."
+      },
+      "projects-chat-history-access": {
+        "question": "Adicionar alguém a um projeto dá acesso ao meu histórico de chat?",
+        "answer": "Não. A participação no projeto dá aos membros da equipe acesso ao contexto compartilhado do projeto, jornadas e saídas, não aos históricos de chat individuais. As conversas de chat individuais permanecem privadas para cada sessão."
+      },
+      "projects-removed-member-work": {
+        "question": "O que acontece com o trabalho atribuído a um membro da equipe removido do projeto?",
+        "answer": "Quando você remove um usuário, o sistema identifica qualquer trabalho ativo que ele possui e solicita que você o reatribua ou deixe sem atribuição. O acesso dele é revogado imediatamente."
+      },
+      "journeys-what-is-journey": {
+        "question": "O que é uma Jornada?",
+        "answer": "Uma jornada é o blueprint de execução que transforma um objetivo de negócio em trabalho estruturado, rastreável e governável. É composta de fases, atividades, dependências e configuração de execução. Onde o Chat captura sua intenção e os Projetos organizam seu trabalho, as Jornadas são como o trabalho realmente é feito."
+      },
+      "journeys-how-created": {
+        "question": "Como uma Jornada é criada?",
+        "answer": "As jornadas podem ser geradas pelo sistema com base em sua entrada de Chat, selecionadas de modelos pré-construídos na Biblioteca de Jornadas ou criadas manualmente. Você também pode navegar e filtrar uma Biblioteca de Prompts unificada para iniciar rapidamente fluxos de trabalho estruturados."
+      },
+      "journeys-lifecycle-states": {
+        "question": "Quais são os estados do ciclo de vida pelos quais uma Atividade de jornada passa?",
+        "answer": "Cada atividade segue um ciclo de vida definido: Rascunho, onde tem apenas um nome e não é executável; Definido, onde uma descrição é adicionada e se torna elegível para mapeamento de agentes; Pronto para Revisão, onde um agente está mapeado e aguardando aprovação de governança; Aprovado para Execução, onde está liberado para execução quando os gatilhos e dependências forem atendidos; Em Execução, onde está ativamente em execução; e finalmente Concluído ou Falhou."
+      },
+      "journeys-modify-after-start": {
+        "question": "Posso modificar uma jornada depois que ela tiver começado?",
+        "answer": "Você pode modificar atividades que ainda não foram iniciadas reordenando-as, dividindo-as, alterando descrições ou atualizando atribuições. Atividades que já foram executadas ou concluídas não podem ser modificadas. Isso preserva a integridade e a auditabilidade do registro de execução."
+      },
+      "journeys-execution-triggers": {
+        "question": "Quais gatilhos de execução estão disponíveis para Atividades de jornada?",
+        "answer": "Automático significa que uma atividade é executada assim que aprovada e as dependências forem atendidas. Manual significa que uma atividade é executada apenas quando você a inicia explicitamente. Agendado significa que uma atividade é executada em uma data e hora definidas, com recorrência opcional. Os gatilhos se aplicam apenas a execuções futuras."
+      },
+      "journeys-parallel-activities": {
+        "question": "As atividades de uma jornada podem ser executadas ao mesmo tempo?",
+        "answer": "Sim. As jornadas suportam sequenciamento serial onde as atividades são executadas uma após a outra, sequenciamento paralelo onde as atividades sem dependências entre si são executadas simultaneamente, e ramificação onde diferentes caminhos de execução são tomados com base em resultados ou decisões."
+      },
+      "agent-mapping-what-is": {
+        "question": "O que é mapeamento de agentes?",
+        "answer": "O mapeamento de agentes é o processo de atribuir uma capacidade executável, um agente, a uma atividade de jornada, o que transforma uma atividade de um plano em algo que pode ser executado. Um agente pode realizar análises, invocar ferramentas ou sistemas, interagir com usuários ou gerar saídas estruturadas."
+      },
+      "agent-mapping-how": {
+        "question": "Como o sistema mapeia agentes para Atividades?",
+        "answer": "O mapeamento pode acontecer de duas maneiras. O mapeamento orientado pelo sistema é onde a plataforma recomenda e atribui automaticamente um agente adequado com base no tipo de atividade e intenção, o que avança uma atividade para Pronto para Revisão. O mapeamento orientado pelo usuário é onde você seleciona e atribui explicitamente um agente por conta própria, dando-lhe flexibilidade quando a recomendação automática não se encaixa."
+      },
+      "agent-mapping-sources": {
+        "question": "De onde vêm os agentes? Posso trazer o meu próprio?",
+        "answer": "Os agentes podem vir da própria plataforma, de bibliotecas construídas pela Accenture ou pela empresa, de provedores parceiros e do ecossistema, ou, onde habilitado, de agentes criados pelo usuário. Todos os agentes devem ser instalados a partir do Marketplace no Registro antes de poderem ser mapeados para uma atividade."
+      },
+      "agent-mapping-marketplace-vs-registry": {
+        "question": "Qual é a diferença entre o Marketplace e o Registro?",
+        "answer": "O Marketplace mostra todos os agentes e capacidades disponíveis para seu locatário. O Registro contém apenas os agentes que já foram instalados e estão prontos para uso em jornadas. Um agente deve existir no Registro antes de poder ser atribuído a uma atividade. Nem todos os usuários têm permissão para instalar agentes, pois isso é governado pela configuração do seu locatário."
+      },
+      "agent-mapping-execution-modes": {
+        "question": "Quais modos de execução estão disponíveis?",
+        "answer": "Orientado por agente é totalmente automatizado e o agente executa a atividade de forma independente. Orientado por humano é execução manual por um usuário sem agente mapeado. Híbrido ou HITL significa que o agente executa, mas pausa para checkpoints humanos, aprovações ou entradas em pontos definidos."
+      },
+      "agent-mapping-failure": {
+        "question": "O que acontece se uma Atividade falhar durante a execução?",
+        "answer": "A atividade transita para um estado Falhou. Os detalhes da falha são registrados e visíveis no canvas da jornada. A jornada pausa na atividade com falha. Dependendo de suas permissões e da configuração da atividade, você pode ser capaz de corrigir entradas, re-executar a atividade ou continuar a jornada sem reiniciar do início. Todas as tentativas de nova execução são preservadas no histórico de execução."
+      },
+      "hitl-what-is-task": {
+        "question": "O que é uma tarefa HITL e quando é criada?",
+        "answer": "Uma tarefa Humano no Ciclo é criada quando uma atividade requer entrada humana explícita ou uma decisão antes que a execução possa continuar. Isso pode ser acionado quando uma atividade requer aprovação ou validação, quando um agente precisa de entrada do usuário para prosseguir, quando limites de confiança ou regras de negócio requerem supervisão humana, ou quando o usuário atribuído está offline durante uma execução dependente de interação."
+      },
+      "hitl-how-will-i-know": {
+        "question": "Como saberei que tenho uma tarefa HITL aguardando?",
+        "answer": "A plataforma envia uma notificação com um link direto para a atividade exata e o contexto da tarefa. Abrir a tarefa mostra os detalhes da atividade, entradas e saídas relevantes, a ação necessária, como aprovar, rejeitar ou fornecer entrada, e o contexto e histórico da atividade."
+      },
+      "hitl-journey-while-pending": {
+        "question": "O que acontece com a jornada enquanto uma tarefa HITL está pendente?",
+        "answer": "A jornada pausa na atividade aguardando entrada humana. Depois que você conclui a tarefa HITL, sua ação é registrada, o ciclo de vida da atividade é atualizado e a execução da jornada retoma automaticamente onde apropriado, sem necessidade de orquestração manual."
+      },
+      "execution-history-where-to-see": {
+        "question": "Onde posso ver o que foi executado?",
+        "answer": "O histórico de execução está disponível tanto no nível da atividade, incluindo tentativas individuais, entradas usadas, saídas geradas, erros e ações humanas, quanto no nível da jornada, incluindo a sequência de ponta a ponta, o tempo decorrido total e os resultados finais. Você não precisa habilitar nenhum registro, pois é capturado automaticamente como parte da operação normal da plataforma."
+      },
+      "execution-history-full-audit-trail": {
+        "question": "Existe uma trilha de auditoria completa de quem fez o quê?",
+        "answer": "Sim. O Reinvention.AI mantém uma trilha de auditoria imutável que registra quem iniciou a execução, quais agentes foram executados e quando, quais aprovações ou revisões foram realizadas, quais alterações foram feitas antes ou durante a execução, e quando ocorreram novas tentativas ou re-execuções. A trilha de auditoria é preservada mesmo quando as jornadas são modificadas após o fato."
+      },
+      "execution-history-monitor-running": {
+        "question": "Posso monitorar uma jornada enquanto ela está em execução?",
+        "answer": "Sim. Os estados das atividades são atualizados dinamicamente no canvas da jornada em tempo real. As atividades ativas exibem indicadores animados, as atividades concluídas e com falha são visualmente distinguidas, e as pausas HITL são claramente marcadas. Você pode monitorar o progresso diretamente sem depender de nenhuma ferramenta ou relatório externo."
+      },
+      "execution-history-output-lineage": {
+        "question": "As saídas são rastreáveis até sua origem?",
+        "answer": "Sim. Cada saída retém sua linhagem completa: a sessão de chat de origem, a jornada e atividade associadas, o agente ou ação humana que a produziu e o timestamp de execução. Esta linhagem é preservada mesmo quando o conteúdo é editado, revisado ou reutilizado."
+      },
+      "marketplace-what-is": {
+        "question": "O que é o Marketplace?",
+        "answer": "O Marketplace é um catálogo curado de agentes e capacidades disponíveis para seu locatário. Funciona como uma loja de aplicativos onde você navega, avalia e instala o que precisa. Apenas os ativos instalados aparecem no Registro e ficam disponíveis para mapeamento de agentes. Essa separação garante governança e impede a execução descontrolada."
+      },
+      "favorites-how-to-save": {
+        "question": "Como salvo itens que uso com frequência?",
+        "answer": "Use Favoritos. Você pode marcar projetos e sessões de chat como favoritos a partir da lista de projetos, da página de detalhes ou da visualização de Favoritos. Os favoritos aparecem em seu espaço de trabalho pessoal de Favoritos e são privados para sua conta. Eles não são visíveis ou compartilhados com outros usuários, e não afetam a configuração do projeto ou a execução da jornada."
+      },
+      "coming-after-mvp-dashboard": {
+        "question": "Haverá um Painel com visibilidade de todos os meus projetos e jornadas? [Em breve]",
+        "answer": "Sim. Uma visualização de Painel dedicada está planejada para um lançamento pós-MVP. Ela irá apresentar status de execução, métricas de desempenho e rastreamento de KPIs em todos os projetos em um só lugar. Por enquanto, o monitoramento de execução está disponível no nível de jornada individual."
+      },
+      "coming-after-mvp-structured-content": {
+        "question": "O Conteúdo Estruturado terá capacidades de edição mais ricas? [Em breve]",
+        "answer": "O MVP atual apresenta conteúdo estruturado, como documentos, planos e saídas geradas através de chat e jornadas, em um editor dedicado com rastreamento de linhagem. Recursos de edição colaborativa mais ricos, incluindo comentários, sugestões e co-edição multi-usuário, estão planejados para uma versão futura."
+      },
+      "coming-after-mvp-worklist": {
+        "question": "Haverá uma visualização de Lista de Trabalho para gerenciar minhas tarefas atribuídas em um só lugar? [Em breve]",
+        "answer": "Uma Lista de Trabalho unificada que apresenta todas as tarefas atribuídas a você, incluindo ações HITL, aprovações e atribuições de atividades, em jornadas e projetos, está planejada para um lançamento pós-MVP."
+      }
+    }
+  }
+}

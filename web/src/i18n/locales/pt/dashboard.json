@@ -1,0 +1,170 @@
+{
+  "header": {
+    "title": "Todos os painéis",
+    "subtitle": "Coleção dos seus painéis preferidos de todas as suas ferramentas.",
+    "showMore": "Mostrar mais"
+  },
+  "filters": {
+    "recent": "Recente",
+    "ownedByMe": "De minha propriedade",
+    "sharedWithMe": "Compartilhado comigo"
+  },
+  "emptyState": {
+    "noDashboards": "Nenhum painel encontrado nesta seção."
+  },
+  "items": {
+    "amsIncidentManagement": "Gestão de incidentes AMS",
+    "worklist": "Lista de trabalho",
+    "userDashboard": "Painel do usuário",
+    "enterpriseMemoryAdmin": "Admin de memória empresarial"
+  },
+  "thumbnail": {
+    "active": "Ativo",
+    "previewAlt": "Visualização em miniatura de {{title}}"
+  },
+  "overview": {
+    "welcomeBack": "Bem-vindo de volta, {{name}} 👋",
+    "welcome": "Bem-vindo 👋",
+    "snapshotLine": "Aqui está seu instantâneo do espaço de trabalho em tempo real.",
+    "viewAll": "Ver todos",
+    "openProject": "Abrir projeto: {{title}}",
+    "openFavorite": "Abrir favorito: {{label}}",
+    "untitledProject": "Projeto sem título",
+    "emptyDash": "—",
+    "summaryNone": "{{label}}: nenhum",
+    "summaryCount": "{{label}}: {{count}}",
+    "sections": {
+      "marketplace": "Marketplace",
+      "activeOpportunities": "Oportunidades ativas",
+      "preOpportunities": "Pré-oportunidades",
+      "activeProjects": "Projetos ativos",
+      "keyTasks": "Tarefas principais",
+      "favorites": "Favoritos"
+    },
+    "stats": {
+      "activeOpportunities": "Oportunidades ativas",
+      "activeProjects": "Projetos ativos",
+      "keyTasks": "Tarefas principais",
+      "favorites": "Favoritos"
+    },
+    "marketplaceStats": {
+      "aiAgents": "Agentes de IA",
+      "industries": "Setores",
+      "newAgents": "Novos agentes",
+      "inLast30Days": "Nos últimos 30 dias"
+    },
+    "empty": {
+      "opportunities": "Não há oportunidades ativas no momento.",
+      "preOpportunities": "Não há pré-oportunidades no momento.",
+      "projects": "Não há projetos ativos para mostrar.",
+      "tasks": "Não há tarefas principais no momento.",
+      "favorites": "Ainda sem favoritos."
+    },
+    "errors": {
+      "marketplace": "Não foi possível carregar os dados do marketplace. Por favor, tente novamente mais tarde.",
+      "opportunities": "Não foi possível carregar as oportunidades. Por favor, tente novamente mais tarde.",
+      "preOpportunities": "Não foi possível carregar as pré-oportunidades. Por favor, tente novamente mais tarde.",
+      "projects": "Não foi possível carregar os projetos. Por favor, tente novamente mais tarde.",
+      "tasks": "Não foi possível carregar as tarefas. Por favor, tente novamente mais tarde.",
+      "favorites": "Não foi possível carregar os favoritos. Por favor, tente novamente mais tarde."
+    },
+    "marketplaceExplore": "Explore agentes, ferramentas e muito mais no marketplace.",
+    "loadingTasks": "Carregando tarefas…",
+    "favoriteLabels": {
+      "project": "Projeto:",
+      "chat": "Chat:",
+      "agent": "Agente:",
+      "tool": "Ferramenta:",
+      "favorite": "Favorito:",
+      "projectFallback": "Projeto ({{id}}…)"
+    }
+  },
+  "ams": {
+    "title": "Gestão de incidentes AMS",
+    "subtitle": "Um painel de gerenciamento de incidentes em tempo real sincronizado com o ServiceNow.",
+    "openInServiceNow": "Abrir no ServiceNow",
+    "tabs": {
+      "dashboard": "Painel",
+      "askAi": "Perguntar à IA"
+    },
+    "askAiDisabledHint": "Remedeie um incidente para habilitar Perguntar à IA",
+    "cards": {
+      "incidentsAssigned": "Incidentes atribuídos a você",
+      "meanTimeToResponse": "Tempo médio de resposta",
+      "ticketsByPriority": "Tickets por prioridade",
+      "total": "Total",
+      "open": "Aberto",
+      "pending": "Pendente",
+      "onHold": "Em espera",
+      "hours": "hrs",
+      "responseTrend": "tendência de resposta"
+    },
+    "trend": {
+      "vsLastWeek": "{{value}}% vs semana passada",
+      "naVsLastWeek": "N/D vs semana passada"
+    },
+    "allTickets": "Todos os tickets",
+    "filters": "Filtros",
+    "statusFilter": {
+      "title": "Status",
+      "selectedCount": "{{count}} filtros selecionados",
+      "clearAll": "Limpar tudo"
+    },
+    "status": {
+      "resolved": "Resolvido",
+      "inProgress": "Em andamento",
+      "new": "Novo",
+      "onHold": "Em espera"
+    },
+    "table": {
+      "idAndSummary": "ID e resumo",
+      "status": "Status",
+      "application": "Aplicativo",
+      "assignedTo": "Atribuído a",
+      "priority": "Prioridade",
+      "completion": "Conclusão",
+      "lastUpdated": "Última atualização",
+      "ownedBy": "De propriedade de",
+      "action": "Ação",
+      "noTickets": "Nenhum ticket disponível.",
+      "completed": "Concluído",
+      "unassigned": "Não atribuído",
+      "emptyValue": "-"
+    },
+    "actions": {
+      "remediate": "Remediar",
+      "starting": "Iniciando…",
+      "execute": "Executar",
+      "open": "Abrir"
+    },
+    "pagination": {
+      "noResults": "Sem resultados",
+      "showing": "Mostrando {{from}}–{{to}} de {{total}}",
+      "previousPage": "Página anterior",
+      "nextPage": "Próxima página"
+    },
+    "askAi": {
+      "loadingContext": "Carregando contexto do incidente para Perguntar à IA...",
+      "selectIncident": "Selecione um incidente do painel para carregar a visualização em Perguntar à IA.",
+      "backToDashboard": "Voltar ao painel",
+      "owner": "Proprietário {{name}}"
+    },
+    "ticketTypes": {
+      "changeRequest": "Solicitação de mudança",
+      "incident": "Incidente",
+      "problem": "Problema",
+      "task": "Tarefa",
+      "ticket": "Ticket"
+    },
+    "toast": {
+      "unableExecutePlan": "Não é possível executar o plano",
+      "missingChatOrJourney": "Referência de chat ou jornada ausente para este incidente.",
+      "couldNotLoadSteps": "Não foi possível carregar as etapas da jornada.",
+      "failedStartExecution": "Falha ao iniciar a execução",
+      "remediationStarted": "Remediação iniciada",
+      "journeyKickedOff": "Jornada iniciada para {{incidentId}}.",
+      "unableStartRemediation": "Não é possível iniciar a remediação",
+      "failedStartRemediation": "Falha ao iniciar a remediação"
+    }
+  }
+}

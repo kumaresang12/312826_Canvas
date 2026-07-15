@@ -80,7 +80,23 @@
     "dialogAria": "모델 및 브레인 옵션",
     "reinventionHub": "Reinvention Integration Hub",
     "customOrchestration": "Custom Orchestration Engine",
-    "auto": "자동"
+    "auto": "자동",
+    "models": {
+      "auto": "자동",
+      "sonnet46": "Claude Sonnet 4.6",
+      "qwen3Next80b": "Qwen3-Next-80B-A3B-Instruct",
+      "gpt4o": "GPT-4o",
+      "gemini25Pro": "Gemini 2.5 Pro",
+      "gemini15Ultra": "Gemini 1.5 Ultra",
+      "claudeHaiku45": "Claude Haiku 4.5",
+      "claudeSonnet45": "Claude Sonnet 4.5",
+      "claudeSonnet37": "Claude Sonnet 3.7",
+      "gpt4oMini": "GPT-4o Mini",
+      "vertexGemini31FlashLite": "Vertex Gemini 3.1 Flash Lite",
+      "claudeOpus47": "Claude Opus 4.7",
+      "gpt5Mini": "GPT-5 Mini",
+      "gpt55": "GPT-5.5"
+    }
   },
   "stepPreview": {
     "visualizationFailed": "시각화 실패",

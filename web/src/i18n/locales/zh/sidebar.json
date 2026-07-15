@@ -1,0 +1,87 @@
+{
+  "nav": {
+    "newChat": "新建对话",
+    "dashboard": "仪表板",
+    "worklist": "工作列表",
+    "marketplace": "市场",
+    "projects": "项目",
+    "agents": "智能体",
+    "favorites": "收藏夹"
+  },
+  "sections": {
+    "projects": "项目",
+    "recentChats": "最近对话",
+    "serviceNowChats": "ServiceNow 对话",
+    "collabChats": "协作对话",
+    "archive": "存档"
+  },
+  "actions": {
+    "createProject": "创建项目",
+    "openingPanel": "正在打开面板...",
+    "startNewChat": "开始新对话",
+    "expand": "展开",
+    "collapse": "折叠",
+    "createNewChat": "创建新对话",
+    "creating": "创建中...",
+    "addToFavorites": "添加到收藏夹",
+    "adding": "添加中...",
+    "rename": "重命名",
+    "share": "共享",
+    "archive": "归档",
+    "delete": "删除",
+    "restore": "恢复",
+    "restoring": "恢复中..."
+  },
+  "status": {
+    "loading": "加载中...",
+    "loadingArchived": "正在加载已归档项目...",
+    "noRecentChats": "没有最近的对话",
+    "noServiceNowChats": "没有 ServiceNow 对话",
+    "noCollabChats": "没有协作对话",
+    "noArchivedItems": "没有已归档项目",
+    "untitled": "无标题"
+  },
+  "errors": {
+    "failedLoadArchived": "加载已归档项目失败",
+    "failedLoadRecentChats": "加载最近对话失败",
+    "generic": "出现问题，请重试。"
+  },
+  "toast": {
+    "projectArchived": "项目 {{name}} 已移至存档。",
+    "couldntArchiveProject": "无法归档项目",
+    "chatDeletedTitle": "对话删除成功",
+    "chatDeletedMessage": "所选对话已删除。",
+    "couldntDeleteChat": "无法删除对话",
+    "projectRenamed": "项目重命名成功",
+    "couldntRenameProject": "无法重命名项目",
+    "chatRenamed": "对话重命名成功",
+    "couldntRenameChat": "无法重命名对话",
+    "projectRestored": "项目 {{name}} 已成功恢复。",
+    "couldntRestoreProject": "无法恢复项目",
+    "couldntAddChatToFavorites": "无法将对话添加到收藏夹",
+    "couldntAddProjectToFavorites": "无法将项目添加到收藏夹",
+    "chatAddedToFavorites": "对话会话：{{name}} 已添加到收藏夹。",
+    "projectAddedToFavorites": "项目：{{name}} 已添加到收藏夹。"
+  },
+  "aria": {
+    "expandSidebar": "展开侧边栏",
+    "collapseSidebar": "折叠侧边栏",
+    "toggleRecentProjects": "切换最近项目",
+    "toggleRecentChats": "切换最近对话",
+    "toggleServiceNowChats": "切换 ServiceNow 对话",
+    "toggleCollabChats": "切换协作对话",
+    "toggleArchive": "切换存档",
+    "projectName": "项目名称",
+    "chatName": "对话名称",
+    "collapseProjectChats": "折叠项目对话",
+    "expandProjectChats": "展开项目对话",
+    "projectOptions": "项目选项",
+    "moreOptions": "更多选项",
+    "archivedProjectOptions": "已归档项目选项",
+    "userProfile": "用户资料",
+    "userAvatar": "用户头像"
+  },
+  "profile": {
+    "fallbackDisplayName": "用户"
+  }
+}

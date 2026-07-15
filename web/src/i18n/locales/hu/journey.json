@@ -1,0 +1,228 @@
+{
+  "popover": {
+    "close": "Bezárás",
+    "addPhase": {
+      "title": "Fázis hozzáadása",
+      "description": "Hozzon létre új fázist az úthoz",
+      "label": "Fázis neve",
+      "confirmAria": "Megerősítés és fázis hozzáadása"
+    },
+    "addStep": {
+      "title": "Új lépés hozzáadása",
+      "description": "Hozzon létre új lépést az úthoz",
+      "label": "Lépés neve",
+      "confirmAria": "Megerősítés és lépés hozzáadása"
+    }
+  },
+  "labels": {
+    "newActivity": "Új tevékenység",
+    "newStep": "Új lépés",
+    "newSubStep": "Új allépés",
+    "newPhase": "Új fázis"
+  },
+  "placeholders": {
+    "activityName": "Adja meg a tevékenység nevét",
+    "description": "Leírás",
+    "stepName": "Adja meg a lépés nevét",
+    "subStepName": "Adja meg az allépés nevét",
+    "phaseName": "Adja meg a fázis nevét"
+  },
+  "menu": {
+    "open": "Megnyitás",
+    "addActivity": "Tevékenység hozzáadása",
+    "addSubActivity": "Altevékenység hozzáadása",
+    "addSubStep": "Allépés hozzáadása",
+    "assignMembers": "Tagok hozzárendelése",
+    "moveToPhase": "Áthelyezés fázisba",
+    "mapAgent": "Ügynök hozzárendelése",
+    "execute": "Végrehajtás",
+    "copy": "Másolás",
+    "deactivate": "Deaktiválás",
+    "teamMembers": "Csapattagok",
+    "share": "Megosztás",
+    "download": "Letöltés"
+  },
+  "context": {
+    "run": "Futtatás",
+    "configure": "Konfigurálás",
+    "duplicate": "Duplikálás",
+    "edit": "Szerkesztés",
+    "delete": "Törlés"
+  },
+  "actions": {
+    "showMore": "Több megjelenítése",
+    "showLess": "Kevesebb megjelenítése",
+    "addPhase": "+ Fázis hozzáadása",
+    "addStep": "+ Lépés hozzáadása",
+    "addStepBelow": "Lépés hozzáadása alá"
+  },
+  "badges": {
+    "executionCompleted": "Végrehajtás befejezve",
+    "draftStep": "Vázlat lépés",
+    "definedStep": "Meghatározott lépés",
+    "executionInProgress": "Végrehajtás folyamatban",
+    "executionInProgressShort": "Végrehajtás folyamatban",
+    "readyForExecution": "Végrehajtásra kész",
+    "readyForExecutionShort": "Végrehajtásra kész",
+    "agentMissing": "Ügynök hiányzik",
+    "cannotBeExecuted": "Nem hajtható végre",
+    "underReview": "Felülvizsgálat alatt",
+    "info": "Információ",
+    "journeyExecuted": "Út végrehajtva"
+  },
+  "nodes": {
+    "start": "Start",
+    "finish": "Befejezés"
+  },
+  "phase": {
+    "label": "{{num}}. fázis",
+    "titleAria": "Fázis neve",
+    "titleEditableAria": "Fázis neve: {{title}}. Kattintson a szerkesztéshez."
+  },
+  "timer": {
+    "durationCompleted": "Út időtartama befejezve",
+    "durationRunning": "Út időtartama fut",
+    "completed": "Befejezve"
+  },
+  "viewToggle": {
+    "canvasView": "Vászon nézet",
+    "previewAfterRun": "Az előnézet az út futtatása után érhető el",
+    "previewClickForJourney": "Előnézet (kattintson az Úthoz)",
+    "journeyClickForPreview": "Út (kattintson az Előnézethez)",
+    "toggleAria": "Váltás az Előnézet és az Út között",
+    "save": "Mentés",
+    "users": "Felhasználók",
+    "share": "Megosztás",
+    "download": "Letöltés"
+  },
+  "summary": {
+    "defaultTitle": "Az Ön útiterve",
+    "defaultDescription": "Agentikus AI út {{count}}+ ügynökkel"
+  },
+  "preview": {
+    "title": "Előnézet",
+    "thisStep": "ez a lépés",
+    "unsavedChanges": "Nem mentett szerkesztések vannak. Kérjük, mentse el vagy vesse el a változtatásokat a lépések váltása előtt.",
+    "openEditorTitle": "Tár megnyitása kódszerkesztőben",
+    "goToEditor": "Ugrás a szerkesztőhöz",
+    "switchToReadOnly": "Váltás csak olvasható előnézetre",
+    "editCollaboratively": "Együttműködő szerkesztés",
+    "edit": "Szerkesztés",
+    "view": "Megtekintés",
+    "editAfterCompletion": "A szerkesztés csak a lépés befejezése után engedélyezett",
+    "manageCollaborators": "Együttműködők kezelése",
+    "manage": "Kezelés",
+    "expandPhase": "Bontson ki egy fázist a végrehajtási kimenet megtekintéséhez.",
+    "codeGenerated": "A kód sikeresen legenerálva és felülvizsgálatra kész.",
+    "codeGeneratedHint": "Megtekintheti a kódszerkesztő nézetben.",
+    "applicationDeployed": "Az alkalmazás sikeresen telepítve.",
+    "applicationAccess": "A generált alkalmazás itt érhető el:",
+    "executionNotStartedTitle": "A végrehajtás még nem indult el",
+    "failedToLoadContent": "A tartalom betöltése sikertelen.",
+    "selectAnotherStep": "Válasszon másik lépést, vagy próbálja újra később.",
+    "noStepPreview": "Nem található előnézet ehhez a lépéshez",
+    "selectStepToPreview": "Válasszon lépést az előnézet megtekintéséhez",
+    "visualizationImageAlt": "Vizualizációs kép",
+    "badge": {
+      "completed": "Befejezve",
+      "inProgress": "Folyamatban",
+      "error": "Hiba",
+      "notStarted": "Nem indult el"
+    },
+    "aria": {
+      "phasesSteps": "Út fázisai és lépései",
+      "stepPanel": "Lépés előnézet panel"
+    }
+  },
+  "aria": {
+    "close": "Bezárás",
+    "addStep": "Lépés hozzáadása",
+    "addPhase": "Fázis hozzáadása",
+    "move": "Áthelyezés",
+    "moreOptions": "További lehetőségek",
+    "expandSubSteps": "Allépések kibontása",
+    "collapseSubSteps": "Allépések összecsukása",
+    "step": "Lépés: {{title}}",
+    "stepActions": "Lépés műveletek",
+    "savingJourney": "Út mentése"
+  },
+  "toasts": {
+    "savedTitle": "Út mentve",
+    "savedMessage": "Az út új verziója el lett mentve.",
+    "saveFailedTitle": "Mentés sikertelen",
+    "saveFailedMessage": "Nem sikerült elmenteni az utat. Kérjük, próbálja újra."
+  },
+  "stepConfig": {
+    "title": "Konfiguráció",
+    "saveStep": "Lépés mentése",
+    "savingStep": "Lépés mentése",
+    "stepLocked": "A lépés zárolva van (befejezett vagy folyamatban lévő)",
+    "stepLockedTitle": "Befejezett vagy folyamatban lévő lépés nem szerkeszthető",
+    "closeStepConfig": "Lépéskonfiguráció bezárása",
+    "closeStepList": "Lépéslista bezárása",
+    "resizeStepsList": "Lépéslista átméretezése",
+    "noStepData": "Nincs elérhető lépésadat. LépésazonosítóID: {{stepId}}",
+    "exploreAgents": "Ügynökök böngészése",
+    "completed": "Befejezve",
+    "assignedAgent": "{{agentName}} ügynök hozzárendelve a \"{{stepName}}\" lépéshez"
+  },
+  "stepTabs": {
+    "overview": "Áttekintés",
+    "agent": "Ügynök",
+    "teamMembers": "Csapattagok",
+    "history": "Előzmények"
+  },
+  "stepOverview": {
+    "stepName": "Lépés neve",
+    "executionMode": "Végrehajtási mód",
+    "agent": "Ügynök",
+    "human": "Ember",
+    "description": "Leírás",
+    "stepType": "Lépés típusa",
+    "executionDateTime": "Végrehajtás dátuma és ideje",
+    "document": "Dokumentum",
+    "uploadDocuments": "Dokumentumok feltöltése",
+    "dragDropBrowse": "Húzzon fájlokat ide, vagy kattintson a tallózáshoz",
+    "dragAndDrop": "Húzza ide /",
+    "removeFile": "{{fileName}} eltávolítása",
+    "stepTypes": {
+      "task": "Feladat",
+      "checkpoint": "Ellenőrzési pont",
+      "action": "Művelet",
+      "independent": "Független",
+      "dependent": "Függő",
+      "parallel": "Párhuzamos",
+      "container": "Tároló",
+      "subJourney": "Alút",
+      "prerequisite": "Előfeltétel",
+      "decision": "Döntés",
+      "review": "Felülvizsgálat"
+    }
+  },
+  "stepExecutionHistory": {
+    "status": "Állapot",
+    "workflow": "Munkafolyamat",
+    "started": "Elindítva",
+    "mode": "Mód",
+    "actor": "Szereplő",
+    "statusValues": {
+      "success": "Sikeres",
+      "failed": "Sikertelen",
+      "running": "Fut"
+    }
+  },
+  "hierarchy": {
+    "subPhase": "Alfázis",
+    "activity": "Tevékenység",
+    "activities": "Tevékenységek",
+    "inProgress": "Folyamatban",
+    "completed": "Befejezve",
+    "yetToStart": "Még nem indult el",
+    "unableToRunSteps": "Nem sikerült futtatni a kiválasztott lépéseket.",
+    "moveAlt": "Áthelyezés",
+    "moreOptionsAlt": "További lehetőségek",
+    "stepsAlt": "Lépések",
+    "activitiesAlt": "Tevékenységek",
+    "phaseAlt": "Fázis"
+  }
+}

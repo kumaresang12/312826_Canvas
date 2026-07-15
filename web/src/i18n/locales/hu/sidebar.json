@@ -1,0 +1,87 @@
+{
+  "nav": {
+    "newChat": "Új csevegés",
+    "dashboard": "Irányítópult",
+    "worklist": "Munkálista",
+    "marketplace": "Piactér",
+    "projects": "Projektek",
+    "agents": "Ügynökök",
+    "favorites": "Kedvencek"
+  },
+  "sections": {
+    "projects": "Projektek",
+    "recentChats": "Legutóbbi csevegések",
+    "serviceNowChats": "ServiceNow csevegések",
+    "collabChats": "Kollab csevegések",
+    "archive": "Archívum"
+  },
+  "actions": {
+    "createProject": "Projekt létrehozása",
+    "openingPanel": "Panel megnyitása...",
+    "startNewChat": "Új csevegés indítása",
+    "expand": "Kibontás",
+    "collapse": "Összecsukás",
+    "createNewChat": "Új csevegés létrehozása",
+    "creating": "Létrehozás...",
+    "addToFavorites": "Hozzáadás a kedvencekhez",
+    "adding": "Hozzáadás...",
+    "rename": "Átnevezés",
+    "share": "Megosztás",
+    "archive": "Archiválás",
+    "delete": "Törlés",
+    "restore": "Visszaállítás",
+    "restoring": "Visszaállítás..."
+  },
+  "status": {
+    "loading": "Betöltés...",
+    "loadingArchived": "Archivált elemek betöltése...",
+    "noRecentChats": "Nincs legutóbbi csevegés",
+    "noServiceNowChats": "Nincs ServiceNow csevegés",
+    "noCollabChats": "Nincs kollab csevegés",
+    "noArchivedItems": "Nincs archivált elem",
+    "untitled": "Névtelen"
+  },
+  "errors": {
+    "failedLoadArchived": "Az archivált projektek betöltése sikertelen",
+    "failedLoadRecentChats": "A legutóbbi csevegések betöltése sikertelen",
+    "generic": "Valami hiba történt. Kérjük, próbálja újra."
+  },
+  "toast": {
+    "projectArchived": "A(z) {{name}} projekt az archívumba helyezve.",
+    "couldntArchiveProject": "A projekt archiválása nem sikerült",
+    "chatDeletedTitle": "Csevegés sikeresen törölve",
+    "chatDeletedMessage": "A kiválasztott csevegés eltávolítva.",
+    "couldntDeleteChat": "A csevegés törlése nem sikerült",
+    "projectRenamed": "A projekt sikeresen átnevezve",
+    "couldntRenameProject": "A projekt átnevezése nem sikerült",
+    "chatRenamed": "A csevegés sikeresen átnevezve",
+    "couldntRenameChat": "A csevegés átnevezése nem sikerült",
+    "projectRestored": "A(z) {{name}} projekt sikeresen visszaállítva.",
+    "couldntRestoreProject": "A projekt visszaállítása nem sikerült",
+    "couldntAddChatToFavorites": "A csevegés hozzáadása a kedvencekhez nem sikerült",
+    "couldntAddProjectToFavorites": "A projekt hozzáadása a kedvencekhez nem sikerült",
+    "chatAddedToFavorites": "Csevegési munkamenet: {{name}} hozzáadva a kedvencekhez.",
+    "projectAddedToFavorites": "Projekt: {{name}} hozzáadva a kedvencekhez."
+  },
+  "aria": {
+    "expandSidebar": "Oldalpanel kibontása",
+    "collapseSidebar": "Oldalpanel összecsukása",
+    "toggleRecentProjects": "Legutóbbi projektek váltása",
+    "toggleRecentChats": "Legutóbbi csevegések váltása",
+    "toggleServiceNowChats": "ServiceNow csevegések váltása",
+    "toggleCollabChats": "Kollab csevegések váltása",
+    "toggleArchive": "Archívum váltása",
+    "projectName": "Projekt neve",
+    "chatName": "Csevegés neve",
+    "collapseProjectChats": "Projekt csevegéseinek összecsukása",
+    "expandProjectChats": "Projekt csevegéseinek kibontása",
+    "projectOptions": "Projekt beállításai",
+    "moreOptions": "További lehetőségek",
+    "archivedProjectOptions": "Archivált projekt beállításai",
+    "userProfile": "Felhasználói profil",
+    "userAvatar": "Felhasználói avatar"
+  },
+  "profile": {
+    "fallbackDisplayName": "Felhasználó"
+  }
+}

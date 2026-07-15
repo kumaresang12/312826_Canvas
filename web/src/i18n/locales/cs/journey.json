@@ -1,0 +1,228 @@
+{
+  "popover": {
+    "close": "Zavřít",
+    "addPhase": {
+      "title": "Přidat fázi",
+      "description": "Vytvořte novou fázi pro vaši cestu",
+      "label": "Název fáze",
+      "confirmAria": "Potvrdit a přidat fázi"
+    },
+    "addStep": {
+      "title": "Přidat nový krok",
+      "description": "Vytvořte nový krok pro vaši cestu",
+      "label": "Název kroku",
+      "confirmAria": "Potvrdit a přidat krok"
+    }
+  },
+  "labels": {
+    "newActivity": "Nová aktivita",
+    "newStep": "Nový krok",
+    "newSubStep": "Nový dílčí krok",
+    "newPhase": "Nová fáze"
+  },
+  "placeholders": {
+    "activityName": "Zadejte název aktivity",
+    "description": "Popis",
+    "stepName": "Zadejte název kroku",
+    "subStepName": "Zadejte název dílčího kroku",
+    "phaseName": "Zadejte název fáze"
+  },
+  "menu": {
+    "open": "Otevřít",
+    "addActivity": "Přidat aktivitu",
+    "addSubActivity": "Přidat dílčí aktivitu",
+    "addSubStep": "Přidat dílčí krok",
+    "assignMembers": "Přiřadit členy",
+    "moveToPhase": "Přesunout do fáze",
+    "mapAgent": "Mapovat agenta",
+    "execute": "Spustit",
+    "copy": "Kopírovat",
+    "deactivate": "Deaktivovat",
+    "teamMembers": "Členové týmu",
+    "share": "Sdílet",
+    "download": "Stáhnout"
+  },
+  "context": {
+    "run": "Spustit",
+    "configure": "Konfigurovat",
+    "duplicate": "Duplikovat",
+    "edit": "Upravit",
+    "delete": "Smazat"
+  },
+  "actions": {
+    "showMore": "Zobrazit více",
+    "showLess": "Zobrazit méně",
+    "addPhase": "+ Přidat fázi",
+    "addStep": "+ Přidat krok",
+    "addStepBelow": "Přidat krok níže"
+  },
+  "badges": {
+    "executionCompleted": "Realizace dokončena",
+    "draftStep": "Krok v návrhu",
+    "definedStep": "Definovaný krok",
+    "executionInProgress": "Realizace probíhá",
+    "executionInProgressShort": "Realizace probíhá",
+    "readyForExecution": "Připraven k realizaci",
+    "readyForExecutionShort": "Připraven k realizaci",
+    "agentMissing": "Agent chybí",
+    "cannotBeExecuted": "Nelze realizovat",
+    "underReview": "Pod kontrolou",
+    "info": "Informace",
+    "journeyExecuted": "Cesta realizována"
+  },
+  "nodes": {
+    "start": "Start",
+    "finish": "Konec"
+  },
+  "phase": {
+    "label": "Fáze {{num}}",
+    "titleAria": "Název fáze",
+    "titleEditableAria": "Název fáze: {{title}}. Klikněte pro úpravu."
+  },
+  "timer": {
+    "durationCompleted": "Trvání cesty dokončeno",
+    "durationRunning": "Cesta probíhá",
+    "completed": "Dokončeno"
+  },
+  "viewToggle": {
+    "canvasView": "Pohled na plátno",
+    "previewAfterRun": "Náhled dostupný po spuštění cesty",
+    "previewClickForJourney": "Náhled (klikněte pro Cestu)",
+    "journeyClickForPreview": "Cesta (klikněte pro Náhled)",
+    "toggleAria": "Přepínat mezi Náhledem a Cestou",
+    "save": "Uložit",
+    "users": "Uživatelé",
+    "share": "Sdílet",
+    "download": "Stáhnout"
+  },
+  "summary": {
+    "defaultTitle": "Váš plán cesty",
+    "defaultDescription": "Agentická AI cesta využívající {{count}}+ agentů"
+  },
+  "preview": {
+    "title": "Náhled",
+    "thisStep": "tento krok",
+    "unsavedChanges": "Máte neuložené úpravy. Před přepnutím kroků prosím uložte nebo zahoďte změny.",
+    "openEditorTitle": "Otevřít úložiště v editoru kódu",
+    "goToEditor": "Přejít do editoru",
+    "switchToReadOnly": "Přepnout na náhled pouze pro čtení",
+    "editCollaboratively": "Upravovat společně",
+    "edit": "Upravit",
+    "view": "Zobrazit",
+    "editAfterCompletion": "Úpravy jsou povoleny pouze po dokončení kroku",
+    "manageCollaborators": "Spravovat spolupracovníky",
+    "manage": "Spravovat",
+    "expandPhase": "Rozbalte fázi pro zobrazení výstupu realizace.",
+    "codeGenerated": "Váš kód byl úspěšně vygenerován a je připraven k recenzi.",
+    "codeGeneratedHint": "Můžete ho prozkoumat v zobrazení editoru kódu.",
+    "applicationDeployed": "Vaše aplikace byla úspěšně nasazena.",
+    "applicationAccess": "Přístup k vygenerované aplikaci je zde:",
+    "executionNotStartedTitle": "Realizace nebyla zahájena",
+    "failedToLoadContent": "Selhalo načtení obsahu.",
+    "selectAnotherStep": "Vyberte jiný krok nebo zkuste to znovu později.",
+    "noStepPreview": "Pro tento krok nebyl nalezen žádný náhled",
+    "selectStepToPreview": "Vyberte krok pro zobrazení jeho náhledu",
+    "visualizationImageAlt": "Obrázek vizualizace",
+    "badge": {
+      "completed": "Dokončeno",
+      "inProgress": "Probíhá",
+      "error": "Chyba",
+      "notStarted": "Nezahájeno"
+    },
+    "aria": {
+      "phasesSteps": "Fáze a kroky cesty",
+      "stepPanel": "Panel náhledu kroku"
+    }
+  },
+  "aria": {
+    "close": "Zavřít",
+    "addStep": "Přidat krok",
+    "addPhase": "Přidat fázi",
+    "move": "Přesunout",
+    "moreOptions": "Více možností",
+    "expandSubSteps": "Rozbalit dílčí kroky",
+    "collapseSubSteps": "Sbalit dílčí kroky",
+    "step": "Krok: {{title}}",
+    "stepActions": "Akce kroku",
+    "savingJourney": "Ukládání cesty"
+  },
+  "toasts": {
+    "savedTitle": "Cesta uložena",
+    "savedMessage": "Byla uložena nová verze této cesty.",
+    "saveFailedTitle": "Uložení selhalo",
+    "saveFailedMessage": "Cestu se nepodařilo uložit. Zkuste to prosím znovu."
+  },
+  "stepConfig": {
+    "title": "Konfigurace",
+    "saveStep": "Uložit krok",
+    "savingStep": "Ukládání kroku",
+    "stepLocked": "Krok je uzamčen (dokončen nebo probíhá)",
+    "stepLockedTitle": "Nelze upravit dokončený nebo probíhající krok",
+    "closeStepConfig": "Zavřít konfiguraci kroku",
+    "closeStepList": "Zavřít seznam kroků",
+    "resizeStepsList": "Změnit velikost seznamu kroků",
+    "noStepData": "Žádná data kroku nejsou k dispozici. ID kroku: {{stepId}}",
+    "exploreAgents": "Prozkoumat agenty",
+    "completed": "Dokončeno",
+    "assignedAgent": "Agent {{agentName}} přiřazen ke kroku \"{{stepName}}\""
+  },
+  "stepTabs": {
+    "overview": "Přehled",
+    "agent": "Agent",
+    "teamMembers": "Členové týmu",
+    "history": "Historie"
+  },
+  "stepOverview": {
+    "stepName": "Název kroku",
+    "executionMode": "Režim realizace",
+    "agent": "Agent",
+    "human": "Člověk",
+    "description": "Popis",
+    "stepType": "Typ kroku",
+    "executionDateTime": "Datum a čas realizace",
+    "document": "Dokument",
+    "uploadDocuments": "Nahrát dokumenty",
+    "dragDropBrowse": "Přetáhněte soubory nebo klikněte pro procházení",
+    "dragAndDrop": "Přetáhnout /",
+    "removeFile": "Odebrat {{fileName}}",
+    "stepTypes": {
+      "task": "Úkol",
+      "checkpoint": "Kontrolní bod",
+      "action": "Akce",
+      "independent": "Nezávislý",
+      "dependent": "Závislý",
+      "parallel": "Paralelní",
+      "container": "Kontejner",
+      "subJourney": "Dílčí cesta",
+      "prerequisite": "Předpoklad",
+      "decision": "Rozhodnutí",
+      "review": "Recenze"
+    }
+  },
+  "stepExecutionHistory": {
+    "status": "Stav",
+    "workflow": "Pracovní postup",
+    "started": "Zahájeno",
+    "mode": "Režim",
+    "actor": "Aktér",
+    "statusValues": {
+      "success": "Úspěch",
+      "failed": "Selhalo",
+      "running": "Běží"
+    }
+  },
+  "hierarchy": {
+    "subPhase": "Dílčí fáze",
+    "activity": "Aktivita",
+    "activities": "Aktivity",
+    "inProgress": "Probíhá",
+    "completed": "Dokončeno",
+    "yetToStart": "Dosud nezahájeno",
+    "unableToRunSteps": "Nelze spustit vybrané kroky.",
+    "moveAlt": "Přesunout",
+    "moreOptionsAlt": "Více možností",
+    "stepsAlt": "Kroky",
+    "activitiesAlt": "Aktivity",
+    "phaseAlt": "Fáze"
+  }
+}

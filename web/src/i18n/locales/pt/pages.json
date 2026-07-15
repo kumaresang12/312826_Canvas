@@ -1,0 +1,467 @@
+{
+  "projects": {
+    "title": "Projetos",
+    "subtitle": "Gerencie e acompanhe todas as suas iniciativas de transformação",
+    "createProject": "Criar projeto",
+    "searchPlaceholder": "Pesquisar projetos ou clientes...",
+    "filters": {
+      "all": "Todos",
+      "createdByMe": "Criados por mim",
+      "assignedToMe": "Atribuídos a mim"
+    },
+    "aria": {
+      "viewProject": "Ver projeto",
+      "addToFavorites": "Adicionar aos favoritos",
+      "removeFromFavorites": "Remover dos favoritos",
+      "moreOptions": "Mais opções",
+      "openProject": "Abrir projeto",
+      "folderIcon": "pasta",
+      "searchIcon": "pesquisa",
+      "calendarIcon": "calendário"
+    }
+  },
+  "favorites": {
+    "title": "Favoritos",
+    "subtitle": "Seus itens mais usados, todos em um só lugar",
+    "searchPlaceholder": "Pesquisar seus favoritos...",
+    "sortBy": "Ordenar por",
+    "sortOptions": {
+      "mostRecentlyFavorited": "Favoritado mais recentemente",
+      "lastAccessed": "Último acesso"
+    },
+    "marketplaceFilterLabel": "Filtro de tipo do marketplace",
+    "marketplaceFilterOptions": {
+      "all": "Todos",
+      "agents": "Agentes",
+      "tools": "Ferramentas",
+      "mcps": "MCPs"
+    },
+    "tabs": {
+      "all": "Todos",
+      "project": "Projetos",
+      "chatSession": "Sessões de chat"
+    },
+    "metadata": {
+      "agentName": "Nome do agente",
+      "projectName": "Nome do projeto",
+      "clientName": "Nome do cliente",
+      "toolName": "Nome da ferramenta",
+      "standalone": "Independente",
+      "independent": "Independente"
+    },
+    "messages": {
+      "removedFromFavorites": "Removido da lista de favoritos",
+      "failedToRemoveFavorites": "Falha ao remover dos favoritos",
+      "failedToLoadFavorites": "Falha ao carregar favoritos",
+      "failedToRefreshFavorites": "Falha ao atualizar favoritos",
+      "failedToRemoveFavorite": "Falha ao remover favorito",
+      "untitled": "Sem título",
+      "untitledFallback": "Sem título",
+      "noDescriptionAvailable": "Nenhuma descrição disponível.",
+      "lastAccessDate": "Data do último acesso:"
+    },
+    "entityLabel": {
+      "project": "Projeto",
+      "chatSession": "Sessão de chat",
+      "agent": "Agente",
+      "tool": "Ferramenta",
+      "marketplace": "Marketplace",
+      "default": "Item favorito"
+    },
+    "aria": {
+      "removeFromFavorites": "Remover dos favoritos",
+      "sortBy": "Ordenar por",
+      "sortOptions": "Opções de ordenação",
+      "marketplaceFilterOptions": "Opções de filtro do marketplace"
+    }
+  },
+  "journey": {
+    "errorTitle": "Erro",
+    "retry": "Tentar novamente",
+    "dismissErrorAria": "Ignorar erro",
+    "sessionInitError": "Não foi possível inicializar a sessão de chat. Por favor, tente novamente."
+  },
+  "promptLibrary": {
+    "title": "Biblioteca",
+    "backToHomeAria": "Voltar ao início",
+    "sidebarTitle": "Filtrar biblioteca",
+    "clearAll": "Limpar tudo",
+    "filterLibraryAria": "Filtrar biblioteca",
+    "filterPromptsAria": "Filtrar prompts",
+    "libraryType": "Tipo de biblioteca",
+    "buyerPersona": "Persona do comprador",
+    "roles": "Funções",
+    "industry": "Setor",
+    "searchPlaceholder": "Pesquisar",
+    "resultsCount": "Mostrando {{shown}} de {{total}} resultado{{suffix}} (Página {{page}} de {{totalPages}})",
+    "cardsAria": "Cartões de prompt",
+    "emptyTemplates": "Nenhum modelo encontrado. Tente ajustar seus filtros.",
+    "errors": {
+      "loadTemplatesTitle": "Falha ao carregar modelos",
+      "loadTemplatesMessage": "Não foi possível buscar modelos. Por favor, tente novamente.",
+      "startSessionTitle": "Falha ao iniciar sessão",
+      "startSessionMessage": "Não foi possível criar uma nova sessão. Por favor, tente novamente."
+    },
+    "tabs": {
+      "all": "Todos",
+      "journey": "Jornada",
+      "prompts": "Prompt"
+    }
+  },
+  "login": {
+    "sessionExpiredTitle": "Sessão expirada",
+    "sessionExpiredMessage": "Por favor, faça login novamente.",
+    "brandAlt": "REINVENTION.AI",
+    "aiDriven": "IMPULSIONADO POR IA",
+    "heroTitle": "Reinvenção",
+    "heroSubtitle": "Reinvente de forma mais inteligente com IA",
+    "cardTitle": "Comece com IA",
+    "loginWithSso": "Login com SSO",
+    "havingTrouble": "Problemas para entrar?",
+    "contactSupport": "Contatar suporte de TI"
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Página não encontrada",
+    "description": "A página que você está procurando não existe ou foi movida.",
+    "goBackHome": "Voltar para o início"
+  },
+  "unauthorized": {
+    "title": "Acesso negado",
+    "description": "Você não tem permissão para acessar este recurso.",
+    "pageDescription": "Você não tem permissão para acessar esta página."
+  },
+  "logout": {
+    "title": "Desconectado com sucesso",
+    "description": "Você foi desconectado com sucesso da sua conta.",
+    "backToLogin": "Voltar ao login"
+  },
+  "canvasEditor": {
+    "title": "Editor Canvas",
+    "stats": "Nós: {{nodes}} | Conexões: {{connections}}"
+  },
+  "agentDetail": {
+    "loading": "Carregando agente…",
+    "failedToLoad": "Falha ao carregar agente",
+    "notFound": "Agente não encontrado",
+    "backToAgents": "Voltar para agentes"
+  },
+  "amsDashboard": {
+    "selectIncident": "Selecione um incidente para abrir seu painel de chat."
+  },
+  "agents": {
+    "title": "Agentes",
+    "subtitle": "Gerencie e teste seus agentes de IA implantados",
+    "createAgent": "Criar agente",
+    "searchPlaceholder": "Pesquisar agentes...",
+    "filters": {
+      "all": "Todos",
+      "ready": "Pronto",
+      "published": "Publicado",
+      "failed": "Falhou"
+    },
+    "status": {
+      "ready": "Pronto",
+      "published": "Publicado",
+      "failed": "Falhou",
+      "building": "Construindo",
+      "updating": "Atualizando"
+    },
+    "loading": "Carregando agentes...",
+    "errorPrefix": "Erro:",
+    "failedToLoad": "Falha ao carregar agentes",
+    "empty": {
+      "noAgentsYet": "Ainda sem agentes",
+      "noResultsFound": "Nenhum resultado encontrado",
+      "noSearchMatch": "Nenhum agente corresponde a \"{{query}}\"",
+      "createFirst": "Crie seu primeiro agente para começar"
+    },
+    "noDescription": "Nenhuma descrição fornecida.",
+    "open": "Abrir",
+    "openArrow": "Abrir →",
+    "deleting": "Excluindo...",
+    "delete": "Excluir",
+    "aria": {
+      "agentIcon": "agente",
+      "searchIcon": "pesquisa",
+      "moreOptions": "Mais opções",
+      "noAgents": "Sem agentes"
+    }
+  },
+  "home": {
+    "heroTitle": "Reinventar",
+    "promptLibraryLink": "Biblioteca de prompts",
+    "carouselAria": "Carrossel de recursos",
+    "slideAria": "Slide {{current}} de {{total}}",
+    "goToSlideAria": "Ir para slide {{n}}, {{headline}}",
+    "inputPlaceholder": "Pergunte qualquer coisa",
+    "agentLabel": "Agente",
+    "modelLabel": "Modelo",
+    "agentOptions": {
+      "agent": "Agente",
+      "plan": "Plano",
+      "ask": "Perguntar"
+    },
+    "attachFileAria": "Anexar arquivo",
+    "sendAria": "Enviar",
+    "projectChipAria": "Projeto: {{name}}",
+    "removeProjectAria": "Remover projeto {{name}}",
+    "initialMessage": "Olá",
+    "slides": {
+      "whatsNext": {
+        "headline": "O QUE VEM A SEGUIR.",
+        "features": [
+          { "text": "Desenhar um ", "highlight": "programa de resiliência empresarial", "suffix": " para restaurar a credibilidade das previsões" },
+          { "text": "Revelar ", "highlight": "oportunidades de espaço em branco e crescimento", "suffix": "" },
+          { "text": "Identificar ", "highlight": "oportunidades de redução de custos impulsionadas por IA", "suffix": " em funções empresariais" }
+        ]
+      },
+      "futureOfWork": {
+        "headline": "O FUTURO DO TRABALHO.",
+        "features": [
+          { "text": "Desenhar ", "highlight": "arquiteturas de solução de ponta a ponta", "suffix": " em minutos" },
+          { "text": "Construir ", "highlight": "aplicativos reais, agentes de IA,", "suffix": " e fluxos de trabalho" },
+          { "text": "Estimar ", "highlight": "custo, esforço e cronogramas", "suffix": " com confiança" }
+        ]
+      },
+      "continuouslyEverywhere": {
+        "headline": "CONTINUAMENTE. EM TODO LUGAR.",
+        "features": [
+          { "text": "Encontrar outros clientes ", "highlight": "onde esta solução entregaria", "suffix": " valor" },
+          { "text": "Padronizar esta ", "highlight": "abordagem em uma", "suffix": " arquitetura de referência" },
+          { "text": "Gerar ", "highlight": "narração ou insights específicos do cliente", "suffix": "" }
+        ]
+      }
+    }
+  },
+  "worklist": {
+    "title": "Minha lista de trabalho",
+    "subtitle": "Tarefas atribuídas a você em todos os projetos",
+    "filterAria": "Filtrar",
+    "listViewAria": "Vista de lista",
+    "filters": {
+      "title": "Filtros",
+      "client": "CLIENTE",
+      "project": "PROJETO",
+      "task": "TAREFA"
+    },
+    "columns": {
+      "client": "Cliente",
+      "project": "Projeto",
+      "step": "Etapa",
+      "task": "Tarefa",
+      "status": "Status"
+    },
+    "taskTypes": {
+      "Review": "Revisar",
+      "Approve": "Aprovar",
+      "Provide Input": "Fornecer entrada"
+    },
+    "status": {
+      "Completed": "Concluído",
+      "Mark as Completed": "Marcar como concluído"
+    },
+    "empty": {
+      "noTasksAlt": "Sem tarefas",
+      "noTasksTitle": "Nenhuma tarefa atribuída ainda!",
+      "noTasksDescription": "Você não tem nenhuma tarefa atribuída no momento.",
+      "noResultsTitle": "Nenhum resultado encontrado!",
+      "noResultsQuery": "Não encontramos nenhum resultado para '{{query}}'",
+      "noTasksPending": "Nenhuma tarefa pendente",
+      "noMatchingTasks": "Nenhuma tarefa correspondente encontrada"
+    },
+    "errors": {
+      "loadFailed": "Falha ao carregar tarefas da lista de trabalho",
+      "loadTasksMessage": "Não foi possível carregar tarefas. Por favor, tente novamente.",
+      "updateFailed": "Não foi possível atualizar a tarefa. Por favor, tente novamente",
+      "openSessionFailed": "Não foi possível abrir a sessão. Por favor, tente novamente"
+    },
+    "toast": {
+      "markedCompleted": "{{projectTitle}} marcado como concluído",
+      "markedPending": "{{projectTitle}} marcado como pendente",
+      "taskStatus": "Status da tarefa: {{status}}",
+      "unknownStatus": "desconhecido"
+    },
+    "showingResults": "Mostrando {{start}}-{{end}} de {{total}} resultados",
+    "openProjectAria": "Abrir {{projectTitle}}"
+  },
+  "worklistOverview": {
+    "manageTrack": "Gerenciar e acompanhar",
+    "title": "Lista de trabalho",
+    "titleSuffix": "Visão geral",
+    "assignTask": "Atribuir tarefa",
+    "stats": {
+      "totalTasks": "Total de tarefas",
+      "totalSubtext": "em 38 jornadas",
+      "overdue": "Atrasadas",
+      "overdueSubtext": "precisam de atenção",
+      "inProgress": "Em andamento",
+      "inProgressSubtext": "atualmente ativas",
+      "completed": "Concluídas",
+      "completedSubtext": "neste período"
+    },
+    "tabs": {
+      "all": "Todas as tarefas",
+      "assignedToMe": "Atribuídas a mim",
+      "assignedByMe": "Atribuídas por mim"
+    },
+    "searchPlaceholder": "Pesquisar tarefas...",
+    "filter": "Filtrar",
+    "columns": {
+      "task": "Tarefa",
+      "journeyPhase": "Jornada / Fase",
+      "assignee": "Responsável",
+      "dueDate": "Data de vencimento",
+      "priority": "Prioridade",
+      "status": "Status"
+    },
+    "priority": {
+      "High": "Alta",
+      "Medium": "Média",
+      "Low": "Baixa"
+    },
+    "status": {
+      "In Progress": "Em andamento",
+      "To Do": "A fazer",
+      "Overdue": "Atrasado",
+      "In Review": "Em revisão"
+    },
+    "assignedBy": "por {{name}}",
+    "noSearchMatch": "Nenhuma tarefa corresponde à sua pesquisa.",
+    "showingTasks": "Mostrando {{shown}} de {{total}} tarefas"
+  },
+  "earlyPreview": {
+    "brandAlt": "REINVENTION.AI",
+    "introAria": "Visão geral da prévia antecipada",
+    "heroTitle": "Reinvention.AI",
+    "heroTitleAria": "Reinvention.AI",
+    "tagline": "Faça a IA reinventar para você",
+    "description": "O Reinvention.AI é a plataforma unificada e impulsionada por IA da Accenture para acelerar a reinvenção dos clientes. A plataforma integra e orquestra os melhores ativos da Accenture e do ecossistema para oferecer uma jornada de reinvenção perfeita",
+    "formAria": "Formulário de acesso à prévia antecipada",
+    "cardTitle": "Reinvention.AI Prévia antecipada",
+    "cardSubtitle": "Envie o formulário para obter acesso",
+    "placeholders": {
+      "email": "E-mail",
+      "businessUnit": "Unidade de negócio",
+      "industry": "Setor",
+      "country": "País"
+    },
+    "emailAria": "E-mail",
+    "consentAria": "Consentimento para o processamento de dados pessoais",
+    "consentCopy": "Consinto com o processamento dos meus dados pessoais para o gerenciamento da minha solicitação de acesso à prévia antecipada do Reinvention.AI",
+    "submittedCopy": "Obrigado pela sua solicitação. Recebemos sua solicitação com sucesso. Nossa equipe revisará os detalhes e entrará em contato com mais informações.",
+    "validation": {
+      "fillAllFields": "Por favor, preencha todos os campos obrigatórios.",
+      "emailMaxLength": "O e-mail deve ter 254 caracteres ou menos.",
+      "invalidEmail": "Por favor, insira um endereço de e-mail válido.",
+      "businessUnitMaxLength": "A unidade de negócio deve ter 255 caracteres ou menos.",
+      "industryMaxLength": "O setor deve ter 1000 caracteres ou menos.",
+      "countryMaxLength": "O país deve ter 255 caracteres ou menos.",
+      "disallowedCharacters": "A entrada contém caracteres não permitidos.",
+      "consentRequired": "Por favor, aceite o consentimento para continuar.",
+      "submitFailed": "Não foi possível enviar sua solicitação agora. Por favor, verifique seus dados e tente novamente."
+    }
+  },
+  "promptCard": {
+    "journeyName": "Nome da jornada",
+    "promptName": "Nome do prompt",
+    "seeMore": "Ver mais",
+    "seeLess": "Ver menos",
+    "cardTagsAria": "Tags do cartão"
+  },
+  "marketplace": {
+    "title": "Marketplace",
+    "subtitle": "Descubra, implante e gerencie agentes de IA inteligentes",
+    "projectWorkspace": "Espaço de trabalho do projeto",
+    "tabs": {
+      "all": "Todos os agentes",
+      "tenants": "Por locatário",
+      "mine": "Recomendados"
+    },
+    "search": "Pesquisar",
+    "searchAgents": "Pesquisar agentes",
+    "profile": "Perfil",
+    "configure": "Configurar",
+    "about": "Sobre",
+    "capabilities": "Capacidades",
+    "useCases": "Casos de uso",
+    "performance": "Desempenho",
+    "integrations": "Integrações",
+    "inputs": "Entradas",
+    "outputs": "Saídas",
+    "similarAgents": "Agentes similares",
+    "noSimilarAgents": "Nenhum agente similar disponível.",
+    "agentDetails": "Detalhes do agente",
+    "defineNextAction": "Definir a próxima ação",
+    "useThisAgent": "Usar este agente",
+    "free": "GRATUITO",
+    "loadingAgents": "Carregando agentes do marketplace...",
+    "noSearchMatch": "Nenhum agente corresponde à sua pesquisa.",
+    "noAgentAvailable": "Nenhum agente disponível",
+    "noAgentToDisplay": "Não há agentes para exibir no momento",
+    "installed": "Instalado",
+    "selectProvider": "Selecionar provedor",
+    "selectModel": "Selecionar modelo",
+    "unavailableTitle": "Marketplace indisponível",
+    "unavailableMessage": "O marketplace está fora do ar. Tente novamente mais tarde.",
+    "modelTab": "Modelo",
+    "aria": {
+      "detailsTabs": "Abas de detalhes do agente",
+      "closeDetails": "Fechar detalhes",
+      "closeMarketplace": "Fechar marketplace",
+      "filterAgents": "Filtrar agentes",
+      "backToStepConfig": "Voltar à configuração da etapa",
+      "searchAgents": "Pesquisar agentes",
+      "expandMarketplace": "Expandir marketplace",
+      "openAgentDetails": "Abrir detalhes de {{name}}",
+      "previewAgent": "Visualizar {{name}}"
+    }
+  },
+  "commitDiff": {
+    "changedFilesPlaceholder": "Os arquivos alterados aparecerão aqui após a comparação de commits.",
+    "loadingDiff": "Carregando diff…",
+    "noDiffLoaded": "Nenhum diff carregado.",
+    "baseShaUnavailable": "O SHA do commit base não está disponível para comparação.",
+    "noPrFiles": "Nenhum arquivo alterado encontrado nos metadados do pull request.",
+    "noChangedFiles": "Nenhum arquivo alterado encontrado entre os commits selecionados.",
+    "loadFileDiffFailed": "Falha ao carregar o diff do arquivo.",
+    "loadCommitDiffFailed": "Falha ao carregar o diff do commit.",
+    "loadDiffDetailsFailed": "Falha ao carregar os detalhes do diff.",
+    "fetchCommitShasFailed": "Falha ao buscar os SHAs do commit: HTTP {{status}}",
+    "fetchFileContentFailed": "Falha ao buscar o conteúdo do arquivo: HTTP {{status}}",
+    "fetchBaseCommitFailed": "Falha ao buscar o commit base: HTTP {{status}}",
+    "fetchHeadCommitFailed": "Falha ao buscar o commit head: HTTP {{status}}"
+  },
+  "collections": {
+    "title": "Coleções",
+    "subtitle": "Seus itens salvos",
+    "addToCollection": "Adicionar à coleção",
+    "filters": {
+      "all": "Todos",
+      "agents": "Agentes",
+      "projects": "Projetos",
+      "tools": "Ferramentas"
+    },
+    "searchPlaceholder": "Pesquisar coleções...",
+    "typeLabels": {
+      "agent": "Agente",
+      "project": "Projeto",
+      "tool": "Ferramenta"
+    },
+    "showingCount": "Mostrando {{shown}} de {{total}} itens",
+    "aria": {
+      "plusIcon": "mais",
+      "searchIcon": "pesquisa",
+      "gridView": "grade",
+      "listView": "lista",
+      "options": "opções",
+      "globeIcon": "globo",
+      "zapIcon": "raio",
+      "folderIcon": "pasta",
+      "usersIcon": "usuários",
+      "wrenchIcon": "chave inglesa",
+      "fileIcon": "arquivo",
+      "shieldIcon": "escudo"
+    }
+  }
+}
