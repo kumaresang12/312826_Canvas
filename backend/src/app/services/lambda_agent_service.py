@@ -932,9 +932,9 @@ async def deploy_http_agent_to_ecs(
     if not settings.ecs_environment:
         raise RuntimeError("ECS_ENVIRONMENT must be configured for ECS deployment")
 
-    # Step 1/3 — push source files to GitHub assets repo (mandatory for ECS; CI/CD checks it out)
-    _build_events.emit(agent_id, {"type": "status", "step": "1/3", "message": "Preparing your agent…"})
-    set_build_progress(agent_id, "1/3", "Preparing your agent…")
+    # Step 1/5 — push source files to GitHub assets repo (mandatory for ECS; CI/CD checks it out)
+    _build_events.emit(agent_id, {"type": "status", "step": "1/5", "message": "Preparing your agent…"})
+    set_build_progress(agent_id, "1/5", "Preparing your agent…")
 
     source_meta = await loop.run_in_executor(
         None,
@@ -950,9 +950,17 @@ async def deploy_http_agent_to_ecs(
     assets_ref = source_meta["branch"]
     logger.info("ECS deploy [%s]: source pushed to branch %s", agent_id, assets_ref)
 
-    # Step 2/3 — dispatch ecs-deploy.yml, poll to completion, dispatch ecs-activate.yml
-    _build_events.emit(agent_id, {"type": "status", "step": "2/3", "message": "Deploying your agent to ECS…"})
-    set_build_progress(agent_id, "2/3", "Deploying your agent to ECS…")
+    # Steps 2/5–4/5 — dispatch ecs-deploy.yml, poll to completion, dispatch ecs-activate.yml
+    # Intermediate progress (2/5 running, 3/5 deployment done, 4/5 routing) is fired via
+    # progress_callback from inside deploy_and_wait so the SSE stream stays live.
+    _build_events.emit(agent_id, {"type": "status", "step": "2/5", "message": "ECS deployment in progress…"})
+    set_build_progress(agent_id, "2/5", "ECS deployment in progress…")
+
+    def _ecs_progress(step: str, message: str) -> None:
+        loop.call_soon_threadsafe(
+            _build_events.emit, agent_id, {"type": "status", "step": step, "message": message}
+        )
+        set_build_progress(agent_id, step, message)
 
     ecs_keycloak_url = (settings.keycloak_url or "").strip()
     ecs_keycloak_realm = (settings.keycloak_realm or "").strip()
@@ -1035,6 +1043,7 @@ async def deploy_http_agent_to_ecs(
             config_json=config_json,
             auto_activate=True,
             base_domain=settings.ecs_base_domain,
+            progress_callback=_ecs_progress,
         ),
     )
 
@@ -1043,8 +1052,8 @@ async def deploy_http_agent_to_ecs(
             f"ECS deployment workflow concluded '{result.conclusion}' — see: {result.run_url}"
         )
 
-    _build_events.emit(agent_id, {"type": "status", "step": "3/3", "message": "Almost there…"})
-    set_build_progress(agent_id, "3/3", "Almost there…")
+    _build_events.emit(agent_id, {"type": "status", "step": "5/5", "message": "Almost there…"})
+    set_build_progress(agent_id, "5/5", "Almost there…")
 
     if not result.deployed_url:
         raise RuntimeError(

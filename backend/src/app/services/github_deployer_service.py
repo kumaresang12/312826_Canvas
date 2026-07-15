@@ -82,6 +82,7 @@ class GithubDeployer:
         auto_activate: bool = True,
         base_domain: str = "",
         timeout_s: int = 1800,
+        progress_callback: "callable | None" = None,
     ) -> GithubDeployResult:
         """Full deploy flow: dispatch → find run → poll → activate → return URL.
 
@@ -94,10 +95,19 @@ class GithubDeployer:
             auto_activate: Dispatch ecs-activate.yml after a successful deploy.
             base_domain:  Domain suffix for the live URL (e.g. "codegen.example.com").
             timeout_s:    Max seconds to wait for the deploy run to complete.
+            progress_callback: Optional callable(step: str, message: str) invoked at
+                key milestones so callers can stream progress to the frontend.
 
         Returns:
             GithubDeployResult with run_id, run_url, conclusion, deployed_url.
         """
+        def _progress(step: str, message: str) -> None:
+            if progress_callback:
+                try:
+                    progress_callback(step, message)
+                except Exception as cb_exc:
+                    logger.warning("[ECS deploy] progress_callback error: %s", cb_exc)
+
         dispatched_at = time.time()
         logger.info(
             "[ECS deploy] Dispatching %s — app=%s user=%s env=%s ref=%s",
@@ -132,6 +142,7 @@ class GithubDeployer:
         logger.info("[ECS deploy] Locating workflow run ID (max_wait=90s)...")
         run_id, run_url = self._find_run_id(self._DEPLOY_WORKFLOW, dispatched_at, max_wait=90)
         logger.info("[ECS deploy] Run ID: %s — %s", run_id, run_url)
+        _progress("2/5", f"ECS deployment running (run #{run_id})…")
 
         logger.info("[ECS deploy] Polling run %s (timeout=%ss)...", run_id, timeout_s)
         conclusion, run_url = self._poll_run(run_id, timeout_s=timeout_s)
@@ -140,6 +151,7 @@ class GithubDeployer:
         deployed_url = ""
         if conclusion == "success":
             if auto_activate:
+                _progress("3/5", "Deployment complete, configuring routing…")
                 activate_dispatched_at = time.time()
                 logger.info("[ECS deploy] Activating %s/%s in %s...", application, user, environment)
                 self._dispatch_workflow(
@@ -155,6 +167,7 @@ class GithubDeployer:
                     self._ACTIVATE_WORKFLOW, activate_dispatched_at, max_wait=90
                 )
                 logger.info("[ECS deploy] Activate run ID: %s — %s", activate_run_id, activate_run_url)
+                _progress("4/5", f"Routing configuration in progress (run #{activate_run_id})…")
                 activate_conclusion, _ = self._poll_run(activate_run_id, timeout_s=300)
                 logger.info("[ECS deploy] Activate run %s finished: conclusion=%s", activate_run_id, activate_conclusion)
                 if activate_conclusion != "success":
