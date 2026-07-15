@@ -602,6 +602,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     // currentChatIDState (tab switch) or URL (page load / direct nav).
     const activeChatId = currentChatIDState ?? urlChatId;
 
+    // Draft tab should never display template status from persisted context.
+    if (activeChatId === DRAFT_TAB_ID) {
+      setActiveTemplateContext(null);
+      return;
+    }
+
     // Try to retrieve template context from sessionStorage using chatId
     let stored = activeChatId
       ? sessionStorage.getItem(`template_ctx_${activeChatId}`)
@@ -625,6 +631,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
     const chatId = currentChatIDState ?? location.pathname.split("/").pop();
     if (!chatId) return;
+    if (chatId === DRAFT_TAB_ID) return;
 
     try {
       sessionStorage.setItem(
@@ -663,6 +670,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (nextContext: TemplateContext) => {
       const chatId = currentChatIDState ?? location.pathname.split("/").pop();
       if (!chatId) return;
+      if (chatId === DRAFT_TAB_ID) return;
       sessionStorage.setItem(
         `template_ctx_${chatId}`,
         JSON.stringify(nextContext),
@@ -1426,6 +1434,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       if (creatingChatSessionRef.current) return;
       const nextProjectId = projectId ?? null;
       setIsChatPanelCollapsed(false);
+      setActiveTemplateContext(null);
+      sessionStorage.removeItem(`template_ctx_${DRAFT_TAB_ID}`);
       const applyDraftProjectContext = () => {
         ensureTabContent(DRAFT_TAB_ID);
         setTabSessionSnapshot(DRAFT_TAB_ID, {
@@ -1467,6 +1477,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     useStrategyFlowStore.getState().setDocumentFreeze(false);
     // Draft tab reuses a sentinel ID — reset mode before the tab is created.
     removeTabUi(DRAFT_TAB_ID);
+    setActiveTemplateContext(null);
+    sessionStorage.removeItem(`template_ctx_${DRAFT_TAB_ID}`);
   };
 
   useEffect(() => {
@@ -2199,10 +2211,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (templateVisibility === "private" || templateVisibility === "");
 
   const isTemplateBarVisible =
+    !isDraftTab &&
     activeTemplateContext?.templateId &&
     activeTemplateContext?.chatSessionType === "template-noedit" &&
     isJourneyTabActive &&
     activeTemplateContext?.templateStatus !== "Published";
+
+  const isTaskViewTemplate =
+    new URLSearchParams(location.search).get("viewTask") === "1";
+
+  const shouldHideEnableInMyTemplatesView =
+    activeTemplateContext?.templateStatus === "Disabled" &&
+    activeTemplateContext?.chatSessionType === "template-noedit" &&
+    !isTaskViewTemplate;
 
   return (
     <>
@@ -2411,7 +2432,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           chatType: "template",
                         });
                     }}
-                    onEnableTemplate={handleEnableTemplate}
+                    onEnableTemplate={
+                      shouldHideEnableInMyTemplatesView
+                        ? undefined
+                        : handleEnableTemplate
+                    }
                     onWithdrawRemoval={
                       activeTemplateContext.templateStatus === "Pending Removal"
                         ? () => setWithdrawDialogTemplate(true)
