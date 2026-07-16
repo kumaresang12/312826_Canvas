@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 
 import {
   useGetVersionHistory,
@@ -14,7 +14,6 @@ import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
 interface UseVersionRestoreOptions {
   chatSessionId: string | null;
   journeyId: string | null;
-  isActivelyStreaming: boolean;
   activeVersionId: string | null;
   setActiveVersionId: (id: string | null) => void;
   messagesRef: React.RefObject<ChatMessage[]>;
@@ -39,7 +38,6 @@ export interface UseVersionRestoreReturn {
 export function useVersionRestore({
   chatSessionId,
   journeyId,
-  isActivelyStreaming,
   activeVersionId,
   setActiveVersionId,
   messagesRef,
@@ -129,25 +127,6 @@ export function useVersionRestore({
     draftResolutionCallbackRef, setShowDraftModal, setActiveVersionId, messagesRef,
     setShowVersionHistory, sessionSnapshotIdsRef, setVersionMessages, setVersionHasDraftMessages,
   ]);
-
-  // Post-stream refresh: when a stream ends in version mode, re-fetch history so
-  // newly-written draft rows appear in versionMessages.
-  const prevIsActivelyStreamingRef = useRef(false);
-  useEffect(() => {
-    const wasStreaming = prevIsActivelyStreamingRef.current;
-    prevIsActivelyStreamingRef.current = isActivelyStreaming;
-    if (wasStreaming && !isActivelyStreaming && activeVersionId && chatSessionId) {
-      void getVersionHistory(chatSessionId, activeVersionId)
-        .then((histRes) => {
-          const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
-          setVersionMessages(msgs);
-          setVersionHasDraftMessages((histRes.messages ?? []).some((m) => m.is_draft === true));
-        })
-        .catch((err) => {
-          console.warn("[useVersionRestore] post-stream refresh failed:", err);
-        });
-    }
-  }, [isActivelyStreaming, activeVersionId, chatSessionId, getVersionHistory, setVersionMessages, setVersionHasDraftMessages]);
 
   return {
     handleRestoreVersion,

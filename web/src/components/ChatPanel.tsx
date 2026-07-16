@@ -953,7 +953,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const { handleRestoreVersion, handleSwitchToOriginalChat } = useVersionRestore({
     chatSessionId: chatSessionId ?? null,
     journeyId,
-    isActivelyStreaming,
     activeVersionId,
     setActiveVersionId,
     messagesRef,
@@ -3056,16 +3055,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (versionMessages !== null) {
       const versionIds = new Set(versionMessages.map((m) => m.id));
       // Only append session-worker messages that are genuinely new turn content:
-      //   - role=user  → newly submitted message, visible immediately
-      //   - isStreaming → live assistant streaming bubble
-      //   - type=MCP_UI → live MCP form event from SSE (not streaming but not internal)
-      // This excludes conversation_title, journey_json, and other internal rows that
-      // the session worker may have loaded but that must not appear in version chat.
+      //   - role=user     → newly submitted message, visible immediately
+      //   - isStreaming   → live assistant streaming bubble
+      //   - role=assistant (not in snapshot) → completed assistant turn for the
+      //                     current version session; kept here so the response
+      //                     remains visible after streaming ends without requiring
+      //                     a history refetch (mirrors OC behaviour)
+      //   - type=MCP_UI   → live MCP form event from SSE
+      // sessionSnapshotIdsRef contains message IDs present at version-switch time,
+      // so only messages added during the current version session pass through.
+      // This excludes conversation_title, journey_json, and other internal rows
+      // because those are captured in the snapshot (or in versionIds) on switch.
       const newMessages = messages.filter(
         (m) =>
           !versionIds.has(m.id) &&
           !sessionSnapshotIdsRef.current.has(m.id) &&
-          (m.role === "user" || m.isStreaming || m.type === "MCP_UI"),
+          (m.role === "user" || m.isStreaming || m.role === "assistant" || m.type === "MCP_UI"),
       );
       baseMessages = [...versionMessages, ...newMessages];
     } else {
