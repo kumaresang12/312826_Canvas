@@ -476,7 +476,7 @@ async def build_status_stream(
                 except asyncio.TimeoutError:
                     # Poll DB on every heartbeat so progress written by a different
                     # pod is picked up even without shared in-memory pub/sub.
-                    fresh = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
+                    fresh = await asyncio.to_thread(get_agent_by_id, agent_id=agent_id, tenant_id=tenant_id)
                     if fresh:
                         fresh_status = fresh.get("status", "")
                         if fresh_status in ("PREPARED", "PUBLISHED"):

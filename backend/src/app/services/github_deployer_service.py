@@ -82,7 +82,7 @@ class GithubDeployer:
         auto_activate: bool = True,
         base_domain: str = "",
         timeout_s: int = 1800,
-        progress_callback: "callable | None" = None,
+        progress_callback: "collections.abc.Callable[[str, str], None] | None" = None,
     ) -> GithubDeployResult:
         """Full deploy flow: dispatch → find run → poll → activate → return URL.
 
