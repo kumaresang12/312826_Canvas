@@ -703,6 +703,7 @@ async def get_chat_session_by_id_handler(
             journey_source_type=row.get("journey_source_type"),
             journey_repo_config=row.get("journey_repo_config"),
             collaboration=[ChatCollaborationInfo(**item) for item in collaboration],
+            template_id=row.get("template_id"),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )

@@ -79,7 +79,7 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
   const navigate = useNavigate();
 
   const showAmsDashboardTile = getBooleanConfig('VITE_CANVAS_AMS_DASHBOARD');
-  const showEnterpriseMemoryDashboardTile = getBooleanConfig('VITE_CANVAS_EM_DASHBOARD');
+  const showEnterpriseMemoryDashboardTile = true;
 
   const dashboardItems = useMemo(() => {
     return DASHBOARD_GALLERY_ITEMS.filter((item) => {

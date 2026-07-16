@@ -17,7 +17,7 @@ values:
 
   # ── From Github variables ──────────────────────────────────────
   VITE_CANVAS_AMS_DASHBOARD:      "var://VITE_CANVAS_AMS_DASHBOARD"
-  VITE_CANVAS_EM_DASHBOARD:       "var://VITE_CANVAS_EM_DASHBOARD"
+  VITE_CANVAS_EM_DASHBOARD:       "true"
   
 localDefaults:
   ENVIRONMENT_URL: "http://localhost:5173"

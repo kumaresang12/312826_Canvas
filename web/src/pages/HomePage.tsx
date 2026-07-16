@@ -236,7 +236,7 @@ const HomePage: React.FC = () => {
             </div>
             <button
               type="button"
-              className="home-prompt-link text-text-primary hover:text-text-primary inline-flex items-center gap-spacing-xs prompt-lib-text"
+              className="home-prompt-link text-text-primary hover:text-text-primary inline-flex items-center gap-spacing-xs prompt-lib-text cursor-pointer"
               onClick={() => navigate(ROUTE_PATHS.PROMPT_LIBRARY)}
             >
               {tPages("home?.promptLibraryLink")}

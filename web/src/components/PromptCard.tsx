@@ -1,16 +1,37 @@
 import { Typography } from "@reinvention-ai/canvas-core";
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { LuLock } from "react-icons/lu";
+import { FiMoreVertical } from "react-icons/fi";
+import { FaRegUser } from "react-icons/fa6";
 
 import Stars from "/images/stars.svg";
 import Journey from "/images/journey.svg";
+import { CgLoadbarDoc } from "react-icons/cg";
+
+type PromptCardMenuItem = {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+};
 
 interface PromptCardProps {
   variant: "journey" | "prompt";
   title?: string;
   description: string;
   chips: string[];
+  visibility?: "Public" | "Private";
+  status?:
+    | "Published"
+    | "Pending Approval"
+    | "Pending Removal"
+    | "Rejected"
+    | "Disabled";
+  menuActions?: PromptCardMenuItem[];
+  onViewComments?: () => void;
   onClick: () => void;
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 const toText = (value: unknown, fallback = ""): string => {
@@ -28,13 +49,21 @@ const PromptCard: React.FC<PromptCardProps> = ({
   title,
   description,
   chips,
+  visibility,
+  status,
+  menuActions = [],
+  onViewComments,
   onClick,
+  disabled = false,
+  disabledReason,
 }) => {
   const { t } = useTranslation("pages");
   const [isExpanded, setIsExpanded] = React.useState(false);
+  const [isTemplateMenuOpen, setIsTemplateMenuOpen] = React.useState(false);
   const [isOverflowing, setIsOverflowing] = React.useState(false);
   const [visibleChipCount, setVisibleChipCount] = React.useState(chips.length);
   const descriptionRef = React.useRef<HTMLDivElement>(null);
+  const templateMenuRef = React.useRef<HTMLSpanElement>(null);
   const chipRowRef = React.useRef<HTMLDivElement>(null);
   const chipMeasureRef = React.useRef<HTMLDivElement>(null);
   const chipResizeRafRef = React.useRef<number | null>(null);
@@ -49,6 +78,13 @@ const PromptCard: React.FC<PromptCardProps> = ({
     normalizedTitle.trim() ||
     (variant === "journey" ? t("promptCard?.journeyName") : t("promptCard?.promptName"));
   const iconSrc = variant === "journey" ? Journey : Stars;
+  const hasTemplateMeta = Boolean(visibility || status);
+  const statusClass = status?.toLowerCase().replace(/\s+/g, "-");
+  const hasTemplateMenuAction = menuActions.length > 0;
+  const shouldShowCommentsButton =
+    status === "Rejected" ||
+    status === "Pending Removal" ||
+    (status === "Disabled" && visibility === "Public");
 
   React.useEffect(() => {
     visibleChipCountRef.current = visibleChipCount;
@@ -166,6 +202,26 @@ const PromptCard: React.FC<PromptCardProps> = ({
   }, [description]);
 
   React.useEffect(() => {
+    if (!isTemplateMenuOpen) {
+      return;
+    }
+
+    const handleClickOutside = (event: MouseEvent): void => {
+      if (
+        templateMenuRef.current &&
+        !templateMenuRef.current.contains(event.target as Node)
+      ) {
+        setIsTemplateMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("click", handleClickOutside);
+    return () => {
+      document.removeEventListener("click", handleClickOutside);
+    };
+  }, [isTemplateMenuOpen]);
+
+  React.useEffect(() => {
     updateVisibleChipCount();
 
     const chipRow = chipRowRef.current;
@@ -218,24 +274,123 @@ const PromptCard: React.FC<PromptCardProps> = ({
     [onClick],
   );
 
+  const handleTemplateMenuClick = React.useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>): void => {
+      e.stopPropagation();
+      if (hasTemplateMenuAction) {
+        setIsTemplateMenuOpen((current) => !current);
+      }
+    },
+    [hasTemplateMenuAction],
+  );
+
+  const handleTemplateMenuAction = React.useCallback(
+    (
+      e: React.MouseEvent<HTMLButtonElement>,
+      action: PromptCardMenuItem,
+    ): void => {
+      e.stopPropagation();
+      action.onClick();
+      setIsTemplateMenuOpen(false);
+    },
+    [],
+  );
+
   const shouldShowSeeMore = isOverflowing;
 
   return (
-    <article className={`prompt-card-shell is-${variant}`}>
+    <article
+      className={`prompt-card-shell is-${variant}${disabled ? " is-disabled" : ""}`}
+      title={disabled && disabledReason ? disabledReason : undefined}
+    >
       <div
         role="button"
-        tabIndex={0}
+        tabIndex={disabled ? -1 : 0}
         className="prompt-card h-full"
-        onClick={onClick}
-        onKeyDown={handleCardKeyDown}
+        onClick={disabled ? undefined : onClick}
+        onKeyDown={disabled ? undefined : handleCardKeyDown}
+        aria-disabled={disabled}
+        style={
+          disabled
+            ? { cursor: "not-allowed", opacity: 0.5, pointerEvents: "none" }
+            : undefined
+        }
       >
-        <img
-          src={iconSrc}
-          alt=""
-          className="prompt-card-icon object-contain"
-          width={24}
-          height={24}
-        />
+        {hasTemplateMeta ? (
+          <div className="prompt-card-template-meta">
+            <span className="prompt-card-template-icon-wrap">
+              <img
+                src={iconSrc}
+                alt=""
+                className="prompt-card-icon object-contain"
+                width={24}
+                height={24}
+              />
+            </span>
+            <div className="prompt-card-template-actions">
+              {status && (
+                <span className={`prompt-card-status is-${statusClass}`}>
+                  <span className="prompt-card-status-dot" aria-hidden="true" />
+                  {status}
+                </span>
+              )}
+              <div className="flex items-center ml-1 border-l border-[var(--color-border-default)]">
+                {shouldShowCommentsButton && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex w-full items-center gap-2 rounded-md px-1 text-left text-sm text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-subtle)]"
+                    disabled={!onViewComments}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onViewComments?.();
+                    }}
+                  >
+                    <CgLoadbarDoc />
+                  </button>
+                )}
+                {hasTemplateMenuAction && (
+                  <span className="prompt-card-menu" ref={templateMenuRef}>
+                    <button
+                      type="button"
+                      className="prompt-card-menu-btn"
+                      aria-label="Template actions"
+                      aria-expanded={isTemplateMenuOpen}
+                      onClick={handleTemplateMenuClick}
+                    >
+                      <FiMoreVertical aria-hidden="true" />
+                    </button>
+                    {isTemplateMenuOpen && (
+                      <span className="prompt-card-menu-popover">
+                        {menuActions.map((action) => (
+                          <button
+                            key={action.label}
+                            type="button"
+                            className={`prompt-card-menu-item${action.disabled ? " prompt-card-menu-item--disabled" : ""}`}
+                            disabled={action.disabled}
+                            onClick={(event) =>
+                              handleTemplateMenuAction(event, action)
+                            }
+                          >
+                            {action.label}
+                          </button>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <img
+            src={iconSrc}
+            alt=""
+            className="prompt-card-icon object-contain"
+            width={24}
+            height={24}
+          />
+        )}
         <Typography className="prompt-card-name text-left text-text-primary">
           {headerTitle}
         </Typography>
@@ -264,30 +419,50 @@ const PromptCard: React.FC<PromptCardProps> = ({
           )}
         </div>
 
-        <div
-          ref={chipRowRef}
-          className="prompt-card-chip-row"
-          aria-label={t("promptCard?.cardTagsAria")}
-        >
-          {visibleChips.map((chip) => (
-            <span key={chip} className="prompt-card-chip">
-              {chip}
-            </span>
-          ))}
-          {extraChipCount > 0 && (
-            <span className="prompt-card-chip-more">
-              <span className="prompt-card-chip is-count">
-                +{extraChipCount}
+        <div className="prompt-card-footer-row">
+          {visibility && (
+            <>
+              <span
+                className={`prompt-card-visibility-indicator is-${visibility.toLowerCase()}`}
+                aria-label={`${visibility} template`}
+                tabIndex={0}
+              >
+                {visibility === "Public" ? <FaRegUser /> : <LuLock />}
+                <span className="prompt-card-visibility-tooltip" role="tooltip">
+                  {visibility}
+                </span>
               </span>
-              <span className="prompt-card-chip-tooltip" role="tooltip">
-                {hiddenChips.map((chip) => (
-                  <span key={chip} className="prompt-card-chip-tooltip-item">
-                    {chip}
-                  </span>
-                ))}
-              </span>
-            </span>
+              <span
+                className="prompt-card-visibility-divider"
+                aria-hidden="true"
+              />
+            </>
           )}
+          <div
+            ref={chipRowRef}
+            className="prompt-card-chip-row"
+            aria-label={t("promptCard?.cardTagsAria")}
+          >
+            {visibleChips.map((chip) => (
+              <span key={chip} className="prompt-card-chip">
+                {chip}
+              </span>
+            ))}
+            {extraChipCount > 0 && (
+              <span className="prompt-card-chip-more">
+                <span className="prompt-card-chip is-count">
+                  +{extraChipCount}
+                </span>
+                <span className="prompt-card-chip-tooltip" role="tooltip">
+                  {hiddenChips.map((chip) => (
+                    <span key={chip} className="prompt-card-chip-tooltip-item">
+                      {chip}
+                    </span>
+                  ))}
+                </span>
+              </span>
+            )}
+          </div>
         </div>
         <div
           ref={chipMeasureRef}

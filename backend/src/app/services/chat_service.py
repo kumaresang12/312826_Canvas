@@ -10,24 +10,18 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from sqlalchemy import update
+from sqlalchemy import or_, update
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.core.llm_client import LLMClient
 from app.db.engine import engine
-from app.db.models import (
-    ChatSession,
-    ConversationHistory,
-    Journey,
-    JourneyChatSession,
-    JourneyCollaborator,
-    JourneyDraft,
-    JourneyStepExecution,
-    Project,
-    ProjectTeamMember,
-)
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator, JourneyTemplate, ProjectTeamMember
+from app.services.journey_service import create_journey
+from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
+from app.helpers.visualization_helpers import save_visualization_for_step
+from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     build_ih_payload_context_with_summary,
     create_tenant,
@@ -751,12 +745,33 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
         except Exception:
             logger.debug("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
 
+    # Resolve template_id: if the latest journey belongs to a template (as either the
+    # creator's source journey or the approver's new_journey copy), return it.
+    template_id: str | None = None
+    if latest_journey_id:
+        try:
+            journey_uuid = UUID(latest_journey_id)
+            tmpl = session.exec(
+                select(JourneyTemplate).where(
+                    or_(
+                        JourneyTemplate.new_journey_id == journey_uuid,
+                        JourneyTemplate.source_journey_id == journey_uuid,
+                    ),
+                    JourneyTemplate.is_archived == False,
+                )
+            ).first()
+            if tmpl:
+                template_id = str(tmpl.template_id)
+        except Exception:
+            logger.debug("Failed to resolve template_id for chat %s journey %s", chat_id, latest_journey_id, exc_info=True)
+
     return {
         "journey_ids": unique_journey_ids,
         "journey_status": journey_status,
         "journey_source_type": journey_source_type,
         "journey_repo_config": journey_repo_config,
         "journey_step_statuses": step_statuses,
+        "template_id": template_id,
     }
 
 
@@ -989,6 +1004,7 @@ def create_chat_session(
     project_id: str | UUID | None = None,
     journey_ids: list[str | UUID] | None = None,
     created_from: str | None = None,
+    session_type: str = "standard-chat",
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
@@ -1064,7 +1080,7 @@ def create_chat_session(
                 status=status,
                 created_from=created_from,
                 memory_id=UUID(memory_id) if memory_id else None,
-                type="standard-chat",
+                type=session_type,
                 project_id=resolved_project_id,
                 created_at=datetime.now(timezone.utc),
                 last_activity_at=datetime.now(timezone.utc),

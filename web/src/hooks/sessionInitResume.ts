@@ -275,14 +275,36 @@ export async function runResumeSession(
     const hasJourneyCreatedInHistory = historyRawMessagesHaveJourneyCreated(rawMsgs);
     const locationJourneyId = journeyIdFromLocationState(locationState);
     const isViewTaskIntent = locationState?.isViewTask === true;
+    const isTemplatePreviewSession =
+      sessionResponse?.type === "template-noedit" ||
+      (typeof sessionResponse?.template_id === "string" &&
+        sessionResponse.template_id.trim().length > 0);
     const resolvedJourneyId =
       journeyId ??
       locationJourneyId ??
-      (isViewTaskIntent ? sessionResponse?.journey_ids?.[0] : undefined) ??
+      (isViewTaskIntent || isTemplatePreviewSession
+        ? sessionResponse?.journey_ids?.[0]
+        : undefined) ??
       (isFreshNewTabSession || !hasJourneyCreatedInHistory
         ? undefined
         : sessionResponse?.journey_ids?.[0]) ??
       undefined;
+    const resolvedJourneyStatus =
+      typeof sessionResponse?.journey_status === "string"
+        ? sessionResponse.journey_status
+        : undefined;
+    const resolvedJourneyIds: string[] = Array.isArray(sessionResponse?.journey_ids)
+      ? sessionResponse.journey_ids.filter(
+          (value): value is string => typeof value === "string" && value.trim().length > 0,
+        )
+      : Array.isArray(locationState?.journey_ids)
+        ? locationState.journey_ids.filter(
+            (value): value is string => typeof value === "string" && value.trim().length > 0,
+          )
+        : typeof locationState?.journey_ids === "string" &&
+            locationState.journey_ids.trim().length > 0
+          ? [locationState.journey_ids]
+          : [];
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
@@ -293,7 +315,7 @@ export async function runResumeSession(
         ? sessionResponse.collaboration
         : null,
       title: sessionResponse?.title ?? null,
-      journeyStatus: sessionResponse?.journey_status,
+      journeyStatus: resolvedJourneyStatus,
       messages,
       canvasState: currentSession?.canvasState || null,
       metadata:
@@ -311,13 +333,18 @@ export async function runResumeSession(
     isFirstStreamRef.current = true;
     firstStreamChunksRef.current = [];
 
-    useCanvasSessionStore.getState().setSessionIds({
+    const sessionIdsPayload: {
+      projectId: string | null;
+      chatId: string;
+      journeyId: string | null;
+      journeyIds: string[];
+    } = {
       projectId: resumedSession.projectId ?? null,
       chatId: resumedSession.sessionId,
       journeyId: resumedSession.journeyId ?? null,
-      journeyIds:
-        sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
-    });
+      journeyIds: resolvedJourneyIds,
+    };
+    useCanvasSessionStore.getState().setSessionIds(sessionIdsPayload);
 
     // Seed step execution status so the journey diagram shows completed/in-progress badges when opening a recent session. Reset first so we don't show another session's badges when this session has no journey_step_statuses.
     const stepStatuses = sessionResponse?.journey_step_statuses;
