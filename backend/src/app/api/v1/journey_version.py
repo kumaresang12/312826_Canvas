@@ -210,7 +210,6 @@ async def api_get_journey_version(
 
 # ---------------------------------------------------------------------------
 # E4 — GET /journeys/{journey_id}/versions/{version_id}/draft  (Get Version Draft)
-# Phase 3 — stub
 # ---------------------------------------------------------------------------
 
 @router.get("/{journey_id}/versions/{version_id}/draft", response_model=dict, tags=["Journey Versions"])

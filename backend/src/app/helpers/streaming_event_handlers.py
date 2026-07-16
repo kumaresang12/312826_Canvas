@@ -3769,6 +3769,9 @@ async def process_ih_sse_lines(
                     role="assistant",
                     message_type="chat_message",
                     mcp_ui=_mcp_ui_payload,
+                    version_id=_to_uuid(stream_context.get("version_id")),
+                    is_draft=bool(stream_context.get("is_draft", False)),
+                    version_tag=stream_context.get("version_tag"),
                 )
                 try:
                     if callable(_log_fn):

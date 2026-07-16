@@ -102,9 +102,11 @@ class JourneyVersionResponse(BaseModel):
     snapshot_json: dict[str, Any]
     parent_version_id: UUID | None = None
     created_by: str | None = None
+    tenant_id: str | None = None
     created_at: datetime
     label: str | None = None
     anchor_msg_seq: int | None = None
+    anchor_message_id: UUID | None = None
 
 class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str

@@ -109,6 +109,10 @@ class ConversationMessage(BaseModel):
     created_at: datetime
     chain_of_thought: list[dict[str, str]] | None = Field(default_factory=list)
     ask_mode: bool = False
+    msg_seq: int | None = None
+    version_id: UUID | None = None
+    is_draft: bool = False
+    version_tag: str | None = None
 
 
 class ConversationHistoryResponse(BaseModel):

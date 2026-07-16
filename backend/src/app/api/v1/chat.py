@@ -646,6 +646,10 @@ async def get_archived_chat_history_handler(
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
                 ask_mode=msg.get("mode") == "ask",
+                msg_seq=msg.get("msg_seq"),
+                version_id=msg.get("version_id"),
+                is_draft=msg.get("is_draft", False),
+                version_tag=msg.get("version_tag"),
             )
             for msg in messages_data
         ]
@@ -1016,6 +1020,10 @@ async def get_chat_history_handler(
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
                 ask_mode=msg.get("mode") == "ask",
+                msg_seq=msg.get("msg_seq"),
+                version_id=msg.get("version_id"),
+                is_draft=msg.get("is_draft", False),
+                version_tag=msg.get("version_tag"),
             )
             for msg in messages_data
         ]

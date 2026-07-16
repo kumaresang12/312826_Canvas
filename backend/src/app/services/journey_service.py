@@ -1375,7 +1375,7 @@ def create_journey_version_for_user(
                 .order_by(desc(ConversationHistory.msg_seq))
                 .limit(1)
             ).first()
-            anchor_msg_seq = anchor_row.msg_seq if anchor_row else 0
+            anchor_msg_seq = (anchor_row.msg_seq if anchor_row and anchor_row.msg_seq is not None else 0)
             anchor_message_id = anchor_row.message_id if anchor_row else None
 
             journey_version = JourneyVersion(
@@ -1388,6 +1388,7 @@ def create_journey_version_for_user(
                 anchor_message_id=anchor_message_id,
                 parent_version_id=parent_version_id,
                 created_by=created_by,
+                tenant_id=tenant_id,
                 label=label,
             )
 

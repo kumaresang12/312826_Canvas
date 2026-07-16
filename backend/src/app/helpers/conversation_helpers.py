@@ -3,13 +3,13 @@ import re
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.db.engine import engine
-from app.db.models import ConversationHistory, Tenant, User
+from app.db.models import ConversationHistory, JourneyVersion, JourneyVersionBranch, Tenant, User
 
 # ---------------------------------------------------------------------------
 # Regex helpers for IH HTML-comment stripping
@@ -131,6 +131,14 @@ def log_conversation_message(
             # Keep DB schema stable: persist boolean ask_mode into existing string mode column.
             resolved_mode = "ask" if ask_mode is True else mode
 
+            # Compute next msg_seq for this chat (MAX + 1, starting at 1)
+            max_seq_result = session.exec(
+                select(func.max(ConversationHistory.msg_seq)).where(
+                    ConversationHistory.chat_id == chat_id
+                )
+            ).first()
+            next_msg_seq = (max_seq_result or 0) + 1
+
             conversation_message = ConversationHistory(
                 chat_id=chat_id,
                 project_id=project_id,
@@ -151,6 +159,7 @@ def log_conversation_message(
                 version_id=version_id,
                 is_draft=is_draft,
                 version_tag=version_tag,
+                msg_seq=next_msg_seq,
                 created_at=datetime.now(timezone.utc),
             )
 
@@ -668,12 +677,79 @@ async def build_ih_messages_with_summary(
     return payload_context["messages"]
 
 
+def _get_version_scoped_history(chat_id: UUID, version_id: UUID) -> list[dict]:
+    """Return conversation history rows scoped to a version's lineage.
+
+    Walks journey_version_branch backwards from version_id to build the chain,
+    then executes the same OR-segment query as E3 (get_version_history_for_chat).
+    Returns raw model dicts (mode="json") with raw_content preserved.
+    """
+    try:
+        with Session(engine) as session:
+            # Build version chain [root, ..., target]
+            chain: list[JourneyVersion] = []
+            current_id: UUID | None = version_id
+            visited: set[UUID] = set()
+            while current_id is not None:
+                if current_id in visited:
+                    break
+                visited.add(current_id)
+                ver = session.get(JourneyVersion, current_id)
+                if ver is None:
+                    break
+                chain.append(ver)
+                branch = session.exec(
+                    select(JourneyVersionBranch)
+                    .where(JourneyVersionBranch.destination_version_id == current_id)
+                ).first()
+                current_id = branch.source_version_id if branch else None
+            chain.reverse()
+
+            if not chain:
+                return []
+
+            anchor = lambda v: v.anchor_msg_seq or 0  # noqa: E731
+            clauses = []
+
+            if len(chain) == 1:
+                v = chain[0]
+                clauses.append(and_(ConversationHistory.version_id == None, ConversationHistory.msg_seq <= anchor(v)))  # noqa: E711
+                clauses.append(and_(ConversationHistory.version_id == v.journey_version_id, ConversationHistory.is_draft == True, ConversationHistory.msg_seq > anchor(v)))  # noqa: E712
+            else:
+                root = chain[0]
+                clauses.append(and_(ConversationHistory.version_id == None, ConversationHistory.msg_seq <= anchor(root)))  # noqa: E711
+                for i in range(1, len(chain) - 1):
+                    prev = chain[i - 1]
+                    curr = chain[i]
+                    clauses.append(and_(ConversationHistory.version_id == curr.journey_version_id, ConversationHistory.is_draft == False, ConversationHistory.msg_seq > anchor(prev), ConversationHistory.msg_seq <= anchor(curr)))  # noqa: E712
+                target = chain[-1]
+                prev_to_target = chain[-2]
+                clauses.append(and_(ConversationHistory.version_id == target.journey_version_id, ConversationHistory.is_draft == False, ConversationHistory.msg_seq > anchor(prev_to_target), ConversationHistory.msg_seq <= anchor(target)))  # noqa: E712
+                clauses.append(and_(ConversationHistory.version_id == target.journey_version_id, ConversationHistory.is_draft == True, ConversationHistory.msg_seq > anchor(target)))  # noqa: E712
+
+            rows = session.exec(
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == chat_id)
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .where(or_(*clauses))
+                .order_by(ConversationHistory.msg_seq.asc().nulls_last(), ConversationHistory.created_at.asc())
+            ).all()
+
+            return [r.model_dump(mode="json") for r in rows]
+
+    except Exception as exc:
+        logger.error("_get_version_scoped_history failed for chat %s version %s: %s", chat_id, version_id, exc, exc_info=True)
+        return []
+
+
 async def build_ih_payload_context_with_summary(
     message: str,
     chat_id: UUID,
     tenant_id: str,
     user_id: str,
     journey_id: UUID | None = None,
+    version_id: UUID | None = None,
+    active_execution_payload: dict | None = None,
 ) -> dict:
     """Build the IH ``messages`` array with a rolling summary plus full history.
 
@@ -785,13 +861,19 @@ async def build_ih_payload_context_with_summary(
         return prune_latest_project_context_replay(mapped, message)
 
     try:
-        full_records = [
-            m
-            for m in get_conversation_history_with_raw_content(
-                chat_id_str, tenant_id, user_id=user_id
-            )
-            if should_include_in_ih_replay(m)
-        ]
+        if version_id is not None:
+            full_records = [
+                m for m in _get_version_scoped_history(chat_id, version_id)
+                if should_include_in_ih_replay(m)
+            ]
+        else:
+            full_records = [
+                m
+                for m in get_conversation_history_with_raw_content(
+                    chat_id_str, tenant_id, user_id=user_id
+                )
+                if should_include_in_ih_replay(m)
+            ]
     except Exception as exc:
         logger.error(
             "Failed to fetch full history for IH replay (chat %s): %s",
@@ -810,12 +892,20 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     ih_state = get_latest_ih_state(chat_id_str, tenant_id, user_id)
 
-    # Phase 8c: in version context, override execution_payload with the version's
+    # When in version context, override execution_payload with the version's
     # own payload so IH receives the correct step configuration.
-    if active_execution_payload:
+    _resolved_exec_payload = active_execution_payload
+    if _resolved_exec_payload is None and version_id is not None:
+        try:
+            with Session(engine) as _vs:
+                _ver = _vs.get(JourneyVersion, version_id)
+                _resolved_exec_payload = (_ver.execution_payload or {}) if _ver else None
+        except Exception:
+            pass
+    if _resolved_exec_payload:
         import json as _json
         try:
-            payload_str = _json.dumps(active_execution_payload, separators=(",", ":"))
+            payload_str = _json.dumps(_resolved_exec_payload, separators=(",", ":"))
             ih_state = dict(ih_state)
             ih_state["execution_payload_raw"] = (
                 f"<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"

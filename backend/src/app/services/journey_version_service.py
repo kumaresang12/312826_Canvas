@@ -188,7 +188,7 @@ def get_version_history_for_chat(
                 .where(ConversationHistory.chat_id == chat_uuid)
                 .where(ConversationHistory.is_deleted == False)  # noqa: E712
                 .where(or_(*clauses))
-                .order_by(ConversationHistory.msg_seq)
+                .order_by(ConversationHistory.msg_seq.asc().nulls_last(), ConversationHistory.created_at.asc())
             )
 
             rows = session.exec(stmt).all()
@@ -333,17 +333,23 @@ def commit_version_draft(
             anchor_msg_seq = anchor_row.msg_seq
             anchor_message_id = anchor_row.message_id
 
-            # 3. Create new JourneyVersion
+            # 3. Create new JourneyVersion — snapshot from the live draft, not the old version
+            draft = session.get(JourneyDraft, source_version.draft_id) if source_version.draft_id else None
+            new_snapshot = (draft.flow_json if draft else None) or source_version.snapshot_json
+            new_exec_payload = (draft.execution_payload if draft else None) or source_version.execution_payload or {}
+
             new_version = JourneyVersion(
                 journey_version_id=new_version_id,
                 journey_id=journey_uuid,
                 draft_id=source_version.draft_id,
                 version_seq=new_version_seq,
-                snapshot_json=source_version.snapshot_json,
-                execution_payload=source_version.execution_payload or {},
+                snapshot_json=new_snapshot,
+                execution_payload=new_exec_payload,
                 anchor_msg_seq=anchor_msg_seq,
                 anchor_message_id=anchor_message_id,
                 parent_version_id=version_uuid,
+                created_by=user_id,
+                tenant_id=tenant_id,
                 label=None,
             )
             session.add(new_version)

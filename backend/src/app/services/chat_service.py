@@ -1909,6 +1909,7 @@ async def stream_and_log_chat_completion(
             tenant_id,
             user_id,
             journey_id=_stream_journey_id,
+            version_id=version_id,
         )
         messages = payload_context.get("messages") or []
         candidate_summary = payload_context.get("conversation_summary")
