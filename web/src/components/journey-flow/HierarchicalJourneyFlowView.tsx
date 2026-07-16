@@ -62,7 +62,8 @@ import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
 import { useCanvasStore } from "../../stores/useCanvasStore";
 import { useFlowKindStore } from "../../stores/useFlowKindStore";
-import { getAccessToken, getCurrentUser } from "../../auth/authUtils";
+import { getAccessToken, getCurrentUser, getStoredUserData } from "../../auth/authUtils";
+import { useAuth } from "../../auth/hooks/useAuth";
 import { HitlActionModal } from "./HitlActionModal";
 import {
   API_BASE_URL,
@@ -252,6 +253,7 @@ interface HierarchicalJourneyFlowViewProps {
   templateStatus: string; // from chat session API "template_status" field
   currTemplateId: string; // from chat session API "template_id" field
   isTemplateOpened: string; // from chat session API "type" field
+  onViewComments?: () => void;
 }
 
 const TemplatePreviewContext = createContext(false);
@@ -3333,6 +3335,7 @@ interface HeaderMoreOptionsMenuProps {
   currTemplateStatus: string;
   hasUnsubmittedJourneyChanges?: boolean;
   onRepublishTemplate: () => void;
+  onViewComments?: () => void;
 }
 
 const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
@@ -3344,6 +3347,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
   currTemplateStatus,
   hasUnsubmittedJourneyChanges,
   onRepublishTemplate,
+  onViewComments,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
@@ -3430,8 +3434,14 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
           <button
             type="button"
             role="menuitem"
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-            disabled={true}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!onViewComments}
+            onClick={() => {
+              if (onViewComments) {
+                onViewComments();
+                onClose();
+              }
+            }}
           >
             <CgLoadbarDoc />
             <span>View Comments</span>
@@ -3607,6 +3617,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     autonomy_gate: [],
   });
   const [draftAdminUserId, setDraftAdminUserId] = useState("");
+  const [adminUserSearch, setAdminUserSearch] = useState("");
   const [businessContextOptions, setBusinessContextOptions] = useState<
     Record<PublishTemplateMultiSelectField, string[]>
   >({
@@ -3920,7 +3931,18 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     const applyAdminSelection = () => {
       onChange({ adminUserId: draftAdminUserId });
       setOpenDropdown(null);
+      setAdminUserSearch("");
     };
+
+    const sortedFilteredAdminUsers = [...adminUsers]
+      .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email))
+      .filter((user) => {
+        const q = adminUserSearch.toLowerCase();
+        return (
+          (user.name || "").toLowerCase().includes(q) ||
+          (user.email || "").toLowerCase().includes(q)
+        );
+      });
 
     return (
       <div data-dropdown className="relative flex flex-col gap-2">
@@ -3933,9 +3955,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           onClick={() => {
             if (openDropdown === "adminUser") {
               setOpenDropdown(null);
+              setAdminUserSearch("");
               return;
             }
             setDraftAdminUserId(form.adminUserId);
+            setAdminUserSearch("");
             setOpenDropdown("adminUser");
           }}
         >
@@ -3966,17 +3990,28 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
         {openDropdown === "adminUser" && (
           <div className="absolute left-0 right-0 top-[72px] z-20 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-lg">
-            <div className="max-h-52 overflow-auto py-1">
+            <div className="border-b border-[var(--color-border-default)] px-2 py-2">
+              <input
+                type="text"
+                placeholder="Search users..."
+                value={adminUserSearch}
+                onChange={(e) => setAdminUserSearch(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full rounded-lg border border-[#d9dee8] bg-[#f8fafc] px-3 py-1.5 text-sm outline-none focus:border-[#46AFB8]"
+                autoFocus
+              />
+            </div>
+            <div className="max-h-48 overflow-auto py-1">
               {isLoadingAdminUsers ? (
                 <div className="px-3 py-3 text-sm text-[var(--color-text-muted)]">
                   Loading users...
                 </div>
-              ) : adminUsers.length === 0 ? (
+              ) : sortedFilteredAdminUsers.length === 0 ? (
                 <div className="px-3 py-3 text-sm text-[var(--color-text-muted)]">
                   No users found
                 </div>
               ) : (
-                adminUsers.map((user) => {
+                sortedFilteredAdminUsers.map((user) => {
                   const checked = draftAdminUserId === user.user_id;
                   return (
                     <label
@@ -5556,6 +5591,7 @@ const HierarchicalJourneyFlowView: React.FC<
   templateStatus,
   currTemplateId,
   isTemplateOpened,
+  onViewComments,
 }) => {
   const isJourneyReadOnly = _isReadOnly || isTemplatePreview;
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
@@ -5795,6 +5831,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
   const location = useLocation();
   const navigate = useNavigate();
+  const { user: authUser } = useAuth();
 
   const refreshRepublishEligibility = useCallback(async () => {
     if (!currTemplateId) {
@@ -6256,12 +6293,37 @@ const HierarchicalJourneyFlowView: React.FC<
     listUsers()
       .then((users) => {
         if (!cancelled) {
-          const requesterId = getCurrentUser()?.id;
-          setAdminUsers(
-            requesterId
-              ? users.filter((user) => user.user_id !== requesterId)
-              : users,
-          );
+          // Get current user ID to filter from admin users list
+          const currentUser = authUser || getCurrentUser();
+          const currentUserId = currentUser?.id;
+          const currentUserEmail = currentUser?.email?.toLowerCase();
+
+          if (!currentUserId && !currentUserEmail) {
+            // If we can't identify the current user, show all users
+            setAdminUsers(users);
+          } else {
+            // Filter out the current user (template creator) from the admin users list
+            const filteredUsers = users.filter((user) => {
+              const userIdLower = user.user_id?.toLowerCase();
+              const userEmailLower = user.email?.toLowerCase();
+              const requesterIdLower = currentUserId?.toLowerCase();
+              const requesterEmailLower = currentUserEmail;
+
+              // Exclude if user ID matches
+              if (requesterIdLower && userIdLower === requesterIdLower) {
+                return false;
+              }
+
+              // Exclude if email matches (case-insensitive)
+              if (requesterEmailLower && userEmailLower === requesterEmailLower) {
+                return false;
+              }
+
+              return true;
+            });
+
+            setAdminUsers(filteredUsers);
+          }
         }
       })
       .catch((error) => {
@@ -6307,7 +6369,7 @@ const HierarchicalJourneyFlowView: React.FC<
     return () => {
       cancelled = true;
     };
-  }, [isPublishTemplateDialogOpen, listUsers, onShowNotificationToast]);
+  }, [isPublishTemplateDialogOpen, listUsers, onShowNotificationToast, authUser]);
 
   useEffect(() => {
     setHasReceivedSystemStreamResponse(false);
@@ -8446,6 +8508,7 @@ const HierarchicalJourneyFlowView: React.FC<
                   currTemplateStatus={templateStatus}
                   hasUnsubmittedJourneyChanges={hasUnsubmittedJourneyChanges}
                   onRepublishTemplate={onRepublishTemplate}
+                  onViewComments={onViewComments}
                 />
 
                 {/* Run / Re-Run button. Label is step-level (every step in a
