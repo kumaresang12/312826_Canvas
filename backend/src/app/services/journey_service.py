@@ -3382,6 +3382,7 @@ def get_journey_template_for_user(
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
                     "em_template_id": template.em_template_id,
+                    "em_version_no": template.em_version_no,
                     "chat_id": (
                         journey_user_chat_map.get(
                             (
@@ -4169,7 +4170,7 @@ def _publish_private_template_to_em_nonfatal(
         )
 
         response = requests.post(
-            f"{settings.em_api_url}/api/v1/templates/publish",
+            f"{settings.em_cognee_api_url}/api/v1/templates/publish",
             json=em_payload,
             headers=headers,
             timeout=30,
@@ -4419,7 +4420,7 @@ def approve_template(
                         em_payload,
                     )
                     response = requests.post(
-                        f"{settings.em_api_url}/api/v1/templates/publish",
+                        f"{settings.em_cognee_api_url}/api/v1/templates/publish",
                         json=em_payload,
                         headers=headers,
                         timeout=30,
@@ -4437,13 +4438,28 @@ def approve_template(
                     em_response = response.json()
                     returned_em_id = em_response.get("em_template_id")
                     stream_url = em_response.get("stream_url")
+                    returned_em_version = em_response.get("version")
+                    logger.info(
+                        "EM publish version=%s for template=%s",
+                        returned_em_version,
+                        template_id,
+                    )
 
-                    # Update em_template_id immediately if this is first publish
+                    # Update em_template_id and em_version_no on publish
                     if returned_em_id and not em_template_id:
                         with Session(engine) as session:
                             tmpl_to_update = session.get(JourneyTemplate, template_id)
                             if tmpl_to_update:
                                 tmpl_to_update.em_template_id = returned_em_id
+                                if returned_em_version is not None:
+                                    tmpl_to_update.em_version_no = returned_em_version
+                                session.add(tmpl_to_update)
+                                session.commit()
+                    elif returned_em_version is not None:
+                        with Session(engine) as session:
+                            tmpl_to_update = session.get(JourneyTemplate, template_id)
+                            if tmpl_to_update:
+                                tmpl_to_update.em_version_no = returned_em_version
                                 session.add(tmpl_to_update)
                                 session.commit()
 
@@ -4535,7 +4551,7 @@ def approve_template(
                         em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
 
                     em_disable_response = requests.patch(
-                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/api/v1/templates/{em_target_id}/disable",
                         headers=em_disable_headers,
                         timeout=30,
                     )
@@ -4616,7 +4632,7 @@ def approve_template(
                         em_enable_headers["Authorization"] = f"Bearer {em_enable_token}"
 
                     em_enable_response = requests.patch(
-                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/api/v1/templates/{em_target_id}/disable",
                         headers=em_enable_headers,
                         timeout=30,
                     )
@@ -5047,7 +5063,7 @@ def request_removal(
                         em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
 
                     em_disable_response = requests.patch(
-                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/api/v1/templates/{em_target_id}/disable",
                         headers=em_disable_headers,
                         timeout=30,
                     )

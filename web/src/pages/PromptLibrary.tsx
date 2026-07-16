@@ -21,7 +21,7 @@ import {
   getJourneyTemplateDetails,
 } from "../api/session-api";
 import PromptCard from "../components/PromptCard";
-import { ROUTE_PATHS } from '../router/paths';
+import { ROUTE_PATHS } from "../router/paths";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -292,6 +292,7 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
+  emVersionNo?: string;
 };
 
 export type MyTemplateCardItem = PromptLibraryCardItem & {
@@ -387,7 +388,9 @@ export const buildMyTemplateMenuActions = (
     {
       label: statusActionLabel,
       onClick:
-        statusActionLabel === "Disable" ? handlers.onDisable : handlers.onDiscard,
+        statusActionLabel === "Disable"
+          ? handlers.onDisable
+          : handlers.onDiscard,
     },
     commentsAction,
   ];
@@ -428,7 +431,9 @@ const _resolveFirstString = (value: unknown): string => {
   return resolveStringValue(value[0], "");
 };
 
-const getUniqueNonEmpty = (values: Array<string | null | undefined>): string[] => {
+const getUniqueNonEmpty = (
+  values: Array<string | null | undefined>,
+): string[] => {
   const normalizedValues = values
     .map((value) => value?.trim() ?? "")
     .filter((value) => value.length > 0);
@@ -461,7 +466,10 @@ const mapJourneyTemplateToCardItem = (
     item.title ?? item.template_name,
     "Untitled Template",
   );
-  const prompt = resolveStringValue(item.template_prompt ?? item.template_description, "");
+  const prompt = resolveStringValue(
+    item.template_prompt ?? item.template_description,
+    "",
+  );
 
   return {
     promptId: resolveStringValue(item.template_id, ""),
@@ -479,14 +487,17 @@ const mapJourneyTemplateToCardItem = (
     promptName,
     prompt,
     mode,
-    industryChips: normalizedIndustries.length > 0 ? normalizedIndustries : [industry],
-    sellerRoleChips: normalizedRoles.length > 0 ? normalizedRoles : [sellerRole],
+    industryChips:
+      normalizedIndustries.length > 0 ? normalizedIndustries : [industry],
+    sellerRoleChips:
+      normalizedRoles.length > 0 ? normalizedRoles : [sellerRole],
     buyerPersonaChips:
       normalizedBuyerPersonaGroups.length > 0
         ? normalizedBuyerPersonaGroups
         : [reinventionPartner],
     industry,
     reinventionPartner,
+    emVersionNo: item.em_version_no,
     sellerRole,
     cxoPersonas: normalizedCxoPersonas,
     vpPersonas: normalizedVpPersonas,
@@ -529,7 +540,6 @@ const mapJourneyTemplateToMyTemplateCardItem = (
     status: mapTemplateStatus(item.status),
   };
 };
-
 
 type MultiSelectDropdownProps<T extends string> = {
   label: string;
@@ -697,7 +707,8 @@ const BuyerPersonaDropdown = ({
     selectedValues.includes(partner),
   ).length;
   const selectedChildCount = selectedValues.length - selectedPartnerCount;
-  const allPartnersSelected = selectedPartnerCount === buyerPersonaPartners.length;
+  const allPartnersSelected =
+    selectedPartnerCount === buyerPersonaPartners.length;
   const activeSelectedCount =
     allPartnersSelected && selectedChildCount === 0 ? 0 : selectedValues.length;
 
@@ -925,17 +936,17 @@ const PromptLibrary: React.FC = () => {
   const location = useLocation();
   const createChatSession = useCreateChatSession();
   const approveTemplate = useApproveJourneyTemplate();
-  const [activeLibraryView, setActiveLibraryView] =
-    React.useState<LibraryView>(() => {
+  const [activeLibraryView, setActiveLibraryView] = React.useState<LibraryView>(
+    () => {
       const params = new URLSearchParams(location.search);
       return params.get("view") === "my" ? "my" : "template";
-    });
+    },
+  );
   const [activeTab, setActiveTab] = React.useState<PromptTab>("ALL");
   const [selectedIndustries, setSelectedIndustries] =
     React.useState<IndustryFilter[]>(industries);
-  const [selectedBuyerPersonas, setSelectedBuyerPersonas] = React.useState<
-    string[]
-  >(buyerPersonaPartners);
+  const [selectedBuyerPersonas, setSelectedBuyerPersonas] =
+    React.useState<string[]>(buyerPersonaPartners);
   const [selectedSellerRoles, setSelectedSellerRoles] =
     React.useState<SellerRoleFilter[]>(sellerRoles);
   const [selectedTemplateVisibilities, setSelectedTemplateVisibilities] =
@@ -963,7 +974,9 @@ const PromptLibrary: React.FC = () => {
   const [allPrompts, setAllPrompts] = React.useState<PromptLibraryCardItem[]>(
     [],
   );
-  const [myTemplates, setMyTemplates] = React.useState<MyTemplateCardItem[]>([]);
+  const [myTemplates, setMyTemplates] = React.useState<MyTemplateCardItem[]>(
+    [],
+  );
   const [templateListRefreshVersion, setTemplateListRefreshVersion] =
     React.useState(0);
   const [disableDialogTemplate, setDisableDialogTemplate] =
@@ -1021,11 +1034,7 @@ const PromptLibrary: React.FC = () => {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [
-    selectedIndustries,
-    selectedBuyerPersonas,
-    selectedSellerRoles,
-  ]);
+  }, [selectedIndustries, selectedBuyerPersonas, selectedSellerRoles]);
 
   // Memoized fetch params builder
   const fetchParams = React.useMemo((): FetchJourneyTemplatesParams => {
@@ -1086,7 +1095,10 @@ const PromptLibrary: React.FC = () => {
           if (groupForPersona) {
             params.cxoLevel = persona;
             params.buyerPersonaGroups = Array.from(
-              new Set([...(params.buyerPersonaGroups ?? []), groupForPersona.partner]),
+              new Set([
+                ...(params.buyerPersonaGroups ?? []),
+                groupForPersona.partner,
+              ]),
             );
           } else {
             params.vpLevel = persona;
@@ -1095,7 +1107,10 @@ const PromptLibrary: React.FC = () => {
             );
             if (groupForVp) {
               params.buyerPersonaGroups = Array.from(
-                new Set([...(params.buyerPersonaGroups ?? []), groupForVp.partner]),
+                new Set([
+                  ...(params.buyerPersonaGroups ?? []),
+                  groupForVp.partner,
+                ]),
               );
             }
           }
@@ -1130,11 +1145,16 @@ const PromptLibrary: React.FC = () => {
           setApiResponse(response);
 
           if (activeLibraryView === "my") {
-            setMyTemplates(response.items.map(mapJourneyTemplateToMyTemplateCardItem));
+            setMyTemplates(
+              response.items.map(mapJourneyTemplateToMyTemplateCardItem),
+            );
           } else {
             const mappedItems = response.items
-              .filter((item) =>
-                String(item.visibility ?? "public").trim().toLowerCase() !== "private",
+              .filter(
+                (item) =>
+                  String(item.visibility ?? "public")
+                    .trim()
+                    .toLowerCase() !== "private",
               )
               .map(mapJourneyTemplateToCardItem);
             setAllPrompts((previousItems) => {
@@ -1142,7 +1162,9 @@ const PromptLibrary: React.FC = () => {
                 return mappedItems;
               }
 
-              const seenIds = new Set(previousItems.map((item) => item.promptId));
+              const seenIds = new Set(
+                previousItems.map((item) => item.promptId),
+              );
               const nextItems = mappedItems.filter(
                 (item) => !seenIds.has(item.promptId),
               );
@@ -1189,8 +1211,7 @@ const PromptLibrary: React.FC = () => {
 
   const totalSelectedFilters =
     activeLibraryView === "my"
-      ? activeTemplateVisibilityFilterCount +
-        activeTemplateStatusFilterCount
+      ? activeTemplateVisibilityFilterCount + activeTemplateStatusFilterCount
       : activeBuyerPersonaFilterCount +
         activeRoleFilterCount +
         activeIndustryFilterCount;
@@ -1346,7 +1367,10 @@ const PromptLibrary: React.FC = () => {
     }
 
     setIsDisabling(true);
-    requestTemplateRemoval(disableDialogTemplate.promptId, disableReason.trim() || undefined)
+    requestTemplateRemoval(
+      disableDialogTemplate.promptId,
+      disableReason.trim() || undefined,
+    )
       .then((response) => {
         handleMyTemplateStatusChange(
           disableDialogTemplate.promptId,
@@ -1397,7 +1421,10 @@ const PromptLibrary: React.FC = () => {
     setIsWithdrawing(true);
     cancelTemplateReview(withdrawDialogTemplate.promptId)
       .then(() => {
-        handleMyTemplateStatusChange(withdrawDialogTemplate.promptId, "Published");
+        handleMyTemplateStatusChange(
+          withdrawDialogTemplate.promptId,
+          "Published",
+        );
         setWithdrawDialogTemplate(null);
         setIsWithdrawing(false);
       })
@@ -1416,7 +1443,9 @@ const PromptLibrary: React.FC = () => {
     const { sourceChatId, chatId } = discardDialogTemplate;
     discardTemplate(discardDialogTemplate.promptId)
       .then(() => {
-        setMyTemplates((prev) => prev.filter((t) => t.promptId !== discardDialogTemplate.promptId));
+        setMyTemplates((prev) =>
+          prev.filter((t) => t.promptId !== discardDialogTemplate.promptId),
+        );
         setDiscardDialogTemplate(null);
         setIsDiscarding(false);
         // Navigate to source journey if available, otherwise to the template chat
@@ -1450,7 +1479,9 @@ const PromptLibrary: React.FC = () => {
     setIsCreatingSession(true);
     setErrorToast(null);
     try {
-      const tempDetails = await getJourneyTemplateDetails(prompt.templateId ?? "");
+      const tempDetails = await getJourneyTemplateDetails(
+        prompt.templateId ?? "",
+      );
       // Journey template: navigate to the pre-created template chat session.
       // Canvas loads the existing journey from HTML; no IH stream is triggered.
       // templateContext is passed so the status bar renders at the bottom.
@@ -1473,7 +1504,11 @@ const PromptLibrary: React.FC = () => {
               role: prompt.sellerRoleChips,
               industry: prompt.industryChips,
               sourceType: sourceTypeChip,
-              buyerPersona: prompt.buyerPersonaChips?.map((group) => ({ group, cxo_level: prompt.cxoPersonas ?? [], vp_level: prompt.vpPersonas ?? [] })),
+              buyerPersona: prompt.buyerPersonaChips?.map((group) => ({
+                group,
+                cxo_level: prompt.cxoPersonas ?? [],
+                vp_level: prompt.vpPersonas ?? [],
+              })),
               sourceChatId: prompt.sourceChatId,
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
               chatSessionType: tempDetails.type,
@@ -1775,8 +1810,6 @@ const PromptLibrary: React.FC = () => {
                 </>
               )}
 
-
-
               {activeLibraryView === "my" && (
                 <div className="prompt-library-template-filters">
                   <TemplateFilterSection
@@ -1826,9 +1859,12 @@ const PromptLibrary: React.FC = () => {
               )}
               {activeLibraryView === "my" &&
                 (hasActiveSearch || hasActiveFilters) && (
-                  <p className="prompt-library-results-count" aria-live="polite">
-                    Showing {filteredMyTemplates.length} of{" "}
-                    {myTemplates.length} template
+                  <p
+                    className="prompt-library-results-count"
+                    aria-live="polite"
+                  >
+                    Showing {filteredMyTemplates.length} of {myTemplates.length}{" "}
+                    template
                     {myTemplates.length !== 1 ? "s" : ""}
                   </p>
                 )}
@@ -1851,15 +1887,15 @@ const PromptLibrary: React.FC = () => {
               {activeLibraryView === "my" &&
                 !isLoading &&
                 filteredMyTemplates.length === 0 && (
-                <div className="prompt-library-empty-state">
-                  <p className="prompt-library-empty-title">
-                    No templates found
-                  </p>
-                  <p className="prompt-library-empty-description">
-                    Try adjusting your visibility or status filters.
-                  </p>
-                </div>
-              )}
+                  <div className="prompt-library-empty-state">
+                    <p className="prompt-library-empty-title">
+                      No templates found
+                    </p>
+                    <p className="prompt-library-empty-description">
+                      Try adjusting your visibility or status filters.
+                    </p>
+                  </div>
+                )}
               {activeLibraryView === "my" &&
                 filteredMyTemplates.map((prompt) => {
                   const isReady = Boolean(prompt.chatId);
@@ -1885,22 +1921,25 @@ const PromptLibrary: React.FC = () => {
                           ? "Journey is still being generated, please check back shortly."
                           : undefined
                       }
+                      emVersionNo={prompt.emVersionNo}
                     />
                   );
                 })}
-              {activeLibraryView === "template" && isLoading && isInitialLoad && (
-                <div
-                  style={{
-                    gridColumn: "1 / -1",
-                    minHeight: "45vh",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <EllipseLoader size={56} speed={2} />
-                </div>
-              )}
+              {activeLibraryView === "template" &&
+                isLoading &&
+                isInitialLoad && (
+                  <div
+                    style={{
+                      gridColumn: "1 / -1",
+                      minHeight: "45vh",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <EllipseLoader size={56} speed={2} />
+                  </div>
+                )}
               {activeLibraryView === "template" &&
                 !isLoading &&
                 allPrompts.length === 0 &&
@@ -1929,22 +1968,24 @@ const PromptLibrary: React.FC = () => {
                   />
                 ))}
 
-              {activeLibraryView === "template" && apiResponse && hasNextPage && (
-                <div className="prompt-library-load-more-row">
-                  <button
-                    type="button"
-                    className="prompt-library-load-more"
-                    onClick={handleLoadMore}
-                    disabled={isLoading}
-                  >
-                    <span>{isLoading ? "Loading more..." : "Load more"}</span>
-                    <LuArrowDown
-                      className="prompt-library-load-more-icon"
-                      aria-hidden="true"
-                    />
-                  </button>
-                </div>
-              )}
+              {activeLibraryView === "template" &&
+                apiResponse &&
+                hasNextPage && (
+                  <div className="prompt-library-load-more-row">
+                    <button
+                      type="button"
+                      className="prompt-library-load-more"
+                      onClick={handleLoadMore}
+                      disabled={isLoading}
+                    >
+                      <span>{isLoading ? "Loading more..." : "Load more"}</span>
+                      <LuArrowDown
+                        className="prompt-library-load-more-icon"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </div>
+                )}
             </section>
           </div>
         </div>
@@ -1976,7 +2017,9 @@ const PromptLibrary: React.FC = () => {
                 onClick={closeDisableTemplateDialog}
                 disabled={isDisabling}
               >
-                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">
+                  ×
+                </span>
               </button>
 
               <div className="flex flex-col items-center text-center">
@@ -1988,7 +2031,13 @@ const PromptLibrary: React.FC = () => {
                     fill="none"
                     aria-hidden="true"
                   >
-                    <circle cx="16" cy="16" r="14" stroke="#FF6B6B" strokeWidth="2" />
+                    <circle
+                      cx="16"
+                      cy="16"
+                      r="14"
+                      stroke="#FF6B6B"
+                      strokeWidth="2"
+                    />
                     <path
                       d="M16 10v8M16 22h0.01"
                       stroke="#FF6B6B"
@@ -2004,7 +2053,8 @@ const PromptLibrary: React.FC = () => {
                 </h2>
 
                 <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
-                  Are you sure you want to request to disable this template? Once submitted, the request will be sent for approval.
+                  Are you sure you want to request to disable this template?
+                  Once submitted, the request will be sent for approval.
                 </p>
 
                 <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
@@ -2047,7 +2097,9 @@ const PromptLibrary: React.FC = () => {
                 onClick={closeDisableTemplateDialog}
                 disabled={isDisabling}
               >
-                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">
+                  ×
+                </span>
               </button>
 
               <h2 className="text-[1rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1.125rem]">
@@ -2120,7 +2172,9 @@ const PromptLibrary: React.FC = () => {
                 onClick={closeDiscardTemplateDialog}
                 disabled={isDiscarding}
               >
-                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">
+                  ×
+                </span>
               </button>
 
               <div className="flex flex-col items-center text-center">
@@ -2132,7 +2186,13 @@ const PromptLibrary: React.FC = () => {
                     fill="none"
                     aria-hidden="true"
                   >
-                    <circle cx="16" cy="16" r="14" stroke="#FF6B6B" strokeWidth="2" />
+                    <circle
+                      cx="16"
+                      cy="16"
+                      r="14"
+                      stroke="#FF6B6B"
+                      strokeWidth="2"
+                    />
                     <path
                       d="M16 10v8M16 22h0.01"
                       stroke="#FF6B6B"
@@ -2148,7 +2208,9 @@ const PromptLibrary: React.FC = () => {
                 </h2>
 
                 <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
-                  Discarding this template will remove it from the approval queue and permanently delete it. You won't be able to recover it.
+                  Discarding this template will remove it from the approval
+                  queue and permanently delete it. You won't be able to recover
+                  it.
                 </p>
 
                 <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
@@ -2201,7 +2263,9 @@ const PromptLibrary: React.FC = () => {
               <div className="mt-5">
                 <div className="flex gap-3">
                   <div className="flex size-[2.25rem] shrink-0 items-center justify-center rounded-full bg-[#C75EFF] text-[0.875rem] font-semibold text-white">
-                    {(commentsDialogTemplate.approverName?.[0] || "A").toUpperCase()}
+                    {(
+                      commentsDialogTemplate.approverName?.[0] || "A"
+                    ).toUpperCase()}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[0.9375rem] text-text-primary">
@@ -2218,11 +2282,15 @@ const PromptLibrary: React.FC = () => {
                     <div className="mt-3 flex items-center gap-2 text-[0.8125rem] text-text-secondary">
                       <span>{commentsDialogTemplate.status || "Pending"}</span>
                       <span>•</span>
-                      <span>{commentsDialogTemplate.visibility || "Public"}</span>
+                      <span>
+                        {commentsDialogTemplate.visibility || "Public"}
+                      </span>
                       <span>•</span>
                       <span>
                         {commentsDialogTemplate.createdAt
-                          ? new Date(commentsDialogTemplate.createdAt).toLocaleDateString("en-US", {
+                          ? new Date(
+                              commentsDialogTemplate.createdAt,
+                            ).toLocaleDateString("en-US", {
                               month: "short",
                               day: "2-digit",
                               year: "numeric",
@@ -2256,7 +2324,9 @@ const PromptLibrary: React.FC = () => {
                 onClick={closeWithdrawDialog}
                 disabled={isWithdrawing}
               >
-                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+                <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">
+                  ×
+                </span>
               </button>
 
               <div className="flex flex-col items-center text-center">
@@ -2268,7 +2338,13 @@ const PromptLibrary: React.FC = () => {
                     fill="none"
                     aria-hidden="true"
                   >
-                    <circle cx="16" cy="16" r="14" stroke="#FF6B6B" strokeWidth="2" />
+                    <circle
+                      cx="16"
+                      cy="16"
+                      r="14"
+                      stroke="#FF6B6B"
+                      strokeWidth="2"
+                    />
                     <path
                       d="M16 10v8M16 22h0.01"
                       stroke="#FF6B6B"
@@ -2284,7 +2360,8 @@ const PromptLibrary: React.FC = () => {
                 </h2>
 
                 <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
-                  Withdrawing the request will remove it from the approval queue.
+                  Withdrawing the request will remove it from the approval
+                  queue.
                 </p>
 
                 <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">

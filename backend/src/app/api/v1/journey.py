@@ -1184,7 +1184,7 @@ async def api_template_duplicate_check(
     reason, rather than being represented as a successful ``available: false``
     response.
     """
-    if not settings.em_api_url:
+    if not settings.em_api_cognee_url:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Enterprise Memory duplicate check is not configured",
@@ -1218,7 +1218,7 @@ async def api_template_duplicate_check(
     try:
         import requests as req_lib
         response = req_lib.post(
-            f"{settings.em_api_url}/api/v1/templates/duplicate-check",
+            f"{settings.em_api_cognee_url}/api/v1/templates/duplicate-check",
             json=payload,
             headers=headers,
             timeout=15,
