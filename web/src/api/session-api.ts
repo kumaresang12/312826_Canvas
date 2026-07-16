@@ -4699,6 +4699,8 @@ export interface JourneyVersionItem {
   created_at: string;
   label?: string | null;
   anchor_msg_seq?: number | null;
+  /** Whether this version has uncommitted draft messages (backend field — pending). */
+  has_draft?: boolean;
   [key: string]: unknown;
 }
 

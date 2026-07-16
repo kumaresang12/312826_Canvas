@@ -12,6 +12,8 @@ export interface TabMetadata {
   projectId: string | null;
   canvasDocument: StrategyFlowDocument | null;
   chatHistory: ChatMessage[];
+  /** ID of the journey version currently active in this tab. Null = Original Chat mode. Resets to null on page refresh (in-memory only — by design). */
+  activeVersionId: string | null;
   ui: {
     isProjectConfigOpen: boolean;
     projectConfigMode: ProjectConfigPanelMode;
@@ -29,6 +31,7 @@ export interface TabMetadataStore {
   getCanvasDocument: (chatSessionId: string) => StrategyFlowDocument | null;
   setChatHistory: (chatSessionId: string, chatHistory: ChatMessage[]) => void;
   getChatHistory: (chatSessionId: string) => ChatMessage[];
+  setActiveVersionId: (chatSessionId: string, versionId: string | null) => void;
   setProjectConfigOpen: (chatSessionId: string, isProjectConfigOpen: boolean) => void;
   setProjectConfigMode: (chatSessionId: string, projectConfigMode: ProjectConfigPanelMode) => void;
   setPreviewPanelOpen: (chatSessionId: string, isPreviewPanelOpen: boolean) => void;
@@ -40,6 +43,7 @@ const createEmptyTabMetadata = (chatSessionId: string): TabMetadata => ({
   projectId: null,
   canvasDocument: null,
   chatHistory: [],
+  activeVersionId: null,
   ui: {
     isProjectConfigOpen: false,
     projectConfigMode: 'save',
@@ -118,6 +122,22 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
   },
 
   getChatHistory: (chatSessionId) => get().tabs[chatSessionId]?.chatHistory ?? [],
+
+  setActiveVersionId: (chatSessionId, versionId) => {
+    set((state) => {
+      const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
+      return {
+        tabs: {
+          ...state.tabs,
+          [chatSessionId]: {
+            ...existing,
+            activeVersionId: versionId,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
 
   setProjectConfigOpen: (chatSessionId, isProjectConfigOpen) => {
     useTabUiStore.getState().setProjectConfigOpen(chatSessionId, isProjectConfigOpen);

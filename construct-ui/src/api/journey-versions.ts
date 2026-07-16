@@ -1,17 +1,158 @@
 /**
- * Journey Versioning API hooks
+ * Journey Versioning API hooks — construct-ui
  *
- * Provides hooks for version restore/exit and versioned history.
+ * Aligned with the Phase 3 versioning API (replaces old restore/exit/history endpoints).
  * Uses BFF cookie auth (credentials: 'include') — getToken() returning null is correct.
  *
  * Endpoints:
- *   POST   /v1/journeys/{journeyId}/versions/{versionId}/restore
- *   DELETE /v1/journeys/{journeyId}/versions/active
- *   GET    /v1/journeys/{journeyId}/history?version_id={versionId}
+ *   GET    /v1/chat-sessions/{chatId}/versions/{versionId}/history
+ *   GET    /v1/journeys/{journeyId}/versions/{versionId}/draft
+ *   POST   /v1/journeys/{journeyId}/versions/{versionId}/commit
+ *   DELETE /v1/journeys/{journeyId}/versions/{versionId}/discard
  */
 
 import { useCallback } from 'react';
-import { getApiBaseUrl } from '../../../riai-framework/packages/shell/src/auth/bff';
+
+// BFF base URL. Inlined from @riai/canvas-shell's internal auth/bff (not on its public API
+// in 0.0.1). TODO: replace with `import { getApiBaseUrl } from '@riai/canvas-shell'` once the
+// framework exports it (>= 0.0.2 — see the framework getApiBaseUrl PR).
+function getApiBaseUrl(): string {
+  const cfg = (globalThis as { __CANVAS_CONFIG__?: Record<string, string> }).__CANVAS_CONFIG__ ?? {};
+  const raw = cfg.VITE_CANVAS_API_URL ?? import.meta.env.VITE_CANVAS_API_URL ?? '';
+  return String(raw).replace(/\/$/, '');
+}
+
+// ─── Response types ───────────────────────────────────────────────────────────
+
+export interface JourneyVersionItem {
+  journey_version_id: string;
+  version_seq: number;
+  label: string | null;
+  anchor_msg_seq: number | null;
+  created_at: string;
+}
+
+export interface VersionHistoryMessage {
+  message_id: string;
+  chat_id: string;
+  role: string;
+  content: string;
+  type: string | null;
+  version_id: string | null;
+  is_draft: boolean;
+  version_tag: string | null;
+  msg_seq: number | null;
+  created_at: string;
+  [key: string]: unknown;
+}
+
+export interface VersionHistoryResponse {
+  messages: VersionHistoryMessage[];
+  mode: 'oc' | 'version';
+}
+
+export interface JourneyDraftResponse {
+  draft_id: string;
+  journey_id: string;
+  flow_json: Record<string, unknown> | null;
+  execution_payload: Record<string, unknown> | null;
+  version_tag: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// ─── Shared fetch helper ──────────────────────────────────────────────────────
+
+async function apiFetch<T>(
+  url: string,
+  init: RequestInit,
+): Promise<T> {
+  const response = await fetch(url, {
+    credentials: 'include',
+    headers: { Accept: 'application/json', 'X-Skip-Sso-Redirect': '1' },
+    ...init,
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData: unknown = await response.json();
+      if (errorData && typeof errorData === 'object') {
+        const d = errorData as Record<string, unknown>;
+        errorMessage = String(d['detail'] ?? d['message'] ?? errorMessage);
+      }
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+// ─── Hooks ───────────────────────────────────────────────────────────────────
+
+/**
+ * Fetch lineage-reconstructed message history for a version.
+ * GET /v1/chat-sessions/{chatId}/versions/{versionId}/history
+ */
+export function useGetVersionHistory() {
+  return useCallback(
+    (chatId: string, versionId: string): Promise<VersionHistoryResponse> =>
+      apiFetch(
+        `${getApiBaseUrl()}/v1/chat-sessions/${encodeURIComponent(chatId)}/versions/${encodeURIComponent(versionId)}/history`,
+        { method: 'GET' },
+      ),
+    [],
+  );
+}
+
+/**
+ * Fetch the draft snapshot (flow JSON) pinned to a version.
+ * GET /v1/journeys/{journeyId}/versions/{versionId}/draft
+ */
+export function useGetVersionDraft() {
+  return useCallback(
+    (journeyId: string, versionId: string): Promise<JourneyDraftResponse> =>
+      apiFetch(
+        `${getApiBaseUrl()}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/draft`,
+        { method: 'GET' },
+      ),
+    [],
+  );
+}
+
+/**
+ * Commit a version's draft messages into a new committed version.
+ * POST /v1/journeys/{journeyId}/versions/{versionId}/commit
+ */
+export function useCommitVersionDraft() {
+  return useCallback(
+    (journeyId: string, versionId: string): Promise<JourneyVersionItem> =>
+      apiFetch(
+        `${getApiBaseUrl()}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/commit`,
+        { method: 'POST' },
+      ),
+    [],
+  );
+}
+
+/**
+ * Discard uncommitted draft messages for a version.
+ * DELETE /v1/journeys/{journeyId}/versions/{versionId}/discard
+ */
+export function useDiscardVersionChanges() {
+  return useCallback(
+    (journeyId: string, versionId: string): Promise<void> =>
+      apiFetch(
+        `${getApiBaseUrl()}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/discard`,
+        { method: 'DELETE' },
+      ),
+    [],
+  );
+}
+
 
 // ─── Response types ───────────────────────────────────────────────────────────
 

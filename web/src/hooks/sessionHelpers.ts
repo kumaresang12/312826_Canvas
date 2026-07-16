@@ -548,7 +548,12 @@ export function historyApiMessageToChatMessages(
 export function versionHistoryMsgToChatMessage(
   apiMessage: VersionHistoryMessage,
 ): ChatMessage[] {
-  return historyApiMessageToChatMessages(apiMessage);
+  const base = historyApiMessageToChatMessages(apiMessage);
+  return base.map((m) => ({
+    ...m,
+    ...(apiMessage.is_draft ? { isDraft: true } : {}),
+    ...(apiMessage.version_tag ? { versionTag: apiMessage.version_tag } : {}),
+  }));
 }
 
 export function getLatestHistoryAgentValue(
