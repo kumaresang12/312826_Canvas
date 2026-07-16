@@ -769,7 +769,6 @@ class CanvasAgentExecutor(AgentExecutor):
                             task_id=task.id,
                         ),
                     ),
-                    final=True,
                 )
             )
             raise
