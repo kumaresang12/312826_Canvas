@@ -142,7 +142,7 @@ class GithubDeployer:
         logger.info("[ECS deploy] Locating workflow run ID (max_wait=90s)...")
         run_id, run_url = self._find_run_id(self._DEPLOY_WORKFLOW, dispatched_at, max_wait=90)
         logger.info("[ECS deploy] Run ID: %s — %s", run_id, run_url)
-        _progress("2/5", f"ECS deployment running (run #{run_id})…")
+        _progress("2/4", f"ECS deployment running (run #{run_id})…")
 
         logger.info("[ECS deploy] Polling run %s (timeout=%ss)...", run_id, timeout_s)
         conclusion, run_url = self._poll_run(run_id, timeout_s=timeout_s)
@@ -151,7 +151,6 @@ class GithubDeployer:
         deployed_url = ""
         if conclusion == "success":
             if auto_activate:
-                _progress("3/5", "Deployment complete, configuring routing…")
                 activate_dispatched_at = time.time()
                 logger.info("[ECS deploy] Activating %s/%s in %s...", application, user, environment)
                 self._dispatch_workflow(
@@ -167,7 +166,7 @@ class GithubDeployer:
                     self._ACTIVATE_WORKFLOW, activate_dispatched_at, max_wait=90
                 )
                 logger.info("[ECS deploy] Activate run ID: %s — %s", activate_run_id, activate_run_url)
-                _progress("4/5", f"Routing configuration in progress (run #{activate_run_id})…")
+                _progress("3/4", f"Routing configuration in progress (run #{activate_run_id})…")
                 activate_conclusion, _ = self._poll_run(activate_run_id, timeout_s=300)
                 logger.info("[ECS deploy] Activate run %s finished: conclusion=%s", activate_run_id, activate_conclusion)
                 if activate_conclusion != "success":

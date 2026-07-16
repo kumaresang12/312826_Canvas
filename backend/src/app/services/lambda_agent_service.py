@@ -932,9 +932,9 @@ async def deploy_http_agent_to_ecs(
     if not settings.ecs_environment:
         raise RuntimeError("ECS_ENVIRONMENT must be configured for ECS deployment")
 
-    # Step 1/5 — push source files to GitHub assets repo (mandatory for ECS; CI/CD checks it out)
-    _build_events.emit(agent_id, {"type": "status", "step": "1/5", "message": "Preparing your agent…"})
-    set_build_progress(agent_id, "1/5", "Preparing your agent…")
+    # Step 1/4 — push source files to GitHub assets repo (mandatory for ECS; CI/CD checks it out)
+    _build_events.emit(agent_id, {"type": "status", "step": "1/4", "message": "Preparing your agent…"})
+    set_build_progress(agent_id, "1/4", "Preparing your agent…")
 
     source_meta = await loop.run_in_executor(
         None,
@@ -950,12 +950,9 @@ async def deploy_http_agent_to_ecs(
     assets_ref = source_meta["branch"]
     logger.info("ECS deploy [%s]: source pushed to branch %s", agent_id, assets_ref)
 
-    # Steps 2/5–4/5 — dispatch ecs-deploy.yml, poll to completion, dispatch ecs-activate.yml
-    # Intermediate progress (2/5 running, 3/5 deployment done, 4/5 routing) is fired via
+    # Steps 2/4–3/4 — dispatch ecs-deploy.yml, poll to completion, dispatch ecs-activate.yml
+    # Intermediate progress (2/4 deploy running, 3/4 routing) is fired via
     # progress_callback from inside deploy_and_wait so the SSE stream stays live.
-    _build_events.emit(agent_id, {"type": "status", "step": "2/5", "message": "ECS deployment in progress…"})
-    set_build_progress(agent_id, "2/5", "ECS deployment in progress…")
-
     def _ecs_progress(step: str, message: str) -> None:
         loop.call_soon_threadsafe(
             _build_events.emit, agent_id, {"type": "status", "step": step, "message": message}
@@ -1052,8 +1049,8 @@ async def deploy_http_agent_to_ecs(
             f"ECS deployment workflow concluded '{result.conclusion}' — see: {result.run_url}"
         )
 
-    _build_events.emit(agent_id, {"type": "status", "step": "5/5", "message": "Almost there…"})
-    set_build_progress(agent_id, "5/5", "Almost there…")
+    _build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Almost there…"})
+    set_build_progress(agent_id, "4/4", "Almost there…")
 
     if not result.deployed_url:
         raise RuntimeError(
