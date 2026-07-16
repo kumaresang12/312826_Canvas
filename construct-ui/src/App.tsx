@@ -12,6 +12,7 @@ import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
 import { RiaiSidebarAdapter } from './sidebar/RiaiSidebarAdapter';
 import { useChatSyncStore } from './shared/stores/chatSyncStore';
+import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 
 registerPlugins(pluginRegistry);
 
@@ -72,6 +73,7 @@ export function App() {
         sidebar={SIDEBAR_CONFIG}
       >
         <CanvasAuthBridge />
+        <FloatingVideoPreview />
         <BrowserRouter basename={routerBasename}>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,

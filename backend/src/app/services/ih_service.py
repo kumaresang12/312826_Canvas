@@ -445,3 +445,103 @@ async def send_step_output(
             exc,
         )
         return None
+
+
+async def create_ih_journey(
+    phases: list[dict],
+    access_token: str,
+) -> str:
+    """Create a journey workflow in IH via ``POST /v1/journeys`` (true copy).
+
+    Unlike the chat-completion stream (which rebuilds the flow from IH matches
+    and can drop manually-added steps), this endpoint copies the supplied
+    ``phases`` array verbatim. Returns the IH-assigned workflow id.
+
+    Args:
+        phases: Flat match-style step list (see ``build_ih_phases_from_flow_json``).
+        access_token: Caller bearer token; exchanged for an IH-scoped token.
+
+    Returns:
+        The IH workflow id (e.g. ``"WF_540581_89"``).
+
+    Raises:
+        HTTPException: If the token exchange or IH call fails, or no id returned.
+    """
+    ih_access_token: str | None = None
+    if access_token:
+        try:
+            ih_access_token = await exchange_token_for_access(
+                access_token,
+                audience=settings.ih_audience,
+            )
+        except Exception as exc:
+            logger.error(
+                "Token exchange failed for IH create-journey: %s", exc, exc_info=True
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Failed to exchange token for Integration Hub access",
+            ) from exc
+
+    if not ih_access_token:
+        logger.warning(
+            "Could not obtain IH access token via token exchange for create-journey; "
+            "proceeding without Authorization header."
+        )
+
+    headers: dict[str, str] = {
+        "accept": "application/json",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/journeys"
+    payload = {"phases": phases}
+
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.post(url, json=payload, headers=headers)
+            response.raise_for_status()
+            data = response.json() if response.content else {}
+    except httpx.HTTPStatusError as exc:
+        resp_status = exc.response.status_code if exc.response is not None else None
+        resp_body = exc.response.text if exc.response is not None else str(exc)
+        logger.error(
+            "IH create-journey returned status=%s: %s", resp_status, resp_body
+        )
+        raise HTTPException(
+            status_code=resp_status or status.HTTP_502_BAD_GATEWAY,
+            detail=resp_body or "Failed to create journey in Integration Hub",
+        ) from exc
+    except httpx.TimeoutException as exc:
+        logger.error("IH create-journey request timed out: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Integration Hub create-journey request timed out",
+        ) from exc
+    except httpx.HTTPError as exc:
+        logger.error("IH create-journey HTTP error: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to communicate with Integration Hub create-journey",
+        ) from exc
+    except ValueError as exc:
+        logger.error("IH create-journey returned invalid JSON: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Integration Hub create-journey returned invalid JSON",
+        ) from exc
+
+    workflow_id = data.get("journey_id") if isinstance(data, dict) else None
+    if not workflow_id:
+        logger.error("IH create-journey response missing journey_id: %s", data)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Integration Hub create-journey did not return a journey_id",
+        )
+
+    logger.info("IH create-journey succeeded workflow_id=%s", workflow_id)
+    return str(workflow_id)

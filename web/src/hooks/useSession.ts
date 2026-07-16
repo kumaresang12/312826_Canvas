@@ -82,6 +82,8 @@ export interface SessionData {
   title?: string | null;
   /** Journey status: journey_started, journey_completed, etc. */
   journeyStatus?: string;
+  /** Template ID if this chat's backing journey belongs to a journey template. */
+  templateId?: string | null;
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
@@ -780,6 +782,7 @@ export const useSession = (
               ? sessionResponse.type
               : null,
           title: sessionResponse?.title ?? undefined,
+          templateId: sessionResponse?.template_id ?? null,
           messages,
           canvasState: currentSession?.canvasState || null,
           ...(derivedAgentValue || derivedModelValue

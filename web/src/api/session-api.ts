@@ -974,6 +974,45 @@ export interface RemediateStreamHandlers {
   onError?: (error: Error) => void;
   signal?: AbortSignal;
 }
+export interface TemplateApproverWorklistTaskItem {
+  task_id: string;
+  template_id: string | null;
+  template_name: string;
+  source_type: string | null;
+  type: string | null;
+  creator_id?: string | null;
+  created_by: string | null;
+  created_on: string | null;
+  status: string | null;
+  approver_comments?: string | null;
+  creator_comments?: string | null;
+  task_type: string;
+}
+
+export interface ListTemplateApproverWorklistTasksResponse {
+  tasks: TemplateApproverWorklistTaskItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
+export interface ListTemplateApproverWorklistTasksParams {
+  limit?: number;
+  offset?: number;
+  q?: string;
+  source_types?: string[];
+  types?: string[];
+  statuses?: string[];
+  sort_by?:
+    | "template_name"
+    | "source_type"
+    | "type"
+    | "created_by"
+    | "created_on"
+    | "status";
+  sort_order?: "asc" | "desc";
+}
 
 export interface ListWorklistTasksParams {
   limit?: number;
@@ -1028,10 +1067,6 @@ export async function fetchListWorklistTasks(
   if (params?.sort_order) {
     searchParams.set("sort_order", params.sort_order);
   }
-  if (params?.status) {
-    searchParams.set("status", params.status);
-  }
-
   const query = searchParams.toString();
   const url = `${API_BASE_URL}/v1/worklist/tasks${query ? `?${query}` : ""}`;
 
@@ -1073,6 +1108,84 @@ export function useListWorklistTasks() {
         // BFF auth: backend validates cookie-backed session.
       }
       return fetchListWorklistTasks(params);
+    },
+    [user],
+  );
+}
+
+/** GET /v1/worklist/tasks/template-approvals. */
+export async function fetchListTemplateApproverWorklistTasks(
+  params?: ListTemplateApproverWorklistTasksParams,
+): Promise<ListTemplateApproverWorklistTasksResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    // BFF auth: backend validates cookie-backed session.
+  }
+
+  const searchParams = new URLSearchParams();
+  if (typeof params?.limit === "number") {
+    searchParams.set("limit", String(params.limit));
+  }
+  if (typeof params?.offset === "number") {
+    searchParams.set("offset", String(params.offset));
+  }
+  if (params?.q && params.q.trim().length > 0) {
+    searchParams.set("q", params.q.trim());
+  }
+  if (params?.source_types && params.source_types.length > 0) {
+    searchParams.set("source_types", params.source_types.join(","));
+  }
+  if (params?.types && params.types.length > 0) {
+    searchParams.set("types", params.types.join(","));
+  }
+  if (params?.statuses && params.statuses.length > 0) {
+    searchParams.set("statuses", params.statuses.join(","));
+  }
+  if (params?.sort_by) {
+    searchParams.set("sort_by", params.sort_by);
+  }
+  if (params?.sort_order) {
+    searchParams.set("sort_order", params.sort_order);
+  }
+
+  const query = searchParams.toString();
+  const url = `${API_BASE_URL}/v1/worklist/tasks/template-approvals${query ? `?${query}` : ""}`;
+
+  const response = await authFetch(url, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ListTemplateApproverWorklistTasksResponse = await response.json();
+  return data;
+}
+
+/** Fetch template-approval tasks assigned to the authenticated approver. */
+export function useListTemplateApproverWorklistTasks() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      params?: ListTemplateApproverWorklistTasksParams,
+    ): Promise<ListTemplateApproverWorklistTasksResponse> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return fetchListTemplateApproverWorklistTasks(params);
     },
     [user],
   );
@@ -1305,24 +1418,28 @@ export async function fetchServiceNowDashboardTickets(
   return {
     total: typeof data.total === "number" ? data.total : 0,
     items: (rawItems as ServiceNowDashboardTicketItem[]).map((item) => ({
-    id: String(item?.id ?? ""),
-    sys_id: String(item?.sys_id ?? ""),
-    summary: String(item?.summary ?? ""),
-    status: String(item?.status ?? ""),
-    application: String(item?.application ?? ""),
-    application_category: String(item?.application_category ?? ""),
-    assigned_to_name: String(item?.assigned_to_name ?? ""),
-    assigned_to_title: String(item?.assigned_to_title ?? ""),
-    priority: String(item?.priority ?? ""),
-    completion_pct: Number(item?.completion_pct ?? 0),
-    last_updated: String(item?.last_updated ?? ""),
-    chat_id: item?.chat_id ? String(item.chat_id) : null,
-    journey_id: item?.journey_id ? String(item.journey_id) : null,
-    journey_status: item?.journey_status ? String(item.journey_status) : null,
-    created_by: item?.created_by ? String(item.created_by) : null,
-    created_by_first_name: item?.created_by_first_name ? String(item.created_by_first_name) : null,
-    created_by_last_name: item?.created_by_last_name ? String(item.created_by_last_name) : null,
-  })),
+      id: String(item?.id ?? ""),
+      sys_id: String(item?.sys_id ?? ""),
+      summary: String(item?.summary ?? ""),
+      status: String(item?.status ?? ""),
+      application: String(item?.application ?? ""),
+      application_category: String(item?.application_category ?? ""),
+      assigned_to_name: String(item?.assigned_to_name ?? ""),
+      assigned_to_title: String(item?.assigned_to_title ?? ""),
+      priority: String(item?.priority ?? ""),
+      completion_pct: Number(item?.completion_pct ?? 0),
+      last_updated: String(item?.last_updated ?? ""),
+      chat_id: item?.chat_id ? String(item.chat_id) : null,
+      journey_id: item?.journey_id ? String(item.journey_id) : null,
+      journey_status: item?.journey_status ? String(item.journey_status) : null,
+      created_by: item?.created_by ? String(item.created_by) : null,
+      created_by_first_name: item?.created_by_first_name
+        ? String(item.created_by_first_name)
+        : null,
+      created_by_last_name: item?.created_by_last_name
+        ? String(item.created_by_last_name)
+        : null,
+    })),
   };
 }
 
@@ -1542,7 +1659,7 @@ export async function executeJourneyAllSteps(
         model: resolveChatModelForSession(params.chatId, params.model),
       }),
       signal,
-    },
+    }
   );
 
   if (!response.ok) {
@@ -1600,7 +1717,10 @@ export function useExecuteJourneyAllSteps() {
  */
 export function useGetServiceNowDashboardTickets() {
   return useCallback(
-    async (limit: number = 20, offset: number = 0): Promise<ServiceNowDashboardTicketListResponse> => {
+    async (
+      limit: number = 20,
+      offset: number = 0,
+    ): Promise<ServiceNowDashboardTicketListResponse> => {
       // BFF auth: backend validates cookie-backed session via authFetch.
       return fetchServiceNowDashboardTickets(limit, offset);
     },
@@ -2077,10 +2197,17 @@ export function useAddChatHistoryProjectContext() {
               formData.append("context_title", payload.contextTitle);
             }
             if (payload?.contextDescription) {
-              formData.append("context_description", payload.contextDescription);
+              formData.append(
+                "context_description",
+                payload.contextDescription,
+              );
             }
             if (payload?.markdownFile) {
-              formData.append("file", payload.markdownFile, payload.markdownFile.name);
+              formData.append(
+                "file",
+                payload.markdownFile,
+                payload.markdownFile.name,
+              );
             }
             return formData;
           })(),
@@ -2155,7 +2282,6 @@ export function useRemoveChatHistoryProjectContext() {
   );
 }
 
-
 /**
  * Delete a project context by context_id.
  * DELETE /v1/projects/{project_id}/context/{context_id}
@@ -2202,7 +2328,6 @@ export function useDeleteProjectContext() {
     [user],
   );
 }
-
 
 /**
  * Create a new project.
@@ -2615,6 +2740,8 @@ export interface ChatSessionResponse {
   journey_step_statuses?: JourneyStepStatusFromApi[];
   /** Per-step collaboration access for collab chats. */
   collaboration?: CollabStepAccessFromApi[];
+  /** Set when this chat's backing journey belongs to a journey template. */
+  template_id?: string | null;
   created_at: string;
   last_activity_at: string;
 }
@@ -2675,40 +2802,43 @@ export function useCreateChatSession() {
  * GET /v1/chat-sessions/{chat_session_id}
  */
 export function useGetChatSessionById() {
-  return useCallback(async (chatSessionId: string): Promise<ChatSessionResponse> => {
-    const token = getAccessToken();
-    if (!token || !getCurrentUser()) {
-      // BFF auth: backend validates cookie-backed session.
-    }
-
-    const url = `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`;
-    const response = await authFetch(url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
+  return useCallback(
+    async (chatSessionId: string): Promise<ChatSessionResponse> => {
+      const token = getAccessToken();
+      if (!token || !getCurrentUser()) {
+        // BFF auth: backend validates cookie-backed session.
       }
-      console.error("[API] GET /v1/chat-sessions/:id -> failed", {
-        status: response.status,
-        chatId: chatSessionId,
-        message: errorMessage,
-      });
-      throw new Error(errorMessage);
-    }
 
-    const data: ChatSessionResponse = await response.json();
-    return data;
-  }, []);
+      const url = `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`;
+      const response = await authFetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        console.error("[API] GET /v1/chat-sessions/:id -> failed", {
+          status: response.status,
+          chatId: chatSessionId,
+          message: errorMessage,
+        });
+        throw new Error(errorMessage);
+      }
+
+      const data: ChatSessionResponse = await response.json();
+      return data;
+    },
+    [],
+  );
 }
 
 /**
@@ -4291,6 +4421,7 @@ export function useGetJourneyDetails() {
 export interface JourneyExecutionTimingResponse {
   journey_id: string;
   status?: string | null;
+  source_type?: string | null;
   execution_source?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
@@ -5178,7 +5309,10 @@ export function useSaveVisualization() {
   const { user } = useAuth();
 
   return useCallback(
-    async (stepId: string, payload: SaveVisualizationRequest): Promise<SaveVisualizationResponse> => {
+    async (
+      stepId: string,
+      payload: SaveVisualizationRequest,
+    ): Promise<SaveVisualizationResponse> => {
       const requestBody: Record<string, unknown> = {
         content: payload.content,
         version: payload.version,
@@ -5191,14 +5325,17 @@ export function useSaveVisualization() {
         requestBody.final_submit = true;
       }
 
-      const response = await authFetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(requestBody),
         },
-        body: JSON.stringify(requestBody),
-      });
+      );
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -5223,17 +5360,31 @@ export function useSaveVisualization() {
 
 export interface JourneyTemplateItem {
   template_id: string;
-  title: string;
-  template_prompt: string;
+  title?: string;
+  template_name?: string;
+  template_prompt?: string;
+  template_description?: string;
   mode?: "ask" | "agent";
   template_type?: "journey" | "prompt";
   role: string[];
+  visibility?: string;
+  status?: string;
   buyer_persona: Array<{
     group: string;
     cxo_level: string[];
     vp_level: string[];
   }>;
   industry: string[];
+  chat_id?: string;
+  new_journey_id?: string;
+  source_journey_id?: string;
+  source_chat_id?: string;
+  creator_id?: string | null;
+  creator_name?: string;
+  approver_id?: string | null;
+  created_at?: string;
+  approver_name?: string;
+  approver_comments?: string;
 }
 
 export interface JourneyTemplatesResponse {
@@ -5247,14 +5398,97 @@ export interface JourneyTemplatesResponse {
 
 export interface FetchJourneyTemplatesParams {
   templateType?: "journey" | "prompt";
+  myTemplates?: boolean;
   page?: number;
   pageSize?: number;
   roles?: string[];
   industries?: string[];
-  buyerPersonaGroup?: string[];
-  cxoLevel?: string[];
-  vpLevel?: string[];
+  buyerPersonaGroup?: string;
+  buyerPersonaGroups?: string[];
+  cxoLevel?: string | string[];
+  vpLevel?: string | string[];
   description?: string;
+}
+
+export interface JourneyTemplateDetailsResponse {
+  template_id: string;
+  template_name?: string;
+  template_description?: string;
+  template_status?: string;
+  visibility?: string;
+  template_type?: string;
+  mode?: string;
+  role?: string[];
+  buyer_persona?: Array<Record<string, unknown>>;
+  industry?: string[];
+  tags?: string[];
+  ticket_type?: string[];
+  tower?: string[];
+  sub_type?: string[];
+  tech_cluster?: string[];
+  compliance?: string[];
+  environment?: string[];
+  support_tier?: string[];
+  criticality?: string[];
+  geography?: string[];
+  autonomy_gate?: string[];
+  creator_id?: string | null;
+  creator_name?: string | null;
+  approver_id?: string | null;
+  approver_name?: string | null;
+  approver_comments?: string | null;
+  approved_journey_version_id?: string | null;
+  source_journey_id?: string | null;
+  source_type?: string | null;
+  chat_id?: string | null;
+  journey_id?: string | null;
+  flow_json?: Record<string, unknown>;
+  execution_payload?: Record<string, unknown>;
+  type?: string | null;
+  has_unsubmitted_journey_changes?: boolean;
+  chat_session_type?: string | null;
+  created_at?: string | null;
+}
+
+export async function getJourneyTemplateDetails(
+  templateId: string,
+): Promise<JourneyTemplateDetailsResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${encodeURIComponent(templateId)}/details`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+    },
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
+    const message =
+      typeof body?.detail === "string"
+        ? body.detail
+        : `Failed to load template details (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<JourneyTemplateDetailsResponse>;
+}
+
+export function useGetJourneyTemplateDetails() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (templateId: string): Promise<JourneyTemplateDetailsResponse> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return getJourneyTemplateDetails(templateId);
+    },
+    [user],
+  );
 }
 
 export async function fetchJourneyTemplates(
@@ -5276,6 +5510,9 @@ export async function fetchJourneyTemplates(
   if (params?.templateType) {
     searchParams.set("template_type", params.templateType);
   }
+  if (params?.myTemplates) {
+    searchParams.set("my_templates", "true");
+  }
   if (params?.roles && params.roles.length > 0) {
     params.roles.forEach((role) => searchParams.append("role", role));
   }
@@ -5284,16 +5521,24 @@ export async function fetchJourneyTemplates(
       searchParams.append("industry", industry),
     );
   }
-  if (params?.buyerPersonaGroup && params.buyerPersonaGroup.length > 0) {
-    params.buyerPersonaGroup.forEach((group) =>
+  if (params?.buyerPersonaGroups && params.buyerPersonaGroups.length > 0) {
+    params.buyerPersonaGroups.forEach((group) =>
       searchParams.append("buyer_persona_group", group),
     );
+  } else if (params?.buyerPersonaGroup) {
+    searchParams.set("buyer_persona_group", params.buyerPersonaGroup);
   }
-  if (params?.cxoLevel && params.cxoLevel.length > 0) {
-    params.cxoLevel.forEach((value) => searchParams.append("cxo_level", value));
+  const cxoLevels = params?.cxoLevel;
+  if (Array.isArray(cxoLevels)) {
+    cxoLevels.forEach((value) => searchParams.append("cxo_level", value));
+  } else if (typeof cxoLevels === "string" && cxoLevels.trim().length > 0) {
+    searchParams.append("cxo_level", cxoLevels.trim());
   }
-  if (params?.vpLevel && params.vpLevel.length > 0) {
-    params.vpLevel.forEach((value) => searchParams.append("vp_level", value));
+  const vpLevels = params?.vpLevel;
+  if (Array.isArray(vpLevels)) {
+    vpLevels.forEach((value) => searchParams.append("vp_level", value));
+  } else if (typeof vpLevels === "string" && vpLevels.trim().length > 0) {
+    searchParams.append("vp_level", vpLevels.trim());
   }
   if (params?.description) {
     searchParams.set("description", params.description);
@@ -5446,6 +5691,565 @@ export function useCreateSession() {
 
     const data: CreateSessionResponse = await response.json();
     return data;
+  };
+}
+
+// ============================================================================
+// JOURNEY TEMPLATE API
+// ============================================================================
+
+export interface SaveJourneyTemplateRequest {
+  draft_id: string;
+  template_name: string;
+  template_description: string;
+  tags: string[];
+  ticket_type?: string[] | null;
+  tower?: string[] | null;
+  sub_type?: string[] | null;
+  tech_cluster?: string[] | null;
+  compliance?: string[] | null;
+  environment?: string[] | null;
+  support_tier?: string[] | null;
+  criticality?: string[] | null;
+  geography?: string[] | null;
+  autonomy_gate?: string[] | null;
+  visibility: "private" | "public";
+  approver_id?: string;
+  approver_name?: string;
+  template_type: string;
+}
+
+export interface SaveJourneyTemplateResponse {
+  template_id: string;
+  journey_id: string;
+  project_id: string | null;
+  project_name: string;
+  execution_payload: Record<string, unknown>;
+  flow_json: Record<string, unknown>;
+}
+
+// Generated by GitHub Copilot
+export class DuplicateJourneyTemplateError extends Error {
+  existingTemplateName: string;
+  existingTemplateId?: string;
+
+  constructor(
+    existingTemplateName: string,
+    message?: string,
+    existingTemplateId?: string,
+  ) {
+    super(message ?? "A template for this journey already exists.");
+    this.name = "DuplicateJourneyTemplateError";
+    this.existingTemplateName = existingTemplateName;
+    this.existingTemplateId = existingTemplateId;
+  }
+}
+
+export async function saveJourneyTemplate(
+  payload: SaveJourneyTemplateRequest,
+): Promise<SaveJourneyTemplateResponse> {
+  const response = await authFetch(`${API_BASE_URL}/v1/journeys/save/template`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const responseBody = (await response.json().catch(() => null)) as {
+    template_id?: string;
+    detail?: unknown;
+  } | null;
+
+  if (!response.ok) {
+    const detail = responseBody?.detail;
+    let message: string | null = null;
+    let duplicateTemplateName: string | null = null;
+    let duplicateTemplateId: string | null = null;
+
+    if (typeof detail === "string") {
+      message = detail;
+    } else if (Array.isArray(detail)) {
+      message = detail
+        .map((d) =>
+          typeof d === "object" && d !== null && "msg" in d
+            ? String((d as Record<string, unknown>).msg)
+            : String(d),
+        )
+        .join("; ");
+    } else if (detail && typeof detail === "object") {
+      const detailObject = detail as Record<string, unknown>;
+      if (typeof detailObject.message === "string") {
+        message = detailObject.message;
+      }
+      if (typeof detailObject.existing_template_name === "string") {
+        duplicateTemplateName = detailObject.existing_template_name;
+      }
+      if (typeof detailObject.existing_template_id === "string") {
+        duplicateTemplateId = detailObject.existing_template_id;
+      }
+    }
+
+    if (duplicateTemplateName) {
+      throw new DuplicateJourneyTemplateError(
+        duplicateTemplateName,
+        message ||
+          `Template \"${duplicateTemplateName}\" already exists for this journey.`,
+        duplicateTemplateId ?? undefined,
+      );
+    }
+
+    throw new Error(
+      message || `Failed to publish template (HTTP ${response.status})`,
+    );
+  }
+
+  return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+export interface TemplateDuplicateCheckTagsPayload {
+  ticket_type: string[];
+  tower: string[];
+  sub_type: string[];
+  tech_cluster: string[];
+  compliance: string[];
+  environment: string[];
+  support_tier: string[];
+  criticality: string[];
+  geography: string[];
+  autonomy_gate: string[];
+}
+
+export interface TemplateDuplicateCheckPayload {
+  template: {
+    template_name: string;
+    template_description: string;
+    tags: TemplateDuplicateCheckTagsPayload;
+  };
+}
+
+export interface TemplateDuplicateCheckResult {
+  em_template_id?: string;
+  template_name?: string;
+  duplicate_found?: boolean;
+  threshold?: number;
+  scoring_mode?: string;
+  candidates?: Array<{
+    rank?: number;
+    similarity_score?: number;
+    version_id?: string;
+    template_id?: string;
+    em_template_id?: string;
+    template_name?: string;
+    version?: number;
+    status?: string;
+    scoring_source?: string;
+  }>;
+  metadata?: {
+    templates_checked?: number;
+    latency_ms?: number;
+  };
+  available?: boolean;
+  reason?: string;
+}
+
+export async function checkTemplateDuplicate(
+  payload: TemplateDuplicateCheckPayload,
+): Promise<TemplateDuplicateCheckResult> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/duplicate-check`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!response.ok) {
+    const responseBody = await response.json().catch(() => null);
+    const detail = responseBody?.detail;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Unable to check for duplicate templates (HTTP ${response.status}).`;
+    throw new Error(message);
+  }
+  return response.json() as Promise<TemplateDuplicateCheckResult>;
+}
+
+export async function republishJourneyTemplate(
+  currTemplateId: string,
+): Promise<SaveJourneyTemplateResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+    },
+  );
+
+  const responseBody = (await response.json().catch(() => null)) as {
+    template_id?: string;
+    detail?: unknown;
+  } | null;
+
+  if (!response.ok) {
+    const detail = responseBody?.detail;
+    let message: string | null = null;
+    let duplicateTemplateName: string | null = null;
+    let duplicateTemplateId: string | null = null;
+
+    if (typeof detail === "string") {
+      message = detail;
+    } else if (Array.isArray(detail)) {
+      message = detail
+        .map((d) =>
+          typeof d === "object" && d !== null && "msg" in d
+            ? String((d as Record<string, unknown>).msg)
+            : String(d),
+        )
+        .join("; ");
+    } else if (detail && typeof detail === "object") {
+      const detailObject = detail as Record<string, unknown>;
+      if (typeof detailObject.message === "string") {
+        message = detailObject.message;
+      }
+      if (typeof detailObject.existing_template_name === "string") {
+        duplicateTemplateName = detailObject.existing_template_name;
+      }
+      if (typeof detailObject.existing_template_id === "string") {
+        duplicateTemplateId = detailObject.existing_template_id;
+      }
+    }
+
+    if (duplicateTemplateName) {
+      throw new DuplicateJourneyTemplateError(
+        duplicateTemplateName,
+        message ||
+          `Template \"${duplicateTemplateName}\" already exists for this journey.`,
+        duplicateTemplateId ?? undefined,
+      );
+    }
+
+    throw new Error(
+      message || `Failed to publish template (HTTP ${response.status})`,
+    );
+  }
+
+  return responseBody as unknown as SaveJourneyTemplateResponse;
+}
+
+export async function cancelTemplateReview(templateId: string): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/cancel-review`,
+    { method: "POST", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
+    const detail = body?.detail;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Failed to cancel review (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+}
+
+export function useCancelTemplateReview() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (templateId: string): Promise<void> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return cancelTemplateReview(templateId);
+    },
+    [user],
+  );
+}
+
+export interface PublishTemplateForReviewRequest {
+  approver_id?: string;
+  approver_name?: string;
+}
+
+export async function publishTemplateForReview(
+  templateId: string,
+  payload?: PublishTemplateForReviewRequest,
+): Promise<ApproveJourneyTemplateResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/publish-for-review`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload ?? {}),
+    },
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
+    const message =
+      typeof body?.detail === "string"
+        ? body.detail
+        : `Failed to re-enable template (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<ApproveJourneyTemplateResponse>;
+}
+
+export function usePublishTemplateForReview() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      templateId: string,
+      payload?: PublishTemplateForReviewRequest,
+    ): Promise<ApproveJourneyTemplateResponse> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return publishTemplateForReview(templateId, payload);
+    },
+    [user],
+  );
+}
+
+export interface ApproveJourneyTemplateRequest {
+  comment?: string;
+}
+
+export interface ApproveJourneyTemplateResponse {
+  template_id: string;
+  status: string;
+  approved_journey_version_id?: string | null;
+  pending_journey_version_id?: string | null;
+  approver_comments?: string;
+}
+
+export async function approveJourneyTemplate(
+  templateId: string,
+  payload?: ApproveJourneyTemplateRequest,
+): Promise<ApproveJourneyTemplateResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/approve`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload ?? {}),
+    },
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
+    const message =
+      typeof body?.detail === "string"
+        ? body.detail
+        : `Failed to approve template (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<ApproveJourneyTemplateResponse>;
+}
+
+export interface DenyJourneyTemplateRequest {
+  comment: string;
+}
+
+export async function denyJourneyTemplate(
+  templateId: string,
+  payload: DenyJourneyTemplateRequest,
+): Promise<ApproveJourneyTemplateResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/deny`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
+    const message =
+      typeof body?.detail === "string"
+        ? body.detail
+        : `Failed to reject template (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<ApproveJourneyTemplateResponse>;
+}
+
+export function useDenyJourneyTemplate() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      templateId: string,
+      payload: DenyJourneyTemplateRequest,
+    ): Promise<ApproveJourneyTemplateResponse> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return denyJourneyTemplate(templateId, payload);
+    },
+    [user],
+  );
+}
+
+export function useApproveJourneyTemplate() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      templateId: string,
+      payload?: ApproveJourneyTemplateRequest,
+    ): Promise<ApproveJourneyTemplateResponse> => {
+      if (!user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+      return approveJourneyTemplate(templateId, payload);
+    },
+    [user],
+  );
+}
+
+export async function discardTemplate(templateId: string): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/discard`,
+    { method: "POST", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
+    const detail = body?.detail;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Failed to discard template (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+}
+
+export interface TemplateRemovalRequestResponse {
+  template_id: string;
+  status: string;
+}
+
+export async function requestTemplateRemoval(
+  templateId: string,
+  comment?: string,
+): Promise<TemplateRemovalRequestResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/request-removal`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(comment ? { comment } : {}),
+    },
+  );
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      detail?: unknown;
+    } | null;
+    const detail = body?.detail;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Failed to request template removal (HTTP ${response.status})`;
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<TemplateRemovalRequestResponse>;
+}
+
+export interface TemplateChatSessionTypeResponse {
+  type: "journey" | "template" | "template-noedit" | null;
+  template_id: string;
+  journey_id?: string;
+  template_name?: string;
+  template_status?: string;
+  creator_name?: string;
+  created_at?: string;
+}
+
+export async function getTemplateChatSessionType(
+  templateId: string,
+): Promise<TemplateChatSessionTypeResponse> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/${templateId}/chat-session-type`,
+    { method: "GET", headers: { Accept: "application/json" } },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Failed to get template session type (HTTP ${response.status})`,
+    );
+  }
+  return response.json() as Promise<TemplateChatSessionTypeResponse>;
+}
+
+// ============================================================================
+// AGENT PREVIEW API
+// ============================================================================
+
+/** Agent preview response â€“ same shape as VisualizationApiResponse for GET /v1/visualization/{step_id} */
+export type AgentPreviewResponse = VisualizationApiResponse;
+
+/**
+ * Get agent preview HTML using the visualization endpoint GET /v1/visualization/{step_id}.
+ * Returns the full response with data.visualization_output or data.html for the Preview component.
+ */
+export function useGetAgentPreview() {
+  const getVisualizationByStepId = useGetVisualizationByStepId();
+
+  return async (stepId?: string): Promise<AgentPreviewResponse> => {
+    if (!stepId) {
+      throw new Error("stepId is required to fetch visualization");
+    }
+    return getVisualizationByStepId(stepId);
+  };
+}
+
+/**
+ * Get agent preview Markdown using the visualization endpoint GET /v1/visualization/{step_id}.
+ * Returns the full response with data.visualization_output or data.markdown for the Preview component.
+ */
+export function useGetAgentPreviewInMarkdown() {
+  const getMarkdownVisualizationByStepId =
+    useGetMarkdownVisualizationByStepId();
+
+  return async (stepId?: string): Promise<AgentPreviewResponse> => {
+    // console.log('useGetAgentPreviewInMarkdown called with stepId:', stepId);
+    if (!stepId) {
+      throw new Error("stepId is required to fetch visualization");
+    }
+    return getMarkdownVisualizationByStepId(stepId);
   };
 }
 
@@ -6013,7 +6817,7 @@ export async function backfillCompletedSteps(journeyId: string) {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
-    }
+    },
   );
   if (!response.ok) {
     let errorMessage = `HTTP error ${response.status}`;
