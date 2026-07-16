@@ -2341,6 +2341,20 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   isTemplateOpened={
                     activeTemplateContext?.chatSessionType || ""
                   }
+                  onViewComments={() => {
+                    const templateIdToFetch = activeTemplateContext?.templateId;
+                    if (templateIdToFetch) {
+                      getJourneyTemplateDetails(templateIdToFetch)
+                        .then((details) => {
+                          setCommentsState(details);
+                          setCommentsDialogTemplate(true);
+                        })
+                        .catch((err) => {
+                          console.error("[AppShell] Failed to fetch template details for comments:", err);
+                          setCommentsDialogTemplate(true);
+                        });
+                    }
+                  }}
                 />
                 {isTemplateBarVisible && (
                   <TemplateStatusBar
