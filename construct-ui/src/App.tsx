@@ -13,6 +13,7 @@ import { createOrUpdateCurrentUser } from './api/users';
 import { RiaiSidebarAdapter } from './sidebar/RiaiSidebarAdapter';
 import { useChatSyncStore } from './shared/stores/chatSyncStore';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
+import { PlaygroundTabNavigateProvider } from '../packages/legacy/src/shims/navigation/PlaygroundTabNavigateProvider';
 
 registerPlugins(pluginRegistry);
 
@@ -75,11 +76,15 @@ export function App() {
         <CanvasAuthBridge />
         <FloatingVideoPreview />
         <BrowserRouter basename={routerBasename}>
-          {/* The legacy plugin's catch-all `*` route currently owns the whole space
-              (bypassLayout — it brings its own chrome). As pages become real plugins,
-              their specific paths win over `*` and start rendering inside this shell. */}
-          <AppRoutes layout={AppLayout} />
-          {showDevPanel && <DevPanel />}
+          {/* Rewrites JourneyPage / legacy bare `/playground` + sessionId navigations
+              so shell tabs and Canvas stay on the correct chat (esp. ServiceNow). */}
+          <PlaygroundTabNavigateProvider>
+            {/* The legacy plugin's catch-all `*` route currently owns the whole space
+                (bypassLayout — it brings its own chrome). As pages become real plugins,
+                their specific paths win over `*` and start rendering inside this shell. */}
+            <AppRoutes layout={AppLayout} />
+            {showDevPanel && <DevPanel />}
+          </PlaygroundTabNavigateProvider>
         </BrowserRouter>
       </CanvasProvider>
     </ThemeProvider>

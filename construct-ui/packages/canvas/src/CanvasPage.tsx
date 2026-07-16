@@ -4,6 +4,7 @@ import { LegacyChromeProvider } from '@/contexts/LegacyChromeContext';
 import { ProjectsProvider } from '@/contexts/ProjectsContext';
 import { ThemeProvider } from '@/theme';
 import JourneyPage from '@/pages/JourneyPage';
+import { LegacyCanvasEventBridge } from './LegacyCanvasEventBridge';
 import './canvas-shell.css';
 
 /**
@@ -25,6 +26,7 @@ export const CanvasPage: React.FC = () => (
       <AuthProvider>
         <ProjectsProvider>
           <div data-canvas-shell-host="" style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
+            <LegacyCanvasEventBridge />
             <JourneyPage />
           </div>
         </ProjectsProvider>

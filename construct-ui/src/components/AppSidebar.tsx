@@ -1,16 +1,18 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@riai/canvas-ui';
 import {
   SidebarNavItem,
   RecentChatsSection,
   ProjectsSection,
   ArchivedSection,
+  useSidebarData,
 } from '@riai/canvas-shell';
 import { useAuth } from '@riai/canvas-contracts';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
 import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
+import { openNewChat, openRegularChat } from '../sidebar/openChatNavigation';
 import { getRoleByEmail } from '@/utils/userRoles';
 
 /**
@@ -23,6 +25,33 @@ import { getRoleByEmail } from '@/utils/userRoles';
 export const AppSidebar: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { allChats } = useSidebarData();
+
+  const handleRecentChatClick = useCallback(
+    (id: string, title: string | null) => {
+      const chat = allChats.find((c: { chat_id: string }) => c.chat_id === id);
+      openRegularChat(
+        navigate,
+        chat ?? {
+          chat_id: id,
+          title,
+          project_id: null,
+          journey_ids: [],
+          type: null,
+        },
+        pathname,
+      );
+    },
+    [allChats, navigate, pathname],
+  );
+
+  const handleChatCreated = useCallback(
+    (id: string) => {
+      openNewChat(navigate, id, 'Untitled', pathname);
+    },
+    [navigate, pathname],
+  );
 
   return (
     <Sidebar
@@ -50,12 +79,8 @@ export const AppSidebar: React.FC = () => {
       <ProjectsSection />
       <RecentChatsSection
         filter={selectRiaiRecentChats}
-        onChatClick={(id, title) =>
-          navigate(`/playground/${id}`, { state: { tabLabel: title || 'Untitled' } })
-        }
-        onChatCreated={(id) =>
-          navigate(`/playground/${id}`, { state: { tabLabel: 'Untitled' } })
-        }
+        onChatClick={handleRecentChatClick}
+        onChatCreated={handleChatCreated}
       />
       <ServiceNowChatsSection />
       <CollabChatsSection />

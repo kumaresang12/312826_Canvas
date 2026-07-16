@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTabManager, useSidebarActions } from '@riai/canvas-shell';
 import { TabBar } from '@riai/canvas-ui';
 import { useChatSyncStore, type ChatSyncStore } from '../shared/stores/chatSyncStore';
+import {
+  isMarkedAmsChatId,
+  openNewChat,
+  openRegularChat,
+  openServiceNowChat,
+} from '../sidebar/openChatNavigation';
 
 /**
  * Extract chatId from a playground tab path.
@@ -15,6 +21,7 @@ function extractChatIdFromPath(path: string): string | null {
 
 export const AppTabBar: React.FC = () => {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { createChat } = useSidebarActions();
   const { tabs, activeTabId, activateTab, closeTab, updateTabLabel } = useTabManager({
     storageKey: 'riai-tabs',
@@ -61,9 +68,45 @@ export const AppTabBar: React.FC = () => {
     // Create a new chat via the API (same as sidebar "Start new chat")
     const result = await createChat();
     if (result) {
-      navigate(`/playground/${result.chatId}`, { state: { tabLabel: 'New chat' } });
+      openNewChat(navigate, result.chatId, 'New chat');
     }
   }, [createChat, navigate]);
+
+  /**
+   * Shell useTabManager.activateTab only navigates to the path — it does NOT pass
+   * location.state.sessionId. JourneyPage still boots from state (not URL params),
+   * so bare activate leaves the previous chat's journey on screen (cross-tab bleed).
+   *
+   * For playground chat tabs, re-open via openRegularChat / openServiceNowChat so
+   * location.state.sessionId is set. Non-playground tabs use activateTab as-is.
+   */
+  const handleActivate = useCallback(
+    (tabId: string) => {
+      const tab = tabs.find((t) => t.id === tabId);
+      if (!tab) return;
+
+      const chatId = extractChatIdFromPath(tab.path);
+      if (!chatId) {
+        activateTab(tabId);
+        return;
+      }
+
+      const openable = {
+        chat_id: chatId,
+        title: tab.label,
+        project_id: null,
+        journey_ids: [] as string[],
+        type: null,
+      };
+
+      if (isMarkedAmsChatId(chatId)) {
+        openServiceNowChat(navigate, openable, pathname);
+      } else {
+        openRegularChat(navigate, openable, pathname);
+      }
+    },
+    [tabs, activateTab, navigate, pathname],
+  );
 
   if (tabs.length === 0) return null;
 
@@ -71,7 +114,7 @@ export const AppTabBar: React.FC = () => {
     <TabBar
       tabs={tabs}
       activeTabId={activeTabId}
-      onActivate={activateTab}
+      onActivate={handleActivate}
       onClose={closeTab}
       onNew={() => void handleNewTab()}
     />

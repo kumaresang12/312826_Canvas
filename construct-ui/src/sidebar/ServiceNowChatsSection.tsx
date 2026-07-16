@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { SidebarSection, ConfirmModal, FeaturedIcon, useToast, AlertTriangleIcon } from '@riai/canvas-ui';
 import { useSidebarData, useSidebarActions, useDeleteConfirmation } from '@riai/canvas-shell';
 import { ChatItem } from '@riai/canvas-shell';
 import { selectServiceNowChats } from './selectors';
+import { openServiceNowChat } from './openChatNavigation';
 
 export const ServiceNowChatsSection: React.FC = () => {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { allChats, isLoading, errors, favoritedChatIds } = useSidebarData();
   const { renameChat, deleteChat, toggleFavorite } = useSidebarActions();
   const chats = useMemo(() => selectServiceNowChats(allChats), [allChats]);
@@ -45,11 +47,7 @@ export const ServiceNowChatsSection: React.FC = () => {
           key={chat.chat_id}
           chat={chat}
           isFavorited={favoritedChatIds.has(chat.chat_id)}
-          onClick={(id) =>
-            navigate(`/playground/${id}`, {
-              state: { tabLabel: chat.title || 'Untitled' },
-            })
-          }
+          onClick={() => openServiceNowChat(navigate, chat, pathname)}
           onAddToFavorites={(id, add) => toggleFavorite('chat_session', id, add)}
           onRename={(id, title) => renameChat(id, title)}
           onDelete={async (id) => {
