@@ -284,10 +284,52 @@ function fileNameFromDocumentPath(documentPath: string | undefined): string {
   return segments.length > 0 ? segments[segments.length - 1] : "document";
 }
 
+/**
+ * The initial journey-plan array is persisted inside the assistant welcome
+ * message for IH replay. It is canvas context, not user-facing chat text.
+ */
+function stripWelcomeJourneyPlanForDisplay(
+  content: string,
+  apiMessage: ChatSessionHistoryMessage,
+): string {
+  if (
+    apiMessage.role !== "assistant" ||
+    normalizeHistoryMessageType(apiMessage.type) !== "chat-message"
+  ) {
+    return content;
+  }
+
+  const match = content.match(
+    /^(Welcome! You are exploring [\s\S]*?)\s*```json\s*([\s\S]*?)\s*```\s*$/,
+  );
+  if (!match) return content;
+
+  try {
+    const plan = JSON.parse(match[2]);
+    if (
+      Array.isArray(plan) &&
+      plan.length > 0 &&
+      plan.every(
+        (step) =>
+          typeof step === "object" && step !== null && "Step No." in step,
+      )
+    ) {
+      return match[1].trim();
+    }
+  } catch {
+    // Keep the original message if the fenced content is not a journey plan.
+  }
+
+  return content;
+}
+
 function buildChatMessageFromHistoryContent(
   apiMessage: ChatSessionHistoryMessage,
 ): ChatMessage {
-  const content = (apiMessage.content ?? "").replace(IH_READ_FILE_PATTERN, "");
+  const content = stripWelcomeJourneyPlanForDisplay(
+    (apiMessage.content ?? "").replace(IH_READ_FILE_PATTERN, ""),
+    apiMessage,
+  );
   const { cleanText, metadata } = extractMetadataFromText(content);
   const parts: MessagePart[] = [];
   if (cleanText.trim()) {

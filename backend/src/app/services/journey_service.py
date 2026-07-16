@@ -1,14 +1,19 @@
 """Business logic for Journey operations."""
-import logging
+
 import json
-from typing import Any
-from uuid import UUID
+import logging
+import threading
 from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import urljoin
+from uuid import UUID
 
+import requests
+
+from sqlalchemy import desc, func, or_, update
 from sqlmodel import Session, select
-from sqlalchemy import desc, func, or_
 
-from app.api.exceptions import DatabaseError, NotFoundError
+from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import (
@@ -17,6 +22,10 @@ from app.db.models import (
     JourneyChatSession,
     JourneyStepExecution,
     ChatSession,
+    ConversationHistory,
+    Journey,
+    JourneyChatSession,
+    JourneyDraft,
     JourneyStepExecution,
     JourneyTemplate,
     JourneyVersion,
@@ -36,6 +45,48 @@ from app.services.visualization_service import VisualizationService
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
+
+
+def apply_my_templates_scope(
+    query,
+    creator_id: str | None,
+    creator_filter,
+    public_filter,
+    published_filter,
+):
+    """Apply creator/non-creator visibility rules for My Templates listing."""
+    if creator_id is not None:
+        return query.where(creator_filter)
+
+    return query.where(public_filter).where(published_filter)
+
+
+def resolve_request_removal_status(
+    *,
+    current_status: str,
+    visibility: str | None,
+) -> str:
+    """Resolve next status for a creator disable/removal request.
+
+    Rules:
+    - pending_removal/disabled are idempotent and returned unchanged.
+    - published + private transitions directly to disabled.
+    - published + non-private transitions to pending_removal.
+    - any other status is invalid for this request path.
+    """
+    normalized_status = (current_status or "").strip().lower()
+    normalized_visibility = (visibility or "").strip().lower()
+
+    if normalized_status in {"pending_removal", "disabled"}:
+        return normalized_status
+
+    if normalized_status != "published":
+        raise ValueError(normalized_status)
+
+    if normalized_visibility == "private":
+        return "disabled"
+
+    return "pending_removal"
 
 
 def _parse_datetime_value(value: object) -> datetime | None:
@@ -105,8 +156,12 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
 
     journey_payload["created_at"] = _to_utc_iso(journey_payload.get("created_at"))
     journey_payload["updated_at"] = _to_utc_iso(journey_payload.get("updated_at"))
-    journey_payload["execution_started_at"] = _to_utc_iso(journey_payload.get("execution_started_at"))
-    journey_payload["execution_ended_at"] = _to_utc_iso(journey_payload.get("execution_ended_at"))
+    journey_payload["execution_started_at"] = _to_utc_iso(
+        journey_payload.get("execution_started_at")
+    )
+    journey_payload["execution_ended_at"] = _to_utc_iso(
+        journey_payload.get("execution_ended_at")
+    )
 
     journey_payload["time_elapsed"] = _compute_time_elapsed(
         journey_payload.get("execution_started_at"),
@@ -119,8 +174,12 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
         for step_data in step_execution.values():
             if not isinstance(step_data, dict):
                 continue
-            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
-            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+            step_data["execution_started_at"] = _to_utc_iso(
+                step_data.get("execution_started_at")
+            )
+            step_data["execution_ended_at"] = _to_utc_iso(
+                step_data.get("execution_ended_at")
+            )
             step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
             step_data["time_elapsed"] = _compute_time_elapsed(
                 step_data.get("execution_started_at"),
@@ -131,8 +190,12 @@ def _attach_execution_time_elapsed(journey_payload: dict) -> dict:
         for step_data in step_execution:
             if not isinstance(step_data, dict):
                 continue
-            step_data["execution_started_at"] = _to_utc_iso(step_data.get("execution_started_at"))
-            step_data["execution_ended_at"] = _to_utc_iso(step_data.get("execution_ended_at"))
+            step_data["execution_started_at"] = _to_utc_iso(
+                step_data.get("execution_started_at")
+            )
+            step_data["execution_ended_at"] = _to_utc_iso(
+                step_data.get("execution_ended_at")
+            )
             step_data["updated_at"] = _to_utc_iso(step_data.get("updated_at"))
             step_data["time_elapsed"] = _compute_time_elapsed(
                 step_data.get("execution_started_at"),
@@ -242,9 +305,7 @@ def _resolve_journey_draft_access_context(
             )
 
         resolved_project_id = (
-            owner_link.project_id
-            or owner_chat.project_id
-            or journey.project_id
+            owner_link.project_id or owner_chat.project_id or journey.project_id
         )
         return owner_link.chat_id, resolved_project_id, owner_chat.title or ""
 
@@ -295,7 +356,9 @@ def _resolve_journey_draft_access_context(
             resource="journey_draft",
         )
 
-    resolved_project_id = team_link.project_id or team_chat.project_id or resolved_project_id
+    resolved_project_id = (
+        team_link.project_id or team_chat.project_id or resolved_project_id
+    )
     return team_link.chat_id, resolved_project_id, team_chat.title or ""
 
 
@@ -339,7 +402,7 @@ def _get_journey_link_and_chat_session(
 
 
 def create_journey(
-    chat_id: str, 
+    chat_id: str,
     flow_json: dict | None = None,
     execution_payload: dict | None = None,
     project_id: str | None = None,
@@ -350,12 +413,12 @@ def create_journey(
     external_ref: dict | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
-    
+
     Creates:
     1. Journey entry
     2. JourneyDraft entry with initial flow_json
     3. JourneyChatSession link between Journey and ChatSession
-    
+
     Args:
         chat_id: UUID of the chat session
         flow_json: Initial flow JSON for the journey (optional, defaults to {})
@@ -364,10 +427,10 @@ def create_journey(
         tenant_id: Tenant identifier (inferred from chat session if not provided)
         source_type: Source type for the journey (e.g., 'gitlab'), optional
         repo_config: Repository configuration as dict with keys like repo_id and ref, optional
-    
+
     Returns:
         Journey entity as dict
-    
+
     Raises:
         DatabaseError: If creation fails
     """
@@ -379,18 +442,19 @@ def create_journey(
             )
             chat_result = session.exec(chat_statement)
             chat_session = chat_result.first()
-            
+
             if not chat_session:
                 raise DatabaseError(
-                    message="Chat session not found",
-                    details=f"chat_id={chat_id}"
+                    message="Chat session not found", details=f"chat_id={chat_id}"
                 )
-            
+
             # Use provided project_id or fall back to chat session's project_id
-            final_project_id = UUID(project_id) if project_id else chat_session.project_id
+            final_project_id = (
+                UUID(project_id) if project_id else chat_session.project_id
+            )
             # Resolve tenant_id from argument or chat session
             resolved_tenant_id = tenant_id or chat_session.tenant_id
-            
+
             # Create Journey entity
             journey = Journey(
                 project_id=final_project_id,
@@ -401,13 +465,15 @@ def create_journey(
                 external_ref=external_ref,
                 created_at=datetime.now(timezone.utc),
             )
-            
+
             session.add(journey)
             session.flush()  # Flush to get the journey_id without committing
-            
+
             # Create JourneyDraft entry
             initial_flow = flow_json if flow_json is not None else {}
-            initial_execution_payload = execution_payload if execution_payload is not None else {}
+            initial_execution_payload = (
+                execution_payload if execution_payload is not None else {}
+            )
             journey_draft = JourneyDraft(
                 journey_id=journey.journey_id,
                 project_id=final_project_id,
@@ -420,10 +486,10 @@ def create_journey(
                 updated_at=datetime.now(timezone.utc),
                 ih_workflow_id=ih_workflow_id,
             )
-            
+
             session.add(journey_draft)
             session.flush()
-            
+
             # Create JourneyChatSession link
             journey_chat_link = JourneyChatSession(
                 journey_id=journey.journey_id,
@@ -434,11 +500,11 @@ def create_journey(
                 status="LINKED",
                 created_at=datetime.now(timezone.utc),
             )
-            
+
             session.add(journey_chat_link)
             session.commit()
             session.refresh(journey)
-            
+
             return journey.model_dump(mode="json")
 
     except DatabaseError:
@@ -451,9 +517,7 @@ def create_journey(
             e,
             exc_info=True,
         )
-        raise DatabaseError(
-            message="Failed to create journey", details=str(e)
-        ) from e
+        raise DatabaseError(message="Failed to create journey", details=str(e)) from e
 
 
 def get_journey_for_user(
@@ -544,13 +608,17 @@ def get_journey_for_user(
                 if not step_id or step_id in seen_step_ids:
                     continue
                 seen_step_ids.add(step_id)
-                step_execution.append({
-                    "step_id": step_id,
-                    "status": getattr(row, "status", None),
-                    "execution_started_at": getattr(row, "execution_started_at", None),
-                    "execution_ended_at": getattr(row, "execution_ended_at", None),
-                    "updated_at": getattr(row, "updated_at", None),
-                })
+                step_execution.append(
+                    {
+                        "step_id": step_id,
+                        "status": getattr(row, "status", None),
+                        "execution_started_at": getattr(
+                            row, "execution_started_at", None
+                        ),
+                        "execution_ended_at": getattr(row, "execution_ended_at", None),
+                        "updated_at": getattr(row, "updated_at", None),
+                    }
+                )
 
             journey_out["step_execution"] = step_execution
             return _attach_execution_time_elapsed(journey_out)
@@ -567,9 +635,7 @@ def get_journey_for_user(
             e,
             exc_info=True,
         )
-        raise DatabaseError(
-            message="Failed to fetch journey", details=str(e)
-        ) from e
+        raise DatabaseError(message="Failed to fetch journey", details=str(e)) from e
 
 
 def validate_journey_access_for_user(
@@ -777,10 +843,14 @@ async def backfill_pending_step_outputs_for_draft_response(
             try:
                 step_uuid = UUID(step_uuid_raw)
             except ValueError:
-                logger.debug("Skipping pending step with invalid UUID id=%s", step_uuid_raw)
+                logger.debug(
+                    "Skipping pending step with invalid UUID id=%s", step_uuid_raw
+                )
                 continue
 
-            existing_visualization = viz_service.get_latest_visualization_by_step_id(step_uuid)
+            existing_visualization = viz_service.get_latest_visualization_by_step_id(
+                step_uuid
+            )
             if existing_visualization:
                 steps_to_mark_completed.append(step)
                 continue
@@ -831,7 +901,9 @@ async def backfill_pending_step_outputs_for_draft_response(
                     ih_access_token=ih_access_token,
                     tenant_id=settings.ih_tenant_id,
                 )
-                ih_journey_status = str((ih_status_data or {}).get("status") or "").strip().lower()
+                ih_journey_status = (
+                    str((ih_status_data or {}).get("status") or "").strip().lower()
+                )
                 fetch_allowed_statuses = {
                     "execution_started",
                     "started",
@@ -877,19 +949,33 @@ async def backfill_pending_step_outputs_for_draft_response(
                     )
                     continue
 
-                output_text = step_data.get("output") if isinstance(step_data, dict) else None
+                output_text = (
+                    step_data.get("output") if isinstance(step_data, dict) else None
+                )
                 if not output_text:
                     continue
 
                 raw_output = {
                     "step_id": step_id,
-                    "status": step_data.get("status") if isinstance(step_data, dict) else None,
+                    "status": step_data.get("status")
+                    if isinstance(step_data, dict)
+                    else None,
                     "output": output_text,
-                    "error": step_data.get("error") if isinstance(step_data, dict) else None,
-                    "duration_ms": step_data.get("duration_ms") if isinstance(step_data, dict) else None,
-                    "agent_used": step_data.get("agent_used") if isinstance(step_data, dict) else None,
-                    "started_at": step_data.get("started_at") if isinstance(step_data, dict) else None,
-                    "completed_at": step_data.get("completed_at") if isinstance(step_data, dict) else None,
+                    "error": step_data.get("error")
+                    if isinstance(step_data, dict)
+                    else None,
+                    "duration_ms": step_data.get("duration_ms")
+                    if isinstance(step_data, dict)
+                    else None,
+                    "agent_used": step_data.get("agent_used")
+                    if isinstance(step_data, dict)
+                    else None,
+                    "started_at": step_data.get("started_at")
+                    if isinstance(step_data, dict)
+                    else None,
+                    "completed_at": step_data.get("completed_at")
+                    if isinstance(step_data, dict)
+                    else None,
                 }
                 ih_outputs.append((step, step_uuid, step_id, raw_output))
     else:
@@ -1013,13 +1099,17 @@ async def backfill_pending_step_outputs_for_draft_response(
             tenant_id=tenant_id,
             user_id=user_id,
             flow_json=flow_json,
-            flow_metadata=draft.get("flow_metadata") if isinstance(draft.get("flow_metadata"), dict) else None,
+            flow_metadata=draft.get("flow_metadata")
+            if isinstance(draft.get("flow_metadata"), dict)
+            else None,
         )
         if isinstance(updated_draft, dict):
             updated_draft["journey_title"] = draft.get("journey_title")
             draft = updated_draft
     except Exception:
-        logger.exception("Failed to persist draft step status updates for journey=%s", journey_id)
+        logger.exception(
+            "Failed to persist draft step status updates for journey=%s", journey_id
+        )
 
     logger.info(
         "Pending step IH backfill completed for journey=%s: pending_checked=%d, visualizations_backfilled=%d, steps_marked_completed=%d",
@@ -1029,6 +1119,7 @@ async def backfill_pending_step_outputs_for_draft_response(
         completed_step_count,
     )
     return draft
+
 
 def get_workflowid_for_journey(
     journey_id: str,
@@ -1042,7 +1133,7 @@ def get_workflowid_for_journey(
 
             link_statement = (
                 select(JourneyChatSession)
-                .where(JourneyChatSession.journey_id == journey_uuid)       
+                .where(JourneyChatSession.journey_id == journey_uuid)
                 .where(JourneyChatSession.user_id == user_id)
                 .where(JourneyChatSession.tenant_id == tenant_id)
             )
@@ -1068,15 +1159,17 @@ def get_workflowid_for_journey(
             if not draft:
                 raise NotFoundError(
                     message=f"Journey {journey_id} does not have an associated IH workflow. "
-                            "The journey must be executed via the AI assistant first.",
+                    "The journey must be executed via the AI assistant first.",
                     resource="journey_draft",
                 )
 
-            workflow_id = str(draft.ih_workflow_id).strip() if draft.ih_workflow_id else ""
+            workflow_id = (
+                str(draft.ih_workflow_id).strip() if draft.ih_workflow_id else ""
+            )
             if not workflow_id:
                 raise NotFoundError(
                     message=f"Journey {journey_id} does not have an associated IH workflow. "
-                            "The journey must be executed via the AI assistant first.",
+                    "The journey must be executed via the AI assistant first.",
                     resource="journey_draft",
                 )
 
@@ -1096,6 +1189,7 @@ def get_workflowid_for_journey(
         raise DatabaseError(
             message="Failed to fetch workflow ID for journey", details=str(e)
         ) from e
+
 
 def update_journey_draft_for_user(
     journey_id: str,
@@ -1175,7 +1269,9 @@ def update_journey_draft_for_user(
                 journey_id=journey_uuid,
                 project_id=effective_project_id,
                 flow_json=flow_json,
-                flow_metadata=flow_metadata if flow_metadata is not None else existing_flow_metadata,
+                flow_metadata=flow_metadata
+                if flow_metadata is not None
+                else existing_flow_metadata,
             )
 
             session.expire_all()
@@ -1253,7 +1349,9 @@ def get_journey_draft_context_for_user(
             result = session.exec(statement)
             draft = result.first()
 
-            current_flow = draft.flow_json if draft and draft.flow_json else {"steps": []}
+            current_flow = (
+                draft.flow_json if draft and draft.flow_json else {"steps": []}
+            )
 
             return (
                 chat_id,
@@ -1295,7 +1393,9 @@ def create_journey_version_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            journey_link, chat_session = _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            journey_link, chat_session = _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
             chat_id = chat_session.chat_id
 
             journey_statement = (
@@ -1442,7 +1542,9 @@ def list_journey_versions_for_user(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
 
             statement = (
                 select(JourneyVersion, JourneyDraft.execution_payload)
@@ -1495,7 +1597,9 @@ def get_journey_version_for_user(
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
             version_uuid = UUID(journey_version_id)
-            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
 
             statement = (
                 select(JourneyVersion, JourneyDraft.execution_payload)
@@ -1542,27 +1646,134 @@ def get_journey_version_for_user(
         ) from e
 
 
+# Fields on a step object that carry runtime execution state and must be
+# stripped when a journey is captured as a reusable template (AC6 / AC8).
+# The template records configuration only — not what happened when the
+# journey was executed.
+_STEP_RUNTIME_FIELDS: frozenset[str] = frozenset(
+    {
+        # Execution lifecycle fields
+        "output",
+        "step_output",
+        "execution_result",
+        "result",
+        "error",
+        "error_message",
+        "started_at",
+        "ended_at",
+        "completed_at",
+        "execution_started_at",
+        "execution_ended_at",
+        "time_elapsed",
+        # User / team assignment fields (AC12)
+        "users",
+        "assignees",
+        "assigned_user_id",
+        "assigned_users",
+    }
+)
+
+# Step status is reset to "pending" so the template represents a fresh,
+# unexecuted journey ready to be run again from scratch.
+_STEP_RESET_STATUS = "pending"
+_STEP_RESET_DEFINITION_STATUS = "defined"
+
+
+def _strip_runtime_fields_from_step(step: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of *step* with runtime execution state removed."""
+    cleaned = {k: v for k, v in step.items() if k not in _STEP_RUNTIME_FIELDS}
+    cleaned["status"] = _STEP_RESET_STATUS
+    # Preserve definitionStatus if the step already has configuration;
+    # otherwise default to "defined" so the template doesn't show "draft".
+    if "definitionStatus" in cleaned:
+        cleaned["definitionStatus"] = _STEP_RESET_DEFINITION_STATUS
+    return cleaned
+
+
+def _strip_runtime_fields_from_flow_json(
+    flow_json: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Return a deep-cleaned copy of *flow_json* ready for template storage.
+
+    Per AC6 / AC8:
+    - Execution outputs, history and runtime state are removed from every step.
+    - User assignments are removed from steps.
+    - The top-level journey execution block is cleared.
+    - Step status is reset to 'pending' so using the template starts fresh.
+    """
+    if not isinstance(flow_json, dict):
+        return {}
+
+    import copy
+
+    cleaned = copy.deepcopy(flow_json)
+
+    # Strip top-level execution history / journey-level runtime fields.
+    for top_key in ("execution", "execution_history", "step_states", "stepStates"):
+        cleaned.pop(top_key, None)
+
+    # Strip flat steps array.
+    if isinstance(cleaned.get("steps"), list):
+        cleaned["steps"] = [
+            _strip_runtime_fields_from_step(s)
+            for s in cleaned["steps"]
+            if isinstance(s, dict)
+        ]
+
+    # Strip nested phases → subPhases → steps.
+    if isinstance(cleaned.get("phases"), list):
+        for phase in cleaned["phases"]:
+            if not isinstance(phase, dict):
+                continue
+            for sub_phase in phase.get("subPhases", []):
+                if not isinstance(sub_phase, dict):
+                    continue
+                if isinstance(sub_phase.get("steps"), list):
+                    sub_phase["steps"] = [
+                        _strip_runtime_fields_from_step(s)
+                        for s in sub_phase["steps"]
+                        if isinstance(s, dict)
+                    ]
+
+    return cleaned
+
+
+
 def create_journey_template_for_user(
     draft_id: str,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
-    buyer_persona: list[dict[str, Any]],    
+    buyer_persona: list[dict[str, Any]],
     industry: list[str],
+    tags: list[str],
+    ticket_type: list[str] | None = None,
+    tower: list[str] | None = None,
+    sub_type: list[str] | None = None,
+    tech_cluster: list[str] | None = None,
+    compliance: list[str] | None = None,
+    environment: list[str] | None = None,
+    support_tier: list[str] | None = None,
+    criticality: list[str] | None = None,
+    geography: list[str] | None = None,
+    autonomy_gate: list[str] | None = None,
     template_type: str = "journey",
+    visibility: str = "private",
+    status: str = "published",
+    creator_id: str | None = None,
+    creator_name: str | None = None,
+    approver_id: str | None = None,
+    approver_name: str | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
         with Session(engine) as session:
             draft_uuid = UUID(draft_id)
 
-            draft_statement = (
-                select(JourneyDraft)
-                .where(JourneyDraft.draft_id == draft_uuid)
-            )
-            draft_result = session.exec(draft_statement)
-            draft = draft_result.first()
+            draft = session.exec(
+                select(JourneyDraft).where(JourneyDraft.draft_id == draft_uuid)
+            ).first()
 
             if not draft:
                 raise NotFoundError(
@@ -1570,27 +1781,142 @@ def create_journey_template_for_user(
                     resource="journey_draft",
                 )
 
-            # Fetch flow_json and execution_payload and insert details in JourneyTemplate model
+            source_journey_id = draft.journey_id
+
+            # Fetch the journey record unconditionally so it is always available
+            # for the return value (project_id) regardless of visibility.
+            journey_record = session.exec(
+                select(Journey).where(Journey.journey_id == source_journey_id)
+            ).first()
+
+            # The same journey may only be submitted as a template once.
+            # Copy the journey first if a second template is needed.
+            existing = session.exec(
+                select(JourneyTemplate).where(
+                    JourneyTemplate.source_journey_id == source_journey_id
+                )
+            ).first()
+            if existing:
+                raise ValidationError(
+                    message=(
+                        "A template for this journey already exists. "
+                        "Copy the journey to submit it as a separate new template."
+                    ),
+                    details={
+                        "existing_template_id": str(existing.template_id),
+                        "existing_template_name": existing.template_name,
+                        "source_journey_id": str(source_journey_id),
+                    },
+                )
+
+            # Public templates require the journey to be approved or all activities
+            # to be in a terminal/approved state.
+            if visibility == "public":
+                # Primary gate: journey-level approval status.
+                # When "Plan Approved" fires, journey.status is set to APPROVED (or an
+                # execution status), while individual steps remain "pending" because
+                # they haven't run yet. Using the journey-level status avoids a false
+                # rejection for approved-but-unexecuted journeys.
+                _JOURNEY_APPROVED_STATUSES = {
+                    "APPROVED",
+                    "execution_started",
+                    "execution_completed",
+                    "execution_failed",
+                }
+                journey_status_value = (
+                    str(journey_record.status or "").strip() if journey_record else ""
+                )
+                journey_is_approved = journey_status_value in _JOURNEY_APPROVED_STATUSES
+
+                if not journey_is_approved:
+                    # Fallback: per-step status check for journeys that have not yet
+                    # received a journey-level approval (e.g. manually-built flows).
+                    # AC5: every activity must be in Approved for Execution or Completed.
+                    steps = (
+                        draft.flow_json.get("steps", [])
+                        if isinstance(draft.flow_json, dict)
+                        else []
+                    )
+                    allowed_statuses = {"approved_for_execution", "completed"}
+                    non_compliant: list[dict] = []
+                    for step in steps:
+                        if not isinstance(step, dict):
+                            continue
+                        step_status = str(step.get("status") or "").strip().lower()
+                        if step_status not in allowed_statuses:
+                            non_compliant.append(
+                                {
+                                    "activity": (
+                                        step.get("title")
+                                        or step.get("stepName")
+                                        or str(step.get("id") or "unknown")
+                                    ),
+                                    "current_status": step_status or "not set",
+                                    "required_statuses": [
+                                        "approved_for_execution",
+                                        "completed",
+                                    ],
+                                }
+                            )
+                    if non_compliant:
+                        count = len(non_compliant)
+                        raise ValidationError(
+                            message=(
+                                f"{count} activit{'y' if count == 1 else 'ies'} must be in "
+                                "Approved for Execution or Completed status before submitting "
+                                "as a public template."
+                            ),
+                            details=non_compliant,
+                        )
+
             template = JourneyTemplate(
-                title=template_title,
-                template_prompt=template_prompt,
+                template_name=template_name,
+                template_description=template_description,
                 mode=mode,
-                flow_json=draft.flow_json,
+                flow_json=_strip_runtime_fields_from_flow_json(draft.flow_json),
                 execution_payload=draft.execution_payload,
-                role=role,
-                buyer_persona=buyer_persona,
-                industry=industry,
+                role=[],
+                buyer_persona=[],
+                industry=[],
+                tags=tags,
+                ticket_type=ticket_type if ticket_type else None,
+                tower=tower if tower else None,
+                sub_type=sub_type if sub_type else None,
+                tech_cluster=tech_cluster if tech_cluster else None,
+                compliance=compliance if compliance else None,
+                environment=environment if environment else None,
+                support_tier=support_tier if support_tier else None,
+                criticality=criticality if criticality else None,
+                geography=geography if geography else None,
+                autonomy_gate=autonomy_gate if autonomy_gate else None,
                 template_type=template_type,
+                visibility=visibility,
+                status=status,
+                source_journey_id=source_journey_id,
+                creator_id=creator_id,
+                creator_name=creator_name,
+                approver_id=approver_id,
+                approver_name=approver_name,
             )
             session.add(template)
             session.commit()
             session.refresh(template)
 
             return {
-                "template_id": template.template_id
+                "template_id": template.template_id,
+                "journey_id": str(source_journey_id),
+                "project_id": str(journey_record.project_id)
+                if journey_record and journey_record.project_id
+                else None,
+                "project_name": template.template_name,
+                "source_type": (
+                    journey_record.source_type if journey_record else "User-created"
+                ) or "User-created",
+                "execution_payload": template.execution_payload or {},
+                "flow_json": template.flow_json or {},
             }
 
-    except NotFoundError:
+    except (NotFoundError, ValidationError):
         raise
 
     except Exception as e:
@@ -1602,37 +1928,40 @@ def create_journey_template_for_user(
         )
         raise DatabaseError(
             message="Failed to create journey template", details=str(e)
-        ) from e        
+        ) from e
+
 
 def create_prompt_template_for_user(
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
-    buyer_persona: list[dict[str, Any]],    
+    buyer_persona: list[dict[str, Any]],
     industry: list[str],
     template_type: str = "prompt",
+    creator_id: str | None = None,
+    creator_name: str | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
         with Session(engine) as session:
             template, _, _ = _save_prompt_template(
                 session=session,
-                template_title=template_title,
-                template_prompt=template_prompt,
+                template_name=template_name,
+                template_description=template_description,
                 mode=mode,
-                role=role,
-                buyer_persona=buyer_persona,
-                industry=industry,
+                role=[],
+                buyer_persona=[],
+                industry=[],
                 template_type=template_type,
                 allow_update_if_exists=False,
+                creator_id=creator_id,
+                creator_name=creator_name,
             )
             session.commit()
             session.refresh(template)
 
-            return {
-                "template_id": template.template_id
-            }
+            return {"template_id": template.template_id}
 
     except NotFoundError:
         raise
@@ -1645,14 +1974,1032 @@ def create_prompt_template_for_user(
         )
         raise DatabaseError(
             message="Failed to create prompt template", details=str(e)
-        ) from e        
+        ) from e
+
+
+# ---------------------------------------------------------------------------
+# Template-based journey creation (mirrors the ServiceNow remediation flow)
+# ---------------------------------------------------------------------------
+
+
+def build_ih_phases_from_flow_json(flow_json: dict | None) -> list[dict]:
+    """Convert an authored ``flow_json`` into the IH ``POST /v1/journeys`` payload.
+
+    The IH create-journey endpoint expects a flat ``phases`` array where each item
+    is a *step* carrying its phase / sub-phase labels (the same shape as
+    ``execution_payload.matches``). This builder walks the nested
+    ``phases -> subPhases -> steps`` tree — the authoritative representation that
+    includes manually-added sub-activities — so IH performs a faithful copy rather
+    than a rebuild that can drop steps without agent matches.
+
+    Returns an ordered list of match-style dicts. Steps added via the canvas "+"
+    control (which have no agent/skills yet) are still included with empty
+    ``primaryAgent`` / ``skills`` so they survive the copy.
+    """
+    if not isinstance(flow_json, dict):
+        return []
+
+    phases = flow_json.get("phases")
+    if not isinstance(phases, list) or not phases:
+        return []
+
+    def _phase_index(phase: dict, fallback: int) -> int:
+        for key in ("phaseIndex", "order"):
+            value = phase.get(key)
+            if isinstance(value, int):
+                return value
+            if isinstance(value, str) and value.strip().isdigit():
+                return int(value.strip())
+        return fallback
+
+    # First pass: assign a global 1-based step number to every step id so that
+    # dependsOn references can be translated to the "Step: N" labels IH expects.
+    step_number_by_id: dict[str, int] = {}
+    global_index = 0
+    ordered_phases = sorted(
+        [p for p in phases if isinstance(p, dict)],
+        key=lambda p: _phase_index(p, 0),
+    )
+    for phase in ordered_phases:
+        subphases = phase.get("subPhases")
+        if not isinstance(subphases, list):
+            continue
+        ordered_subphases = sorted(
+            [sp for sp in subphases if isinstance(sp, dict)],
+            key=lambda sp: sp.get("order") if isinstance(sp.get("order"), int) else 0,
+        )
+        for subphase in ordered_subphases:
+            steps = subphase.get("steps")
+            if not isinstance(steps, list):
+                continue
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                global_index += 1
+                sid = step.get("id")
+                if sid is not None:
+                    step_number_by_id[str(sid)] = global_index
+
+    def _translate_depends_on(depends_on: object) -> list[str]:
+        if not isinstance(depends_on, list):
+            return []
+        translated: list[str] = []
+        for dep in depends_on:
+            if dep is None:
+                continue
+            dep_text = str(dep)
+            mapped = step_number_by_id.get(dep_text)
+            translated.append(f"Step: {mapped}" if mapped is not None else dep_text)
+        return translated
+
+    # Second pass: emit the flat match items.
+    result: list[dict] = []
+    global_index = 0
+    for phase_position, phase in enumerate(ordered_phases, start=1):
+        phase_index = _phase_index(phase, phase_position)
+        phase_title = str(phase.get("title") or f"Phase {phase_index}").strip()
+        phase_label = f"Phase {phase_index}: {phase_title}"
+        phase_description = str(phase.get("description") or "").strip()
+
+        subphases = phase.get("subPhases")
+        if not isinstance(subphases, list):
+            continue
+        ordered_subphases = sorted(
+            [sp for sp in subphases if isinstance(sp, dict)],
+            key=lambda sp: sp.get("order") if isinstance(sp.get("order"), int) else 0,
+        )
+        for subphase in ordered_subphases:
+            subphase_title = str(subphase.get("title") or "").strip()
+            subphase_description = str(subphase.get("description") or "").strip()
+            steps = subphase.get("steps")
+            if not isinstance(steps, list):
+                continue
+            for step in steps:
+                if not isinstance(step, dict):
+                    continue
+                global_index += 1
+                step_name = str(
+                    step.get("stepName")
+                    or step.get("step_name")
+                    or step.get("title")
+                    or f"Step {global_index}"
+                ).strip()
+                step_description = str(
+                    step.get("step_description")
+                    or step.get("stepDescription")
+                    or step.get("description")
+                    or ""
+                ).strip()
+                primary_agent = step.get("primaryAgent")
+                if not isinstance(primary_agent, dict):
+                    primary_agent = {"agentId": ""}
+                secondary_agents = step.get("secondaryAgents")
+                if not isinstance(secondary_agents, list):
+                    secondary_agents = []
+                skills = step.get("skills")
+                if not isinstance(skills, list):
+                    skills = []
+                tool_metadata = step.get("toolMetadata")
+                if not isinstance(tool_metadata, dict):
+                    tool_metadata = {}
+
+                result.append(
+                    {
+                        "phase": phase_label,
+                        "phase_description": phase_description,
+                        "sub_phase": subphase_title,
+                        "sub_phase_description": subphase_description,
+                        "step_name": step_name,
+                        "step_description": step_description,
+                        "stepNumber": f"Step: {global_index}",
+                        "dependsOn": _translate_depends_on(step.get("dependsOn")),
+                        "primaryAgent": primary_agent,
+                        "primaryScore": step.get("primaryScore") or 0,
+                        "secondaryAgents": secondary_agents,
+                        "skills": skills,
+                        "isParallelizable": bool(step.get("isParallelizable") or False),
+                        "justification": str(step.get("justification") or ""),
+                        "toolMetadata": tool_metadata,
+                    }
+                )
+
+    return result
+
+
+# Tag stored in chat_session.created_from and Journey.external_ref.source
+# to identify rows that originate from a template save action.
+CHAT_CREATED_FROM_TEMPLATE_SAVE = "journey_template_save"
+EXTERNAL_REF_SOURCE_TEMPLATE = "journey_template"
+
+# message_type used when logging the IH context message for template journeys.
+TEMPLATE_CONTEXT_MESSAGE_TYPE = "template_context"
+
+
+def build_template_journey_message(
+    template_name: str,
+    template_id: str,
+    execution_payload: dict,
+    flow_json: dict,
+    project_context: dict | None,
+) -> str:
+    """Assemble the IH-bound user message for a template-based journey.
+
+    Format mirrors ``build_remediate_message`` in servicenow_service:
+
+        <!-- PROJECT_CONTEXT -->
+        <project-context json>
+        <!-- PROJECT_CONTEXT_END -->
+        <!-- EXECUTION_PAYLOAD ```json
+        <execution-payload json>
+        ``` -->
+        <!-- JOURNEY_TEMPLATE ```json
+        <stripped flow json>
+        ``` -->
+        Please create a journey from template: <template_name>
+
+    The ``JOURNEY_TEMPLATE`` block is the marker IH uses to identify this
+    request as originating from a saved journey template (requirement R8/R9).
+    """
+    project_context_obj: dict = {
+        "type": EXTERNAL_REF_SOURCE_TEMPLATE,
+        "template_id": template_id,
+        **(project_context or {}),
+    }
+    payload_json = json.dumps(execution_payload or {}, ensure_ascii=False)
+    flow_json_str = json.dumps(flow_json or {}, ensure_ascii=False)
+
+    return (
+        "<!-- PROJECT_CONTEXT -->\n"
+        f"{json.dumps(project_context_obj, ensure_ascii=False)}\n"
+        "<!-- PROJECT_CONTEXT_END -->\n"
+        f"<!-- EXECUTION_PAYLOAD ```json\n{payload_json}\n``` -->\n"
+        f"<!-- JOURNEY_TEMPLATE ```json\n{flow_json_str}\n``` -->\n"
+        f"Please create a journey from template: {template_name}"
+    )
+
+
+def prepare_template_journey(
+    template_id: str,
+    template_name: str,
+    project_id: str | UUID | None,
+    execution_payload: dict,
+    flow_json: dict,
+    tenant_id: str,
+    user_id: str,
+    approver_id: str | None = None,
+    worklist_task_id: str | None = None,
+) -> dict:
+    """Create a chat session and prepare the IH message for a template-based journey.
+
+    Returns a dict with keys: message, chat_id, project_id, external_ref, chat_title.
+    Mirrors ``prepare_remediation`` in servicenow_service.
+    """
+    # Imported here to avoid circular imports (chat_service ↔ journey_service).
+    from app.services.chat_service import create_chat_session, update_chat_session_title
+    from app.services.project_service_new import get_project_context_for_ih
+
+    resolved_project_id: UUID | None = None
+    if project_id:
+        resolved_project_id = (
+            project_id if isinstance(project_id, UUID) else UUID(str(project_id))
+        )
+
+    # Creator session — type="template-noedit" so the FE renders read-only template preview mode.
+    chat_session = create_chat_session(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        project_id=resolved_project_id,
+        created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+        session_type="template-noedit",
+    )
+    chat_id = chat_session["chat_id"]
+
+    chat_title = f"Journey from template: {template_name}"
+    try:
+        update_chat_session_title(str(chat_id), chat_title)
+    except Exception:
+        logger.exception(
+            "Failed to set chat title for template journey chat=%s template=%s",
+            chat_id,
+            template_id,
+        )
+
+    # Approver session — type="template-noedit" so the FE renders read-only view.
+    approver_chat_id: UUID | None = None
+    if approver_id:
+        try:
+            approver_session = create_chat_session(
+                tenant_id=tenant_id,
+                user_id=approver_id,
+                project_id=resolved_project_id,
+                created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+                session_type="template-noedit",
+            )
+            approver_chat_id = approver_session["chat_id"]
+            try:
+                update_chat_session_title(str(approver_chat_id), chat_title)
+            except Exception:
+                logger.exception(
+                    "Failed to set chat title for approver template chat=%s template=%s",
+                    approver_chat_id,
+                    template_id,
+                )
+        except Exception:
+            logger.exception(
+                "Failed to create approver chat session for template=%s approver=%s",
+                template_id,
+                approver_id,
+            )
+
+    project_context: dict | None = None
+    if resolved_project_id:
+        try:
+            project_context = get_project_context_for_ih(
+                project_id=resolved_project_id,
+                tenant_id=tenant_id,
+            )
+        except Exception:
+            logger.warning(
+                "Could not fetch project context for template=%s project=%s; proceeding without it",
+                template_id,
+                resolved_project_id,
+            )
+
+    message = build_template_journey_message(
+        template_name=template_name,
+        template_id=template_id,
+        execution_payload=execution_payload,
+        flow_json=flow_json,
+        project_context=project_context,
+    )
+
+    external_ref: dict = {
+        "source": EXTERNAL_REF_SOURCE_TEMPLATE,
+        "template_id": template_id,
+    }
+
+    return {
+        "message": message,
+        "chat_id": chat_id,
+        "approver_chat_id": approver_chat_id,
+        "worklist_task_id": worklist_task_id,
+        "project_id": resolved_project_id,
+        "external_ref": external_ref,
+        "chat_title": chat_title,
+    }
+
+
+def create_template_journey_from_ih(
+    *,
+    template_id: str,
+    template_name: str,
+    project_id: str | UUID | None,
+    flow_json: dict,
+    execution_payload: dict,
+    ih_workflow_id: str,
+    tenant_id: str,
+    user_id: str,
+    access_token: str,
+    approver_id: str | None = None,
+    creator_id: str | None = None,
+    creator_name: str | None = None,
+    project_name: str = "",
+    worklist_task_id: str | None = None,
+    source_type: str = "User-created",
+) -> dict:
+    """Persist a template-based journey created via IH ``POST /v1/journeys``.
+
+    Replaces the chat-completion stream path: the journey workflow already exists
+    in IH (``ih_workflow_id``) as a faithful copy of the authored ``flow_json``.
+    This creates the local rows (chat session(s), Journey, JourneyDraft, links),
+    writes the same IH state rows to ``conversation_history`` as the stream path,
+    records the version snapshot on the template, marks the journey ``no_execute``,
+    and fires the creator/approver notifications.
+
+    Returns a dict with keys: ``chat_id``, ``approver_chat_id``, ``journey_id``.
+    """
+    from app.services.chat_service import create_chat_session, update_chat_session_title
+
+    resolved_project_id: UUID | None = None
+    if project_id:
+        resolved_project_id = (
+            project_id if isinstance(project_id, UUID) else UUID(str(project_id))
+        )
+
+    # Creator session — type="template-noedit" renders the read-only preview.
+    chat_session = create_chat_session(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        project_id=resolved_project_id,
+        created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+        session_type="template-noedit",
+    )
+    chat_id = chat_session["chat_id"]
+
+    chat_title = f"Journey from template: {template_name}"
+    try:
+        update_chat_session_title(str(chat_id), chat_title)
+    except Exception:
+        logger.exception(
+            "Failed to set chat title for template journey chat=%s template=%s",
+            chat_id,
+            template_id,
+        )
+
+    # Approver session (public templates) — also read-only preview.
+    approver_chat_id: UUID | None = None
+    if approver_id:
+        try:
+            approver_session = create_chat_session(
+                tenant_id=tenant_id,
+                user_id=approver_id,
+                project_id=resolved_project_id,
+                created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+                session_type="template-noedit",
+            )
+            approver_chat_id = approver_session["chat_id"]
+            try:
+                update_chat_session_title(str(approver_chat_id), chat_title)
+            except Exception:
+                logger.exception(
+                    "Failed to set chat title for approver template chat=%s template=%s",
+                    approver_chat_id,
+                    template_id,
+                )
+        except Exception:
+            logger.exception(
+                "Failed to create approver chat session for template=%s approver=%s",
+                template_id,
+                approver_id,
+            )
+
+    external_ref = {
+        "source": EXTERNAL_REF_SOURCE_TEMPLATE,
+        "template_id": template_id,
+    }
+
+    # Create the local Journey + JourneyDraft + JourneyChatSession link, storing
+    # the authored flow_json verbatim and the IH workflow id.
+    journey_dict = create_journey(
+        chat_id=str(chat_id),
+        flow_json=flow_json,
+        execution_payload=execution_payload,
+        project_id=str(resolved_project_id) if resolved_project_id else None,
+        tenant_id=tenant_id,
+        # ``source_type`` is a user-facing provenance label.  Preserve the
+        # authored journey's source (for example, ``User-created``); the
+        # template-copy provenance remains in ``external_ref.source``.
+        source_type=source_type or "User-created",
+        repo_config=None,
+        ih_workflow_id=ih_workflow_id,
+        external_ref=external_ref,
+    )
+    new_journey_id = UUID(str(journey_dict["journey_id"]))
+
+    # Preserve the IH replay state that the chat-completion stream would have
+    # written.  The preview has no stream response, so construct the equivalent
+    # rows directly from the workflow returned by IH and the authored payload.
+    try:
+        _log_template_journey_history(
+            chat_id=chat_id,
+            project_id=resolved_project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            template_name=template_name,
+            ih_workflow_id=ih_workflow_id,
+            flow_json=flow_json,
+            execution_payload=execution_payload,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to persist IH conversation history for template=%s chat=%s",
+            template_id,
+            chat_id,
+        )
+
+    # The approver gets the same initial preview history in their own chat.
+    if approver_chat_id is not None and approver_id:
+        try:
+            _log_template_journey_history(
+                chat_id=approver_chat_id,
+                project_id=resolved_project_id,
+                tenant_id=tenant_id,
+                user_id=approver_id,
+                template_name=template_name,
+                ih_workflow_id=ih_workflow_id,
+                flow_json=flow_json,
+                execution_payload=execution_payload,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to persist IH conversation history for approver template=%s chat=%s",
+                template_id,
+                approver_chat_id,
+            )
+
+    # The approval task is created before IH because it needs the template id.
+    # Once the true copy exists, it must point at that copy—not the source journey.
+    if worklist_task_id:
+        try:
+            _update_worklist_task_template_journey(
+                worklist_task_id,
+                new_journey_id,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to update worklist task=%s journey_id", worklist_task_id
+            )
+
+    # Track the new journey on the template + snapshot a JourneyVersion.
+    try:
+        _update_template_new_journey_id(template_id, new_journey_id)
+    except Exception:
+        logger.exception(
+            "Failed to update new_journey_id on template=%s", template_id
+        )
+
+    # Template journeys are previews/snapshots — never executed.
+    try:
+        _set_journey_no_execute(new_journey_id)
+    except Exception:
+        logger.exception("Failed to set no_execute on journey=%s", new_journey_id)
+
+    # Link the approver chat to the new journey and update the worklist task.
+    if approver_chat_id is not None:
+        try:
+            _link_chat_to_journey(approver_chat_id, new_journey_id)
+        except Exception:
+            logger.exception(
+                "Failed to link approver chat=%s to journey=%s",
+                approver_chat_id,
+                new_journey_id,
+            )
+        if worklist_task_id:
+            try:
+                _update_worklist_task_template_journey(
+                    worklist_task_id,
+                    new_journey_id,
+                    str(approver_chat_id),
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to update worklist task=%s chat_id", worklist_task_id
+                )
+
+    # Notify creator (submission) and approver (approval request).
+    if creator_id:
+        try:
+            from app.helpers.notification_helper import fire_template_submitted
+
+            fire_template_submitted(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                template_name=template_name,
+                creator_id=creator_id,
+                access_token=access_token,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to send template_submitted notification for template=%s",
+                template_id,
+            )
+
+    if approver_id and creator_id:
+        try:
+            from app.helpers.notification_helper import (
+                fire_template_approval_requested,
+            )
+
+            fire_template_approval_requested(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                template_name=template_name,
+                approver_id=approver_id,
+                creator_id=creator_id,
+                creator_name=creator_name or creator_id,
+                project_id=str(resolved_project_id) if resolved_project_id else "",
+                project_name=project_name,
+                task_id=worklist_task_id,
+                access_token=access_token,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to send approval notification for template=%s",
+                template_id,
+            )
+
+    # Keep EM in sync for private templates created via the IH-direct save flow.
+    # This is non-fatal and internally no-ops for non-private/non-published templates.
+    _publish_private_template_to_em_nonfatal(
+        template_id=template_id,
+        access_token=access_token,
+    )
+
+    return {
+        "chat_id": chat_id,
+        "approver_chat_id": approver_chat_id,
+        "journey_id": str(new_journey_id),
+    }
+
+
+def _log_template_journey_history(
+    *,
+    chat_id: UUID,
+    project_id: UUID | None,
+    tenant_id: str,
+    user_id: str,
+    template_name: str,
+    ih_workflow_id: str,
+    flow_json: dict,
+    execution_payload: dict,
+) -> None:
+    """Seed template chat history before writing the IH replay-state rows."""
+    from app.helpers.conversation_helpers import log_conversation_message
+
+    workflow_raw = f"<!-- workflow_id: `{ih_workflow_id}` -->"
+    payload_json = json.dumps(execution_payload or {}, ensure_ascii=False, indent=2)
+    execution_payload_raw = f"<!-- EXECUTION_PAYLOAD ```json\n{payload_json}\n``` -->"
+
+    matches = execution_payload.get("matches") if isinstance(execution_payload, dict) else None
+    if not isinstance(matches, list):
+        matches = build_ih_phases_from_flow_json(flow_json)
+
+    welcome_plan = []
+    for match in matches:
+        if not isinstance(match, dict):
+            continue
+        depends_on = match.get("dependsOn")
+        welcome_plan.append(
+            {
+                "Step No.": match.get("stepNumber") or "",
+                "Phase": match.get("phase") or "",
+                "PhaseDescription": match.get("phase_description") or "",
+                "SubPhase": match.get("sub_phase") or "",
+                "SubPhaseDescription": match.get("sub_phase_description") or "",
+                "Step Name": match.get("step_name") or "",
+                "Description": match.get("step_description") or "",
+                "Pre-Requisite": depends_on if depends_on else None,
+                "Execution_Mode": match.get("execution_mode") or "agent",
+                "Tool_Chain": match.get("tool_chain")
+                if isinstance(match.get("tool_chain"), list)
+                else [],
+            }
+        )
+
+    welcome_message = (
+        f'Welcome! You are exploring "{template_name}"\n\n'
+        f"```json\n{json.dumps(welcome_plan, ensure_ascii=False, indent=2)}\n```"
+    )
+    # This must be the first row for a freshly-created template chat so its
+    # replay begins with the same welcome/flat-plan shape as a normal journey.
+    log_conversation_message(
+        chat_id=chat_id,
+        project_id=project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        message=welcome_message,
+        raw_message=welcome_message,
+        role="assistant",
+        message_type="chat_message",
+    )
+
+    log_conversation_message(
+        chat_id=chat_id,
+        project_id=project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        message=ih_workflow_id,
+        raw_message=workflow_raw,
+        role="system",
+        message_type="workflow_id",
+    )
+    log_conversation_message(
+        chat_id=chat_id,
+        project_id=project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        message=payload_json,
+        raw_message=execution_payload_raw,
+        role="system",
+        message_type="execution_payload",
+    )
+    log_conversation_message(
+        chat_id=chat_id,
+        project_id=project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        # Mirror the normal IH stream: ``journey_json`` is the execution
+        # payload marker, not the nested Canvas phases document.
+        message=execution_payload_raw,
+        raw_message=execution_payload_raw,
+        role="assistant",
+        message_type="journey_json",
+    )
+
+
+def _get_journey_id_for_chat(chat_id: UUID) -> UUID | None:
+    """Return the journey_id linked to *chat_id* via JourneyChatSession, or None."""
+    try:
+        with Session(engine) as session:
+            return session.exec(
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_id)
+                .limit(1)
+            ).first()
+    except Exception:
+        logger.debug("Could not resolve journey_id for chat %s", chat_id, exc_info=True)
+        return None
+
+
+def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> None:
+    """Persist *new_journey_id* onto the JourneyTemplate row identified by *template_id*.
+
+    Also creates a JourneyVersion snapshot and sets pending_journey_version_id
+    on the template so the approver can see exactly what was submitted.
+    """
+    try:
+        template_uuid = UUID(template_id)
+    except (ValueError, AttributeError):
+        logger.warning(
+            "Invalid template_id %r; cannot update new_journey_id", template_id
+        )
+        return
+
+    try:
+        with Session(engine) as session:
+            tmpl = session.exec(
+                select(JourneyTemplate).where(
+                    JourneyTemplate.template_id == template_uuid
+                )
+            ).first()
+            if tmpl is None:
+                logger.warning(
+                    "JourneyTemplate %s not found; cannot update new_journey_id",
+                    template_id,
+                )
+                return
+
+            tmpl.new_journey_id = new_journey_id
+            session.add(tmpl)
+            session.flush()
+
+            # Fetch the draft created for the new journey
+            draft = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == new_journey_id)
+                .order_by(JourneyDraft.updated_at.desc())
+                .limit(1)
+            ).first()
+
+            if draft is not None:
+                now = datetime.now(timezone.utc)
+                journey_tenant_id = session.exec(
+                    select(Journey.tenant_id).where(Journey.journey_id == new_journey_id)
+                ).first()
+                journey_version = JourneyVersion(
+                    journey_id=new_journey_id,
+                    draft_id=draft.draft_id,
+                    version_number=1,
+                    snapshot_json=draft.flow_json or {},
+                    tenant_id=journey_tenant_id,
+                    created_by=tmpl.creator_id,
+                    created_at=now,
+                )
+                session.add(journey_version)
+                session.flush()
+
+                tmpl.pending_journey_version_id = journey_version.journey_version_id
+                session.add(tmpl)
+            else:
+                logger.warning(
+                    "No draft found for new_journey_id=%s; skipping journey_version creation",
+                    new_journey_id,
+                )
+
+            session.commit()
+            logger.info(
+                "Updated JourneyTemplate %s new_journey_id=%s pending_journey_version_id=%s",
+                template_id,
+                new_journey_id,
+                tmpl.pending_journey_version_id,
+            )
+    except Exception:
+        logger.exception(
+            "Error updating new_journey_id on JourneyTemplate %s", template_id
+        )
+
+
+def _set_journey_no_execute(journey_id: UUID) -> None:
+    """Mark a journey as no_execute=True so it cannot be executed."""
+    try:
+        with Session(engine) as session:
+            journey = session.exec(
+                select(Journey).where(Journey.journey_id == journey_id)
+            ).first()
+            if journey is None:
+                logger.warning("Journey %s not found; cannot set no_execute", journey_id)
+                return
+            journey.no_execute = True
+            session.add(journey)
+            session.commit()
+            logger.info("Set no_execute=True on journey %s", journey_id)
+    except Exception:
+        logger.exception("Failed to set no_execute on journey %s", journey_id)
+
+
+def _link_chat_to_journey(chat_id: UUID, journey_id: UUID) -> None:
+    """Create a JourneyChatSession link between an existing chat session and a journey."""
+    try:
+        with Session(engine) as session:
+            existing = session.exec(
+                select(JourneyChatSession).where(
+                    JourneyChatSession.chat_id == chat_id,
+                    JourneyChatSession.journey_id == journey_id,
+                )
+            ).first()
+            if existing:
+                return
+            chat_session = session.exec(
+                select(ChatSession).where(ChatSession.chat_id == chat_id)
+            ).first()
+            if chat_session is None:
+                logger.warning("Chat session %s not found; cannot link to journey", chat_id)
+                return
+            link = JourneyChatSession(
+                chat_id=chat_id,
+                journey_id=journey_id,
+                user_id=chat_session.user_id,
+                project_id=chat_session.project_id,
+                tenant_id=chat_session.tenant_id,
+                status="LINKED",
+                created_at=datetime.now(timezone.utc),
+            )
+            session.add(link)
+            session.commit()
+            logger.info("Linked approver chat=%s to journey=%s", chat_id, journey_id)
+    except Exception:
+        logger.exception("Failed to link chat=%s to journey=%s", chat_id, journey_id)
+
+
+def _update_worklist_task_template_journey(
+    task_id: str,
+    journey_id: UUID,
+    chat_id: str | None = None,
+) -> None:
+    """Point a template approval task at its copied journey and optional chat."""
+    try:
+        from app.db.models import WorklistTask
+        from uuid import UUID as _UUID
+        with Session(engine) as session:
+            task = session.get(WorklistTask, _UUID(task_id))
+            if task is None or task.is_deleted:
+                logger.warning("Worklist task %s not found or deleted", task_id)
+                return
+            task.journey_id = journey_id
+            if chat_id is not None:
+                task.chat_id = chat_id
+            session.add(task)
+            session.commit()
+        logger.info(
+            "Updated worklist task %s journey_id=%s chat_id=%s",
+            task_id,
+            journey_id,
+            chat_id,
+        )
+    except Exception:
+        logger.exception("Failed to update worklist task %s", task_id)
+
+
+def _hide_template_chat_messages(chat_id: UUID) -> None:
+    """Soft-delete chat_message rows for *chat_id* after the IH background stream.
+
+    Only chat_message rows are removed — journey_json rows are left untouched
+    so the canvas can replay the journey_created system_event when the creator
+    navigates to the template chat session.
+    """
+    try:
+        with Session(engine) as session:
+            session.exec(
+                update(ConversationHistory)
+                .where(ConversationHistory.chat_id == chat_id)
+                .where(ConversationHistory.type == "chat_message")
+                .values(is_deleted=True)
+            )
+            session.commit()
+            logger.info(
+                "Soft-deleted chat_message rows in template chat=%s", chat_id
+            )
+    except Exception:
+        logger.exception(
+            "Failed to soft-delete chat messages for template chat=%s", chat_id
+        )
+
+
+async def run_template_journey_background(
+    *,
+    message: str,
+    access_token: str,
+    chat_id: UUID,
+    project_id: UUID | None,
+    tenant_id: str,
+    user_id: str,
+    external_ref: dict,
+    chat_title: str | None = None,
+    approver_chat_id: UUID | None = None,
+    worklist_task_id: str | None = None,
+    approver_id: str | None = None,
+    creator_id: str | None = None,
+    creator_name: str | None = None,
+    project_name: str = "",
+    template_name: str = "",
+) -> None:
+    """Run the template-based journey IH stream as a detached background task.
+
+    Consumes the SSE stream silently — IH creates the journey via
+    ``system_generated`` events handled inside ``stream_and_log_chat_completion``.
+    After the stream finishes, the newly created journey_id is written back to
+    the JourneyTemplate row so the template tracks which journey instance was
+    created from it.
+    Mirrors ``run_remediation_background`` in servicenow_service.
+    """
+    import asyncio
+
+    from app.helpers.conversation_helpers import log_conversation_message
+    from app.services.chat_service import stream_and_log_chat_completion
+
+    chat_id_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
+    template_id_str = external_ref.get("template_id", "")
+
+    try:
+        log_conversation_message(
+            chat_id=chat_id_uuid,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=message,
+            raw_message=message,
+            role="User",
+            message_type=TEMPLATE_CONTEXT_MESSAGE_TYPE,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to log template context message for chat=%s", chat_id_uuid
+        )
+
+    try:
+        async for _ in stream_and_log_chat_completion(
+            message=message,
+            access_token=access_token,
+            chat_id=chat_id_uuid,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        ):
+            pass  # Consume stream; IH creates the journey via system_generated events
+    except Exception:
+        logger.exception(
+            "Template journey background stream failed for chat=%s template=%s",
+            chat_id_uuid,
+            template_id_str,
+        )
+
+    # Mark all messages in this chat as template_context so they are hidden from
+    # the creator when they navigate to the template chat session.
+    await asyncio.to_thread(_hide_template_chat_messages, chat_id_uuid)
+
+    # After the stream completes, resolve the newly created journey_id from the
+    # JourneyChatSession link and persist it back onto the JourneyTemplate row.
+    if template_id_str:
+        try:
+            new_journey_id = await asyncio.to_thread(
+                _get_journey_id_for_chat, chat_id_uuid
+            )
+            if new_journey_id is not None:
+                await asyncio.to_thread(
+                    _update_template_new_journey_id,
+                    template_id_str,
+                    new_journey_id,
+                )
+                # Mark the new journey as no_execute=True so it is never run.
+                await asyncio.to_thread(_set_journey_no_execute, new_journey_id)
+
+                # Private templates bypass admin approval; when they are saved as
+                # published, sync to EM immediately from this save/template flow.
+                await asyncio.to_thread(
+                    _publish_private_template_to_em_nonfatal,
+                    template_id=template_id_str,
+                    access_token=access_token,
+                )
+
+                # Notify creator that the template was submitted successfully.
+                if creator_id:
+                    try:
+                        from app.helpers.notification_helper import fire_template_submitted
+                        fire_template_submitted(
+                            tenant_id=tenant_id,
+                            template_id=template_id_str,
+                            template_name=template_name,
+                            creator_id=creator_id,
+                            access_token=access_token,
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Failed to send template_submitted notification for template=%s",
+                            template_id_str,
+                        )
+                # Link the approver chat session to the new journey.
+                if approver_chat_id is not None:
+                    await asyncio.to_thread(
+                        _link_chat_to_journey, approver_chat_id, new_journey_id
+                    )
+                    # Update the worklist task with the approver's chat_id.
+                    if worklist_task_id:
+                        await asyncio.to_thread(
+                            _update_worklist_task_template_journey,
+                            worklist_task_id,
+                            new_journey_id,
+                            str(approver_chat_id),
+                        )
+                    # Notify approver regardless of whether worklist task exists.
+                    if approver_id and creator_id:
+                        try:
+                            from app.helpers.notification_helper import (
+                                fire_template_approval_requested,
+                            )
+                            fire_template_approval_requested(
+                                tenant_id=tenant_id,
+                                template_id=template_id_str,
+                                template_name=template_name,
+                                approver_id=approver_id,
+                                creator_id=creator_id,
+                                creator_name=creator_name or creator_id,
+                                project_id=str(project_id) if project_id else "",
+                                project_name=project_name,
+                                task_id=worklist_task_id,
+                                access_token=access_token,
+                            )
+                        except Exception:
+                            logger.exception(
+                                "Failed to send approval notification for template=%s",
+                                template_id_str,
+                            )
+            else:
+                logger.warning(
+                    "No journey found for chat=%s; skipping template new_journey_id update for template=%s",
+                    chat_id_uuid,
+                    template_id_str,
+                )
+        except Exception:
+            logger.exception(
+                "Failed to update new_journey_id on template=%s", template_id_str
+            )
 
 
 def _prompt_template_has_changes(
     existing: JourneyTemplate,
     *,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],
@@ -1661,8 +3008,8 @@ def _prompt_template_has_changes(
 ) -> bool:
     return any(
         (
-            existing.title != template_title,
-            existing.template_prompt != template_prompt,
+            existing.template_name != template_name,
+            existing.template_description != template_description,
             existing.mode != mode,
             existing.role != role,
             existing.buyer_persona != buyer_persona,
@@ -1675,18 +3022,20 @@ def _prompt_template_has_changes(
 def _save_prompt_template(
     *,
     session: Session,
-    template_title: str,
-    template_prompt: str,
+    template_name: str,
+    template_description: str,
     mode: str,
     role: list[str],
     buyer_persona: list[dict[str, Any]],
     industry: list[str],
     template_type: str,
     allow_update_if_exists: bool,
+    creator_id: str | None = None,
+    creator_name: str | None = None,
 ) -> tuple[JourneyTemplate, bool, bool]:
     existing_statement = (
         select(JourneyTemplate)
-        .where(JourneyTemplate.template_prompt == template_prompt)
+        .where(JourneyTemplate.template_description == template_description)
         .where(JourneyTemplate.template_type == template_type)
     )
     existing_result = session.exec(existing_statement)
@@ -1695,16 +3044,16 @@ def _save_prompt_template(
     if existing:
         if allow_update_if_exists and _prompt_template_has_changes(
             existing,
-            template_title=template_title,
-            template_prompt=template_prompt,
+            template_name=template_name,
+            template_description=template_description,
             mode=mode,
             role=role,
             buyer_persona=buyer_persona,
             industry=industry,
             template_type=template_type,
         ):
-            existing.title = template_title
-            existing.template_prompt = template_prompt
+            existing.template_name = template_name
+            existing.template_description = template_description
             existing.mode = mode
             existing.role = role
             existing.buyer_persona = buyer_persona
@@ -1716,13 +3065,15 @@ def _save_prompt_template(
         return existing, False, False
 
     template = JourneyTemplate(
-        title=template_title,
-        template_prompt=template_prompt,
+        template_name=template_name,
+        template_description=template_description,
         mode=mode,
         role=role,
         buyer_persona=buyer_persona,
         industry=industry,
         template_type=template_type,
+        creator_id=creator_id,
+        creator_name=creator_name,
     )
     session.add(template)
     return template, True, False
@@ -1797,11 +3148,13 @@ def seed_prompt_templates_from_json_content(
             for index, item, validated in valid_records:
                 try:
                     template = JourneyTemplate(
-                        title=validated.template_title,
-                        template_prompt=validated.template_prompt,
+                        template_name=validated.template_name,
+                        template_description=validated.template_description,
                         mode=validated.mode.value,
                         role=validated.role,
-                        buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
+                        buyer_persona=[
+                            persona.model_dump() for persona in validated.buyer_persona
+                        ],
                         industry=validated.industry,
                         template_type=validated.template_type.value,
                     )
@@ -1870,9 +3223,12 @@ def get_journey_template_for_user(
     cxo_level: list[str] | None = None,
     vp_level: list[str] | None = None,
     description: str | None = None,
+    creator_id: str | None = None,
+    requester_user_id: str | None = None,
+    tenant_id: str | None = None,
 ) -> dict:
     """Retrieve paginated JourneyTemplates with optional filtering.
-    
+
     Args:
         page: 1-based page number (default: 1)
         page_size: Results per page (default: 20, max: 100)
@@ -1882,16 +3238,19 @@ def get_journey_template_for_user(
         buyer_persona_group: Buyer persona group filter (OR within the category)
         cxo_level: Buyer persona cxo_level filter (OR within the category)
         vp_level: Buyer persona vp_level filter (OR within the category)
-        description: Case-insensitive substring search on template_prompt
-    
+        description: Case-insensitive substring search on template_description
+        requester_user_id: Authenticated JWT user id used to resolve role-specific chat_id
+        tenant_id: Authenticated tenant used to scope the chat-session lookup
+
     Returns:
         Paginated response dict with items, pagination metadata, and applied filters.
-    
+
     Raises:
         DatabaseError: If query execution fails
     """
     try:
         with Session(engine) as session:
+
             def _normalize_values(values: list[str] | None) -> list[str]:
                 if not values:
                     return []
@@ -1909,6 +3268,7 @@ def get_journey_template_for_user(
 
             # Helper to apply all filters to a query
             def _apply_filters(query):
+                query = query.where(JourneyTemplate.is_archived == False)
                 if template_type is not None:
                     query = query.where(JourneyTemplate.template_type == template_type)
                 if role:
@@ -1929,7 +3289,9 @@ def get_journey_template_for_user(
                     ):
                         for group_name in normalized_buyer_persona_groups:
                             persona_conditions.append(
-                                JourneyTemplate.buyer_persona.contains([{"group": group_name}])
+                                JourneyTemplate.buyer_persona.contains(
+                                    [{"group": group_name}]
+                                )
                             )
 
                     if normalized_buyer_persona_groups and normalized_cxo_levels:
@@ -1937,7 +3299,12 @@ def get_journey_template_for_user(
                             for cxo_value in normalized_cxo_levels:
                                 persona_conditions.append(
                                     JourneyTemplate.buyer_persona.contains(
-                                        [{"group": group_name, "cxo_level": [cxo_value]}]
+                                        [
+                                            {
+                                                "group": group_name,
+                                                "cxo_level": [cxo_value],
+                                            }
+                                        ]
                                     )
                                 )
                     elif normalized_cxo_levels:
@@ -1968,15 +3335,23 @@ def get_journey_template_for_user(
                         query = query.where(or_(*persona_conditions))
                 if description and description.strip():
                     query = query.where(
-                        JourneyTemplate.template_prompt.ilike(f"%{description.strip()}%")
+                        JourneyTemplate.template_description.ilike(
+                            f"%{description.strip()}%"
+                        )
                     )
-                return query
-            
+                return apply_my_templates_scope(
+                    query,
+                    creator_id,
+                    JourneyTemplate.creator_id == creator_id,
+                    JourneyTemplate.visibility != "private",
+                    JourneyTemplate.status == "published",
+                )
+
             # Count total matching records
             total_statement = select(func.count()).select_from(JourneyTemplate)
             total_statement = _apply_filters(total_statement)
             total = session.exec(total_statement).one()
-            
+
             # Fetch paginated results with stable ordering
             offset = (page - 1) * page_size
             template_statement = (
@@ -1992,16 +3367,101 @@ def get_journey_template_for_user(
             template_result = session.exec(template_statement)
             templates = template_result.all()
 
+            # Resolve the linked preview chat for the authenticated requester.
+            new_journey_ids = [
+                t.new_journey_id for t in templates if t.new_journey_id is not None
+            ]
+            source_journey_ids = [
+                t.source_journey_id for t in templates if t.source_journey_id is not None
+            ]
+            all_journey_ids = list(
+                set([str(j) for j in new_journey_ids] + [str(j) for j in source_journey_ids])
+            )
+
+            requester_user = str(requester_user_id) if requester_user_id else None
+
+            requested_role_user_ids: set[str] = set()
+            selected_user_by_template_id: dict[str, str] = {}
+            for template in templates:
+                approver_user = (
+                    str(template.approver_id).strip()
+                    if template.approver_id is not None
+                    else None
+                )
+                creator_user = (
+                    str(template.creator_id).strip()
+                    if template.creator_id is not None
+                    else None
+                )
+
+                if requester_user and requester_user in {creator_user, approver_user}:
+                    selected_user_by_template_id[str(template.template_id)] = requester_user
+                    requested_role_user_ids.add(requester_user)
+
+            journey_user_chat_map: dict[tuple[str, str], str] = {}
+            if all_journey_ids and requested_role_user_ids:
+                chat_rows = session.exec(
+                    select(
+                        JourneyChatSession.journey_id,
+                        JourneyChatSession.user_id,
+                        JourneyChatSession.chat_id,
+                    )
+                    .where(JourneyChatSession.journey_id.in_(all_journey_ids))
+                    .where(JourneyChatSession.user_id.in_(list(requested_role_user_ids)))
+                    .where(JourneyChatSession.tenant_id == tenant_id)
+                    .order_by(desc(JourneyChatSession.created_at))
+                ).all()
+
+                for row in chat_rows:
+                    key = (str(row[0]), str(row[1]))
+                    if key not in journey_user_chat_map:
+                        journey_user_chat_map[key] = str(row[2])
+
             items = [
                 {
                     "template_id": template.template_id,
-                    "title": template.title,
-                    "template_prompt": template.template_prompt,
+                    "template_name": template.template_name,
+                    "template_description": template.template_description,
                     "mode": template.mode,
                     "template_type": template.template_type,
                     "role": template.role,
                     "buyer_persona": template.buyer_persona,
                     "industry": template.industry,
+                    "tags": template.tags,
+                    "visibility": template.visibility,
+                    "status": template.status,
+                    "version": template.version,
+                    "creator_id": template.creator_id,
+                    "creator_name": template.creator_name,
+                    "approver_id": template.approver_id,
+                    "approver_name": template.approver_name,
+                    "created_at": template.created_at,
+                    "approver_comments": template.approver_comments,
+                    "source_journey_id": template.source_journey_id,
+                    "new_journey_id": template.new_journey_id,
+                    "em_template_id": template.em_template_id,
+                    "chat_id": (
+                        journey_user_chat_map.get(
+                            (
+                                str(template.new_journey_id),
+                                selected_user_by_template_id.get(str(template.template_id), ""),
+                            )
+                        )
+                        if template.new_journey_id
+                        and selected_user_by_template_id.get(str(template.template_id))
+                        else None
+                    ),
+                    "source_chat_id": (
+                        journey_user_chat_map.get(
+                            (
+                                str(template.source_journey_id),
+                                selected_user_by_template_id.get(str(template.template_id), ""),
+                            )
+                        )
+                        if template.source_journey_id
+                        and selected_user_by_template_id.get(str(template.template_id))
+                        else None
+                    ),
                 }
                 for template in templates
             ]
@@ -2030,7 +3490,8 @@ def get_journey_template_for_user(
         )
         raise DatabaseError(
             message="Failed to fetch journey template", details=str(e)
-        ) from e        
+        ) from e
+
 
 def get_journey_template_details(
     template_id: str,
@@ -2055,8 +3516,8 @@ def get_journey_template_details(
 
             return {
                 "template_id": template.template_id,
-                "title": template.title,
-                "template_prompt": template.template_prompt,
+                "template_name": template.template_name,
+                "template_description": template.template_description,
                 "mode": template.mode,
                 "template_type": template.template_type,
                 "flow_json": template.flow_json or {"steps": []},
@@ -2077,6 +3538,7 @@ def get_journey_template_details(
             message="Failed to fetch journey template", details=str(e)
         ) from e
 
+
 def delete_template(
     template_id: str,
 ) -> None:
@@ -2084,9 +3546,8 @@ def delete_template(
     try:
         with Session(engine) as session:
             template_uuid = UUID(template_id)
-            template_statement = (
-                select(JourneyTemplate)
-                .where(JourneyTemplate.template_id == template_uuid)
+            template_statement = select(JourneyTemplate).where(
+                JourneyTemplate.template_id == template_uuid
             )
             template_result = session.exec(template_statement)
             template = template_result.first()
@@ -2112,7 +3573,1685 @@ def delete_template(
         raise DatabaseError(
             message="Failed to delete journey template", details=str(e)
         ) from e
+
+
+# ---------------------------------------------------------------------------
+# Admin flow — publish-for-review / cancel / approve / deny
+# ---------------------------------------------------------------------------
+
+def _get_template_for_admin_action(
+    session,
+    template_id: str,
+) -> "JourneyTemplate":
+    """Fetch a non-archived journey template or raise NotFoundError."""
+    tmpl = session.exec(
+        select(JourneyTemplate).where(
+            JourneyTemplate.template_id == UUID(template_id),
+            JourneyTemplate.is_archived == False,
+        )
+    ).first()
+    if not tmpl:
+        raise NotFoundError(
+            message=f"Journey template {template_id} not found",
+            resource="journey_template",
+        )
+    return tmpl
+
+
+def has_unsubmitted_template_journey_changes(
+    session: Session,
+    template: JourneyTemplate,
+) -> bool:
+    """Return whether the backing journey differs from the last submitted template.
+
+    ``JourneyTemplate.flow_json`` and ``execution_payload`` are updated whenever
+    a template is submitted for review.  They are therefore the persisted
+    baseline for both published and rejected templates; no additional version
+    column is necessary.
+    """
+    if not template.new_journey_id:
+        return False
+
+    latest_draft = session.exec(
+        select(JourneyDraft)
+        .where(JourneyDraft.journey_id == template.new_journey_id)
+        .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
+    ).first()
+    if latest_draft is None:
+        return False
+
+    def _canonical_state(flow_json: Any, execution_payload: Any) -> str:
+        return json.dumps(
+            {
+                # Ignore execution/runtime-only flow changes when deciding
+                # whether the author changed the reviewable journey content.
+                "flow_json": _strip_runtime_fields_from_flow_json(
+                    flow_json if isinstance(flow_json, dict) else {}
+                ),
+                "execution_payload": (
+                    execution_payload if isinstance(execution_payload, dict) else {}
+                ),
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+    return _canonical_state(
+        latest_draft.flow_json,
+        latest_draft.execution_payload,
+    ) != _canonical_state(template.flow_json, template.execution_payload)
+
+
+def publish_template_for_review(
+    *,
+    template_id: str,
+    caller_id: str,
+    tenant_id: str,
+    approver_id: str | None = None,
+    approver_name: str | None = None,
+    access_token: str | None = None,
+) -> dict:
+    """Publish an existing template for admin review (PV-04 / PV-05).
+
+    Creates a JourneyVersion snapshot from the backing journey's latest draft,
+    sets pending_journey_version_id, transitions status to pending_approval,
+    creates a template-noedit chat session for the approver, and raises a
+    worklist task + notification.
+
+    Allowed when:
+    - visibility == public
+    - status in (published, rejected)       ← published = previously approved
+    - pending_journey_version_id is null    ← no review already in flight
+    - new_journey_id is set                 ← backing journey must exist
+    """
+    from app.services.chat_service import create_chat_session
+
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be the creator ---
+            if tmpl.creator_id and tmpl.creator_id != caller_id:
+                raise ValidationError(
+                    message="Only the template creator can publish for review",
+                    details={},
+                )
+
+            # --- Guard: visibility must be public ---
+            if tmpl.visibility != "public":
+                raise ValidationError(
+                    message="Only public templates can be published for review",
+                    details={"visibility": tmpl.visibility},
+                )
+
+            # --- Guard: only an already-reviewed template may be submitted
+            # again.  A published template is being re-reviewed after edits;
+            # a rejected template is being resubmitted after remediation.
+            if tmpl.status not in {"published", "rejected"}:
+                raise ValidationError(
+                    message=(
+                        f"Cannot publish for review: template status is '{tmpl.status}'. "
+                        "Must be 'published' or 'rejected'."
+                    ),
+                    details={"current_status": tmpl.status},
+                )
+
+            # --- Guard: no review already in flight ---
+            if tmpl.pending_journey_version_id is not None:
+                raise ValidationError(
+                    message="A review is already in progress. Cancel the existing review before submitting a new one.",
+                    details={"pending_journey_version_id": str(tmpl.pending_journey_version_id)},
+                )
+
+            # --- Guard: backing journey must exist ---
+            if not tmpl.new_journey_id:
+                raise ValidationError(
+                    message="Template backing journey is not yet ready. Please try again shortly.",
+                    details={},
+                )
+
+            backing_journey_id = tmpl.new_journey_id
+
+            # --- Resolve approver (use override if provided, else keep existing) ---
+            resolved_approver_id = approver_id or tmpl.approver_id
+            resolved_approver_name = approver_name or tmpl.approver_name
+
+            if not resolved_approver_id:
+                raise ValidationError(
+                    message="approver_id is required to publish for review",
+                    details={},
+                )
+
+            # --- Create JourneyVersion snapshot from backing journey's latest draft ---
+            draft = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == backing_journey_id)
+                .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
+            ).first()
+
+            if not draft:
+                raise NotFoundError(
+                    message="No draft found for the template backing journey",
+                    resource="journey_draft",
+                )
+
+            if not has_unsubmitted_template_journey_changes(session, tmpl):
+                raise ValidationError(
+                    message=(
+                        "No journey changes have been made since the previous "
+                        "template submission. Edit the journey before re-publishing."
+                    ),
+                    details={"template_id": template_id},
+                )
+
+            latest_version = session.exec(
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_id == backing_journey_id)
+                .order_by(desc(JourneyVersion.version_number))
+            ).first()
+
+            next_version_number = 1 if not latest_version else latest_version.version_number + 1
+            parent_version_id = (
+                latest_version.journey_version_id if latest_version else None
+            )
+
+            journey_version = JourneyVersion(
+                journey_id=backing_journey_id,
+                draft_id=draft.draft_id,
+                version_number=next_version_number,
+                snapshot_json=draft.flow_json,
+                parent_version_id=parent_version_id,
+                tenant_id=tenant_id,
+                created_by=caller_id,
+            )
+            session.add(journey_version)
+            session.flush()  # get journey_version_id before commit
+
+            # --- Gap 1: sync flow_json + execution_payload into journey_template ---
+            tmpl.flow_json = draft.flow_json
+            if hasattr(draft, "execution_payload") and draft.execution_payload is not None:
+                tmpl.execution_payload = draft.execution_payload
+
+            # --- Update template ---
+            tmpl.pending_journey_version_id = journey_version.journey_version_id
+            tmpl.status = "pending_approval"
+            if approver_id:
+                tmpl.approver_id = approver_id
+            if approver_name:
+                tmpl.approver_name = approver_name
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+            version_id = journey_version.journey_version_id
+
+        # --- Gap 2: reuse existing approver chat session; only create if none exists ---
+        _admin_chat_id: str | None = None
+        try:
+            with Session(engine) as _s:
+                existing_link = _s.exec(
+                    select(JourneyChatSession).where(
+                        JourneyChatSession.journey_id == backing_journey_id,
+                        JourneyChatSession.user_id == resolved_approver_id,
+                    )
+                ).first()
+
+            if existing_link is not None:
+                _admin_chat_id = str(existing_link.chat_id)
+                logger.info(
+                    "Reusing existing approver chat session %s for template %s",
+                    _admin_chat_id, template_id,
+                )
+            else:
+                admin_chat = create_chat_session(
+                    tenant_id=tenant_id,
+                    user_id=resolved_approver_id,
+                    project_id=None,
+                    created_from="template_review",
+                )
+                _admin_chat_id = str(admin_chat["chat_id"])
+
+                with Session(engine) as _s:
+                    _cs = _s.exec(
+                        select(ChatSession).where(
+                            ChatSession.chat_id == UUID(_admin_chat_id)
+                        )
+                    ).first()
+                    if _cs is not None:
+                        _cs.type = "template-noedit"
+                        _s.add(_cs)
+
+                    _link = JourneyChatSession(
+                        journey_id=backing_journey_id,
+                        tenant_id=tenant_id,
+                        user_id=resolved_approver_id,
+                        chat_id=UUID(_admin_chat_id),
+                        status="Active",
+                    )
+                    _s.add(_link)
+                    _s.commit()
+        except Exception:
+            logger.exception(
+                "Failed to resolve/create admin review chat session for template %s", template_id
+            )
+
+        # --- Worklist task + notification ---
+        worklist_task_id: str | None = None
+        try:
+            from app.services.worklist_service import create_template_approval_worklist_task
+            from app.helpers.notification_helper import fire_template_approval_requested
+
+            journey_id_for_task = str(backing_journey_id)
+            worklist_task = create_template_approval_worklist_task(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                template_name=tmpl.template_name,
+                approver_id=resolved_approver_id,
+                journey_id=journey_id_for_task,
+                project_id="",
+                project_name=tmpl.template_name,
+                message=(
+                    f"{tmpl.creator_name or caller_id} submitted this template for public "
+                    "visibility approval."
+                ),
+            )
+            worklist_task_id = str(worklist_task.task_id)
+            fire_template_approval_requested(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                template_name=tmpl.template_name,
+                approver_id=resolved_approver_id,
+                creator_id=caller_id,
+                creator_name=tmpl.creator_name or caller_id,
+                project_id="",
+                project_name=tmpl.template_name,
+                task_id=worklist_task_id,
+                access_token=access_token,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to create worklist task / notification for template %s re-review",
+                template_id,
+            )
+
+        return {
+            "template_id": str(tmpl.template_id),
+            "status": tmpl.status,
+            "pending_journey_version_id": str(version_id),
+            "worklist_task_id": worklist_task_id,
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error publishing template %s for review: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to publish template for review", details=str(e)
+        ) from e
+
+
+def cancel_template_review(
+    *,
+    template_id: str,
+    caller_id: str,
+    tenant_id: str,
+) -> dict:
+    """Creator withdraws a removal request (pending_removal → published).
+
+    Only allowed when status == 'pending_removal'. Creators cannot withdraw a
+    pending_approval submission — only the approver can act on that via /deny.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be the creator ---
+            if tmpl.creator_id and tmpl.creator_id != caller_id:
+                raise ValidationError(
+                    message="Only the template creator can withdraw a removal request",
+                    details={},
+                )
+
+            # --- Guard: must be pending_removal ---
+            if tmpl.status != "pending_removal":
+                raise ValidationError(
+                    message=(
+                        f"Cannot withdraw: template status is '{tmpl.status}'. "
+                        "Only a pending_removal request can be withdrawn by the creator."
+                    ),
+                    details={"current_status": tmpl.status},
+                )
+
+            tmpl.status = "published"
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+        # Close the pending_removal worklist task
+        try:
+            from app.services.worklist_service import close_template_approval_task
+            close_template_approval_task(
+                template_id=template_id,
+                task_category="template_removal",
+            )
+        except Exception:
+            logger.warning(
+                "Failed to close template_removal worklist task for template %s",
+                template_id,
+                exc_info=True,
+            )
+
+        return {
+            "template_id": str(tmpl.template_id),
+            "status": "published",
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error cancelling removal for template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to cancel template removal", details=str(e)
+        ) from e
+
+
+def discard_template(
+    *,
+    template_id: str,
+    caller_id: str,
+    tenant_id: str,
+) -> None:
+    """Discard a pending_approval template (PV-discard).
+
+    Cancels the in-flight review, soft-deletes the worklist task, and
+    hard-deletes the template row so it disappears from My Templates.
+    Only the template creator can discard.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            if tmpl.creator_id and tmpl.creator_id != caller_id:
+                raise ValidationError(
+                    message="Only the template creator can discard a template",
+                    details={},
+                )
+
+            if tmpl.status != "pending_approval":
+                raise ValidationError(
+                    message=f"Only pending_approval templates can be discarded (current status: '{tmpl.status}')",
+                    details={"current_status": tmpl.status},
+                )
+
+            # Hard-delete the pending journey version snapshot if one exists
+            if tmpl.pending_journey_version_id is not None:
+                version = session.exec(
+                    select(JourneyVersion).where(
+                        JourneyVersion.journey_version_id == tmpl.pending_journey_version_id
+                    )
+                ).first()
+                if version is not None:
+                    session.delete(version)
+
+            session.delete(tmpl)
+            session.commit()
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error discarding template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to discard template", details=str(e)
+        ) from e
+
+    # Soft-delete worklist tasks outside main tx — non-fatal.
+    try:
+        from app.services.worklist_service import soft_delete_template_approval_tasks
+        soft_delete_template_approval_tasks(
+            tenant_id=tenant_id,
+            template_id=template_id,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to soft-delete worklist tasks on discard for template %s", template_id
+        )
+
+
+def _stream_em_indexing_status(stream_url: str, template_id: str) -> None:
+    """Monitor EM SSE stream for indexing completion (non-blocking, runs in background)."""
+    try:
+        headers = {
+            "Accept": "text/event-stream",
+        }
         
+        with requests.get(stream_url, headers=headers, stream=True, timeout=320) as response:
+            response.raise_for_status()
+            
+            for line in response.iter_lines():
+                if not line:
+                    continue
+                
+                line = line.decode("utf-8") if isinstance(line, bytes) else line
+                
+                # Parse SSE format: "event: done" or "event: timeout" or "data: {...}"
+                if line.startswith("event:"):
+                    event = line.split(":", 1)[1].strip()
+                    
+                    if event == "done":
+                        logger.info(
+                            "EM indexing completed: template=%s",
+                            template_id,
+                        )
+                        break
+                    elif event == "timeout":
+                        logger.warning(
+                            "EM indexing timeout: template=%s",
+                            template_id,
+                        )
+                        break
+                
+                elif line.startswith("data:"):
+                    try:
+                        data_str = line.split(":", 1)[1].strip()
+                        data = json.loads(data_str)
+                        status = data.get("indexing_status")
+                        if status:
+                            logger.debug(
+                                "EM indexing status: template=%s status=%s",
+                                template_id, status,
+                            )
+                    except json.JSONDecodeError:
+                        pass
+    
+    except Exception as e:
+        logger.exception(
+            "Error streaming EM status for template %s: %s", template_id, e
+        )
+
+
+def _publish_private_template_to_em_nonfatal(
+    *,
+    template_id: str,
+    access_token: str | None,
+) -> None:
+    """Publish private+published templates to EM from save/template flow.
+
+    This is used for private templates that do not go through admin approval.
+    It is intentionally non-fatal and logs failures without interrupting caller flow.
+    """
+    if not settings.em_api_url:
+        logger.info(
+            "EM API not configured (em_api_url missing). Skipping private template EM sync for template=%s",
+            template_id,
+        )
+        return
+
+    try:
+        template_uuid = UUID(template_id)
+    except (TypeError, ValueError):
+        logger.warning("Invalid template_id for EM private publish: %r", template_id)
+        return
+
+    try:
+        with Session(engine) as session:
+            tmpl = session.exec(
+                select(JourneyTemplate).where(JourneyTemplate.template_id == template_uuid)
+            ).first()
+
+        if tmpl is None:
+            logger.warning(
+                "Skipping private template EM sync: template not found template=%s",
+                template_id,
+            )
+            return
+
+        if str(tmpl.visibility or "").strip().lower() != "private":
+            logger.debug(
+                "Skipping private template EM sync: visibility=%s template=%s",
+                tmpl.visibility,
+                template_id,
+            )
+            return
+
+        if str(tmpl.status or "").strip().lower() != "published":
+            logger.debug(
+                "Skipping private template EM sync: status=%s template=%s",
+                tmpl.status,
+                template_id,
+            )
+            return
+
+        if not tmpl.new_journey_id:
+            logger.warning(
+                "Skipping private template EM sync: new_journey_id missing template=%s",
+                template_id,
+            )
+            return
+
+        version_id = tmpl.approved_journey_version_id or tmpl.pending_journey_version_id
+        if not version_id:
+            logger.warning(
+                "Skipping private template EM sync: no approved/pending journey version found template=%s",
+                template_id,
+            )
+            return
+
+        em_token: str | None = None
+        if access_token and settings.keycloak_client_secret:
+            try:
+                token_endpoint = (
+                    f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                    "/protocol/openid-connect/token"
+                )
+                obo_resp = requests.post(
+                    token_endpoint,
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
+                    data={
+                        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                        "client_id": settings.keycloak_client_id,
+                        "client_secret": settings.keycloak_client_secret,
+                        "subject_token": access_token,
+                        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                        "scope": "openid roles",
+                        "audience": settings.em_audience or "enterprise-memory-backend-core",
+                    },
+                    timeout=15,
+                )
+                if obo_resp.ok:
+                    em_token = obo_resp.json().get("access_token")
+                else:
+                    logger.warning(
+                        "OBO token exchange for private template EM sync failed: %s %s",
+                        obo_resp.status_code,
+                        obo_resp.text,
+                    )
+            except Exception:
+                logger.exception(
+                    "OBO token exchange error for private template EM sync template=%s",
+                    template_id,
+                )
+
+        em_tags: dict = {}
+        _ITSM_FIELDS = [
+            "ticket_type",
+            "tower",
+            "sub_type",
+            "tech_cluster",
+            "compliance",
+            "environment",
+            "support_tier",
+            "criticality",
+            "geography",
+            "autonomy_gate",
+        ]
+        for field in _ITSM_FIELDS:
+            val = getattr(tmpl, field, None)
+            em_tags[field] = val if val else ["none"]
+
+        effective_em_template_id = tmpl.em_template_id or "None"
+
+        em_payload = {
+            "template": {
+                "template_id": str(tmpl.template_id),
+                "template_name": tmpl.template_name,
+                "template_description": tmpl.template_description,
+                "execution_payload": tmpl.execution_payload or {},
+                "tags": em_tags,
+                "visibility": tmpl.visibility,
+                "status": tmpl.status,
+                "version": tmpl.version,
+                "source_journey_id": str(tmpl.source_journey_id) if tmpl.source_journey_id else None,
+                "is_archived": str(bool(tmpl.is_archived)).lower(),
+                "approved_journey_version_id": str(version_id),
+                "pending_journey_version_id": "None",
+                "em_template_id": effective_em_template_id,
+            },
+            "published_by": tmpl.creator_id,
+            "changelog": "",
+        }
+
+        headers = {"Content-Type": "application/json"}
+        if em_token:
+            headers["Authorization"] = f"Bearer {em_token}"
+
+        logger.info(
+            "EM publish payload for template=%s: %s",
+            template_id,
+            em_payload,
+        )
+
+        response = requests.post(
+            f"{settings.em_api_url}/api/v1/templates/publish",
+            json=em_payload,
+            headers=headers,
+            timeout=30,
+        )
+        if not response.ok:
+            logger.error(
+                "EM publish failed for template=%s status=%s body=%s",
+                template_id,
+                response.status_code,
+                response.text,
+            )
+        response.raise_for_status()
+
+        em_response = response.json()
+        returned_em_id = em_response.get("em_template_id")
+        stream_url = em_response.get("stream_url")
+
+        if returned_em_id and not tmpl.em_template_id:
+            with Session(engine) as session:
+                tmpl_to_update = session.get(JourneyTemplate, template_uuid)
+                if tmpl_to_update:
+                    tmpl_to_update.em_template_id = returned_em_id
+                    session.add(tmpl_to_update)
+                    session.commit()
+
+        logger.info(
+            "EM template published: template=%s em_template_id=%s",
+            template_id,
+            returned_em_id or tmpl.em_template_id,
+        )
+
+        if stream_url:
+            normalized_stream_url = stream_url
+            if isinstance(stream_url, str) and stream_url.startswith("/"):
+                normalized_stream_url = urljoin(
+                    f"{settings.em_api_url.rstrip('/')}/",
+                    stream_url.lstrip("/"),
+                )
+            logger.info(
+                "Starting EM indexing stream: template=%s stream_url=%s",
+                template_id,
+                normalized_stream_url,
+            )
+            stream_thread = threading.Thread(
+                target=_stream_em_indexing_status,
+                args=(normalized_stream_url, template_id),
+                daemon=True,
+            )
+            stream_thread.start()
+
+    except requests.RequestException as e:
+        logger.exception(
+            "Failed to sync private template %s to EM: %s", template_id, e
+        )
+    except Exception as e:
+        logger.exception(
+            "Unexpected error during private template EM sync for template %s: %s",
+            template_id,
+            e,
+        )
+
+
+def approve_template(
+    *,
+    template_id: str,
+    approver_id: str,
+    approver_name: str,
+    tenant_id: str,
+    comment: str | None = None,
+    access_token: str | None = None,
+) -> dict:
+    """Admin approves / enables a template based on its current status.
+
+    Status transitions:
+      pending_approval → published   (standard approval)
+      pending_removal  → disabled    (approver confirms removal request)
+      published        → disabled    (approver disables directly)
+      disabled         → published   (approver re-enables)
+    """
+    _APPROVABLE_STATUSES = {"pending_approval", "pending_removal", "published", "disabled"}
+
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be the assigned approver (if one is set) ---
+            if tmpl.approver_id and tmpl.approver_id != approver_id:
+                raise ValidationError(
+                    message="Only the assigned approver can approve this template",
+                    details={},
+                )
+
+            if tmpl.status not in _APPROVABLE_STATUSES:
+                raise ValidationError(
+                    message=(
+                        f"Cannot approve template: current status is '{tmpl.status}'. "
+                        f"Allowed statuses: {sorted(_APPROVABLE_STATUSES)}"
+                    ),
+                    details={"current_status": tmpl.status},
+                )
+
+            prev_status = tmpl.status
+
+            if tmpl.status == "pending_approval":
+                if tmpl.pending_journey_version_id:
+                    tmpl.approved_journey_version_id = tmpl.pending_journey_version_id
+                tmpl.pending_journey_version_id = None
+                tmpl.status = "published"
+            elif tmpl.status == "pending_removal":
+                tmpl.status = "disabled"
+            elif tmpl.status == "published":
+                tmpl.status = "disabled"
+            elif tmpl.status == "disabled":
+                tmpl.status = "published"
+
+            tmpl.approver_comments = comment or None
+
+            creator_id = tmpl.creator_id
+            template_name = tmpl.template_name
+            template_visibility = tmpl.visibility
+            em_template_id = tmpl.em_template_id
+            approved_jv_id = tmpl.approved_journey_version_id
+            new_journey_id = tmpl.new_journey_id
+            new_status = tmpl.status
+
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+        # --- Close worklist task (non-fatal) ---
+        try:
+            from app.services.worklist_service import close_template_approval_task
+
+            close_template_approval_task(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                approver_id=approver_id,
+                task_category=(
+                    "template_removal"
+                    if prev_status in ("pending_removal", "published", "disabled")
+                    else "template_approval"
+                ),
+            )
+        except Exception:
+            logger.exception(
+                "Failed to close worklist task on approval for template %s", template_id
+            )
+
+        # --- EM sync (non-fatal) — publish template to Enterprise Memory ---
+        # Only publish to EM when transitioning from pending_approval → published.
+        # Other transitions that land on "published" (e.g. disabled → published re-enable)
+        # should not trigger a new EM publish.
+        if new_status == "published" and prev_status == "pending_approval":
+            if not new_journey_id:
+                logger.warning(
+                    "Skipping EM sync for template=%s: new_journey_id is not set "
+                    "(background task may not have completed yet)",
+                    template_id,
+                )
+            elif not approved_jv_id:
+                logger.warning(
+                    "Skipping EM sync for template=%s: approved_journey_version_id is not set",
+                    template_id,
+                )
+        if new_status == "published" and prev_status == "pending_approval" and new_journey_id and approved_jv_id:
+            try:
+                if settings.em_api_url:
+                    # Obtain an EM-scoped token via OBO (token exchange) using the
+                    # approver's access token. Falls back to unauthenticated if
+                    # Keycloak is not configured.
+                    em_token: str | None = None
+                    if access_token and settings.keycloak_client_secret:
+                        try:
+                            token_endpoint = (
+                                f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                                "/protocol/openid-connect/token"
+                            )
+                            obo_resp = requests.post(
+                                token_endpoint,
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                data={
+                                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                    "client_id": settings.keycloak_client_id,
+                                    "client_secret": settings.keycloak_client_secret,
+                                    "subject_token": access_token,
+                                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                                    "scope": "openid roles",
+                                    "audience": settings.em_audience or "enterprise-memory-backend-core",
+                                },
+                                timeout=15,
+                            )
+                            if obo_resp.ok:
+                                em_token = obo_resp.json().get("access_token")
+                            else:
+                                logger.warning(
+                                    "OBO token exchange for EM failed: %s %s",
+                                    obo_resp.status_code,
+                                    obo_resp.text,
+                                )
+                        except Exception:
+                            logger.exception("OBO token exchange error for EM sync template=%s", template_id)
+
+                    # Build request payload per EM API schema.
+                    # EM expects `tags` as a structured dict (not a list).
+                    # When the ITSM filter fields are available on the template,
+                    # they are nested inside `tags` as per the EM schema.
+                    em_tags: dict = {}
+                    _ITSM_FIELDS = [
+                        "ticket_type", "tower", "sub_type", "tech_cluster",
+                        "compliance", "environment", "support_tier",
+                        "criticality", "geography", "autonomy_gate",
+                    ]
+                    for field in _ITSM_FIELDS:
+                        val = getattr(tmpl, field, None)
+                        em_tags[field] = val if val else ["none"]
+
+                    effective_em_template_id = em_template_id or "None"
+
+                    em_payload = {
+                        "template": {
+                            "template_id": str(template_id),
+                            "template_name": tmpl.template_name,
+                            "template_description": tmpl.template_description,
+                            "execution_payload": tmpl.execution_payload or {},
+                            "tags": em_tags,
+                            "visibility": tmpl.visibility,
+                            "status": tmpl.status,
+                            "version": tmpl.version,
+                            "source_journey_id": str(tmpl.source_journey_id) if tmpl.source_journey_id else None,
+                            # EM expects lowercase string booleans and string "None" values for these fields.
+                            "is_archived": str(bool(tmpl.is_archived)).lower(),
+                            "approved_journey_version_id": str(approved_jv_id) if approved_jv_id else None,
+                            "pending_journey_version_id": "None",
+                            "em_template_id": effective_em_template_id,
+                        },
+                        "published_by": creator_id,
+                        "changelog": "",
+                    }
+
+                    headers = {"Content-Type": "application/json"}
+                    if em_token:
+                        headers["Authorization"] = f"Bearer {em_token}"
+
+                    logger.info(
+                        "EM publish payload for template=%s: %s",
+                        template_id,
+                        em_payload,
+                    )
+                    response = requests.post(
+                        f"{settings.em_api_url}/api/v1/templates/publish",
+                        json=em_payload,
+                        headers=headers,
+                        timeout=30,
+                    )
+                    if not response.ok:
+                        logger.error(
+                            "EM publish failed for template=%s status=%s body=%s",
+                            template_id,
+                            response.status_code,
+                            response.text,
+                        )
+                    response.raise_for_status()
+
+                    # Extract response data
+                    em_response = response.json()
+                    returned_em_id = em_response.get("em_template_id")
+                    stream_url = em_response.get("stream_url")
+
+                    # Update em_template_id immediately if this is first publish
+                    if returned_em_id and not em_template_id:
+                        with Session(engine) as session:
+                            tmpl_to_update = session.get(JourneyTemplate, template_id)
+                            if tmpl_to_update:
+                                tmpl_to_update.em_template_id = returned_em_id
+                                session.add(tmpl_to_update)
+                                session.commit()
+
+                    logger.info(
+                        "EM template published: template=%s em_template_id=%s",
+                        template_id,
+                        returned_em_id or em_template_id,
+                    )
+
+                    # Stream SSE status in background thread (non-blocking) if stream_url provided
+                    if stream_url:
+                        normalized_stream_url = stream_url
+                        if isinstance(stream_url, str) and stream_url.startswith("/"):
+                            normalized_stream_url = urljoin(
+                                f"{settings.em_api_url.rstrip('/')}/",
+                                stream_url.lstrip("/"),
+                            )
+                        logger.info(
+                            "Starting EM indexing stream: template=%s stream_url=%s",
+                            template_id,
+                            normalized_stream_url,
+                        )
+                        stream_thread = threading.Thread(
+                            target=_stream_em_indexing_status,
+                            args=(normalized_stream_url, template_id),
+                            daemon=True,
+                        )
+                        stream_thread.start()
+                else:
+                    logger.info(
+                        "EM API not configured (em_api_url missing). "
+                        "Skipping EM sync for template=%s",
+                        template_id,
+                    )
+            except requests.RequestException as e:
+                logger.exception(
+                    "Failed to sync template %s to EM: %s", template_id, e
+                )
+            except Exception as e:
+                logger.exception(
+                    "Unexpected error during EM sync for template %s: %s", template_id, e
+                )
+
+        # --- EM sync (non-fatal) — disable template in Enterprise Memory ---
+        if new_status == "disabled" and prev_status in ("pending_removal", "published"):
+            # For private templates, EM may not have returned/persisted em_template_id
+            # if publish timed out. Fall back to template_id to still attempt disable.
+            em_target_id = em_template_id or (
+                template_id if template_visibility == "private" else None
+            )
+            if em_target_id and settings.em_api_url:
+                try:
+                    em_disable_token: str | None = None
+                    if access_token and settings.keycloak_client_secret:
+                        try:
+                            token_endpoint = (
+                                f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                                "/protocol/openid-connect/token"
+                            )
+                            obo_resp = requests.post(
+                                token_endpoint,
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                data={
+                                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                    "client_id": settings.keycloak_client_id,
+                                    "client_secret": settings.keycloak_client_secret,
+                                    "subject_token": access_token,
+                                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                                    "scope": "openid roles",
+                                    "audience": settings.em_audience or "enterprise-memory-backend-core",
+                                },
+                                timeout=15,
+                            )
+                            if obo_resp.ok:
+                                em_disable_token = obo_resp.json().get("access_token")
+                            else:
+                                logger.warning(
+                                    "OBO token exchange for EM disable failed: %s %s",
+                                    obo_resp.status_code,
+                                    obo_resp.text,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "OBO token exchange error for EM disable template=%s", template_id
+                            )
+
+                    em_disable_headers = {}
+                    if em_disable_token:
+                        em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
+
+                    em_disable_response = requests.patch(
+                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        headers=em_disable_headers,
+                        timeout=30,
+                    )
+                    if not em_disable_response.ok:
+                        logger.error(
+                            "EM disable failed for template=%s em_target_id=%s status=%s body=%s",
+                            template_id,
+                            em_target_id,
+                            em_disable_response.status_code,
+                            em_disable_response.text,
+                        )
+                    else:
+                        logger.info(
+                            "EM template disabled: template=%s em_target_id=%s",
+                            template_id,
+                            em_target_id,
+                        )
+                except requests.RequestException as e:
+                    logger.exception(
+                        "Failed to call EM disable for template %s: %s", template_id, e
+                    )
+                except Exception as e:
+                    logger.exception(
+                        "Unexpected error during EM disable for template %s: %s", template_id, e
+                    )
+            else:
+                logger.info(
+                    "Skipping EM disable for template=%s: em_template_id=%s em_api_url=%s",
+                    template_id,
+                    em_template_id,
+                    bool(settings.em_api_url),
+                )
+
+        # --- EM sync (non-fatal) — re-enable template in Enterprise Memory ---
+        if new_status == "published" and prev_status == "disabled":
+            # Private template fallback mirrors disable behavior.
+            em_target_id = em_template_id or (
+                template_id if template_visibility == "private" else None
+            )
+            if em_target_id and settings.em_api_url:
+                try:
+                    em_enable_token: str | None = None
+                    if access_token and settings.keycloak_client_secret:
+                        try:
+                            token_endpoint = (
+                                f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                                "/protocol/openid-connect/token"
+                            )
+                            obo_resp = requests.post(
+                                token_endpoint,
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                data={
+                                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                    "client_id": settings.keycloak_client_id,
+                                    "client_secret": settings.keycloak_client_secret,
+                                    "subject_token": access_token,
+                                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                                    "scope": "openid roles",
+                                    "audience": settings.em_audience or "enterprise-memory-backend-core",
+                                },
+                                timeout=15,
+                            )
+                            if obo_resp.ok:
+                                em_enable_token = obo_resp.json().get("access_token")
+                            else:
+                                logger.warning(
+                                    "OBO token exchange for EM enable failed: %s %s",
+                                    obo_resp.status_code,
+                                    obo_resp.text,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "OBO token exchange error for EM enable template=%s", template_id
+                            )
+
+                    em_enable_headers = {}
+                    if em_enable_token:
+                        em_enable_headers["Authorization"] = f"Bearer {em_enable_token}"
+
+                    em_enable_response = requests.patch(
+                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        headers=em_enable_headers,
+                        timeout=30,
+                    )
+                    if not em_enable_response.ok:
+                        logger.error(
+                            "EM re-enabled failed for template=%s em_target_id=%s status=%s body=%s",
+                            template_id,
+                            em_target_id,
+                            em_enable_response.status_code,
+                            em_enable_response.text,
+                        )
+                    else:
+                        logger.info(
+                            "EM template re-enabled: template=%s em_target_id=%s",
+                            template_id,
+                            em_target_id,
+                        )
+                except requests.RequestException as e:
+                    logger.exception(
+                        "Failed to call EM re-enabled for template %s: %s", template_id, e
+                    )
+                except Exception as e:
+                    logger.exception(
+                        "Unexpected error during EM re-enabled for template %s: %s", template_id, e
+                    )
+            else:
+                logger.info(
+                    "Skipping EM re-enabled for template=%s: em_template_id=%s em_api_url=%s",
+                    template_id,
+                    em_template_id,
+                    bool(settings.em_api_url),
+                )
+
+        # --- Notify creator (non-fatal) ---
+        if creator_id:
+            try:
+                if new_status == "published" and prev_status == "pending_approval":
+                    from app.helpers.notification_helper import fire_template_approved
+                    fire_template_approved(
+                        tenant_id=tenant_id,
+                        template_id=template_id,
+                        template_name=template_name,
+                        creator_id=creator_id,
+                        approver_id=approver_id,
+                        approver_name=approver_name,
+                        access_token=access_token,
+                    )
+                elif new_status == "published" and prev_status == "disabled":
+                    from app.helpers.notification_helper import fire_template_reenabled
+                    fire_template_reenabled(
+                        tenant_id=tenant_id,
+                        template_id=template_id,
+                        template_name=template_name,
+                        creator_id=creator_id,
+                        approver_id=approver_id,
+                        approver_name=approver_name,
+                        access_token=access_token,
+                    )
+                elif new_status == "disabled":
+                    from app.helpers.notification_helper import fire_template_disabled
+                    fire_template_disabled(
+                        tenant_id=tenant_id,
+                        template_id=template_id,
+                        template_name=template_name,
+                        creator_id=creator_id,
+                        approver_id=approver_id,
+                        approver_name=approver_name,
+                        reason=comment or "",
+                        access_token=access_token,
+                    )
+            except Exception:
+                logger.exception(
+                    "Failed to send notification for template %s (prev=%s, new=%s)",
+                    template_id, prev_status, new_status,
+                )
+
+        return {
+            "template_id": template_id,
+            "status": new_status,
+            "approved_journey_version_id": str(approved_jv_id) if approved_jv_id else None,
+            "pending_journey_version_id": None,
+            **({"approver_comments": comment} if comment else {}),
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error approving template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to approve template", details=str(e)
+        ) from e
+
+
+def deny_template(
+    *,
+    template_id: str,
+    approver_id: str,
+    approver_name: str,
+    comment: str,
+    tenant_id: str,
+    access_token: str | None = None,
+) -> dict:
+    """Admin denies a pending template request.
+
+    Status transitions:
+      pending_approval → rejected    (approver rejects initial submission)
+      pending_removal  → published   (approver rejects removal request; template stays live)
+    """
+    _DENIABLE_STATUSES = {"pending_approval", "pending_removal"}
+
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be the assigned approver ---
+            if tmpl.approver_id and tmpl.approver_id != approver_id:
+                raise ValidationError(
+                    message="Only the assigned approver can deny this template",
+                    details={},
+                )
+
+            if tmpl.status not in _DENIABLE_STATUSES:
+                raise ValidationError(
+                    message=(
+                        f"Cannot deny template: current status is '{tmpl.status}'. "
+                        f"Allowed statuses: {sorted(_DENIABLE_STATUSES)}"
+                    ),
+                    details={"current_status": tmpl.status},
+                )
+
+            prev_status = tmpl.status
+
+            if tmpl.status == "pending_approval":
+                tmpl.pending_journey_version_id = None
+                tmpl.status = "rejected"
+            elif tmpl.status == "pending_removal":
+                tmpl.status = "published"
+
+            tmpl.approver_comments = comment
+
+            creator_id = tmpl.creator_id
+            template_name = tmpl.template_name
+            new_status = tmpl.status
+            approved_jv_id = tmpl.approved_journey_version_id
+
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+        # --- Close worklist task (non-fatal) ---
+        try:
+            from app.services.worklist_service import close_template_approval_task
+
+            close_template_approval_task(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                approver_id=approver_id,
+                task_category=(
+                    "template_removal"
+                    if prev_status == "pending_removal"
+                    else "template_approval"
+                ),
+            )
+        except Exception:
+            logger.exception(
+                "Failed to close worklist task on denial for template %s", template_id
+            )
+
+        # --- Notify creator (non-fatal) ---
+        if creator_id:
+            try:
+                if prev_status == "pending_approval":
+                    from app.helpers.notification_helper import fire_template_rejected
+                    fire_template_rejected(
+                        tenant_id=tenant_id,
+                        template_id=template_id,
+                        template_name=template_name,
+                        creator_id=creator_id,
+                        approver_id=approver_id,
+                        approver_name=approver_name,
+                        comment=comment,
+                        access_token=access_token,
+                    )
+                else:
+                    from app.helpers.notification_helper import fire_template_removal_denied
+                    fire_template_removal_denied(
+                        tenant_id=tenant_id,
+                        template_id=template_id,
+                        template_name=template_name,
+                        creator_id=creator_id,
+                        approver_id=approver_id,
+                        approver_name=approver_name,
+                        comment=comment,
+                        access_token=access_token,
+                    )
+            except Exception:
+                logger.exception(
+                    "Failed to send denial notification for template %s", template_id
+                )
+
+        return {
+            "template_id": template_id,
+            "status": new_status,
+            "approved_journey_version_id": str(approved_jv_id) if approved_jv_id else None,
+            "pending_journey_version_id": None,
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error denying template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to deny template", details=str(e)
+        ) from e
+
+
+def disable_template(
+    *,
+    template_id: str,
+    approver_id: str,
+    approver_name: str,
+    reason: str,
+    tenant_id: str,
+    access_token: str | None = None,
+) -> dict:
+    """Admin disables a template that is pending removal (status: pending_removal).
+
+    Sets status = 'disabled', stores mandatory reason as approver_comments,
+    soft-deletes any open worklist tasks, and notifies the creator.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            # --- Guard: must be in pending_removal state ---
+            if tmpl.status != "pending_removal":
+                raise ValidationError(
+                    message=(
+                        f"Template cannot be disabled: current status is '{tmpl.status}'. "
+                        "Creator must first request removal (status: pending_removal)."
+                    ),
+                    details={"current_status": tmpl.status},
+                )
+
+            tmpl.status = "disabled"
+            tmpl.approver_comments = reason
+
+            creator_id = tmpl.creator_id
+            template_name = tmpl.template_name
+
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+        # --- Close worklist task (non-fatal) ---
+        try:
+            from app.services.worklist_service import close_template_approval_task
+
+            close_template_approval_task(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                approver_id=approver_id,
+                task_category="template_removal",
+            )
+        except Exception:
+            logger.exception(
+                "Failed to close worklist task on disable for template %s", template_id
+            )
+
+        # --- Notify creator (non-fatal) ---
+        if creator_id:
+            try:
+                from app.helpers.notification_helper import fire_template_disabled
+
+                fire_template_disabled(
+                    tenant_id=tenant_id,
+                    template_id=template_id,
+                    template_name=template_name,
+                    creator_id=creator_id,
+                    approver_id=approver_id,
+                    approver_name=approver_name,
+                    reason=reason,
+                    access_token=access_token,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to send disable notification for template %s", template_id
+                )
+
+        return {
+            "template_id": template_id,
+            "status": "disabled",
+            "approver_comments": reason,
+            "approved_journey_version_id": None,
+            "pending_journey_version_id": None,
+        }
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error disabling template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to disable template", details=str(e)
+        ) from e
+
+
+def request_removal(
+    *,
+    template_id: str,
+    caller_id: str,
+    caller_name: str,
+    tenant_id: str,
+    comment: str | None = None,
+    access_token: str | None = None,
+) -> dict:
+    """Creator requests disable/removal of a published template.
+
+    Only the template creator can call this.
+
+    Idempotency behavior:
+    - If status is already ``pending_removal`` or ``disabled``, return current status.
+        - Otherwise, template must be in ``published`` and transitions are:
+            - private -> ``disabled``
+            - non-private -> ``pending_removal``
+
+    Creates a worklist task for the approver and notifies them.
+    """
+    try:
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
+
+            if tmpl.creator_id and tmpl.creator_id != caller_id:
+                raise ValidationError(
+                    message="Only the template creator can request removal",
+                    details={},
+                )
+
+            try:
+                next_status = resolve_request_removal_status(
+                    current_status=tmpl.status,
+                    visibility=tmpl.visibility,
+                )
+            except ValueError:
+                raise ValidationError(
+                    message=(
+                        f"Cannot request removal: template status is '{tmpl.status}'. "
+                        "Must be 'published'."
+                    ),
+                    details={"current_status": tmpl.status},
+                )
+
+            if tmpl.status == next_status:
+                return {"template_id": template_id, "status": tmpl.status}
+
+            prev_status = tmpl.status
+            tmpl.status = next_status
+            tmpl.creator_comments = comment or None
+            session.add(tmpl)
+            session.commit()
+            session.refresh(tmpl)
+
+            resolved_approver_id = tmpl.approver_id
+            template_name = tmpl.template_name
+            new_journey_id = tmpl.new_journey_id
+            result_status = tmpl.status
+            em_template_id = tmpl.em_template_id
+
+    except (NotFoundError, ValidationError):
+        raise
+    except Exception as e:
+        logger.error(
+            "Error requesting removal for template %s: %s", template_id, e, exc_info=True
+        )
+        raise DatabaseError(
+            message="Failed to request template removal", details=str(e)
+        ) from e
+
+    if result_status != "pending_removal":
+        # Private templates transition directly to disabled. Mirror the existing
+        # non-fatal EM disable call used in admin approve/disable flow.
+        if result_status == "disabled":
+            em_target_id = em_template_id or template_id
+            if em_target_id and settings.em_api_url:
+                try:
+                    em_disable_token: str | None = None
+                    if access_token and settings.keycloak_client_secret:
+                        try:
+                            token_endpoint = (
+                                f"{settings.keycloak_url.rstrip('/')}/realms/{settings.keycloak_realm}"
+                                "/protocol/openid-connect/token"
+                            )
+                            obo_resp = requests.post(
+                                token_endpoint,
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                data={
+                                    "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                                    "client_id": settings.keycloak_client_id,
+                                    "client_secret": settings.keycloak_client_secret,
+                                    "subject_token": access_token,
+                                    "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                                    "scope": "openid roles",
+                                    "audience": settings.em_audience or "enterprise-memory-backend-core",
+                                },
+                                timeout=15,
+                            )
+                            if obo_resp.ok:
+                                em_disable_token = obo_resp.json().get("access_token")
+                            else:
+                                logger.warning(
+                                    "OBO token exchange for private disable EM sync failed: %s %s",
+                                    obo_resp.status_code,
+                                    obo_resp.text,
+                                )
+                        except Exception:
+                            logger.exception(
+                                "OBO token exchange error for private disable EM sync template=%s",
+                                template_id,
+                            )
+
+                    em_disable_headers = {}
+                    if em_disable_token:
+                        em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
+
+                    em_disable_response = requests.patch(
+                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        headers=em_disable_headers,
+                        timeout=30,
+                    )
+                    if not em_disable_response.ok:
+                        logger.error(
+                            "EM disable failed for private template=%s em_target_id=%s status=%s body=%s",
+                            template_id,
+                            em_target_id,
+                            em_disable_response.status_code,
+                            em_disable_response.text,
+                        )
+                    else:
+                        logger.info(
+                            "EM private template disabled: template=%s em_target_id=%s",
+                            template_id,
+                            em_target_id,
+                        )
+                except requests.RequestException as e:
+                    logger.exception(
+                        "Failed to call EM disable for private template %s: %s",
+                        template_id,
+                        e,
+                    )
+                except Exception as e:
+                    logger.exception(
+                        "Unexpected error during EM disable for private template %s: %s",
+                        template_id,
+                        e,
+                    )
+            else:
+                logger.info(
+                    "Skipping EM disable for private template=%s: em_template_id=%s em_api_url=%s",
+                    template_id,
+                    em_template_id,
+                    bool(settings.em_api_url),
+                )
+
+        return {"template_id": template_id, "status": result_status}
+
+    # --- Worklist task for approver (non-fatal) ---
+    worklist_task_id: str | None = None
+    if resolved_approver_id:
+        try:
+            from app.services.worklist_service import create_template_approval_worklist_task
+
+            worklist_task = create_template_approval_worklist_task(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                template_name=template_name,
+                approver_id=resolved_approver_id,
+                journey_id=str(new_journey_id) if new_journey_id else "",
+                project_id="",
+                project_name=template_name,
+                task_category="template_removal",
+                message=(
+                    f"{caller_name or caller_id} requested removal of this template "
+                    "from the public library."
+                ),
+            )
+            worklist_task_id = str(worklist_task.task_id)
+        except Exception:
+            logger.exception(
+                "Failed to create worklist task for removal request on template %s", template_id
+            )
+
+        # --- Notify approver (non-fatal) ---
+        try:
+            from app.helpers.notification_helper import fire_template_removal_requested
+
+            fire_template_removal_requested(
+                tenant_id=tenant_id,
+                template_id=template_id,
+                template_name=template_name,
+                approver_id=resolved_approver_id,
+                creator_id=caller_id,
+                creator_name=caller_name or caller_id,
+                task_id=worklist_task_id or "",
+                access_token=access_token,
+            )
+        except Exception:
+            logger.exception(
+                "Failed to send removal request notification for template %s", template_id
+            )
+
+    # --- Notify creator (confirmation) (non-fatal) — AC7 ---
+    try:
+        from app.helpers.notification_helper import fire_template_removal_submitted
+
+        fire_template_removal_submitted(
+            tenant_id=tenant_id,
+            template_id=template_id,
+            template_name=template_name,
+            creator_id=caller_id,
+            access_token=access_token,
+        )
+    except Exception:
+        logger.exception(
+            "Failed to send removal submitted confirmation for template %s", template_id
+        )
+
+    return {"template_id": template_id, "status": "pending_removal"}
+
+
+def get_chat_session_type_for_journey(
+    *,
+    journey_id: str,
+    user_id: str,
+    tenant_id: str,
+) -> tuple[str | None, str | None]:
+    """Return a user's tenant-scoped chat for a given journey.
+
+    Returns (None, None) when no session exists for this user + journey.
+    """
+    try:
+        journey_uuid = UUID(journey_id)
+        with Session(engine) as session:
+            row = session.exec(
+                select(ChatSession.type, ChatSession.chat_id)
+                .join(
+                    JourneyChatSession,
+                    JourneyChatSession.chat_id == ChatSession.chat_id,
+                )
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .order_by(desc(JourneyChatSession.created_at))
+                .limit(1)
+            ).first()
+            if row is None:
+                return (None, None)
+            session_type, chat_id = row
+            return (session_type, str(chat_id) if chat_id else None)
+    except Exception as e:
+        logger.error(
+            "Error fetching chat session type for journey %s user %s: %s",
+            journey_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch chat session type", details=str(e)
+        ) from e
+
+
 def update_journey_status(
     journey_id: str,
     tenant_id: str,
@@ -2123,7 +5262,9 @@ def update_journey_status(
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+            _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
 
             journey_statement = (
                 select(Journey)
@@ -2261,8 +5402,8 @@ def get_or_seed_itsm_template() -> dict:
 
         if template is None:
             template = JourneyTemplate(
-                title=ITSM_TEMPLATE_TITLE,
-                template_prompt=_ITSM_TEMPLATE_PROMPT,
+                template_name=ITSM_TEMPLATE_TITLE,
+                template_description=_ITSM_TEMPLATE_PROMPT,
                 mode="itsm",
                 flow_json={"steps": []},
                 execution_payload=_ITSM_DEFAULT_EXECUTION_PAYLOAD,
@@ -2279,7 +5420,7 @@ def get_or_seed_itsm_template() -> dict:
         else:
             # Always sync execution_payload so restarts pick up template changes.
             template.execution_payload = _ITSM_DEFAULT_EXECUTION_PAYLOAD
-            template.template_prompt = _ITSM_TEMPLATE_PROMPT
+            template.template_description = _ITSM_TEMPLATE_PROMPT
             template.mode = "itsm"
             session.add(template)
             session.commit()
@@ -2287,8 +5428,8 @@ def get_or_seed_itsm_template() -> dict:
 
         return {
             "template_id": str(template.template_id),
-            "title": template.title,
-            "template_prompt": template.template_prompt,
+            "template_name": template.template_name,
+            "template_description": template.template_description,
             "mode": template.mode,
             "template_type": template.template_type,
             "flow_json": template.flow_json or {"steps": []},

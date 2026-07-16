@@ -38,6 +38,8 @@ class ChatSessionResponse(BaseModel):
     """Repository configuration of the most recent linked journey."""
     journey_repo_config: dict | None = None
     collaboration: list["ChatCollaborationInfo"] = Field(default_factory=list)
+    """Template ID if this chat's backing journey belongs to a journey template."""
+    template_id: str | None = None
     created_at: datetime
     last_activity_at: datetime
 

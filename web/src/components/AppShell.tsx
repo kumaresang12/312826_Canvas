@@ -5,10 +5,17 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Toast } from '@reinvention-ai/canvas-core';
+import { Toast } from "@reinvention-ai/canvas-core";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
+  useApproveJourneyTemplate,
+  cancelTemplateReview,
+  discardTemplate,
+  useDenyJourneyTemplate,
+  fetchJourneyTemplates,
+  getJourneyTemplateDetails,
+  JourneyTemplateDetailsResponse,
   useCreateChatSession,
   useDeleteChatSession,
   useGetJourneyDetails,
@@ -23,9 +30,12 @@ import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
-import { ROUTE_PATHS } from '../router/paths';
-import { getConfig } from '../config/runtime';
-import { useCanvasSessionStore, clearCanvasTabPersistence } from "../stores/canvasSessionStore";
+import { ROUTE_PATHS } from "../router/paths";
+import { getConfig } from "../config/runtime";
+import {
+  useCanvasSessionStore,
+  clearCanvasTabPersistence,
+} from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -62,9 +72,33 @@ import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
 import UserMenu from "./UserMenu";
+import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
+import TemplateRemovalDialog from "./TemplateRemovalDialog";
 
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
+
+const extractSourceTypeFromTags = (tags: unknown): string | undefined => {
+  if (!tags) return undefined;
+
+  if (Array.isArray(tags)) {
+    const first = tags.find(
+      (value): value is string =>
+        typeof value === "string" && value.trim().length > 0,
+    );
+    return first?.trim();
+  }
+
+  if (typeof tags === "object") {
+    const record = tags as Record<string, unknown>;
+    const direct = record.source_type;
+    if (typeof direct === "string" && direct.trim().length > 0) {
+      return direct.trim();
+    }
+  }
+
+  return undefined;
+};
 
 /** Breakpoint by viewport width (px). >= 1440: large desktop; 1200–<1440: desktop. */
 function getPanelLimits(viewportWidth: number): {
@@ -306,7 +340,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -322,12 +356,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     {},
   );
   const knownChatIdsRef = useRef<string[]>([]);
-  const currentChatIdRef = useRef<string | undefined>(undefined);
+  const currentChatIdRef = useRef<string | null | undefined>(undefined);
   const closedChatIdsRef = useRef<Set<string>>(new Set());
   const pendingUserChatSelectionRef = useRef<string | null>(null);
   const creatingChatSessionRef = useRef(false);
   /** Stores the first message queued while the session was being created from the draft tab. */
-  const pendingDraftMessageRef = useRef<{ content: string; model?: string; options?: SendMessageOptions } | null>(null);
+  const pendingDraftMessageRef = useRef<{
+    content: string;
+    model?: string;
+    options?: SendMessageOptions;
+  } | null>(null);
   /** Tracks the chat_id just created from the draft tab so we can auto-delete it on stream failure. */
   const justCreatedChatIdRef = useRef<string | null>(null);
   const dashboardIntentBootstrapRef = useRef(false);
@@ -335,8 +373,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
-  const inviteResponseToast = useNotificationStore((s) => s.inviteResponseToast);
-  const setInviteResponseToast = useNotificationStore((s) => s.setInviteResponseToast);
+  const inviteResponseToast = useNotificationStore(
+    (s) => s.inviteResponseToast,
+  );
+  const setInviteResponseToast = useNotificationStore(
+    (s) => s.setInviteResponseToast,
+  );
   /** Chat panel minimized via header close; does not hide sidebar (unlike canvas fullscreen). */
   const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
   /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
@@ -353,6 +395,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const resizeStartX = useRef(0);
   const resizeStartPercent = useRef(0);
+  const [withdrawDialogTemplate, setWithdrawDialogTemplate] =
+    useState<boolean>(false);
+  const [isWithdrawing, setIsWithdrawing] = useState<boolean>(false);
+  const [commentsState, setCommentsState] =
+    useState<JourneyTemplateDetailsResponse | null>(null);
+  const [commentsDialogTemplate, setCommentsDialogTemplate] =
+    useState<boolean>(false);
 
   useEffect(() => {
     const el = mainContentRef.current;
@@ -445,7 +494,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (state) => state.setActiveCanvasDocument,
   );
   const sessionProjectId = useCanvasSessionStore((state) => state.projectId);
-  const clearCanvasSession = useCanvasSessionStore((state) => state.clearSession);
+  const clearCanvasSession = useCanvasSessionStore(
+    (state) => state.clearSession,
+  );
   const setSessionProjectId = useCanvasSessionStore(
     (state) => state.setProjectId,
   );
@@ -472,6 +523,407 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         isReadOnly?: boolean;
       } | null
     )?.isReadOnly === true;
+
+  const [activeTemplateContext, setActiveTemplateContext] =
+    useState<TemplateContext | null>(() => {
+      // Initialise from navigation state; fall back to sessionStorage for the
+      // chat already in the URL (e.g. hard-refresh or direct URL open).
+      const fromState =
+        (location.state as { templateContext?: TemplateContext } | null)
+          ?.templateContext ?? null;
+      if (fromState) {
+        return fromState;
+      }
+
+      const chatId = location.pathname.split("/").pop();
+      if (!chatId) return null;
+
+      try {
+        const stored = sessionStorage.getItem(`template_ctx_${chatId}`);
+        return stored ? (JSON.parse(stored) as TemplateContext) : null;
+      } catch {
+        return null;
+      }
+    });
+
+  const [enableActionsOnEditTemplate, setEnableActionsOnEditTemplate] =
+    useState<boolean>(false);
+  const [removalDialogOpen, setRemovalDialogOpen] = useState(false);
+  const [removalDialogMode, setRemovalDialogMode] = useState<
+    "approve" | "reject"
+  >("approve");
+  const [isSubmittingRemoval, setIsSubmittingRemoval] = useState(false);
+  const [approvalDialogOpen, setApprovalDialogOpen] = useState(false);
+  const [approvalDialogMode, setApprovalDialogMode] = useState<
+    "approve" | "reject"
+  >("approve");
+  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
+  const [templateActionToast, setTemplateActionToast] = useState<{
+    title: string;
+    variant: "success" | "error";
+  } | null>(null);
+  const approveTemplate = useApproveJourneyTemplate();
+  const denyTemplate = useDenyJourneyTemplate();
+
+  const normalizeReEnableTemplateStatus = useCallback((status: unknown) => {
+    const normalized = String(status ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "_");
+
+    if (normalized === "pending_approval") return "Pending Approval";
+    if (normalized === "pending_removal") return "Pending Removal";
+    if (normalized === "rejected") return "Rejected";
+    return "Published";
+  }, []);
+
+  // Keep template context in sync whenever the active chat changes —
+  // either by URL navigation or by tab switch (currentChatIDState changes
+  // without the URL changing).
+  useEffect(() => {
+    const fromState =
+      (location.state as { templateContext?: TemplateContext } | null)
+        ?.templateContext ?? null;
+
+    const urlChatId = location.pathname.split("/").pop() ?? "";
+
+    if (fromState?.templateId && urlChatId) {
+      // Fresh navigation from My Templates — persist and apply immediately
+      // without waiting for currentChatIDState to catch up to the URL.
+      sessionStorage.setItem(
+        `template_ctx_${urlChatId}`,
+        JSON.stringify(fromState),
+      );
+      setActiveTemplateContext(fromState);
+      return;
+    }
+
+    // Tab switch or back-navigation: resolve the active chat from
+    // currentChatIDState (tab switch) or URL (page load / direct nav).
+    const activeChatId = currentChatIDState ?? urlChatId;
+
+    // Draft tab should never display template status from persisted context.
+    if (activeChatId === DRAFT_TAB_ID) {
+      setActiveTemplateContext(null);
+      return;
+    }
+
+    // Try to retrieve template context from sessionStorage using chatId
+    let stored = activeChatId
+      ? sessionStorage.getItem(`template_ctx_${activeChatId}`)
+      : null;
+
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored) as TemplateContext;
+        setActiveTemplateContext(parsed);
+      } catch {
+        setActiveTemplateContext(null);
+      }
+    } else {
+      setActiveTemplateContext(null);
+    }
+  }, [currentChatIDState, location.pathname, location.state]);
+
+  // Re-persist template context when it changes (to survive tab switches)
+  useEffect(() => {
+    if (!activeTemplateContext?.templateId) return;
+
+    const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+    if (!chatId) return;
+    if (chatId === DRAFT_TAB_ID) return;
+
+    try {
+      sessionStorage.setItem(
+        `template_ctx_${chatId}`,
+        JSON.stringify(activeTemplateContext),
+      );
+    } catch {
+      // Ignore quota errors
+    }
+  }, [activeTemplateContext, currentChatIDState, location.pathname]);
+
+  const handleDiscard = useCallback(async () => {
+    if (!activeTemplateContext?.templateId) return;
+    try {
+      const { sourceChatId } = activeTemplateContext;
+      await discardTemplate(activeTemplateContext.templateId);
+      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
+      setActiveTemplateContext(null);
+      if (sourceChatId) {
+        navigate(`${ROUTE_PATHS.PLAYGROUND}/${sourceChatId}`, {
+          state: {
+            sessionId: sourceChatId,
+            chatInitiator: "template-discard", // keep this to initial old journey chat
+          },
+        });
+      } else {
+        navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+      }
+    } catch (err) {
+      console.error("Failed to discard template:", err);
+    }
+  }, [activeTemplateContext, currentChatIDState, location.pathname, navigate]);
+
+  const persistTemplateContextForActiveChat = useCallback(
+    (nextContext: TemplateContext) => {
+      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      if (!chatId) return;
+      if (chatId === DRAFT_TAB_ID) return;
+      sessionStorage.setItem(
+        `template_ctx_${chatId}`,
+        JSON.stringify(nextContext),
+      );
+    },
+    [currentChatIDState, location.pathname],
+  );
+
+  const handleTemplateApprove = useCallback(() => {
+    if (!activeTemplateContext?.templateId) return;
+    setApprovalDialogMode("approve");
+    setApprovalDialogOpen(true);
+  }, [activeTemplateContext?.templateId]);
+
+  const handleTemplateReject = useCallback(() => {
+    if (!activeTemplateContext?.templateId) return;
+    setApprovalDialogMode("reject");
+    setApprovalDialogOpen(true);
+  }, [activeTemplateContext?.templateId]);
+
+  const handleApprovalDialogConfirm = useCallback(
+    async (reason: string) => {
+      if (!activeTemplateContext?.templateId) return;
+
+      setIsSubmittingApproval(true);
+      try {
+        if (approvalDialogMode === "approve") {
+          await approveTemplate(
+            activeTemplateContext.templateId,
+            reason.trim() ? { comment: reason.trim() } : undefined,
+          );
+          setActiveTemplateContext((prev) => {
+            if (!prev) return prev;
+            const updated: TemplateContext = {
+              ...prev,
+              templateStatus: "Published",
+            };
+            persistTemplateContextForActiveChat(updated);
+            return updated;
+          });
+          setTemplateActionToast({
+            title: `${activeTemplateContext.templateName ?? "Template"} is now live.`,
+            variant: "success",
+          });
+        } else {
+          await denyTemplate(activeTemplateContext.templateId, {
+            comment: reason.trim(),
+          });
+          setActiveTemplateContext((prev) => {
+            if (!prev) return prev;
+            const updated: TemplateContext = {
+              ...prev,
+              templateStatus: "Rejected",
+            };
+            persistTemplateContextForActiveChat(updated);
+            return updated;
+          });
+          setTemplateActionToast({
+            title: `${activeTemplateContext.templateName ?? "Template"} has been rejected.`,
+            variant: "error",
+          });
+        }
+        setApprovalDialogOpen(false);
+      } catch (err) {
+        console.error("Failed to submit template approval action:", err);
+      } finally {
+        setIsSubmittingApproval(false);
+      }
+    },
+    [
+      activeTemplateContext?.templateId,
+      approvalDialogMode,
+      approveTemplate,
+      denyTemplate,
+      persistTemplateContextForActiveChat,
+    ],
+  );
+
+  const handleApproveRemoval = useCallback(() => {
+    if (!activeTemplateContext?.templateId) return;
+    setRemovalDialogMode("approve");
+    setRemovalDialogOpen(true);
+  }, [activeTemplateContext?.templateId]);
+
+  const handleRejectRemoval = useCallback(() => {
+    if (!activeTemplateContext?.templateId) return;
+    setRemovalDialogMode("reject");
+    setRemovalDialogOpen(true);
+  }, [activeTemplateContext?.templateId]);
+
+  const handleEnableTemplate = useCallback(async () => {
+    if (!activeTemplateContext?.templateId) return;
+
+    try {
+      const response = await approveTemplate(activeTemplateContext.templateId);
+      setActiveTemplateContext((prev) => {
+        if (!prev) return prev;
+        const updated: TemplateContext = {
+          ...prev,
+          templateStatus: normalizeReEnableTemplateStatus(response.status),
+        };
+        persistTemplateContextForActiveChat(updated);
+        return updated;
+      });
+      setTemplateActionToast({
+        title: `${activeTemplateContext.templateName ?? "Template"} was re-enabled.`,
+        variant: "success",
+      });
+    } catch (err) {
+      console.error("Failed to re-enable template:", err);
+    }
+  }, [
+    activeTemplateContext?.templateId,
+    activeTemplateContext?.templateName,
+    persistTemplateContextForActiveChat,
+    approveTemplate,
+    normalizeReEnableTemplateStatus,
+  ]);
+
+  const handleRemovalDialogConfirm = useCallback(
+    async (reason: string) => {
+      if (!activeTemplateContext?.templateId) return;
+
+      setIsSubmittingRemoval(true);
+      try {
+        if (removalDialogMode === "approve") {
+          await approveTemplate(activeTemplateContext.templateId, {
+            comment: reason,
+          });
+          setActiveTemplateContext((prev) => {
+            if (!prev) return prev;
+            const updated: TemplateContext = {
+              ...prev,
+              templateStatus: "Disabled",
+            };
+            persistTemplateContextForActiveChat(updated);
+            return updated;
+          });
+          setTemplateActionToast({
+            title: `${activeTemplateContext.templateName ?? "Template"} has been removed.`,
+            variant: "success",
+          });
+        } else {
+          await denyTemplate(activeTemplateContext.templateId, {
+            comment: reason,
+          });
+          setActiveTemplateContext((prev) => {
+            if (!prev) return prev;
+            const updated: TemplateContext = {
+              ...prev,
+              templateStatus: "Published",
+            };
+            persistTemplateContextForActiveChat(updated);
+            return updated;
+          });
+          setTemplateActionToast({
+            title: `${activeTemplateContext.templateName ?? "Template"} removal was rejected.`,
+            variant: "success",
+          });
+        }
+        setRemovalDialogOpen(false);
+      } catch (err) {
+        console.error("Failed to process template removal action:", err);
+      } finally {
+        setIsSubmittingRemoval(false);
+      }
+    },
+    [
+      activeTemplateContext?.templateId,
+      removalDialogMode,
+      approveTemplate,
+      denyTemplate,
+      persistTemplateContextForActiveChat,
+    ],
+  );
+
+  const handlePendingRemoval = () => {
+    if (!withdrawDialogTemplate) {
+      return;
+    }
+    setIsWithdrawing(true);
+    cancelTemplateReview(activeTemplateContext?.templateId ?? "")
+      .then(() => {
+        setActiveTemplateContext((prev) =>
+          prev
+            ? {
+                ...prev,
+                templateStatus: "Published",
+              }
+            : prev,
+        );
+        setWithdrawDialogTemplate(false);
+        ``;
+        setIsWithdrawing(false);
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to withdraw removal request:", err);
+        setIsWithdrawing(false);
+      });
+  };
+
+  const closeWithdrawDialog = useCallback(() => {
+    setWithdrawDialogTemplate(false);
+  }, []);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        templateId?: string;
+        chatSessionId?: string;
+        templateName?: string;
+        templateDescription?: string;
+        visibility?: string;
+        buyerPersona?: Array<{
+          group: string;
+          cxo_level: string[];
+          vp_level: string[];
+        }>;
+        role?: string[];
+        industry?: string[];
+        tags?: string[];
+        sourceType?: string;
+        chatSessionType?: string;
+      };
+      setActiveTemplateContext((prev) => {
+        if (!prev) return prev;
+        const updated: TemplateContext = {
+          ...prev,
+          templateStatus: "Pending Approval",
+          templateName: detail.templateName ?? prev.templateName,
+          templateDescription:
+            detail.templateDescription ?? prev.templateDescription,
+          visibility: detail.visibility ?? prev.visibility,
+          buyerPersona: detail.buyerPersona ?? prev.buyerPersona,
+          role: detail.role ?? prev.role,
+          industry: detail.industry ?? prev.industry,
+          tags: detail.tags ?? prev.tags,
+          sourceType: detail.sourceType ?? prev.sourceType,
+          chatSessionType: detail.chatSessionType ?? prev.chatSessionType,
+        };
+        const chatId = detail.chatSessionId ?? currentChatIdRef.current;
+        if (chatId)
+          sessionStorage.setItem(
+            `template_ctx_${chatId}`,
+            JSON.stringify(updated),
+          );
+        return updated;
+      });
+    };
+    window.addEventListener("canvas-template-published", handler);
+    return () =>
+      window.removeEventListener("canvas-template-published", handler);
+  }, []);
 
   useEffect(() => {
     if (pendingUserChatSelectionRef.current) {
@@ -545,7 +997,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       // Draft tab has no real session — never mount a worker for it.
       if (id && id !== DRAFT_TAB_ID) next.add(id);
     });
-    if (currentChatIDState && currentChatIDState !== DRAFT_TAB_ID) next.add(currentChatIDState);
+    if (currentChatIDState && currentChatIDState !== DRAFT_TAB_ID)
+      next.add(currentChatIDState);
     return Array.from(next);
   }, [knownChatIds, currentChatIDState]);
 
@@ -629,7 +1082,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const error =
     currentChatIDState && closedChatIdsRef.current.has(currentChatIDState)
       ? null
-      : activeWorkerData?.error ?? null;
+      : (activeWorkerData?.error ?? null);
   // Draft tab has no worker — treat it as not-loading so the empty composer renders.
   const isLoading = isDraftTab ? false : (activeWorkerData?.isLoading ?? true);
   const isStreaming = activeWorkerData?.isStreaming ?? false;
@@ -666,8 +1119,39 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     session?.projectId,
     session?.sessionId,
   ]);
+
   const retry = activeWorkerActions?.retry;
   const initializeSession = activeWorkerActions?.initializeSession;
+
+  useEffect(() => {
+    if (!session?.chatType || !activeTemplateContext) return;
+    if (activeTemplateContext.chatSessionType === session.chatType) return;
+    setActiveTemplateContext((prev) =>
+      prev ? { ...prev, chatSessionType: session.chatType } : prev,
+    );
+  }, [session?.chatType]);
+
+  // When the session loads and is NOT a template session, clear any stale template context
+  // that may have been restored from sessionStorage (e.g. opening a journey from recents
+  // after the same chatId was previously viewed as a template).
+  useEffect(() => {
+    if (status !== "ready") return;
+    if (!activeTemplateContext?.templateId) return;
+    const templateIdFromUrl = new URLSearchParams(location.search).get(
+      "templateId",
+    );
+    if (!templateIdFromUrl && !session?.chatType?.includes("template")) {
+      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
+      setActiveTemplateContext(null);
+    }
+  }, [
+    status,
+    session?.chatType,
+    location.search,
+    currentChatIDState,
+    location.pathname,
+  ]);
 
   /** Creates the real session then queues the message so it fires once the worker is ready. */
   const handleFirstMessageOnDraftTab = useCallback(
@@ -676,18 +1160,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       creatingChatSessionRef.current = true;
       setIsCreatingChatSession(true);
       pendingDraftMessageRef.current = { content, model, options };
-      const draftSelectedAgent =
-        useTabUiStore.getState().getSelectedAgent(DRAFT_TAB_ID);
+      const draftSelectedAgent = useTabUiStore
+        .getState()
+        .getSelectedAgent(DRAFT_TAB_ID);
       const draftProjectId =
         getTabSessionSnapshot(DRAFT_TAB_ID)?.projectId ?? null;
-      const draftSelectedModel =
-        useTabUiStore.getState().getSelectedModel(DRAFT_TAB_ID);
+      const draftSelectedModel = useTabUiStore
+        .getState()
+        .getSelectedModel(DRAFT_TAB_ID);
       try {
         const created = await createChatSession(
           draftProjectId ? { project_id: draftProjectId } : undefined,
         );
         const newChatId = created.chat_id;
-        if (!newChatId) throw new Error("Chat session id missing in create response");
+        if (!newChatId)
+          throw new Error("Chat session id missing in create response");
 
         justCreatedChatIdRef.current = newChatId;
 
@@ -714,22 +1201,38 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         setPendingNewChatId(newChatId);
         setKnownChatIds((prev) => {
           const filtered = prev.filter((id) => id !== DRAFT_TAB_ID);
-          return filtered.includes(newChatId) ? filtered : [...filtered, newChatId];
+          return filtered.includes(newChatId)
+            ? filtered
+            : [...filtered, newChatId];
         });
         setCurrentChatIDState(newChatId);
         onCurrentChatCreated?.(newChatId, "new-tab");
       } catch (err) {
-        console.error("[AppShell] Failed to create chat session for first message:", err);
+        console.error(
+          "[AppShell] Failed to create chat session for first message:",
+          err,
+        );
         pendingDraftMessageRef.current = null;
         setPendingNewChatId(null);
         setIsCreatingChatSession(false);
         creatingChatSessionRef.current = false;
       }
     },
-    [createChatSession, ensureTabContent, getTabSessionSnapshot, removeTabUi, setTabSessionSnapshot, setChatHistory, setCanvasDocument, onCurrentChatCreated],
+    [
+      createChatSession,
+      ensureTabContent,
+      getTabSessionSnapshot,
+      removeTabUi,
+      setTabSessionSnapshot,
+      setChatHistory,
+      setCanvasDocument,
+      onCurrentChatCreated,
+    ],
   );
 
-  const sendMessage = isDraftTab ? handleFirstMessageOnDraftTab : activeWorkerActions?.sendMessage;
+  const sendMessage = isDraftTab
+    ? handleFirstMessageOnDraftTab
+    : activeWorkerActions?.sendMessage;
   const handleMetadataSubmit = activeWorkerActions?.handleMetadataSubmit;
   const addFileUploadMessages = activeWorkerActions?.addFileUploadMessages;
   const startTextStreamOnly = activeWorkerActions?.startTextStreamOnly;
@@ -926,39 +1429,44 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   /** Switches the UI to a draft tab immediately — no API call. The session is
    * created lazily when the user sends their first message. */
-  const handleCreateNewChatTab = useCallback((projectId?: string) => {
-    if (creatingChatSessionRef.current) return;
-    const nextProjectId = projectId ?? null;
-    setIsChatPanelCollapsed(false);
-    const applyDraftProjectContext = () => {
-      ensureTabContent(DRAFT_TAB_ID);
-      setTabSessionSnapshot(DRAFT_TAB_ID, {
-        projectId: nextProjectId,
-        journeyId: null,
-        journeyStatus: null,
-      });
-      setSessionProjectId(nextProjectId);
-    };
-    // Already on the draft tab — update its project context only.
-    if (currentChatIDState === DRAFT_TAB_ID) {
+  const handleCreateNewChatTab = useCallback(
+    (projectId?: string) => {
+      if (creatingChatSessionRef.current) return;
+      const nextProjectId = projectId ?? null;
+      setIsChatPanelCollapsed(false);
+      setActiveTemplateContext(null);
+      sessionStorage.removeItem(`template_ctx_${DRAFT_TAB_ID}`);
+      const applyDraftProjectContext = () => {
+        ensureTabContent(DRAFT_TAB_ID);
+        setTabSessionSnapshot(DRAFT_TAB_ID, {
+          projectId: nextProjectId,
+          journeyId: null,
+          journeyStatus: null,
+        });
+        setSessionProjectId(nextProjectId);
+      };
+      // Already on the draft tab — update its project context only.
+      if (currentChatIDState === DRAFT_TAB_ID) {
+        applyDraftProjectContext();
+        return;
+      }
+      // Draft tab reuses a sentinel ID — clear stale mode/input from a prior draft.
+      removeTabUi(DRAFT_TAB_ID);
       applyDraftProjectContext();
-      return;
-    }
-    // Draft tab reuses a sentinel ID — clear stale mode/input from a prior draft.
-    removeTabUi(DRAFT_TAB_ID);
-    applyDraftProjectContext();
-    setCurrentChatIDState(DRAFT_TAB_ID);
-    setKnownChatIds((prev) =>
-      prev.includes(DRAFT_TAB_ID) ? prev : [...prev, DRAFT_TAB_ID],
-    );
-    pendingDraftMessageRef.current = null;
-  }, [
-    currentChatIDState,
-    ensureTabContent,
-    removeTabUi,
-    setSessionProjectId,
-    setTabSessionSnapshot,
-  ]);
+      setCurrentChatIDState(DRAFT_TAB_ID);
+      setKnownChatIds((prev) =>
+        prev.includes(DRAFT_TAB_ID) ? prev : [...prev, DRAFT_TAB_ID],
+      );
+      pendingDraftMessageRef.current = null;
+    },
+    [
+      currentChatIDState,
+      ensureTabContent,
+      removeTabUi,
+      setSessionProjectId,
+      setTabSessionSnapshot,
+    ],
+  );
 
   const handleStartNewChatTab = () => {
     if (creatingChatSessionRef.current) return;
@@ -969,6 +1477,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     useStrategyFlowStore.getState().setDocumentFreeze(false);
     // Draft tab reuses a sentinel ID — reset mode before the tab is created.
     removeTabUi(DRAFT_TAB_ID);
+    setActiveTemplateContext(null);
+    sessionStorage.removeItem(`template_ctx_${DRAFT_TAB_ID}`);
   };
 
   useEffect(() => {
@@ -1011,7 +1521,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         const { content, model, options } = pendingDraftMessageRef.current;
         pendingDraftMessageRef.current = null;
         creatingChatSessionRef.current = false;
-        workerActionsByChatRef.current[pendingNewChatId]?.sendMessage(content, model, options);
+        workerActionsByChatRef.current[pendingNewChatId]?.sendMessage(
+          content,
+          model,
+          options,
+        );
       } else {
         creatingChatSessionRef.current = false;
       }
@@ -1024,6 +1538,173 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     status,
     isLoading,
     session?.sessionId,
+  ]);
+
+  const mappedStatus = (rawStatus: string) => {
+    return rawStatus === "pending_approval"
+      ? "Pending Approval"
+      : rawStatus === "pending_removal"
+        ? "Pending Removal"
+        : rawStatus === "rejected"
+          ? "Rejected"
+          : rawStatus === "disabled"
+            ? "Disabled"
+            : "Published";
+  };
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(location.search);
+    const templateIdFromQuery = searchParams.get("templateId");
+    if (status !== "ready" || !templateIdFromQuery) return;
+    if (activeTemplateContext?.templateId === templateIdFromQuery) {
+      return;
+    }
+    let cancelled = false;
+    getJourneyTemplateDetails(templateIdFromQuery)
+      .then((detail) => {
+        if (cancelled) return;
+        const rawStatus = String(detail.template_status ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, "_");
+
+        const updated: TemplateContext = {
+          chatSessionType: detail.chat_session_type,
+          templateId: detail.template_id,
+          templateName: detail.template_name ?? "",
+          templateStatus: mappedStatus(rawStatus),
+          creatorId: detail.creator_id ?? null,
+          approverId: detail.approver_id ?? null,
+          approvedJourneyVersionId: detail.approved_journey_version_id,
+          creatorName: detail.creator_name ?? undefined,
+          createdAt: detail.created_at ?? undefined,
+          templateDescription: detail.template_description ?? undefined,
+          visibility: detail.visibility ?? undefined,
+          buyerPersona: Array.isArray(detail.buyer_persona)
+            ? (
+                detail.buyer_persona as Array<{
+                  group?: unknown;
+                  cxo_level?: unknown;
+                  vp_level?: unknown;
+                }>
+              )
+                .map((persona) => {
+                  const group = String(persona.group ?? "").trim();
+                  if (!group) return null;
+                  const cxo_level = Array.isArray(persona.cxo_level)
+                    ? persona.cxo_level.map((value) => String(value))
+                    : [];
+                  const vp_level = Array.isArray(persona.vp_level)
+                    ? persona.vp_level.map((value) => String(value))
+                    : [];
+                  return { group, cxo_level, vp_level };
+                })
+                .filter(
+                  (
+                    value,
+                  ): value is {
+                    group: string;
+                    cxo_level: string[];
+                    vp_level: string[];
+                  } => value !== null,
+                )
+            : undefined,
+          role: detail.role ?? undefined,
+          industry: detail.industry ?? undefined,
+          tags: detail.tags ?? undefined,
+          sourceType: detail.source_type ?? undefined,
+          ticket_type: detail.ticket_type ?? undefined,
+          tower: detail.tower ?? undefined,
+          sub_type: detail.sub_type ?? undefined,
+          tech_cluster: detail.tech_cluster ?? undefined,
+          compliance: detail.compliance ?? undefined,
+          environment: detail.environment ?? undefined,
+          support_tier: detail.support_tier ?? undefined,
+          criticality: detail.criticality ?? undefined,
+          geography: detail.geography ?? undefined,
+          autonomy_gate: detail.autonomy_gate ?? undefined,
+        };
+        setActiveTemplateContext(updated);
+        persistTemplateContextForActiveChat(updated);
+      })
+      .catch(() => {
+        // Non-fatal — keep existing context behavior.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    status,
+    location.search,
+    activeTemplateContext?.templateId,
+    persistTemplateContextForActiveChat,
+  ]);
+
+  useEffect(() => {
+    const templateId = session?.templateId;
+    if (status !== "ready" || !templateId) return;
+    if (!session?.chatType?.includes("template")) return;
+    if (!activeTemplateContext?.templateId) return;
+    if (activeTemplateContext.templateId !== templateId) return;
+
+    const needsIdentityBackfill =
+      !activeTemplateContext.creatorId || !activeTemplateContext.approverId;
+    if (!needsIdentityBackfill) return;
+    let cancelled = false;
+    getJourneyTemplateDetails(templateId)
+      .then((detail) => {
+        if (cancelled) return;
+        setActiveTemplateContext((prev) => {
+          if (!prev || prev.templateId !== templateId) return prev;
+
+          const updated: TemplateContext = {
+            ...prev,
+            creatorId: detail.creator_id ?? prev.creatorId ?? null,
+            approverId: detail.approver_id ?? prev.approverId ?? null,
+            creatorName: detail.creator_name ?? prev.creatorName,
+          };
+
+          persistTemplateContextForActiveChat(updated);
+          return updated;
+        });
+      })
+      .catch(() => {
+        // Non-fatal — keep existing template context.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    status,
+    session?.templateId,
+    session?.chatType,
+    activeTemplateContext?.templateId,
+    activeTemplateContext?.creatorId,
+    activeTemplateContext?.approverId,
+    persistTemplateContextForActiveChat,
+  ]);
+
+  useEffect(() => {
+    if (status !== "ready") return;
+    if (!activeTemplateContext?.templateId) return;
+    const templateIdFromUrl = new URLSearchParams(location.search).get(
+      "templateId",
+    );
+    if (!session?.chatType?.includes("template") && !templateIdFromUrl) return;
+    const templateFromState =
+      (
+        location.state as {
+          templateDetailsFromApi?: JourneyTemplateDetailsResponse;
+        } | null
+      )?.templateDetailsFromApi ?? null;
+    setCommentsState(templateFromState);
+  }, [
+    activeTemplateContext?.templateId,
+    status,
+    session?.chatType,
+    location.search,
   ]);
 
   // Auto-delete a just-created session if its first stream call fails (worker sets error).
@@ -1043,11 +1724,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     // Revert the tab back to a fresh draft.
     setKnownChatIds((prev) => {
       const filtered = prev.filter((id) => id !== chatId);
-      return filtered.includes(DRAFT_TAB_ID) ? filtered : [...filtered, DRAFT_TAB_ID];
+      return filtered.includes(DRAFT_TAB_ID)
+        ? filtered
+        : [...filtered, DRAFT_TAB_ID];
     });
     setCurrentChatIDState(DRAFT_TAB_ID);
     removeTabContent(chatId);
     removeTabUi(chatId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [error]);
 
   // Clear the justCreatedChatIdRef once the session is used successfully.
@@ -1109,9 +1793,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
   // null = explicitly no chat (tab was closed); undefined = not yet initialised (use fallback).
-  const effectiveActiveChatId = currentChatIDState === null
-    ? undefined
-    : currentChatIDState ?? session?.sessionId;
+  const effectiveActiveChatId =
+    currentChatIDState === null
+      ? undefined
+      : (currentChatIDState ?? session?.sessionId);
   const canvasHasResolvedActiveSession =
     !isCreatingChatSession &&
     !!effectiveActiveChatId &&
@@ -1238,7 +1923,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
-        e as CustomEvent<{ message: string; ihMessage?: string; chatSessionId?: string }>
+        e as CustomEvent<{
+          message: string;
+          ihMessage?: string;
+          chatSessionId?: string;
+        }>
       ).detail;
       if (
         detail?.chatSessionId != null &&
@@ -1250,7 +1939,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       const displayMessage = detail?.message;
       const apiMessage = detail?.ihMessage ?? displayMessage;
       if (typeof apiMessage === "string" && apiMessage.trim() && sendMessage) {
-        const targetChatId = detail?.chatSessionId ?? currentChatIDState ?? null;
+        const targetChatId =
+          detail?.chatSessionId ?? currentChatIDState ?? null;
         const selectedAgent = targetChatId
           ? useTabUiStore.getState().getSelectedAgent(targetChatId)
           : null;
@@ -1433,12 +2123,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleAboutReinvention = () => {
     setIsUserMenuOpen(false);
-    const micrositeUrl = getConfig('VITE_MICROSITE_URL').trim();
+    const micrositeUrl = getConfig("VITE_MICROSITE_URL").trim();
     if (!micrositeUrl) {
-      console.warn('Missing VITE_MICROSITE_URL configuration for About Reinvention');
+      console.warn(
+        "Missing VITE_MICROSITE_URL configuration for About Reinvention",
+      );
       return;
     }
-    window.open(micrositeUrl, '_blank', 'noopener,noreferrer');
+    window.open(micrositeUrl, "_blank", "noopener,noreferrer");
   };
 
   // Get messages from session
@@ -1464,10 +2156,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   // Real tabs: show loader until the session worker is ready.
   const shouldShowTabSwitchLoader = isDraftTab
     ? isCreatingChatSession
-    : (isCreatingPendingNewTab ||
-        (effectiveActiveChatId
-          ? !isTargetChatReady
-          : isLoading || status === "loading"));
+    : isCreatingPendingNewTab ||
+      (effectiveActiveChatId
+        ? !isTargetChatReady
+        : isLoading || status === "loading");
   const shouldUseCachedMessages =
     !shouldShowTabSwitchLoader &&
     cachedMessagesForCurrentChat.length > 0 &&
@@ -1480,7 +2172,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isChatLoading = shouldShowTabSwitchLoader;
   const rightPanelChatSessionId = isDraftTab
     ? DRAFT_TAB_ID
-    : effectiveActiveChatId ?? session?.sessionId;
+    : (effectiveActiveChatId ?? session?.sessionId);
   const isPlaygroundRoute = location.pathname === ROUTE_PATHS.PLAYGROUND;
   const hasGradientBackground = isPlaygroundRoute;
   const isExpanded = useNotificationStore((s) => s.isExpanded);
@@ -1511,6 +2203,29 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return (containerW * clampedPercent) / 100;
     })();
 
+  const templateVisibility = String(activeTemplateContext?.visibility ?? "")
+    .trim()
+    .toLowerCase();
+
+  const isDisabledPrivateTemplate =
+    activeTemplateContext?.templateStatus === "Disabled" &&
+    (templateVisibility === "private" || templateVisibility === "");
+
+  const isTemplateBarVisible =
+    !isDraftTab &&
+    activeTemplateContext?.templateId &&
+    activeTemplateContext?.chatSessionType === "template-noedit" &&
+    isJourneyTabActive &&
+    activeTemplateContext?.templateStatus !== "Published";
+
+  const isTaskViewTemplate =
+    new URLSearchParams(location.search).get("viewTask") === "1";
+
+  const shouldHideEnableInMyTemplatesView =
+    activeTemplateContext?.templateStatus === "Disabled" &&
+    activeTemplateContext?.chatSessionType === "template-noedit" &&
+    !isTaskViewTemplate;
+
   return (
     <>
       <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
@@ -1520,6 +2235,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             message={inviteResponseToast.message}
             variant={inviteResponseToast.variant}
             onClose={() => setInviteResponseToast(null)}
+          />
+        )}
+        {templateActionToast && (
+          <Toast
+            title={templateActionToast.title}
+            variant={templateActionToast.variant}
+            position="bottom-left"
+            onClose={() => setTemplateActionToast(null)}
           />
         )}
         <div
@@ -1551,74 +2274,238 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             style={isExpanded ? { display: "none" } : undefined}
           >
             <div
-              className="app-canvas-wrapper"
-              style={{ position: "relative", display: "flex", flex: "1 1 auto", minWidth: 0 }}
+              style={{
+                display: "flex",
+                flex: "1 1 auto",
+                minWidth: 0,
+                minHeight: 0,
+                overflow: "hidden",
+              }}
             >
-              <Canvas
-                isLoading={isChatLoading}
-                error={error}
-                onRetry={retry}
-                onFullscreenToggle={handleFullscreenToggle}
-                canvasState={canvasHasResolvedActiveSession ? session?.canvasState : null}
-                sessionTitle={canvasHasResolvedActiveSession ? session?.title ?? undefined : undefined}
-                sessionJourneyId={canvasHasResolvedActiveSession ? session?.journeyId : undefined}
-                sessionProjectId={canvasHasResolvedActiveSession ? session?.projectId : undefined}
-                activeChatSessionId={canvasActiveChatSessionId}
-                allChatSessionIds={activeChatIDs}
-                activeStreams={activeStreams}
-                onRequestNewChatTabStart={handleStartNewChatTab}
-                onRequestNewChatTab={handleCreateNewChatTab}
-                onSelectChatTab={handleSelectChatTab}
-                onCloseChatTab={handleCloseChatTab}
-                journeyStatus={canvasHasResolvedActiveSession ? session?.journeyStatus : undefined}
-                onActiveTabChange={handleActiveTabChange}
-              />
-            </div>
-            {typeof rightPanelWrapperWidth === "number" && (
               <div
-                className="app-right-panel-resize-wrapper"
-                style={{ width: rightPanelWrapperWidth }}
+                className="app-canvas-wrapper"
+                style={{
+                  position: "relative",
+                  display: "flex",
+                  flexDirection: "column",
+                  flex: "1 1 auto",
+                  minWidth: 0,
+                }}
               >
-                <div
-                  className="app-right-panel-resize-handle"
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize chat panel"
-                  onMouseDown={handleResizeStart}
+                <Canvas
+                  isLoading={isChatLoading}
+                  error={error}
+                  onRetry={retry}
+                  onFullscreenToggle={handleFullscreenToggle}
+                  canvasState={
+                    canvasHasResolvedActiveSession ? session?.canvasState : null
+                  }
+                  sessionTitle={
+                    canvasHasResolvedActiveSession
+                      ? (session?.title ?? undefined)
+                      : undefined
+                  }
+                  sessionJourneyId={
+                    canvasHasResolvedActiveSession
+                      ? session?.journeyId
+                      : undefined
+                  }
+                  sessionProjectId={
+                    canvasHasResolvedActiveSession
+                      ? session?.projectId
+                      : undefined
+                  }
+                  activeChatSessionId={canvasActiveChatSessionId}
+                  allChatSessionIds={activeChatIDs}
+                  activeStreams={activeStreams}
+                onRequestNewChatTabStart={handleStartNewChatTab}
+                  onRequestNewChatTab={() => {
+                    void handleCreateNewChatTab();
+                  }}
+                  onSelectChatTab={handleSelectChatTab}
+                  onCloseChatTab={handleCloseChatTab}
+                  journeyStatus={
+                    canvasHasResolvedActiveSession
+                      ? session?.journeyStatus
+                      : undefined
+                  }
+                  onActiveTabChange={handleActiveTabChange}
+                  isTemplatePreview={
+                    activeTemplateContext?.chatSessionType ===
+                      "template-noedit" &&
+                    activeTemplateContext?.templateStatus !== "Published"
+                  }
+                  isTemplateReadOnly={isDisabledPrivateTemplate}
+                  templateName={activeTemplateContext?.templateName ?? ""}
+                  templateStatus={activeTemplateContext?.templateStatus ?? ""}
+                  templateId={activeTemplateContext?.templateId ?? ""}
+                  isTemplateOpened={
+                    activeTemplateContext?.chatSessionType || ""
+                  }
                 />
-                <div className="app-right-panel-resize-panel">
-                  <RightPanel
-                    chatProps={{
-                      messages: messagesToRender,
-                      isLoading: isChatLoading,
-                      isAgentCreationTab: isAgentCreationTabActive,
-                      isStreaming,
-                      activeStreams: activeStreams,
-                      onSendMessage: sendMessage,
-                      onCloseChat: handleCloseChat,
-                      onMetadataSubmit: handleMetadataSubmit,
-                      projectId: effectiveRightPanelProjectId,
-                      chatSessionId: rightPanelChatSessionId,
-                      onAddFileUploadMessages: addFileUploadMessages,
-                      startTextStreamOnly,
-                      onStartUploadStream: startUploadStream,
-                      processSSEMessage,
-                      clearUploadStreaming,
-                      onFailUploadStream: failUploadStream,
-                      onAppendPPTArtifact: appendPPTArtifactMessage,
-                      onAddUserMessageOnly: addUserMessageOnly,
-                      onAddAssistantMessageOnly: addAssistantMessageOnly,
-                      initialAgent: isDraftTab ? "Agent" : historyAgentValue,
-                      initialModel: isDraftTab ? "auto" : historyModelValue,
-                      isReadOnly: isDraftTab ? false : isReadOnly,
-                      initialBoundaryMessageId: isDraftTab
-                        ? undefined
-                        : session?.boundaryMessageId,
+                {isTemplateBarVisible && (
+                  <TemplateStatusBar
+                    context={activeTemplateContext}
+                    currentUserId={user?.id ?? null}
+                    onDiscard={
+                      activeTemplateContext.templateStatus ===
+                      "Pending Approval"
+                        ? handleDiscard
+                        : undefined
+                    }
+                    onApproveTemplate={handleTemplateApprove}
+                    onRejectTemplate={handleTemplateReject}
+                    onApproveRemoval={handleApproveRemoval}
+                    onRejectRemoval={handleRejectRemoval}
+                    onViewDetails={() => {
+                      const openDetails = (context: TemplateContext) =>
+                        window.dispatchEvent(
+                          new CustomEvent("open-template-details-dialog", {
+                            detail: context,
+                          }),
+                        );
+
+                      // The persisted chat context can predate the template
+                      // metadata. Fetch on click so View Details always shows
+                      // the same tags/business context as the template list.
+                      void getJourneyTemplateDetails(
+                        activeTemplateContext.templateId!,
+                      )
+                        .then((detail) =>
+                          openDetails({
+                            ...activeTemplateContext,
+                            templateName:
+                              detail.template_name ??
+                              activeTemplateContext.templateName,
+                            templateDescription:
+                              detail.template_description ??
+                              activeTemplateContext.templateDescription,
+                            visibility:
+                              detail.visibility ??
+                              activeTemplateContext.visibility,
+                            createdAt:
+                              detail.created_at ??
+                              activeTemplateContext.createdAt,
+                            tags: detail.tags ?? activeTemplateContext.tags,
+                            ticket_type:
+                              detail.ticket_type ??
+                              activeTemplateContext.ticket_type,
+                            tower: detail.tower ?? activeTemplateContext.tower,
+                            sub_type:
+                              detail.sub_type ?? activeTemplateContext.sub_type,
+                            tech_cluster:
+                              detail.tech_cluster ??
+                              activeTemplateContext.tech_cluster,
+                            compliance:
+                              detail.compliance ??
+                              activeTemplateContext.compliance,
+                            environment:
+                              detail.environment ??
+                              activeTemplateContext.environment,
+                            support_tier:
+                              detail.support_tier ??
+                              activeTemplateContext.support_tier,
+                            criticality:
+                              detail.criticality ??
+                              activeTemplateContext.criticality,
+                            geography:
+                              detail.geography ??
+                              activeTemplateContext.geography,
+                            autonomy_gate:
+                              detail.autonomy_gate ??
+                              activeTemplateContext.autonomy_gate,
+                          }),
+                        )
+                        .catch(() => openDetails(activeTemplateContext));
                     }}
+                    onEditTemplateClick={() => {
+                      // setEnableActionsOnEditTemplate(true)
+                      setActiveTemplateContext((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              chatSessionType: "template",
+                            }
+                          : null,
+                      );
+                      useTabContentStore
+                        .getState()
+                        .setSessionSnapshot(currentChatIDState ?? "", {
+                          chatType: "template",
+                        });
+                    }}
+                    onEnableTemplate={
+                      shouldHideEnableInMyTemplatesView
+                        ? undefined
+                        : handleEnableTemplate
+                    }
+                    onWithdrawRemoval={
+                      activeTemplateContext.templateStatus === "Pending Removal"
+                        ? () => setWithdrawDialogTemplate(true)
+                        : undefined
+                    }
+                    commentsDisabled={false}
+                    onViewComments={() => setCommentsDialogTemplate(true)}
                   />
-                </div>
+                )}
               </div>
-            )}
+              {typeof rightPanelWrapperWidth === "number" && (
+                <div
+                  className="app-right-panel-resize-wrapper"
+                  style={{ width: rightPanelWrapperWidth }}
+                >
+                  <div
+                    className="app-right-panel-resize-handle"
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="Resize chat panel"
+                    onMouseDown={handleResizeStart}
+                  />
+                  <div className="app-right-panel-resize-panel">
+                    <RightPanel
+                      chatProps={{
+                        messages: messagesToRender,
+                        isLoading: isChatLoading,
+                        isAgentCreationTab: isAgentCreationTabActive,
+                        isStreaming,
+                        activeStreams: activeStreams,
+                        onSendMessage: sendMessage,
+                        onCloseChat: handleCloseChat,
+                        onMetadataSubmit: handleMetadataSubmit,
+                        projectId: effectiveRightPanelProjectId,
+                        chatSessionId: rightPanelChatSessionId,
+                        onAddFileUploadMessages: addFileUploadMessages,
+                        startTextStreamOnly,
+                        onStartUploadStream: startUploadStream,
+                        processSSEMessage,
+                        clearUploadStreaming,
+                        onFailUploadStream: failUploadStream,
+                        onAppendPPTArtifact: appendPPTArtifactMessage,
+                        onAddUserMessageOnly: addUserMessageOnly,
+                        onAddAssistantMessageOnly: addAssistantMessageOnly,
+                        initialAgent: isDraftTab ? "Agent" : historyAgentValue,
+                        initialModel: isDraftTab ? "auto" : historyModelValue,
+                        isReadOnly: isDraftTab
+                          ? false
+                          : isReadOnly ||
+                            activeTemplateContext?.templateStatus ===
+                              "Pending Removal" ||
+                            isDisabledPrivateTemplate,
+                        initialBoundaryMessageId: isDraftTab
+                          ? undefined
+                          : session?.boundaryMessageId,
+                        isTemplateNoEdit:
+                          isDisabledPrivateTemplate ||
+                          (activeTemplateContext?.chatSessionType ===
+                            "template-noedit" &&
+                            activeTemplateContext?.templateStatus !==
+                              "Published"),
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           {/* Slot for expanded notification view (NotificationCenter portals into here). */}
           <div
@@ -1640,6 +2527,179 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           onSettings={handleSettings}
           onAboutReinvention={handleAboutReinvention}
         />
+      )}
+      <TemplateRemovalDialog
+        isOpen={removalDialogOpen}
+        templateName={activeTemplateContext?.templateName}
+        mode={removalDialogMode}
+        isSubmitting={isSubmittingRemoval}
+        onCancel={() => setRemovalDialogOpen(false)}
+        onConfirm={handleRemovalDialogConfirm}
+      />
+      <TemplateRemovalDialog
+        isOpen={approvalDialogOpen}
+        templateName={activeTemplateContext?.templateName}
+        mode={approvalDialogMode}
+        isSubmitting={isSubmittingApproval}
+        title={
+          approvalDialogMode === "approve"
+            ? "Template Approval"
+            : "Template Rejection"
+        }
+        reasonRequired={approvalDialogMode === "reject"}
+        onCancel={() => setApprovalDialogOpen(false)}
+        onConfirm={handleApprovalDialogConfirm}
+      />
+      {withdrawDialogTemplate && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+          <div
+            className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+            onClick={isWithdrawing ? undefined : closeWithdrawDialog}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="relative z-[1201] w-full max-w-[25.5rem] rounded-[0.75rem] bg-bg-white px-5 pb-5 pt-4 shadow-[0_16px_40px_rgba(15,23,42,0.16)] sm:px-6 sm:pb-6 sm:pt-5"
+          >
+            <button
+              type="button"
+              aria-label="Close withdraw confirmation"
+              className="absolute right-3 top-3 flex size-[1.75rem] items-center justify-center rounded-full border border-border-default bg-bg-white text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 sm:right-4 sm:top-4 sm:size-[2rem]"
+              onClick={closeWithdrawDialog}
+              disabled={isWithdrawing}
+            >
+              <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">
+                ×
+              </span>
+            </button>
+
+            <div className="flex flex-col items-center text-center">
+              <div className="mt-6 flex size-[2.25rem] items-center justify-center rounded-full text-text-primary sm:mt-7 sm:size-[2.5rem]">
+                <svg
+                  viewBox="0 0 32 32"
+                  width="32"
+                  height="32"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="16"
+                    cy="16"
+                    r="14"
+                    stroke="#FF6B6B"
+                    strokeWidth="2"
+                  />
+                  <path
+                    d="M16 10v8M16 22h0.01"
+                    stroke="#FF6B6B"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+
+              <h2 className="text-[0.9375rem] font-semibold leading-[1.3] tracking-[-0.02em] text-text-primary sm:text-[1rem]">
+                Withdraw Request!
+              </h2>
+
+              <p className="mt-2 max-w-[23rem] text-[0.75rem] font-normal leading-[1.45] text-text-secondary sm:mt-1 sm:max-w-[23rem] sm:text-[0.75rem]">
+                Withdrawing the request will remove it from the approval queue.
+              </p>
+
+              <div className="mt-5 flex w-full max-w-[14.5rem] flex-col gap-2.5 sm:mt-6 sm:max-w-[15.5rem] sm:flex-row sm:justify-center sm:gap-3">
+                <button
+                  type="button"
+                  className="inline-flex h-[2rem] flex-1 items-center justify-center rounded-[0.5rem] border border-text-primary bg-bg-white px-4 text-[0.75rem] font-semibold text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                  onClick={closeWithdrawDialog}
+                  disabled={isWithdrawing}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-[2rem] flex-1 items-center justify-center whitespace-nowrap rounded-[0.5rem] bg-accent-teal px-4 text-[0.75rem] font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60 sm:h-[2rem] sm:text-[0.75rem]"
+                  onClick={handlePendingRemoval}
+                  disabled={isWithdrawing}
+                >
+                  {isWithdrawing ? "Withdrawing..." : "Withdraw Request"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {commentsDialogTemplate && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
+          <div
+            className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+            onClick={() => setCommentsDialogTemplate(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="relative z-[1201] w-full max-w-[36rem] rounded-[0.75rem] bg-bg-white px-6 pb-6 pt-5 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
+          >
+            <div className="flex items-center justify-between border-b border-border-default pb-4">
+              <h2 className="text-[1.125rem] font-semibold leading-[1.3] text-text-primary">
+                View Comments
+              </h2>
+              <button
+                type="button"
+                aria-label="Close comments dialog"
+                className="flex size-[1.75rem] items-center justify-center text-text-secondary transition-colors hover:text-text-primary"
+                onClick={() => setCommentsDialogTemplate(false)}
+              >
+                <span className="text-[1.25rem] leading-none">x</span>
+              </button>
+            </div>
+
+            <div className="mt-5">
+              <div className="flex gap-3">
+                <div className="flex size-[2.25rem] shrink-0 items-center justify-center rounded-full bg-[#C75EFF] text-[0.875rem] font-semibold text-white">
+                  {(commentsState?.approver_name?.[0] || "A").toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[0.9375rem] text-text-primary">
+                    {commentsState?.approver_name || "Admin"}
+                  </p>
+                  <p className="mt-2 text-[0.875rem] leading-[1.5] text-text-primary break-words">
+                    <span className="font-semibold">Reason:</span>{" "}
+                    {commentsState?.approver_comments}
+                  </p>
+                  <p className="mt-1 text-[0.875rem] text-text-primary">
+                    <span className="font-semibold">Request Type:</span>{" "}
+                    Approval Template
+                  </p>
+                  <div className="mt-3 flex items-center gap-2 text-[0.8125rem] text-text-secondary">
+                    <span>
+                      {mappedStatus(
+                        commentsState?.template_status || "rejected",
+                      )}
+                    </span>
+                    <span>•</span>
+                    <span>{commentsState?.visibility || "Public"}</span>
+                    <span>•</span>
+                    <span>
+                      {commentsState?.created_at
+                        ? new Date(commentsState.created_at).toLocaleDateString(
+                            "en-US",
+                            {
+                              month: "short",
+                              day: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            },
+                          )
+                        : ""}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );
