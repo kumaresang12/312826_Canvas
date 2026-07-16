@@ -721,6 +721,18 @@ async def api_get_journey_template(
             "When true, return only non-archived templates created by the authenticated user."
         ),
     ),
+    locale: str | None = Query(
+        default=None,
+        max_length=10,
+        description=(
+            "BCP-47 locale tag (e.g. 'fr', 'de'). "
+            "When supplied the response overlays translated template_name, "
+            "template_description, and tags where a translation row exists. "
+            "Falls back to base language (English) silently when no row is found. "
+            "Has no effect on role/industry/buyer_persona filtering — those always use "
+            "canonical English values."
+        ),
+    ),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Get paginated journey templates."""
@@ -740,6 +752,7 @@ async def api_get_journey_template(
             creator_id=user_id if my_templates else None,
             requester_user_id=user_id,
             tenant_id=tenant_id,
+            locale=locale,
         )
 
         return templates
@@ -1314,9 +1327,9 @@ async def api_save_promptlibrary_template(
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
-                role=[],
-                buyer_persona=[],
-                industry=[],
+                role=request.role,
+                buyer_persona=[p.model_dump() for p in request.buyer_persona],
+                industry=request.industry,
                 tags=request.tags,
                 ticket_type=request.ticket_type,
                 tower=request.tower,
@@ -1335,18 +1348,26 @@ async def api_save_promptlibrary_template(
                 creator_name=actor_name,
                 approver_id=request.approver_id,
                 approver_name=request.approver_name,
+                translations={
+                    loc: entry.model_dump()
+                    for loc, entry in request.translations.items()
+                } if request.translations else None,
             )
         elif request.template_type == TemplateType.PROMPT:
             template = create_prompt_template_for_user(
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
-                role=[],
-                buyer_persona=[],
-                industry=[],
+                role=request.role,
+                buyer_persona=[p.model_dump() for p in request.buyer_persona],
+                industry=request.industry,
                 template_type=request.template_type.value,
                 creator_id=str(user_id),
                 creator_name=actor_name,
+                translations={
+                    locale: entry.model_dump()
+                    for locale, entry in request.translations.items()
+                } if request.translations else None,
             )
         else:
             raise HTTPException(
@@ -1958,9 +1979,41 @@ async def api_request_removal(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
+def _fetch_translation(session, template_id, locale: str | None):
+    """Fetch a JourneyTemplateTranslation row for the given locale, with language-only fallback."""
+    from app.db.models import JourneyTemplateTranslation
+    from app.services.journey_service import _resolve_locale_key
+    from sqlmodel import select as sql_select
+
+    resolved = _resolve_locale_key(locale)
+    if not resolved:
+        return None
+    row = session.exec(
+        sql_select(JourneyTemplateTranslation)
+        .where(JourneyTemplateTranslation.template_id == template_id)
+        .where(JourneyTemplateTranslation.locale == resolved)
+    ).first()
+    if row is None and "-" in resolved:
+        lang_only = resolved.split("-")[0]
+        row = session.exec(
+            sql_select(JourneyTemplateTranslation)
+            .where(JourneyTemplateTranslation.template_id == template_id)
+            .where(JourneyTemplateTranslation.locale == lang_only)
+        ).first()
+    return row
+
+
 @router.get("/template/{template_id}/details", response_model=dict)
 async def api_get_template_details(
     template_id: UUID,
+    locale: str | None = Query(
+        default=None,
+        max_length=10,
+        description=(
+            "BCP-47 locale tag (e.g. 'fr', 'de'). Overlays translated template_name, "
+            "template_description, and tags when a translation row exists."
+        ),
+    ),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Return full template details including chat session type for the calling user (AR-12).
@@ -1971,7 +2024,8 @@ async def api_get_template_details(
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
 
-        from app.db.models import Journey, JourneyTemplate as JourneyTemplateModel
+        from app.db.models import Journey, JourneyTemplate as JourneyTemplateModel, JourneyTemplateTranslation
+        from app.services.journey_service import _resolve_locale_key, _apply_translation
         from sqlmodel import Session, select as sql_select
         from app.db.engine import engine
 
@@ -2048,7 +2102,7 @@ async def api_get_template_details(
         }
 
         if not journey_id:
-            return {**base, "type": None, "journey_id": None, "chat_id": None}
+            return _apply_translation({**base, "type": None, "journey_id": None, "chat_id": None}, _fetch_translation(_s, template_id, locale))
 
         requester_user_id = str(user_id)
         creator_user_id = str(tmpl.creator_id) if tmpl.creator_id else None
@@ -2066,7 +2120,7 @@ async def api_get_template_details(
             except Exception:
                 session_type, chat_id = None, None
 
-        return {**base, "type": session_type, "journey_id": str(journey_id), "chat_id": chat_id}
+        return _apply_translation({**base, "type": session_type, "journey_id": str(journey_id), "chat_id": chat_id}, _fetch_translation(_s, template_id, locale))
 
     except HTTPException:
         raise

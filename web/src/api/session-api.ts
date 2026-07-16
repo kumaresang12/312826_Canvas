@@ -5375,6 +5375,8 @@ export interface JourneyTemplateItem {
     vp_level: string[];
   }>;
   industry: string[];
+  /** User-authored tag strings. Translated in-place by the API when locale is passed. */
+  tags?: string[];
   chat_id?: string;
   new_journey_id?: string;
   source_journey_id?: string;
@@ -5385,6 +5387,11 @@ export interface JourneyTemplateItem {
   created_at?: string;
   approver_name?: string;
   approver_comments?: string;
+  /**
+   * Present only when a translation row was actually resolved for the requested locale.
+   * Absent when the base language (English) is returned.
+   */
+  resolved_locale?: string;
 }
 
 export interface JourneyTemplatesResponse {
@@ -5408,6 +5415,14 @@ export interface FetchJourneyTemplatesParams {
   cxoLevel?: string | string[];
   vpLevel?: string | string[];
   description?: string;
+  /**
+   * BCP-47 locale tag (e.g. "fr", "de").
+   * When set, the API overlays translated template_name / template_description / tags
+   * where a translation row exists. Falls back to English silently.
+   * Has NO effect on role / industry / buyer_persona filtering — those always use
+   * canonical English values for server-side JSONB containment matching.
+   */
+  locale?: string;
 }
 
 export interface JourneyTemplateDetailsResponse {
@@ -5542,6 +5557,9 @@ export async function fetchJourneyTemplates(
   }
   if (params?.description) {
     searchParams.set("description", params.description);
+  }
+  if (params?.locale) {
+    searchParams.set("locale", params.locale);
   }
 
   const query = searchParams.toString();

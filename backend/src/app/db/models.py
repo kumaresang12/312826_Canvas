@@ -1193,6 +1193,53 @@ class JourneyTemplate(SQLModel, table=True):
     )
 
 
+class JourneyTemplateTranslation(SQLModel, table=True):
+    """Per-locale translations for user-authored text fields on JourneyTemplate.
+
+    Only free-text, per-template fields belong here.
+    Taxonomy fields (role, industry, buyer_persona) remain canonical English in the
+    base table so that JSONB-containment filters always work correctly.
+    """
+
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_template_translation"
+
+    __table_args__ = (
+        UniqueConstraint("template_id", "locale", name="uq_jtt_template_locale"),
+    )
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    template_id: uuid.UUID = Field(
+        sa_column=Column(
+            ForeignKey("journey_template.template_id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    # BCP-47 locale tag, e.g. "fr", "de", "fr-FR"
+    locale: str = Field(sa_column=Column(String(10), nullable=False))
+
+    # Free-text, per-template fields — add new translatable Text columns here as needed
+    template_name: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    template_description: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+
+    # tags is a user-authored list of strings — translated as a whole array
+    tags: Optional[list] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True),
+    )
+
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+
+
 class JourneyTemplateMetadata(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:

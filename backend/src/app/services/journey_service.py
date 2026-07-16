@@ -28,6 +28,7 @@ from app.db.models import (
     JourneyDraft,
     JourneyStepExecution,
     JourneyTemplate,
+    JourneyTemplateTranslation,
     JourneyVersion,
     User,
 )
@@ -57,6 +58,39 @@ def apply_my_templates_scope(
         return query.where(creator_filter)
 
     return query.where(public_filter).where(published_filter)
+
+
+def _apply_translation(
+    item: dict,
+    translation: "JourneyTemplateTranslation | None",
+) -> dict:
+    """Overlay translated text fields onto a template dict.
+
+    Only free-text, user-authored fields are overlaid.
+    Taxonomy fields (role, industry, buyer_persona) are never touched so that
+    JSONB-containment filters continue to work against canonical English values.
+    When no translation row exists the original item is returned unchanged.
+    """
+    if translation is None:
+        return item
+    if translation.template_name:
+        item["template_name"] = translation.template_name
+    if translation.template_description:
+        item["template_description"] = translation.template_description
+    if translation.tags is not None:
+        item["tags"] = translation.tags
+    return item
+
+
+def _resolve_locale_key(locale: str | None) -> str | None:
+    """Return the canonical locale key to look up in the translation table.
+
+    Accepts both full ('fr-FR') and language-only ('fr') BCP-47 tags.
+    Returns None when locale is absent or 'en' (base language).
+    """
+    if not locale or locale.lower().startswith("en"):
+        return None
+    return locale.strip()
 
 
 def resolve_request_removal_status(
@@ -1707,6 +1741,7 @@ def create_journey_template_for_user(
     creator_name: str | None = None,
     approver_id: str | None = None,
     approver_name: str | None = None,
+    translations: dict | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
@@ -1817,9 +1852,9 @@ def create_journey_template_for_user(
                 mode=mode,
                 flow_json=_strip_runtime_fields_from_flow_json(draft.flow_json),
                 execution_payload=draft.execution_payload,
-                role=[],
-                buyer_persona=[],
-                industry=[],
+                role=role,
+                buyer_persona=buyer_persona,
+                industry=industry,
                 tags=tags,
                 ticket_type=ticket_type if ticket_type else None,
                 tower=tower if tower else None,
@@ -1841,6 +1876,22 @@ def create_journey_template_for_user(
                 approver_name=approver_name,
             )
             session.add(template)
+            session.flush()  # populate template.template_id before writing translations
+
+            if translations:
+                for locale_code, entry in translations.items():
+                    locale_key = _resolve_locale_key(locale_code)
+                    if not locale_key:
+                        continue
+                    row = JourneyTemplateTranslation(
+                        template_id=template.template_id,
+                        locale=locale_key,
+                        template_name=entry.get("template_name") if isinstance(entry, dict) else getattr(entry, "template_name", None),
+                        template_description=entry.get("template_description") if isinstance(entry, dict) else getattr(entry, "template_description", None),
+                        tags=entry.get("tags") if isinstance(entry, dict) else getattr(entry, "tags", None),
+                    )
+                    session.add(row)
+
             session.commit()
             session.refresh(template)
 
@@ -1883,6 +1934,7 @@ def create_prompt_template_for_user(
     template_type: str = "prompt",
     creator_id: str | None = None,
     creator_name: str | None = None,
+    translations: dict | None = None,
 ) -> dict:
     """Create a JourneyTemplate from a draft."""
     try:
@@ -1892,14 +1944,30 @@ def create_prompt_template_for_user(
                 template_name=template_name,
                 template_description=template_description,
                 mode=mode,
-                role=[],
-                buyer_persona=[],
-                industry=[],
+                role=role,
+                buyer_persona=buyer_persona,
+                industry=industry,
                 template_type=template_type,
                 allow_update_if_exists=False,
                 creator_id=creator_id,
                 creator_name=creator_name,
             )
+            session.flush()  # populate template.template_id before writing translations
+
+            if translations:
+                for locale_code, entry in translations.items():
+                    locale_key = _resolve_locale_key(locale_code)
+                    if not locale_key:
+                        continue
+                    row = JourneyTemplateTranslation(
+                        template_id=template.template_id,
+                        locale=locale_key,
+                        template_name=entry.get("template_name") if isinstance(entry, dict) else getattr(entry, "template_name", None),
+                        template_description=entry.get("template_description") if isinstance(entry, dict) else getattr(entry, "template_description", None),
+                        tags=entry.get("tags") if isinstance(entry, dict) else getattr(entry, "tags", None),
+                    )
+                    session.add(row)
+
             session.commit()
             session.refresh(template)
 
@@ -3168,6 +3236,7 @@ def get_journey_template_for_user(
     creator_id: str | None = None,
     requester_user_id: str | None = None,
     tenant_id: str | None = None,
+    locale: str | None = None,
 ) -> dict:
     """Retrieve paginated JourneyTemplates with optional filtering.
 
@@ -3359,52 +3428,80 @@ def get_journey_template_for_user(
                     if key not in journey_user_chat_map:
                         journey_user_chat_map[key] = str(row[2])
 
+            # --- Batch-fetch translations for this page (one query, no N+1) ---
+            resolved_locale = _resolve_locale_key(locale)
+            translation_map: dict[str, JourneyTemplateTranslation] = {}
+            if resolved_locale and templates:
+                page_template_ids = [t.template_id for t in templates]
+                translation_rows = session.exec(
+                    select(JourneyTemplateTranslation)
+                    .where(JourneyTemplateTranslation.template_id.in_(page_template_ids))
+                    .where(JourneyTemplateTranslation.locale == resolved_locale)
+                ).all()
+                # If no exact match, fall back to language-only key (e.g. "fr-FR" → "fr")
+                if not translation_rows and "-" in resolved_locale:
+                    lang_only = resolved_locale.split("-")[0]
+                    translation_rows = session.exec(
+                        select(JourneyTemplateTranslation)
+                        .where(JourneyTemplateTranslation.template_id.in_(page_template_ids))
+                        .where(JourneyTemplateTranslation.locale == lang_only)
+                    ).all()
+                translation_map = {str(row.template_id): row for row in translation_rows}
+
             items = [
-                {
-                    "template_id": template.template_id,
-                    "template_name": template.template_name,
-                    "template_description": template.template_description,
-                    "mode": template.mode,
-                    "template_type": template.template_type,
-                    "role": template.role,
-                    "buyer_persona": template.buyer_persona,
-                    "industry": template.industry,
-                    "tags": template.tags,
-                    "visibility": template.visibility,
-                    "status": template.status,
-                    "version": template.version,
-                    "creator_id": template.creator_id,
-                    "creator_name": template.creator_name,
-                    "approver_id": template.approver_id,
-                    "approver_name": template.approver_name,
-                    "created_at": template.created_at,
-                    "approver_comments": template.approver_comments,
-                    "source_journey_id": template.source_journey_id,
-                    "new_journey_id": template.new_journey_id,
-                    "em_template_id": template.em_template_id,
-                    "chat_id": (
-                        journey_user_chat_map.get(
-                            (
-                                str(template.new_journey_id),
-                                selected_user_by_template_id.get(str(template.template_id), ""),
+                _apply_translation(
+                    {
+                        "template_id": template.template_id,
+                        "template_name": template.template_name,
+                        "template_description": template.template_description,
+                        "mode": template.mode,
+                        "template_type": template.template_type,
+                        "role": template.role,
+                        "buyer_persona": template.buyer_persona,
+                        "industry": template.industry,
+                        "tags": template.tags,
+                        "visibility": template.visibility,
+                        "status": template.status,
+                        "version": template.version,
+                        "creator_id": template.creator_id,
+                        "creator_name": template.creator_name,
+                        "approver_id": template.approver_id,
+                        "approver_name": template.approver_name,
+                        "created_at": template.created_at,
+                        "approver_comments": template.approver_comments,
+                        "source_journey_id": template.source_journey_id,
+                        "new_journey_id": template.new_journey_id,
+                        "em_template_id": template.em_template_id,
+                        "chat_id": (
+                            journey_user_chat_map.get(
+                                (
+                                    str(template.new_journey_id),
+                                    selected_user_by_template_id.get(str(template.template_id), ""),
+                                )
                             )
-                        )
-                        if template.new_journey_id
-                        and selected_user_by_template_id.get(str(template.template_id))
-                        else None
-                    ),
-                    "source_chat_id": (
-                        journey_user_chat_map.get(
-                            (
-                                str(template.source_journey_id),
-                                selected_user_by_template_id.get(str(template.template_id), ""),
+                            if template.new_journey_id
+                            and selected_user_by_template_id.get(str(template.template_id))
+                            else None
+                        ),
+                        "source_chat_id": (
+                            journey_user_chat_map.get(
+                                (
+                                    str(template.source_journey_id),
+                                    selected_user_by_template_id.get(str(template.template_id), ""),
+                                )
                             )
-                        )
-                        if template.source_journey_id
-                        and selected_user_by_template_id.get(str(template.template_id))
-                        else None
-                    ),
-                }
+                            if template.source_journey_id
+                            and selected_user_by_template_id.get(str(template.template_id))
+                            else None
+                        ),
+                        **(  # surface which locale was actually resolved
+                            {"resolved_locale": resolved_locale}
+                            if resolved_locale and str(template.template_id) in translation_map
+                            else {}
+                        ),
+                    },
+                    translation_map.get(str(template.template_id)),
+                )
                 for template in templates
             ]
 
@@ -3437,6 +3534,7 @@ def get_journey_template_for_user(
 
 def get_journey_template_details(
     template_id: str,
+    locale: str | None = None,
 ) -> dict:
     """Retrieve a JourneyTemplate by ID."""
     try:
@@ -3456,7 +3554,24 @@ def get_journey_template_details(
                     resource="journey_template",
                 )
 
-            return {
+            resolved_locale = _resolve_locale_key(locale)
+            translation: JourneyTemplateTranslation | None = None
+            if resolved_locale:
+                translation = session.exec(
+                    select(JourneyTemplateTranslation)
+                    .where(JourneyTemplateTranslation.template_id == template_uuid)
+                    .where(JourneyTemplateTranslation.locale == resolved_locale)
+                ).first()
+                # Fallback to language-only tag (e.g. "fr-FR" → "fr")
+                if translation is None and "-" in resolved_locale:
+                    lang_only = resolved_locale.split("-")[0]
+                    translation = session.exec(
+                        select(JourneyTemplateTranslation)
+                        .where(JourneyTemplateTranslation.template_id == template_uuid)
+                        .where(JourneyTemplateTranslation.locale == lang_only)
+                    ).first()
+
+            base = {
                 "template_id": template.template_id,
                 "template_name": template.template_name,
                 "template_description": template.template_description,
@@ -3465,6 +3580,7 @@ def get_journey_template_details(
                 "flow_json": template.flow_json or {"steps": []},
                 "execution_payload": template.execution_payload or {},
             }
+            return _apply_translation(base, translation)
 
     except NotFoundError:
         raise

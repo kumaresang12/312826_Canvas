@@ -103,7 +103,22 @@ class JourneyVersionResponse(BaseModel):
 class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str
     cxo_level: list[str] = Field(default_factory=list)
-    vp_level: list[str] = Field(default_factory=list)    
+    vp_level: list[str] = Field(default_factory=list)
+
+
+class TemplateTranslationEntry(BaseModel):
+    """Translated values for one locale.
+
+    Only free-text, user-authored fields belong here.
+    taxonomy fields (role, industry, buyer_persona) are NEVER translated — they
+    remain canonical English so that server-side JSONB containment filters work.
+
+    Add new translatable fields here when they are introduced on JourneyTemplate.
+    """
+
+    template_name: str | None = None
+    template_description: str | None = None
+    tags: list[str] | None = None
 
 class TemplateType(str, Enum):
     JOURNEY = "journey"
@@ -152,6 +167,8 @@ class JourneyTemplateRequest(BaseModel):
     approver_id: Optional[str] = None
     approver_name: Optional[str] = None
     status: TemplateStatus = TemplateStatus.PUBLISHED
+    # Optional locale translations — key is BCP-47 tag (e.g. "fr", "de", "fr-FR")
+    translations: dict[str, TemplateTranslationEntry] | None = None
 
     @model_validator(mode="after")
     def check_draft_id_required(self):
