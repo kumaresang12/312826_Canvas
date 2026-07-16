@@ -87,7 +87,7 @@ localDefaults:
   IH_AUDIENCE: "integration-hub"
   EM_AUDIENCE: "enterprise-memory"
   EM_API_URL: "http://localhost:8002"
-  EM_API_COGNEE_URL: "https://dev01.riai-le.accenture.com/riai/enterprise-memory-cognee/api"
+  EM_API_COGNEE_URL: "https://localhost:8004"
   KAFKA_BROKERS: "localhost:9092"
   TOOLS_REGION: "us-east-1"
   TOOLS_SERVICE_URL: "http://localhost:8003"
