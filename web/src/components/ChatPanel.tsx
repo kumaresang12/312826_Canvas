@@ -11,6 +11,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { BsCheck } from "react-icons/bs";
 import { LuChevronRight } from "react-icons/lu";
 
@@ -18,15 +19,20 @@ import {
   API_BASE_URL,
   postHitlResponse,
   useAddChatHistoryProjectContext,
+  useCommitVersionDraft,
+  useDiscardVersionChanges,
   useGetChatSessionHistory,
   useGetJourneyDetails,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  useGetVersionDraft,
+  useGetVersionHistory,
   useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
+import { versionHistoryMsgToChatMessage } from "../hooks/sessionHelpers";
 import { useHitlStore } from "../stores/useHitlStore";
 import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
@@ -779,8 +785,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyDetails = useGetJourneyDetails();
   const getJourneyVersion = useGetJourneyVersion();
+  const getVersionHistory = useGetVersionHistory();
+  const getVersionDraft = useGetVersionDraft();
+  const commitVersionDraft = useCommitVersionDraft();
+  const discardVersionChanges = useDiscardVersionChanges();
   /** Version-scoped message list. Non-null while a version is active. Null only on initial session load. */
   const [versionMessages, setVersionMessages] = useState<ChatMessage[] | null>(null);
+  /** True when the active version has at least one is_draft=true message. */
+  const [versionHasDraftMessages, setVersionHasDraftMessages] = useState(false);
+  /** When true the "unsaved draft" resolution modal is shown. */
+  const [showDraftModal, setShowDraftModal] = useState(false);
+  /** Stores the action to run once the user resolves any pending draft. */
+  const draftResolutionCallbackRef = useRef<(() => Promise<void>) | null>(null);
   const getChatSessionHistory = useGetChatSessionHistory();
   const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
   const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
@@ -1927,7 +1943,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const canSend =
     !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
-  const streamOptions = { askMode: isAskModeSelected } as const;
+  const streamOptions = {
+    askMode: isAskModeSelected,
+    ...(activeVersionId !== null && { versionId: activeVersionId }),
+  } as const;
 
   const handleSend = async () => {
     if (isChatMessageSendBlocked || !canSend || isLoading || isActivelyStreaming)
@@ -3013,28 +3032,171 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [journeyId, getJourneyVersions]);
 
   const handleSwitchToOriginalChat = useCallback(async () => {
-    // TODO Phase 5: no API call needed — server no longer tracks active version
-    setActiveVersionId(null);
-    setVersionMessages(null);
-    sessionSnapshotIdsRef.current = new Set(messagesRef.current.map((m) => m.id));
-    // Reload the latest draft's flow JSON so the canvas reflects OC state.
-    if (journeyId) {
-      try {
-        const latestDoc = await getJourneyDetails(journeyId);
-        setDocument(latestDoc);
-      } catch {
-        // Non-critical — canvas retains its current state.
+    const doSwitch = async () => {
+      setActiveVersionId(null);
+      setVersionMessages(null);
+      setVersionHasDraftMessages(false);
+      sessionSnapshotIdsRef.current = new Set(messagesRef.current.map((m) => m.id));
+      try { localStorage.removeItem('canvas_activeVersionId'); } catch { /* storage unavailable */ }
+      // Reload the latest draft's flow JSON so the canvas reflects OC state.
+      if (journeyId) {
+        try {
+          const latestDoc = await getJourneyDetails(journeyId);
+          setDocument(latestDoc);
+        } catch {
+          // Non-critical — canvas retains its current state.
+        }
       }
+      setShowVersionHistory(false);
+    };
+
+    if (activeVersionId !== null && versionHasDraftMessages) {
+      draftResolutionCallbackRef.current = doSwitch;
+      setShowDraftModal(true);
+      return;
     }
-    setShowVersionHistory(false);
-  }, [journeyId, getJourneyDetails, setDocument]);
+    await doSwitch();
+  }, [activeVersionId, versionHasDraftMessages, journeyId, getJourneyDetails, setDocument]);
 
   const handleRestoreVersion = useCallback(
-    async (_v: JourneyVersionItem) => {
-      // TODO Phase 5: rewrite using new version history API (E3 + E4)
+    async (v: JourneyVersionItem) => {
+      if (!chatSessionId || !journeyId) return;
+
+      const doRestore = async () => {
+        setRestoringVersionId(v.journey_version_id);
+        try {
+          const [histRes, draft] = await Promise.all([
+            getVersionHistory(chatSessionId, v.journey_version_id),
+            getVersionDraft(journeyId, v.journey_version_id).catch(() => null),
+          ]);
+          const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
+          setVersionMessages(msgs);
+          sessionSnapshotIdsRef.current = new Set(messagesRef.current.map((m) => m.id));
+          setVersionHasDraftMessages((histRes.messages ?? []).some((m) => m.is_draft === true));
+          if (draft?.flow_json) {
+            setDocument(normalizeStrategyFlowDocument(draft.flow_json as unknown as import("../utils/journeyFlowTypes").StrategyFlowDocument));
+          }
+          setActiveVersionId(v.journey_version_id);
+          try { localStorage.setItem('canvas_activeVersionId', v.journey_version_id); } catch { /* storage unavailable */ }
+          setShowVersionHistory(false);
+        } catch (err) {
+          console.warn('[ChatPanel] handleRestoreVersion failed:', err);
+        } finally {
+          setRestoringVersionId(null);
+        }
+      };
+
+      if (activeVersionId !== null && activeVersionId !== v.journey_version_id && versionHasDraftMessages) {
+        draftResolutionCallbackRef.current = doRestore;
+        setShowDraftModal(true);
+        return;
+      }
+      await doRestore();
     },
-    [],
+    [chatSessionId, journeyId, activeVersionId, versionHasDraftMessages, getVersionHistory, getVersionDraft, setDocument],
   );
+
+  /** Commit the current version's draft, then execute the pending switch action. */
+  const handleDraftModalCommit = useCallback(async () => {
+    if (!journeyId || !activeVersionId || !chatSessionId) return;
+    try {
+      const newVersion = await commitVersionDraft(journeyId, activeVersionId);
+      const newVersionId = newVersion.journey_version_id;
+      const [histRes, versionsResult] = await Promise.all([
+        getVersionHistory(chatSessionId, newVersionId),
+        getJourneyVersions(journeyId),
+      ]);
+      const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
+      setVersionMessages(msgs);
+      setVersionHasDraftMessages(false);
+      setActiveVersionId(newVersionId);
+      try { localStorage.setItem('canvas_activeVersionId', newVersionId); } catch { /* storage unavailable */ }
+      setVersions(versionsResult.versions ?? []);
+    } catch (err) {
+      console.warn('[ChatPanel] handleDraftModalCommit failed:', err);
+    } finally {
+      setShowDraftModal(false);
+      const cb = draftResolutionCallbackRef.current;
+      draftResolutionCallbackRef.current = null;
+      await cb?.();
+    }
+  }, [journeyId, activeVersionId, chatSessionId, commitVersionDraft, getVersionHistory, getJourneyVersions]);
+
+  /** Discard the current version's draft, then execute the pending switch action. */
+  const handleDraftModalDiscard = useCallback(async () => {
+    if (!journeyId || !activeVersionId) return;
+    try {
+      await discardVersionChanges(journeyId, activeVersionId);
+      setVersionHasDraftMessages(false);
+      // Revert canvas to the version's clean snapshot and refresh message list
+      const [draft, histRes] = await Promise.all([
+        getVersionDraft(journeyId, activeVersionId),
+        getVersionHistory(chatSessionId!, activeVersionId),
+      ]);
+      if (draft?.flow_json) {
+        setDocument(normalizeStrategyFlowDocument(draft.flow_json));
+      }
+      const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
+      setVersionMessages(msgs);
+    } catch (err) {
+      console.warn('[ChatPanel] handleDraftModalDiscard failed:', err);
+    } finally {
+      setShowDraftModal(false);
+      const cb = draftResolutionCallbackRef.current;
+      draftResolutionCallbackRef.current = null;
+      await cb?.();
+    }
+  }, [journeyId, activeVersionId, discardVersionChanges, getVersionDraft, getVersionHistory, chatSessionId, setDocument]);
+
+  // Phase 7.7: On mount, restore active version state from localStorage (survives page reload)
+  useEffect(() => {
+    const storedVersionId = localStorage.getItem('canvas_activeVersionId');
+    if (!storedVersionId || !chatSessionId || !journeyId) return;
+    void getVersionHistory(chatSessionId, storedVersionId)
+      .then(async (histRes) => {
+        const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
+        setVersionMessages(msgs);
+        setVersionHasDraftMessages((histRes.messages ?? []).some((m) => m.is_draft === true));
+        try {
+          const draft = await getVersionDraft(journeyId, storedVersionId);
+          if (draft?.flow_json) {
+            setDocument(normalizeStrategyFlowDocument(draft.flow_json));
+          }
+        } catch {
+          // Draft may not exist — that's fine, just restore messages
+        }
+        setActiveVersionId(storedVersionId);
+      })
+      .catch(() => {
+        // Stored version no longer valid — fall back to OC
+        try { localStorage.removeItem('canvas_activeVersionId'); } catch { /* ignore */ }
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatSessionId, journeyId]);
+
+  const handleDraftModalCancel = useCallback(() => {
+    draftResolutionCallbackRef.current = null;
+    setShowDraftModal(false);
+  }, []);
+
+  // Phase 6: after streaming ends while in version mode, refresh version history
+  // so newly-tagged draft rows appear in versionMessages.
+  const prevIsActivelyStreamingRef = useRef(false);
+  useEffect(() => {
+    const wasStreaming = prevIsActivelyStreamingRef.current;
+    prevIsActivelyStreamingRef.current = isActivelyStreaming;
+    if (wasStreaming && !isActivelyStreaming && activeVersionId && chatSessionId) {
+      void getVersionHistory(chatSessionId, activeVersionId)
+        .then((histRes) => {
+          const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
+          setVersionMessages(msgs);
+          setVersionHasDraftMessages((histRes.messages ?? []).some((m) => m.is_draft === true));
+        })
+        .catch((err) => {
+          console.warn('[ChatPanel] Post-stream version history refresh failed:', err);
+        });
+    }
+  }, [isActivelyStreaming, activeVersionId, chatSessionId, getVersionHistory]);
 
   const handleToggleVersionHistory = useCallback(async () => {
     if (showVersionHistory) {
@@ -3060,7 +3222,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     ? versions.find((v) => v.journey_version_id === activeVersionId)
     : null;
   const headerTitle = activeVersion
-    ? (activeVersion.label ?? `Version ${activeVersion.version_number}`)
+    ? (activeVersion.label ?? `Version ${activeVersion.version_seq}`)
     : "Chat";
 
   return (
@@ -3166,7 +3328,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   key={v.journey_version_id}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Restore Version ${v.version_number}`}
+                  aria-label={`Restore Version ${v.version_seq}`}
                   className={`flex cursor-pointer items-center gap-3 rounded-xl bg-bg-elevated border px-3 py-3 transition-colors${
                     activeVersionId === v.journey_version_id
                       ? " border-border-active"
@@ -3192,11 +3354,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-text-primary">
-                      {v.label ?? `Version ${v.version_number}`}
+                      {v.label ?? `Version ${v.version_seq}`}
                     </p>
                     {v.label && (
                       <p className="mt-0.5 text-xs text-text-secondary">
-                        Version {v.version_number}
+                        Version {v.version_seq}
                       </p>
                     )}
                     {!v.label && (
@@ -3445,6 +3607,49 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           onClose={() => setCopyToast(null)}
         />
       )}
+      {showDraftModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6">
+            <div
+              className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+              onClick={handleDraftModalCancel}
+            />
+            <div
+              role="dialog"
+              aria-modal={true}
+              aria-label="Unsaved draft changes"
+              className="relative z-[1201] mx-4 w-full max-w-sm rounded-2xl bg-bg-white p-6 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
+            >
+              <p className="mb-5 text-sm text-text-primary">
+                You have unsaved draft changes in this version. Save them as a new version or discard before switching?
+              </p>
+              <div className="flex gap-2 justify-end">
+                <button
+                  type="button"
+                  className="rounded-lg border border-border-default px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-muted"
+                  onClick={handleDraftModalCancel}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="rounded-lg border border-border-default px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-muted"
+                  onClick={() => { void handleDraftModalDiscard(); }}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex h-[2rem] items-center justify-center rounded-lg bg-accent-teal px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={() => { void handleDraftModalCommit(); }}
+                >
+                  Save version
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </aside>
   );
 };

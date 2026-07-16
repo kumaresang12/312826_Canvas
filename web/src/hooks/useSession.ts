@@ -172,6 +172,7 @@ export interface ChatMessage {
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
+  versionId?: string | null;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
   /** Override the text shown in the chat bubble (API still receives the `content` argument). */

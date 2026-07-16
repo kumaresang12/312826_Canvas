@@ -4561,12 +4561,13 @@ export function useUpdateJourneyDraft() {
 export interface JourneyVersionItem {
   journey_version_id: string;
   journey_id: string;
-  version_number: number;
+  version_seq: number;
   snapshot_json?: Record<string, unknown> | null;
   parent_version_id?: string | null;
   created_by?: string | null;
   created_at: string;
   label?: string | null;
+  anchor_msg_seq?: number | null;
   [key: string]: unknown;
 }
 
@@ -4625,6 +4626,7 @@ export function useGetJourneyVersions() {
 export interface CreateJourneyVersionRequest {
   draft_id?: string;
   label?: string | null;
+  source_version_id?: string | null;
 }
 
 /**
@@ -4716,6 +4718,187 @@ export function useGetJourneyVersion() {
 
       const data: JourneyVersionItem = await response.json();
       return data;
+    },
+    [user],
+  );
+}
+
+export interface VersionHistoryMessage extends ChatSessionHistoryMessage {
+  version_id?: string | null;
+  is_draft?: boolean;
+  version_tag?: string | null;
+  msg_seq?: number | null;
+}
+
+export interface VersionHistoryResponse {
+  messages: VersionHistoryMessage[];
+  mode: string;
+}
+
+/**
+ * Fetch reconstructed history for a version.
+ * GET /v1/chat-sessions/{chatId}/versions/{versionId}/history
+ */
+export function useGetVersionHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string, versionId: string): Promise<VersionHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/versions/${encodeURIComponent(versionId)}/history`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: VersionHistoryResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Fetch the draft snapshot pinned to a version.
+ * GET /v1/journeys/{journeyId}/versions/{versionId}/draft
+ */
+export function useGetVersionDraft() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string, versionId: string): Promise<JourneyDraftApiResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/draft`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: JourneyDraftApiResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Commit a version's draft messages into a new committed version.
+ * POST /v1/journeys/{journeyId}/versions/{versionId}/commit
+ */
+export function useCommitVersionDraft() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string, versionId: string): Promise<JourneyVersionItem> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/commit`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: JourneyVersionItem = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Discard a version's uncommitted draft changes.
+ * DELETE /v1/journeys/{journeyId}/versions/{versionId}/discard
+ */
+export function useDiscardVersionChanges() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string, versionId: string): Promise<void> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/discard`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
     },
     [user],
   );

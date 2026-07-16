@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { MdClose } from "react-icons/md";
 
 interface VersionLabelDialogProps {
@@ -14,13 +15,16 @@ const VersionLabelDialog: React.FC<VersionLabelDialogProps> = ({
 
   const handleConfirm = () => onConfirm(label.trim() || null);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onCancel}
+      className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6"
     >
       <div
-        className="w-80 rounded-xl border border-border-default bg-bg-elevated p-5 shadow-lg"
+        className="absolute inset-0 bg-[#525252]/35 backdrop-blur-[2px]"
+        onClick={onCancel}
+      />
+      <div
+        className="relative z-[1201] w-80 rounded-xl border border-border-default bg-bg-white p-5 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -52,20 +56,21 @@ const VersionLabelDialog: React.FC<VersionLabelDialogProps> = ({
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <button
-            className="rounded-lg px-3 py-1.5 text-sm text-text-secondary hover:text-text-primary"
+            className="rounded-lg border border-border-default px-3 py-1.5 text-sm text-text-secondary hover:bg-bg-muted"
             onClick={onCancel}
           >
             Cancel
           </button>
           <button
-            className="rounded-lg bg-button-primary-bg px-3 py-1.5 text-sm text-button-primary-fg hover:bg-button-primary-bg_hover"
+            className="inline-flex h-[2rem] items-center justify-center rounded-lg bg-accent-teal px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-teal-hover"
             onClick={handleConfirm}
           >
             Save version
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 

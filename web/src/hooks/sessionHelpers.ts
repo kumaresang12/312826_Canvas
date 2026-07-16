@@ -1,4 +1,7 @@
-import type { ChatSessionHistoryMessage } from "../api/session-api";
+import type {
+  ChatSessionHistoryMessage,
+  VersionHistoryMessage,
+} from "../api/session-api";
 import { extractMetadataFromText } from "../llm-form-engine/formMetadataParser";
 import { isHydratedMcpAssistantPayload } from "../mcp/hooks/useMcpParser";
 
@@ -37,15 +40,20 @@ function isRemediateContextHistoryMessage(
 }
 
 /**
- * `workflow_id`, `execution_payload`, and `conversation_summary` rows are persisted
- * only so Integration Hub can replay/summarize them; they carry no user-facing
- * content. Hide from the chat transcript.
+ * `workflow_id`, `execution_payload`, `conversation_summary`, and `conversation_title`
+ * rows are persisted only so Integration Hub can replay/summarize them; they carry no
+ * user-facing content. Hide from the chat transcript.
  */
 function isInternalIhReplayHistoryMessage(
   apiMessage: ChatSessionHistoryMessage,
 ): boolean {
   const type = normalizeHistoryMessageType(apiMessage.type);
-  return type === "workflow-id" || type === "execution-payload" || type === "conversation-summary";
+  return (
+    type === "workflow-id" ||
+    type === "execution-payload" ||
+    type === "conversation-summary" ||
+    type === "conversation-title"
+  );
 }
 
 function getMcpUiExtraFromHistory(
@@ -493,6 +501,12 @@ export function historyApiMessageToChatMessages(
   }
 
   return [buildChatMessageFromHistoryContent(apiMessage)];
+}
+
+export function versionHistoryMsgToChatMessage(
+  apiMessage: VersionHistoryMessage,
+): ChatMessage[] {
+  return historyApiMessageToChatMessages(apiMessage);
 }
 
 export function getLatestHistoryAgentValue(
