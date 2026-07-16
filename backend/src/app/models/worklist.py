@@ -51,6 +51,15 @@ class SortOrder(str, Enum):
     DESC = "desc"
 
 
+class TemplateApproverSortField(str, Enum):
+    TEMPLATE_NAME = "template_name"
+    SOURCE_TYPE = "source_type"
+    TYPE = "type"
+    CREATED_BY = "created_by"
+    CREATED_ON = "created_on"
+    STATUS = "status"
+
+
 class WorklistTaskListQuery(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -85,6 +94,39 @@ class WorklistTaskListQuery(BaseModel):
         return normalized
 
 
+class TemplateApproverWorklistQuery(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    q: str | None = Field(default=None, max_length=255)
+    source_types: list[str] = Field(default_factory=list)
+    types: list[str] = Field(default_factory=list)
+    statuses: list[str] = Field(default_factory=list)
+    sort_by: TemplateApproverSortField = TemplateApproverSortField.CREATED_ON
+    sort_order: SortOrder = SortOrder.DESC
+    limit: int = Field(default=20, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+
+    @field_validator("source_types", "types", "statuses", mode="before")
+    @classmethod
+    def _normalize_filter_list(cls, value: object) -> list[str]:
+        if value is None:
+            return []
+
+        raw_values = value if isinstance(value, list) else [value]
+        normalized: list[str] = []
+
+        for raw in raw_values:
+            if raw is None:
+                continue
+            parts = str(raw).split(",")
+            for part in parts:
+                trimmed = part.strip()
+                if trimmed:
+                    normalized.append(trimmed)
+
+        return normalized
+
+
 class WorklistTaskResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -100,6 +142,8 @@ class WorklistTaskResponse(BaseModel):
     step_name: str
     task_type: WorklistTaskType
     task_status: WorklistTaskStatus
+    task_category: str | None = None
+    template_id: UUID | None = None
     due_date: datetime | None = None
     message: str | None = None
     completed: bool | None = None
@@ -155,6 +199,33 @@ class WorklistTaskChatResponse(BaseModel):
 
     task_id: UUID
     chat_id: UUID | None = None
+
+
+class TemplateApproverWorklistItemResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    task_id: UUID
+    template_id: UUID | None = None
+    template_name: str
+    source_type: str | None = None
+    type: str | None = None
+    creator_id: str | None = None
+    created_by: str | None = None
+    created_on: datetime | None = None
+    status: str | None = None
+    approver_comments: str | None = None
+    creator_comments: str | None = None
+    task_type: WorklistTaskType
+
+
+class TemplateApproverWorklistResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    tasks: list[TemplateApproverWorklistItemResponse]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
 
 
 class WorklistPhaseResponse(BaseModel):
