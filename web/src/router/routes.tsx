@@ -1,5 +1,5 @@
 import { lazy, useEffect } from 'react';
-import type { RouteObject } from 'react-router-dom';
+import { Navigate, type RouteObject } from 'react-router-dom';
 
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
 import AmsDashboardPage from '../pages/AmsDashboardPage';
@@ -88,6 +88,7 @@ const AgentsPage = lazy(() => import('../pages/AgentsPage'));
 const AgentNewPage = lazy(() => import('../pages/AgentNewPage'));
 const AgentDetailPage = lazy(() => import('../pages/AgentDetailPage'));
 const WorklistPage = lazy(() => import('../pages/WorklistPage'));
+const LegacyLibraryRedirectPage = lazy(() => import('../pages/LegacyLibraryRedirectPage'));
 const EnterpriseMemoryAdminPage = lazy(() =>
   import('../micro-frontends/MicroFrontendHost').then((module) => ({
     default: module.EnterpriseMemoryAdminPage,
@@ -172,6 +173,17 @@ export const routes: RouteObject[] = [
     },
   },
   {
+    path: `${ROUTE_PATHS.PLAYGROUND}/:chatSessionId`,
+    element: (
+      <ProtectedRoute>
+        <JourneyPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
     path: ROUTE_PATHS.PROMPT_LIBRARY,
     element: (
       <ProtectedRoute>
@@ -179,6 +191,17 @@ export const routes: RouteObject[] = [
       </ProtectedRoute>
     ),
     children: [{ index: true, element: <PromptLibrary /> }],
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: '/library',
+    element: (
+      <ProtectedRoute>
+        <LegacyLibraryRedirectPage />
+      </ProtectedRoute>
+    ),
     handle: {
       bypassLayout: true,
     },
@@ -223,15 +246,10 @@ export const routes: RouteObject[] = [
       bypassLayout: true,
     },
   },
-  { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
+  // Keep old direct links working, but always render Worklist through the app shell.
   {
-    path: ROUTE_PATHS.PUBLISH_WIZARD,
-    element: (
-      <ProtectedRoute>
-        <PublishWizard />
-      </ProtectedRoute>
-    ),
-    handle: { bypassLayout: true },
+    path: ROUTE_PATHS.WORKLIST,
+    element: <Navigate replace to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.WORKLIST}`} />,
   },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   { path: '*', element: <NotFoundPage /> },
