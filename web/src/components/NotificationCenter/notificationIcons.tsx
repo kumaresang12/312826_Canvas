@@ -92,6 +92,27 @@ export function IconAlert(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
+/** Check/success icon – use when API returns icon key "check" */
+export function IconCheck(props: React.SVGProps<SVGSVGElement>) {
+  const { className, ...restProps } = props;
+  const mergedClassName = [iconClass, className].filter(Boolean).join(' ');
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={mergedClassName}
+      {...restProps}
+    >
+      <circle cx="12" cy="12" r="10" />
+      <path d="M8 12l3 3 5-5" />
+    </svg>
+  );
+}
+
 type IconComponent = React.FC<React.SVGProps<SVGSVGElement>>;
 
 /** Map API icon key to icon component. Backend returns icon key in notification payload. */
@@ -100,6 +121,7 @@ export const iconKeyToComponent: Record<string, IconComponent> = {
   people: IconPeople,
   clock: IconClock,
   alert: IconAlert,
+  check: IconCheck,
 };
 
 /** Renders the icon for a notification using the icon key from the API response. */
