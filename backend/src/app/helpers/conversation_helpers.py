@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 from datetime import datetime, timezone
@@ -9,7 +10,11 @@ from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.db.engine import engine
-from app.db.models import ConversationHistory, Tenant, User
+from app.db.models import (
+    ConversationHistory,
+    Tenant,
+    User,
+)
 
 # ---------------------------------------------------------------------------
 # Regex helpers for IH HTML-comment stripping
@@ -257,6 +262,7 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
                 .where(ConversationHistory.is_deleted == False)
+                .where(ConversationHistory.type != "template_context")
             )
 
             if user_id is not None:
@@ -295,6 +301,7 @@ def get_conversation_history_with_raw_content(
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
                 .where(ConversationHistory.is_deleted == False)
+                .where(ConversationHistory.type != "template_context")
             )
 
             if user_id is not None:
@@ -599,19 +606,28 @@ def _get_last_assistant_content(chat_id: str, tenant_id: str, user_id: str) -> s
 # IH state (workflow_id / execution_payload) helpers
 # ---------------------------------------------------------------------------
 
-def get_latest_ih_state(chat_id: str, tenant_id: str, user_id: str) -> dict:
+def get_latest_ih_state(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
     """Fetch the latest ``workflow_id`` and ``execution_payload`` rows from DB.
 
     Returns a dict with keys:
       ``workflow_id_raw``      — the raw ``<!-- workflow_id: `...` -->`` string, or ``None``
       ``execution_payload_raw``— the raw ``<!-- EXECUTION_PAYLOAD ... -->`` block, or ``None``
     """
-    result: dict = {"workflow_id_raw": None, "execution_payload_raw": None}
+    result: dict = {
+        "workflow_id_raw": None,
+        "execution_payload_raw": None,
+        "journey_json_content": None,
+    }
     try:
         with Session(engine) as session:
             for type_val, result_key in (
                 ("workflow_id", "workflow_id_raw"),
                 ("execution_payload", "execution_payload_raw"),
+                ("journey_json", "journey_json_content"),
             ):
                 stmt = (
                     select(ConversationHistory)
@@ -784,7 +800,11 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     # 3. Fetch latest workflow_id + execution_payload (raw IH comment strings)
     # ------------------------------------------------------------------
-    ih_state = get_latest_ih_state(chat_id_str, tenant_id, user_id)
+    ih_state = get_latest_ih_state(
+        chat_id_str,
+        tenant_id,
+        user_id,
+    )
 
     # ------------------------------------------------------------------
     # 4. Assemble final messages array
