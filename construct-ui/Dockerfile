@@ -32,7 +32,6 @@ COPY web/package.json ./web/
 COPY web/library/package.json ./web/library/
 COPY construct-ui/.npmrc construct-ui/package.json ./construct-ui/
 COPY construct-ui/packages/legacy/package.json ./construct-ui/packages/legacy/
-COPY riai-framework/packages/federation/package.json ./riai-framework/packages/federation/
 
 # Mount the CI-provided CodeArtifact npmrc secret and append its auth token to the workspace
 # .npmrc so @riai/canvas-* resolve from CodeArtifact. The `if` guard makes the secret optional,
