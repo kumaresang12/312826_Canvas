@@ -4,8 +4,10 @@ from sqlmodel import SQLModel
 from sqlalchemy import inspect, Column, text
 from sqlalchemy.sql import quoted_name
 from app.db.engine import engine
+from app.db.audit_engine import audit_engine
 # Import models to register them with metadata
 from app.db import models  # noqa: F401
+from app.db.audit_models import audit_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +75,12 @@ def init_db():
 
     try:
         if os.getenv("CANVAS_ALLOW_CREATE_ALL", "true").lower() == "true":
-            SQLModel.metadata.create_all(engine)
+            canvas_tables = [
+                t for name, t in SQLModel.metadata.tables.items() if name != "agent"
+            ]
+            SQLModel.metadata.create_all(engine, tables=canvas_tables)
+
+            audit_metadata.create_all(audit_engine)
         else:
             logger.info("Skipping SQLModel.metadata.create_all(); use Alembic migrations instead.")
 

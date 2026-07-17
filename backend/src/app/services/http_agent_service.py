@@ -17,9 +17,9 @@ import httpx
 from sqlmodel import Session, select
 
 from app.core.config import settings
-from app.db.engine import engine
+from app.db.audit_engine import audit_engine
 from app.db.models import Agent, Tenant, User
-from app.helpers.conversation_helpers import ensure_tenant_and_user
+from app.helpers.agent_canvas_helpers import ensure_tenant_and_user_in_canvas
 from app.models.agent import AgentBuildRequest
 from app.services.chat_service import get_ih_models
 from app.services.lambda_agent_service import (
@@ -1540,7 +1540,7 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             agent_record = get_agent_by_id(agent_id=agent_id, tenant_id=payload.em_config.tenant_id or "")
             if not agent_record:
                 from uuid import UUID
-                with Session(engine) as _s:
+                with Session(audit_engine) as _s:
                     _row = _s.get(Agent, UUID(agent_id))
                     agent_record = _row.model_dump(mode="json") if _row else {}
             kf_ingestion_ids = [
@@ -1571,7 +1571,7 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         from uuid import UUID
         tenant_id = ""
         try:
-            with Session(engine) as _s:
+            with Session(audit_engine) as _s:
                 _agent = _s.get(Agent, UUID(agent_id))
                 if _agent:
                     tenant_id = _agent.tenant_id or ""
@@ -1859,7 +1859,7 @@ async def run_a2a_build_pipeline(
         from uuid import UUID
         tenant_id = ""
         try:
-            with Session(engine) as _s:
+            with Session(audit_engine) as _s:
                 _agent = _s.get(Agent, UUID(agent_id))
                 if _agent:
                     tenant_id = _agent.tenant_id or ""
@@ -2083,8 +2083,8 @@ def create_agent_http(
         "http_config": payload.http_config.model_dump(),
     }
 
-    with Session(engine) as session:
-        ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
+    ensure_tenant_and_user_in_canvas(tenant_id=tenant_id, user_id=user_id)
+    with Session(audit_engine) as session:
         agent = Agent(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -2355,7 +2355,7 @@ def _update_agent(agent_id: str, fields: dict) -> None:
     """Partial update to an Agent row; sets updated_at automatically."""
     try:
         from uuid import UUID
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             agent = session.get(Agent, UUID(agent_id))
             if agent:
                 for key, value in fields.items():

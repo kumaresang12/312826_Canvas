@@ -1219,13 +1219,12 @@ class Agent(SQLModel, table=True):
             "status IN ('CREATING', 'PREPARING', 'PREPARED', 'NOT_PREPARED', 'FAILED', 'UPDATING', 'DELETING', 'PUBLISHED')",
             name="agent_status_check"
         ),
-        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
     )
 
     agent_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
 
     tenant_id: str = Field(
-        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
+        sa_column=Column(String(255), nullable=False)
     )
     user_id: str = Field(
         sa_column=Column(String(255), nullable=False)
