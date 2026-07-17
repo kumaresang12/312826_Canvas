@@ -1217,8 +1217,9 @@ async def api_template_duplicate_check(
 
     try:
         import requests as req_lib
+        logger.info("EM duplicate-check URL: %s", settings.em_api_cognee_url)
         response = req_lib.post(
-            f"{settings.em_api_cognee_url}/api/v1/templates/duplicate-check",
+            f"{settings.em_api_cognee_url}/v1/templates/duplicate-check",
             json=payload,
             headers=headers,
             timeout=15,

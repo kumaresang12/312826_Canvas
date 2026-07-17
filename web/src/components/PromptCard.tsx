@@ -436,7 +436,9 @@ const PromptCard: React.FC<PromptCardProps> = ({
                 className="prompt-card-visibility-divider"
                 aria-hidden="true"
               />
-              <span className={`prompt-card-status`}>EM version {emVersionNo}</span>
+              {emVersionNo && (
+                <span className={`prompt-card-status`}>V{emVersionNo}</span>
+              )}
             </>
           )}
           <div

@@ -4170,7 +4170,7 @@ def _publish_private_template_to_em_nonfatal(
         )
 
         response = requests.post(
-            f"{settings.em_cognee_api_url}/api/v1/templates/publish",
+            f"{settings.em_cognee_api_url}/v1/templates/publish",
             json=em_payload,
             headers=headers,
             timeout=30,
@@ -4420,7 +4420,7 @@ def approve_template(
                         em_payload,
                     )
                     response = requests.post(
-                        f"{settings.em_cognee_api_url}/api/v1/templates/publish",
+                        f"{settings.em_cognee_api_url}/v1/templates/publish",
                         json=em_payload,
                         headers=headers,
                         timeout=30,
@@ -4551,7 +4551,7 @@ def approve_template(
                         em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
 
                     em_disable_response = requests.patch(
-                        f"{settings.em_api_cognee_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/v1/templates/{em_target_id}/disable",
                         headers=em_disable_headers,
                         timeout=30,
                     )
@@ -4632,7 +4632,7 @@ def approve_template(
                         em_enable_headers["Authorization"] = f"Bearer {em_enable_token}"
 
                     em_enable_response = requests.patch(
-                        f"{settings.em_api_cognee_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/v1/templates/{em_target_id}/disable",
                         headers=em_enable_headers,
                         timeout=30,
                     )
@@ -5063,7 +5063,7 @@ def request_removal(
                         em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
 
                     em_disable_response = requests.patch(
-                        f"{settings.em_api_cognee_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/v1/templates/{em_target_id}/disable",
                         headers=em_disable_headers,
                         timeout=30,
                     )
