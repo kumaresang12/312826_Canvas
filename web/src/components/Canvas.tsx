@@ -791,6 +791,12 @@ const Canvas: React.FC<CanvasProps> = ({
     });
   }, [activeChatSessionId, journeyStatus, setTabSessionSnapshot]);
 
+  // Read the active version id for the current tab early so useHierarchicalJourneyFlow
+  // can fetch the correct draft (version vs OC) before other hooks run.
+  const activeVersionIdForHierarchicalLoad = useTabMetadataStore(
+    (s) => effectiveJourneyContextChatSessionId ? (s.tabs[effectiveJourneyContextChatSessionId]?.activeVersionId ?? null) : null,
+  );
+
   // Load hierarchical journey data (V3) from /drafts API only.
   // journeyId is undefined for pending tabs → hook returns null
   // immediately without hitting the API.
@@ -800,6 +806,7 @@ const Canvas: React.FC<CanvasProps> = ({
     reload: reloadHierarchicalJourney,
   } = useHierarchicalJourneyFlow({
     journeyId: resolvedJourneyId,
+    activeVersionId: activeVersionIdForHierarchicalLoad,
     contextKey: effectiveJourneyContextChatSessionId,
     useSampleData: false, // Never use sample data - wait for API response only
   });

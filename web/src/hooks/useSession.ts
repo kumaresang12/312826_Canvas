@@ -11,6 +11,7 @@ import {
   useGetArchivedChatSessionHistory,
   useGetChatSessionById,
   useGetChatSessionHistory,
+  useGetVersionHistory,
   useGetJourneyById,
   getDraftFromTemplateUrl,
 } from "../api/session-api";
@@ -259,6 +260,7 @@ export const useSession = (
   const getChatSessionById = useGetChatSessionById();
   const getArchivedChatSessionById = useGetArchivedChatSessionById();
   const getChatSessionHistory = useGetChatSessionHistory();
+  const getVersionHistory = useGetVersionHistory();
   const getArchivedChatSessionHistory = useGetArchivedChatSessionHistory();
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>("idle");
@@ -404,10 +406,10 @@ export const useSession = (
   );
 
   const getChatSessionHistoryForCurrentContext = useCallback(
-    async (chatId: string, versionId?: string | null) => {
+    async (chatId: string) => {
       return shouldUseArchivedSessionApis
         ? getArchivedChatSessionHistory(chatId)
-        : getChatSessionHistory(chatId, versionId);
+        : getChatSessionHistory(chatId);
     },
     [
       getArchivedChatSessionHistory,
@@ -932,8 +934,9 @@ export const useSession = (
       setSession,
       abortControllerRef,
       getChatSessionById: getChatSessionByIdForCurrentContext,
-      getChatSessionHistory: (chatId, versionId) =>
-        getChatSessionHistoryForCurrentContext(chatId, versionId),
+      getChatSessionHistory: (chatId) =>
+        getChatSessionHistoryForCurrentContext(chatId),
+      getVersionHistory,
       getJourneyById,
       lastLoadedSessionIdRef,
       isFirstStreamRef,
@@ -956,6 +959,8 @@ export const useSession = (
       getChatSessionByIdForCurrentContext,
 
       getChatSessionHistoryForCurrentContext,
+
+      getVersionHistory,
 
       getJourneyById,
     ],

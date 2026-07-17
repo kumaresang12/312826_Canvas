@@ -3027,6 +3027,14 @@ export interface ChatSessionHistoryMessage {
     content: string;
     kind?: "journey_source";
   }>;
+  /** Version UUID this message belongs to (null for OC messages). */
+  version_id?: string | null;
+  /** True when this message is a draft (not yet committed to a version). */
+  is_draft?: boolean;
+  /** Version tag associated with this message. */
+  version_tag?: string | null;
+  /** Message sequence number used for lineage-aware ordering. */
+  msg_seq?: number | null;
 }
 
 export interface ChatSessionHistoryResponse {
@@ -3037,13 +3045,12 @@ export interface ChatSessionHistoryResponse {
 /**
  * Get chat session history (messages) by chat id. Used to hydrate conversation when resuming.
  * GET /v1/chat-sessions/{chat_id}/history
- * Optionally accepts a versionId to return version-scoped history (Phase 10).
  */
 export function useGetChatSessionHistory() {
   const { user } = useAuth();
 
   return useCallback(
-    async (chatId: string, versionId?: string | null): Promise<ChatSessionHistoryResponse> => {
+    async (chatId: string): Promise<ChatSessionHistoryResponse> => {
       if (!isUuid(chatId)) {
         return { messages: [], boundary_message_id: null };
       }
@@ -3053,13 +3060,8 @@ export function useGetChatSessionHistory() {
         // BFF auth: backend validates cookie-backed session.
       }
 
-      const url = new URL(`${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`);
-      if (versionId) {
-        url.searchParams.set('version_id', versionId);
-      }
-
       const response = await authFetch(
-        url.toString(),
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
         {
           method: "GET",
           headers: {
@@ -4299,10 +4301,8 @@ export function useGetJourneyDraft() {
   const { user } = useAuth();
 
   return useCallback(
-    async (journeyId: string, versionId?: string): Promise<StrategyFlowDocument> => {
-      // Cache key includes versionId so OC and version drafts are cached independently.
-      const cacheKey = versionId ? `${journeyId}:${versionId}` : journeyId;
-      const existingRequest = journeyDraftRequestInFlight.get(cacheKey);
+    async (journeyId: string): Promise<StrategyFlowDocument> => {
+      const existingRequest = journeyDraftRequestInFlight.get(journeyId);
       if (existingRequest) {
         return existingRequest;
       }
@@ -4313,12 +4313,9 @@ export function useGetJourneyDraft() {
       }
 
       const request = (async () => {
-        const url = new URL(`${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`);
-        if (versionId) {
-          url.searchParams.set('version_id', versionId);
-        }
+        const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
 
-        const response = await authFetch(url.toString(), {
+        const response = await authFetch(endpoint, {
           method: "GET",
           headers: {
             Accept: "application/json",
@@ -4339,20 +4336,17 @@ export function useGetJourneyDraft() {
         }
 
         const data = (await response.json()) as JourneyDraftApiResponse;
-        // Only update OC-specific store state when not loading a version snapshot.
-        if (!versionId) {
-          if (data?.draft_id) {
-            useCanvasSessionStore.getState().setDraftId(data.draft_id);
-          }
-          // Hydrate flow_name from persisted flow_metadata so the AMS workspace
-          // shows on session resume without waiting for a fresh journey_source event.
-          const flowNameFromMeta =
-            data?.flow_metadata && typeof data.flow_metadata === "object"
-              ? (data.flow_metadata as Record<string, unknown>).flow_name
-              : undefined;
-          if (typeof flowNameFromMeta === "string" && flowNameFromMeta) {
-            useFlowKindStore.getState().setFlowName(flowNameFromMeta);
-          }
+        if (data?.draft_id) {
+          useCanvasSessionStore.getState().setDraftId(data.draft_id);
+        }
+        // Hydrate flow_name from persisted flow_metadata so the AMS workspace
+        // shows on session resume without waiting for a fresh journey_source event.
+        const flowNameFromMeta =
+          data?.flow_metadata && typeof data.flow_metadata === "object"
+            ? (data.flow_metadata as Record<string, unknown>).flow_name
+            : undefined;
+        if (typeof flowNameFromMeta === "string" && flowNameFromMeta) {
+          useFlowKindStore.getState().setFlowName(flowNameFromMeta);
         }
         const raw = data?.flow_json ?? data;
         // Skip list-response flattening when flow_json already has hierarchical phases with subPhases
@@ -4375,11 +4369,11 @@ export function useGetJourneyDraft() {
         return withDefaultStatuses;
       })();
 
-      journeyDraftRequestInFlight.set(cacheKey, request);
+      journeyDraftRequestInFlight.set(journeyId, request);
       try {
         return await request;
       } finally {
-        journeyDraftRequestInFlight.delete(cacheKey);
+        journeyDraftRequestInFlight.delete(journeyId);
       }
     },
     [user],
@@ -4923,27 +4917,16 @@ export function useGetJourneyVersion() {
   );
 }
 
-export interface VersionHistoryMessage extends ChatSessionHistoryMessage {
-  version_id?: string | null;
-  is_draft?: boolean;
-  version_tag?: string | null;
-  msg_seq?: number | null;
-}
-
-export interface VersionHistoryResponse {
-  messages: VersionHistoryMessage[];
-  mode: string;
-}
-
 /**
- * Fetch reconstructed history for a version.
+ * Fetch reconstructed history for a version (path-param, no query params).
  * GET /v1/chat-sessions/{chatId}/versions/{versionId}/history
+ * Returns the same ConversationHistoryResponse shape as useGetChatSessionHistory.
  */
 export function useGetVersionHistory() {
   const { user } = useAuth();
 
   return useCallback(
-    async (chatId: string, versionId: string): Promise<VersionHistoryResponse> => {
+    async (chatId: string, versionId: string): Promise<ChatSessionHistoryResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
@@ -4971,7 +4954,7 @@ export function useGetVersionHistory() {
         throw new Error(errorMessage);
       }
 
-      const data: VersionHistoryResponse = await response.json();
+      const data: ChatSessionHistoryResponse = await response.json();
       return data;
     },
     [user],

@@ -16,7 +16,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { StrategyFlowDocument as FlatStrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { cloneStrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { migrateToV3, type StrategyFlowDocumentV3, type JourneyFlowV3 } from '../utils/journeyFlowTypesV3';
-import { useGetJourneyDraft } from '../api/session-api';
+import { useGetJourneyDraft, useGetVersionDraft } from '../api/session-api';
 
 function hierarchicalStepCount(
   doc: StrategyFlowDocumentV3 | null | undefined,
@@ -181,6 +181,8 @@ const SAMPLE_V3_JOURNEY: JourneyFlowV3 = {
 
 interface UseHierarchicalJourneyFlowOptions {
   journeyId?: string;
+  /** When set, fetches the version draft (path-param F) instead of the OC draft. */
+  activeVersionId?: string | null;
   contextKey?: string;
   useSampleData?: boolean;
 }
@@ -195,16 +197,19 @@ interface UseHierarchicalJourneyFlowResult {
 export function useHierarchicalJourneyFlow(
   options: UseHierarchicalJourneyFlowOptions = {}
 ): UseHierarchicalJourneyFlowResult {
-  const { journeyId, contextKey, useSampleData = false } = options;
+  const { journeyId, activeVersionId, contextKey, useSampleData = false } = options;
   const [document, setDocument] = useState<StrategyFlowDocumentV3 | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const getJourneyDraft = useGetJourneyDraft();
+  const getVersionDraft = useGetVersionDraft();
   const lastContextKeyRef = useRef<string | undefined>(contextKey);
   const contextDocumentCacheRef = useRef<Record<string, StrategyFlowDocumentV3>>({});
   const emptyPhaseRetryCountRef = useRef(0);
   const emptyPhaseRetryTimerRef = useRef<number | null>(null);
   const documentRef = useRef<StrategyFlowDocumentV3 | null>(null);
+  /** Incremented on every loadData call; async completions check against this to discard stale results. */
+  const loadRevisionRef = useRef(0);
   documentRef.current = document;
 
   const clearEmptyPhaseRetryTimer = useCallback(() => {
@@ -223,6 +228,10 @@ export function useHierarchicalJourneyFlow(
   );
 
   const loadData = useCallback(async () => {
+    // Stamp this invocation; any async continuation that sees a different revision is stale and must be discarded.
+    loadRevisionRef.current += 1;
+    const myRevision = loadRevisionRef.current;
+
     const contextChanged = lastContextKeyRef.current !== contextKey;
     lastContextKeyRef.current = contextKey;
 
@@ -259,13 +268,25 @@ export function useHierarchicalJourneyFlow(
 
     try {
       if (useSampleData) {
+        if (myRevision !== loadRevisionRef.current) return;
         clearEmptyPhaseRetryTimer();
         emptyPhaseRetryCountRef.current = 0;
         setDocument(SAMPLE_V3_JOURNEY.flow_json);
         cacheDocumentForContext(SAMPLE_V3_JOURNEY.flow_json);
         setIsLoading(false);
       } else if (journeyId) {
-        const flowDocument = await getJourneyDraft(journeyId);
+        // When a version is active, fetch the version draft (path-param F).
+        // Otherwise fetch the OC draft via getJourneyDraft.
+        let flowDocument: FlatStrategyFlowDocument;
+        if (activeVersionId) {
+          const draftResponse = await getVersionDraft(journeyId, activeVersionId);
+          if (myRevision !== loadRevisionRef.current) return;  // stale — discard
+          const raw = draftResponse?.flow_json ?? (draftResponse as unknown as FlatStrategyFlowDocument);
+          flowDocument = raw as FlatStrategyFlowDocument;
+        } else {
+          flowDocument = await getJourneyDraft(journeyId);
+          if (myRevision !== loadRevisionRef.current) return;  // stale — discard
+        }
         // Check if response has hierarchical structure (V3) or flat structure
         const hasPhases = flowDocument && 
           'phases' in flowDocument && 
@@ -340,6 +361,7 @@ export function useHierarchicalJourneyFlow(
         setIsLoading(false);
       }
     } catch (err) {
+      if (myRevision !== loadRevisionRef.current) return;  // stale error — discard
       console.error('[useHierarchicalJourneyFlow] Error loading data:', err);
       clearEmptyPhaseRetryTimer();
       emptyPhaseRetryCountRef.current = 0;
@@ -348,9 +370,11 @@ export function useHierarchicalJourneyFlow(
     }
   }, [
     journeyId,
+    activeVersionId,
     contextKey,
     useSampleData,
     getJourneyDraft,
+    getVersionDraft,
     cacheDocumentForContext,
     clearEmptyPhaseRetryTimer,
   ]);

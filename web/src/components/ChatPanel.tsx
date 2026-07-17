@@ -23,7 +23,6 @@ import {
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
-  useGetJourneyDraft,
   useGetVersionDraft,
   useRemoveChatHistoryProjectContext,
   useRenameChatSession,
@@ -980,8 +979,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Phase 11: on session resume, if the server reported an active version, seed
   // the version context without a full re-fetch (history already in messages prop).
-  // Uses the Phase 10 query-param draft endpoint: GET /journeys/{id}/draft?version_id=
-  const getJourneyDraftForSeed = useGetJourneyDraft();
+  // Uses the path-param draft endpoint: GET /journeys/{id}/versions/{versionId}/draft
+  const getVersionDraftForSeed = useGetVersionDraft();
   useEffect(() => {
     if (!journeyActiveVersionId || !chatSessionId || !journeyId) return;
     // Only seed once; if the user has already switched to a version (activeVersionId set), skip.
@@ -991,11 +990,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setVersionMessages(messages);
     setVersionHasDraftMessages(messages.some((m) => (m as { isDraft?: boolean }).isDraft === true));
 
-    // Fetch the version draft via Phase 10 query-param endpoint to populate canvas.
-    getJourneyDraftForSeed(journeyId, journeyActiveVersionId)
-      .then((doc) => {
-        if (doc) {
-          setDocument(doc);
+    // Fetch the version draft to populate canvas.
+    getVersionDraftForSeed(journeyId, journeyActiveVersionId)
+      .then((draft) => {
+        if (draft?.flow_json) {
+          setDocument(normalizeStrategyFlowDocument(draft.flow_json as Parameters<typeof normalizeStrategyFlowDocument>[0]));
         }
       })
       .catch((err) => {
@@ -1012,7 +1011,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setActiveVersionId,
     setVersionMessages,
     setVersionHasDraftMessages,
-    getJourneyDraftForSeed,
+    getVersionDraftForSeed,
     setDocument,
   ]);
 

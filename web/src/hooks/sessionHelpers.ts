@@ -1,6 +1,5 @@
 import type {
   ChatSessionHistoryMessage,
-  VersionHistoryMessage,
 } from "../api/session-api";
 import { extractMetadataFromText } from "../llm-form-engine/formMetadataParser";
 import { isHydratedMcpAssistantPayload } from "../mcp/hooks/useMcpParser";
@@ -546,7 +545,7 @@ export function historyApiMessageToChatMessages(
 }
 
 export function versionHistoryMsgToChatMessage(
-  apiMessage: VersionHistoryMessage,
+  apiMessage: ChatSessionHistoryMessage,
 ): ChatMessage[] {
   const base = historyApiMessageToChatMessages(apiMessage);
   return base.map((m) => ({
