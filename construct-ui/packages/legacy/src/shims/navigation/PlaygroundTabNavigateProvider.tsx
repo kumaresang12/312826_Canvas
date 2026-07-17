@@ -23,6 +23,7 @@ import {
   shouldDropStalePlaygroundNavigation,
 } from './rewritePlaygroundNavigate';
 import { shouldReplacePlaygroundCommit } from './playgroundNavCommit';
+import { isDraftChatIntentActive } from './draftChatIntent';
 
 export function PlaygroundTabNavigateProvider({ children }: { children: ReactNode }) {
   const ctx = useContext(NavigationContext);
@@ -45,6 +46,7 @@ export function PlaygroundTabNavigateProvider({ children }: { children: ReactNod
           currentPathname: pathnameRef.current,
           nextPathname: nextPath,
           rewrittenPreferReplace,
+          draftIntentActive: isDraftChatIntentActive(),
         })
       ) {
         navigator.replace(to, state, opts as never);

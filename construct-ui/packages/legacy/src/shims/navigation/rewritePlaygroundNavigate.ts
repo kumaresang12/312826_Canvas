@@ -16,7 +16,7 @@ export function noteUserOpenedPlaygroundChat(chatId: string): void {
   lastUserOpenedPlaygroundChatId = chatId;
 }
 
-/** Test helper — reset module state between cases. */
+/** @internal Vitest-only — resets module state between cases. Not a product API. */
 export function resetUserOpenedPlaygroundChatForTests(): void {
   lastUserOpenedPlaygroundChatId = null;
 }

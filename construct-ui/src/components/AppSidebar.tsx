@@ -16,6 +16,7 @@ import {
   DRAFT_CHAT_NAV_STATE,
   openDraftChat,
   openRegularChat,
+  prepareDraftChatNav,
 } from '../sidebar/openChatNavigation';
 import { getRoleByEmail } from '@/utils/userRoles';
 
@@ -23,8 +24,10 @@ import { getRoleByEmail } from '@/utils/userRoles';
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
  * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
  *
- * Requires @riai/canvas-shell with ProjectsSection.onChatClick and
- * RecentChatsSection.onStartNewChat (Framework branch feat/RIAI-0000-sidebar-missing-functionalities).
+ * Requires a published @riai/canvas-shell that exports ProjectsSection.onChatClick
+ * and RecentChatsSection.onStartNewChat (Framework feat/RIAI-0000-sidebar-missing-functionalities).
+ * Do not merge this consumer until that package is on CodeArtifact and
+ * construct-ui/package.json is bumped — otherwise those props are no-ops on 0.0.2.
  */
 export const AppSidebar: React.FC = () => {
   const { user, logout } = useAuth();
@@ -51,20 +54,22 @@ export const AppSidebar: React.FC = () => {
   );
 
   const handleStartNewChat = useCallback(() => {
-    openDraftChat(navigate, pathname);
-  }, [navigate, pathname]);
+    openDraftChat(navigate);
+  }, [navigate]);
 
   return (
     <Sidebar
       nav={
         <>
-          <SidebarNavItem
-            to="/playground"
-            label="New chat"
-            icon="sparkles"
-            action
-            state={DRAFT_CHAT_NAV_STATE}
-          />
+          <span onClickCapture={prepareDraftChatNav}>
+            <SidebarNavItem
+              to="/playground"
+              label="New chat"
+              icon="sparkles"
+              action
+              state={DRAFT_CHAT_NAV_STATE}
+            />
+          </span>
           <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
           <SidebarNavItem to="/home/marketplace" label="Marketplace" icon="marketplace" />
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />

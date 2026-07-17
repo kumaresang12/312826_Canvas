@@ -200,11 +200,14 @@ describe('openNewChat', () => {
 describe('openDraftChat', () => {
   it('navigates to bare /playground with openDraftChatTab (no session create)', () => {
     const navigate = vi.fn();
-    openDraftChat(navigate, '/home');
+    sessionStorage.setItem('canvas-active-chat-tab', 'some-old-chat');
+    openDraftChat(navigate);
     expect(navigate).toHaveBeenCalledWith('/playground', {
       state: { ...DRAFT_CHAT_NAV_STATE },
     });
     expect(navigate.mock.calls[0][1].state).not.toHaveProperty('sessionId');
     expect(navigate.mock.calls[0][1].state.openDraftChatTab).toBe(true);
+    expect(navigate.mock.calls[0][1].state.chatInitiator).toBe('journey-page');
+    expect(sessionStorage.getItem('canvas-active-chat-tab')).toBeNull();
   });
 });

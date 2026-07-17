@@ -4,8 +4,28 @@ import {
   markAmsChatId,
   syncCanvasDocTabWhenLeavingAms,
 } from '../../packages/legacy/src/shims/navigation/amsPlaygroundChat';
+import {
+  clearDraftChatIntent,
+  markDraftChatIntent,
+} from '../../packages/legacy/src/shims/navigation/draftChatIntent';
 
 export { isMarkedAmsChatId, markAmsChatId } from '../../packages/legacy/src/shims/navigation/amsPlaygroundChat';
+export {
+  clearDraftChatIntent,
+  markDraftChatIntent,
+  isDraftChatIntentActive,
+} from '../../packages/legacy/src/shims/navigation/draftChatIntent';
+
+/** Same key JourneyPage reads — clear so draft open does not revive the prior chat. */
+const CANVAS_ACTIVE_CHAT_TAB_KEY = 'canvas-active-chat-tab';
+
+function clearPersistedActiveChatTab(): void {
+  try {
+    sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 /** Minimal chat fields needed to open playground / AMS from the sidebar. */
 export type OpenableChat = {
@@ -54,6 +74,7 @@ export function openRegularChat(
   const chatId = chat.chat_id;
   if (!chatId) return;
 
+  clearDraftChatIntent();
   const title = normalizedTitle(chat);
   const label = tabLabel(chat, 'Untitled');
 
@@ -81,22 +102,38 @@ export function openRegularChat(
 
 /**
  * Router state for a draft "New chat" shell tab.
- * No sessionId — JourneyPage skips session create; AppShell opens `__draft__`.
- * Session is created only when the user sends the first message (web parity).
+ * No sessionId — JourneyPage's existing guards skip create when
+ * `openDraftChatTab` / `chatInitiator: 'journey-page'` are set (no web edits).
+ * AppShell draft is reinforced by DraftChatIntentSync via `new-draft-chat-tab`.
  */
 export const DRAFT_CHAT_NAV_STATE = {
   tabLabel: 'New chat',
   openDraftChatTab: true,
+  // Existing JourneyPage guard after AppShell strips openDraftChatTab.
+  chatInitiator: 'journey-page' as const,
   openAmsRemediateChat: false,
   amsChatSessionId: undefined,
-} as const;
+};
 
 /**
- * Open a draft chat tab (tab-bar "+").
- * Does NOT call createChat — that happens on first message via AppShell draft flow.
- * Sidebar "New chat" uses SidebarNavItem + DRAFT_CHAT_NAV_STATE.
+ * Mark draft intent + clear persisted active chat so JourneyPage does not
+ * revive the previous session. Call before NavLink navigation or via openDraftChat.
  */
-export function openDraftChat(navigate: NavigateLike, _pathname?: string): void {
+export function prepareDraftChatNav(): void {
+  markDraftChatIntent();
+  clearPersistedActiveChatTab();
+}
+
+/**
+ * Open a draft chat tab (tab-bar "+" / Recent "Start new chat").
+ * Does NOT call createChat — session is created on first message (web parity).
+ * Sidebar "New chat" NavLink should call prepareDraftChatNav() on click too.
+ *
+ * No pathname arg: draft has no target session id, so AMS leave-sync
+ * (`syncCanvasDocTabWhenLeavingAms`) cannot run here the way openRegularChat does.
+ */
+export function openDraftChat(navigate: NavigateLike): void {
+  prepareDraftChatNav();
   navigate('/playground', { state: { ...DRAFT_CHAT_NAV_STATE } });
 }
 
@@ -111,6 +148,7 @@ export function openNewChat(
   pathname?: string,
 ): void {
   if (!chatId) return;
+  clearDraftChatIntent();
   noteUserOpenedPlaygroundChat(chatId);
   syncCanvasDocTabWhenLeavingAms(pathname, chatId, label);
 
@@ -141,6 +179,7 @@ export function openServiceNowChat(navigate: NavigateLike, chat: OpenableChat): 
   const chatId = chat.chat_id;
   if (!chatId) return;
 
+  clearDraftChatIntent();
   const title = normalizedTitle(chat);
   const label = tabLabel(chat, 'Untitled');
 

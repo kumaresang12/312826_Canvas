@@ -35,6 +35,28 @@ describe('shouldReplacePlaygroundCommit', () => {
       }),
     ).toBe(false);
   });
+
+  it('uses replace when upgrading draft /playground to /playground/{sessionId}', () => {
+    expect(
+      shouldReplacePlaygroundCommit({
+        currentPathname: '/playground',
+        nextPathname: `/playground/${RECENT}`,
+        rewrittenPreferReplace: false,
+        draftIntentActive: true,
+      }),
+    ).toBe(true);
+  });
+
+  it('does not upgrade bare /playground without draft intent', () => {
+    expect(
+      shouldReplacePlaygroundCommit({
+        currentPathname: '/playground',
+        nextPathname: `/playground/${RECENT}`,
+        rewrittenPreferReplace: false,
+        draftIntentActive: false,
+      }),
+    ).toBe(false);
+  });
 });
 
 describe('rewritePlaygroundNavigate', () => {

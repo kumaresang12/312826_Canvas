@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider } from '@/auth/context/AuthProvider';
 import { LegacyChromeProvider } from '@/contexts/LegacyChromeContext';
@@ -13,16 +13,22 @@ import './canvas-shell.css';
  * URL path. Shell tabs key on `/playground/:chatSessionId`. When state is missing
  * (refresh, tab activate race, rewritten nav), inject sessionId from the route
  * param so AppShell/useSession actually start loading.
+ *
+ * Depends on `chatSessionId` only — `location.state` is read via a ref so we do
+ * not re-run on every state-only navigation (state identity changes often).
  */
 const PlaygroundSessionStateSync: React.FC = () => {
   const { chatSessionId } = useParams<{ chatSessionId?: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+  const locationRef = useRef(location);
+  locationRef.current = location;
 
   useEffect(() => {
     if (!chatSessionId) return;
 
-    const state = (location.state ?? {}) as Record<string, unknown>;
+    const { pathname, search, hash, state: rawState } = locationRef.current;
+    const state = (rawState ?? {}) as Record<string, unknown>;
     if (typeof state.sessionId === 'string' && state.sessionId === chatSessionId) {
       return;
     }
@@ -35,11 +41,7 @@ const PlaygroundSessionStateSync: React.FC = () => {
     }
 
     navigate(
-      {
-        pathname: location.pathname,
-        search: location.search,
-        hash: location.hash,
-      },
+      { pathname, search, hash },
       {
         replace: true,
         state: {
@@ -48,14 +50,7 @@ const PlaygroundSessionStateSync: React.FC = () => {
         },
       },
     );
-  }, [
-    chatSessionId,
-    location.hash,
-    location.pathname,
-    location.search,
-    location.state,
-    navigate,
-  ]);
+  }, [chatSessionId, navigate]);
 
   return null;
 };

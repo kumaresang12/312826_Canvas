@@ -65,8 +65,8 @@ export const AppTabBar: React.FC = () => {
 
   /** Draft tab — no createChat; session is created on first message (web parity). */
   const handleNewTab = useCallback(() => {
-    openDraftChat(navigate, pathname);
-  }, [navigate, pathname]);
+    openDraftChat(navigate);
+  }, [navigate]);
 
   /**
    * Shell useTabManager.activateTab only navigates to the path — it does NOT pass
@@ -74,13 +74,19 @@ export const AppTabBar: React.FC = () => {
    * so bare activate leaves the previous chat's journey on screen (cross-tab bleed).
    *
    * For playground chat tabs, re-open via openRegularChat / openServiceNowChat so
-   * location.state.sessionId is set. Non-playground tabs (incl. draft `/playground`)
-   * use activateTab as-is.
+   * location.state.sessionId is set. Draft `/playground` must call openDraftChat
+   * (not bare activateTab) or returning to the draft tab keeps the prior session.
    */
   const handleActivate = useCallback(
     (tabId: string) => {
       const tab = tabs.find((t) => t.id === tabId);
       if (!tab) return;
+
+      const pathOnly = tab.path.split('?')[0]?.split('#')[0] ?? tab.path;
+      if (pathOnly === '/playground') {
+        openDraftChat(navigate);
+        return;
+      }
 
       const chatId = extractChatIdFromPath(tab.path);
       if (!chatId) {
