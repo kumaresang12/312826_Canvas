@@ -21,6 +21,9 @@ except Exception as e:
 db = None
 db_init_error: str | None = None
 
+audit_db = None
+audit_db_init_error: str | None = None
+
 
 def get_connection():
     """Return a new psycopg connection using settings.
@@ -35,6 +38,21 @@ def get_connection():
         host=settings.db_host,
         port=settings.db_port,
         dbname=settings.db_name,
+        user=settings.db_user,
+        password=settings.db_password,
+        sslmode=settings.db_sslmode,
+    )
+
+
+def get_audit_connection():
+    """Return a new psycopg connection to the audit database (agent_registry)."""
+    if psycopg is None:
+        raise ImportError("psycopg is not installed")
+
+    return psycopg.connect(
+        host=settings.db_host,
+        port=settings.db_port,
+        dbname=settings.audit_db_name,
         user=settings.db_user,
         password=settings.db_password,
         sslmode=settings.db_sslmode,
@@ -60,3 +78,21 @@ except Exception as e:
     db_init_error = str(e)
     db = None
     logger.error("Failed to initialize Postgres connection: %s", e, exc_info=True)
+
+try:
+    if psycopg is None:
+        raise ImportError("psycopg is not available")
+
+    _audit_conn = get_audit_connection()
+    _audit_conn.close()
+    audit_db = True
+    logger.info(
+        "Successfully connected to audit database %s@%s:%s",
+        settings.audit_db_name,
+        settings.db_host,
+        settings.db_port,
+    )
+except Exception as e:
+    audit_db_init_error = str(e)
+    audit_db = None
+    logger.error("Failed to initialize audit DB connection: %s", e, exc_info=True)

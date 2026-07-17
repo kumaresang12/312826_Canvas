@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException, Request, status
 
 from app.core.network_security import enforce_internal_request
-from app.db.postgres import db, db_init_error
+from app.db.postgres import db, db_init_error, audit_db, audit_db_init_error
 from app.models.health import HealthResponse
 
 logger = logging.getLogger(__name__)
@@ -37,15 +37,20 @@ async def get_db_health(request: Request):
     """
     enforce_internal_request(request, "v1_health_db")
 
-    if db is not None:
+    if db is not None and audit_db is not None:
         logger.info("Database health check passed")
         return {
             "status": "ok",
             "db": "connected",
+            "audit_db": "connected",
             "checked_at": datetime.now(UTC),
         }
-    error_msg = db_init_error or "Database not initialized"
-    logger.error("Database health check failed: %s", error_msg)
+    errors = []
+    if db is None:
+        errors.append(f"canvas_db: {db_init_error or 'not initialized'}")
+    if audit_db is None:
+        errors.append(f"audit_db: {audit_db_init_error or 'not initialized'}")
+    logger.error("Database health check failed: %s", "; ".join(errors))
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Database unavailable",
@@ -67,6 +72,7 @@ async def get_readiness(request: Request):
     # Check critical dependencies
     checks = {
         "database": db is not None,
+        "audit_database": audit_db is not None,
     }
 
     all_ready = all(checks.values())
