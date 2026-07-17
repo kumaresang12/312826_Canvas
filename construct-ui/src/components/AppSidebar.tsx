@@ -12,24 +12,27 @@ import { useAuth } from '@riai/canvas-contracts';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
 import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
-import { openNewChat, openRegularChat } from '../sidebar/openChatNavigation';
+import {
+  DRAFT_CHAT_NAV_STATE,
+  openDraftChat,
+  openRegularChat,
+} from '../sidebar/openChatNavigation';
 import { getRoleByEmail } from '@/utils/userRoles';
 
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
  * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
  *
- * Nav items intentionally avoid plugin-registry discovery: these are RIAI product
- * links, not framework plugin routes. Add items here as pages are extracted from web/.
+ * Requires @riai/canvas-shell with ProjectsSection.onChatClick and
+ * RecentChatsSection.onStartNewChat (Framework branch feat/RIAI-0000-sidebar-missing-functionalities).
  */
 export const AppSidebar: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  // Shared SidebarDataContext with RecentChatsSection — no extra network fetch.
   const { allChats } = useSidebarData();
 
-  const handleRecentChatClick = useCallback(
+  const handleChatClick = useCallback(
     (id: string, title: string | null) => {
       const chat = allChats.find((c: { chat_id: string }) => c.chat_id === id);
       openRegularChat(
@@ -47,12 +50,9 @@ export const AppSidebar: React.FC = () => {
     [allChats, navigate, pathname],
   );
 
-  const handleChatCreated = useCallback(
-    (id: string) => {
-      openNewChat(navigate, id, 'Untitled', pathname);
-    },
-    [navigate, pathname],
-  );
+  const handleStartNewChat = useCallback(() => {
+    openDraftChat(navigate, pathname);
+  }, [navigate, pathname]);
 
   return (
     <Sidebar
@@ -63,7 +63,7 @@ export const AppSidebar: React.FC = () => {
             label="New chat"
             icon="sparkles"
             action
-            state={{ tabLabel: 'New chat' }}
+            state={DRAFT_CHAT_NAV_STATE}
           />
           <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
           <SidebarNavItem to="/home/marketplace" label="Marketplace" icon="marketplace" />
@@ -77,11 +77,11 @@ export const AppSidebar: React.FC = () => {
       onProfileClick={() => navigate('/profile')}
       storageKey="riai-sidebar-collapsed"
     >
-      <ProjectsSection />
+      <ProjectsSection onChatClick={handleChatClick} />
       <RecentChatsSection
         filter={selectRiaiRecentChats}
-        onChatClick={handleRecentChatClick}
-        onChatCreated={handleChatCreated}
+        onChatClick={handleChatClick}
+        onStartNewChat={handleStartNewChat}
       />
       <ServiceNowChatsSection />
       <CollabChatsSection />

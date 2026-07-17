@@ -80,7 +80,29 @@ export function openRegularChat(
 }
 
 /**
- * Open a newly created chat (sidebar "Start new chat" / tab bar "+").
+ * Router state for a draft "New chat" shell tab.
+ * No sessionId — JourneyPage skips session create; AppShell opens `__draft__`.
+ * Session is created only when the user sends the first message (web parity).
+ */
+export const DRAFT_CHAT_NAV_STATE = {
+  tabLabel: 'New chat',
+  openDraftChatTab: true,
+  openAmsRemediateChat: false,
+  amsChatSessionId: undefined,
+} as const;
+
+/**
+ * Open a draft chat tab (tab-bar "+").
+ * Does NOT call createChat — that happens on first message via AppShell draft flow.
+ * Sidebar "New chat" uses SidebarNavItem + DRAFT_CHAT_NAV_STATE.
+ */
+export function openDraftChat(navigate: NavigateLike, _pathname?: string): void {
+  navigate('/playground', { state: { ...DRAFT_CHAT_NAV_STATE } });
+}
+
+/**
+ * Open a chat that already has a session id (e.g. Framework RecentChatsSection
+ * still creates via createChat, then calls onChatCreated).
  */
 export function openNewChat(
   navigate: NavigateLike,

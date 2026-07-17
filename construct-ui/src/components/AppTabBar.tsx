@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useTabManager, useSidebarActions } from '@riai/canvas-shell';
+import { useTabManager } from '@riai/canvas-shell';
 import { TabBar } from '@riai/canvas-ui';
 import { useChatSyncStore, type ChatSyncStore } from '../shared/stores/chatSyncStore';
 import {
   isMarkedAmsChatId,
-  openNewChat,
+  openDraftChat,
   openRegularChat,
   openServiceNowChat,
 } from '../sidebar/openChatNavigation';
@@ -22,7 +22,6 @@ function extractChatIdFromPath(path: string): string | null {
 export const AppTabBar: React.FC = () => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { createChat } = useSidebarActions();
   const { tabs, activeTabId, activateTab, closeTab, updateTabLabel } = useTabManager({
     storageKey: 'riai-tabs',
     homePath: '/home',
@@ -64,13 +63,10 @@ export const AppTabBar: React.FC = () => {
     return unsubscribe;
   }, [tabs, updateTabLabel, closeTab]);
 
-  const handleNewTab = useCallback(async () => {
-    // Create a new chat via the API (same as sidebar "Start new chat")
-    const result = await createChat();
-    if (result) {
-      openNewChat(navigate, result.chatId, 'New chat');
-    }
-  }, [createChat, navigate]);
+  /** Draft tab — no createChat; session is created on first message (web parity). */
+  const handleNewTab = useCallback(() => {
+    openDraftChat(navigate, pathname);
+  }, [navigate, pathname]);
 
   /**
    * Shell useTabManager.activateTab only navigates to the path — it does NOT pass
@@ -78,7 +74,8 @@ export const AppTabBar: React.FC = () => {
    * so bare activate leaves the previous chat's journey on screen (cross-tab bleed).
    *
    * For playground chat tabs, re-open via openRegularChat / openServiceNowChat so
-   * location.state.sessionId is set. Non-playground tabs use activateTab as-is.
+   * location.state.sessionId is set. Non-playground tabs (incl. draft `/playground`)
+   * use activateTab as-is.
    */
   const handleActivate = useCallback(
     (tabId: string) => {
@@ -116,7 +113,7 @@ export const AppTabBar: React.FC = () => {
       activeTabId={activeTabId}
       onActivate={handleActivate}
       onClose={closeTab}
-      onNew={() => void handleNewTab()}
+      onNew={handleNewTab}
     />
   );
 };

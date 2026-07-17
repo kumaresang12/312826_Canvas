@@ -5,9 +5,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   isMarkedAmsChatId,
   markAmsChatId,
+  openDraftChat,
   openNewChat,
   openRegularChat,
   openServiceNowChat,
+  DRAFT_CHAT_NAV_STATE,
   type OpenableChat,
 } from '../openChatNavigation';
 import {
@@ -192,5 +194,17 @@ describe('openNewChat', () => {
     expect(openChatEvents).toHaveLength(1);
     dispatchSpy.mockRestore();
     sessionStorage.clear();
+  });
+});
+
+describe('openDraftChat', () => {
+  it('navigates to bare /playground with openDraftChatTab (no session create)', () => {
+    const navigate = vi.fn();
+    openDraftChat(navigate, '/home');
+    expect(navigate).toHaveBeenCalledWith('/playground', {
+      state: { ...DRAFT_CHAT_NAV_STATE },
+    });
+    expect(navigate.mock.calls[0][1].state).not.toHaveProperty('sessionId');
+    expect(navigate.mock.calls[0][1].state.openDraftChatTab).toBe(true);
   });
 });
