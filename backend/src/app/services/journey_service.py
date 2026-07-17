@@ -4207,9 +4207,12 @@ def _publish_private_template_to_em_nonfatal(
         if stream_url:
             normalized_stream_url = stream_url
             if isinstance(stream_url, str) and stream_url.startswith("/"):
+                relative = stream_url.lstrip("/")
+                if relative.startswith("api/"):
+                    relative = relative[len("api/"):]
                 normalized_stream_url = urljoin(
-                    f"{settings.em_api_url.rstrip('/')}/",
-                    stream_url.lstrip("/"),
+                    f"{settings.em_api_cognee_url.rstrip('/')}/",
+                    relative,
                 )
             logger.info(
                 "Starting EM indexing stream: template=%s stream_url=%s",
@@ -4470,14 +4473,15 @@ def approve_template(
                         template_id,
                         returned_em_id or em_template_id,
                     )
+                    logger.info("stream_url=%s", stream_url)
 
                     # Stream SSE status in background thread (non-blocking) if stream_url provided
                     if stream_url:
                         normalized_stream_url = stream_url
                         if isinstance(stream_url, str) and stream_url.startswith("/"):
                             normalized_stream_url = urljoin(
-                                f"{settings.em_api_url.rstrip('/')}/",
-                                stream_url.lstrip("/"),
+                                f"{settings.em_api_cognee_url.rstrip('/').removesuffix('/api')}/",
+                                stream_url.lstrip("/")
                             )
                         logger.info(
                             "Starting EM indexing stream: template=%s stream_url=%s",
@@ -4492,7 +4496,7 @@ def approve_template(
                         stream_thread.start()
                 else:
                     logger.info(
-                        "EM API not configured (em_api_url missing). "
+                        "EM API not configured (em_api_cognee_url missing). "
                         "Skipping EM sync for template=%s",
                         template_id,
                     )
