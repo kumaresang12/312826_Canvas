@@ -29,9 +29,12 @@ export interface UseVersionDraftReturn {
   setShowDraftModal: (show: boolean) => void;
   isDraftCommitting: boolean;
   draftResolutionCallbackRef: React.MutableRefObject<(() => Promise<void>) | null>;
-  handleDraftModalCommit: () => Promise<void>;
+  handleDraftModalCommit: () => void;
   handleDraftModalDiscard: () => Promise<void>;
   handleDraftModalCancel: () => void;
+  showLabelDialog: boolean;
+  handleLabelConfirm: (label: string | null) => Promise<void>;
+  handleLabelCancel: () => void;
 }
 
 export function useVersionDraft({
@@ -45,6 +48,7 @@ export function useVersionDraft({
   setDocument,
 }: UseVersionDraftOptions): UseVersionDraftReturn {
   const [showDraftModal, setShowDraftModal] = useState(false);
+  const [showLabelDialog, setShowLabelDialog] = useState(false);
   const [isDraftCommitting, setIsDraftCommitting] = useState(false);
   const draftResolutionCallbackRef = useRef<(() => Promise<void>) | null>(null);
 
@@ -54,11 +58,19 @@ export function useVersionDraft({
   const getVersionDraft = useGetVersionDraft();
   const getJourneyVersions = useGetJourneyVersions();
 
-  const handleDraftModalCommit = useCallback(async () => {
+  // Step 1: "Save version" in UnsavedDraftModal → hide draft modal, show label dialog.
+  const handleDraftModalCommit = useCallback(() => {
+    setShowDraftModal(false);
+    setShowLabelDialog(true);
+  }, []);
+
+  // Step 2: user confirms (or skips) a label in VersionLabelDialog → commit with label.
+  const handleLabelConfirm = useCallback(async (label: string | null) => {
+    setShowLabelDialog(false);
     if (!journeyId || !activeVersionId || !chatSessionId) return;
     setIsDraftCommitting(true);
     try {
-      const newVersion = await commitVersionDraft(journeyId, activeVersionId);
+      const newVersion = await commitVersionDraft(journeyId, activeVersionId, label);
       const newVersionId = newVersion.journey_version_id;
       const [histRes, versionsResult] = await Promise.all([
         getVersionHistory(chatSessionId, newVersionId),
@@ -69,10 +81,8 @@ export function useVersionDraft({
       setVersionHasDraftMessages(false);
       setActiveVersionId(newVersionId);
       setVersions(versionsResult.versions ?? []);
-      setShowDraftModal(false);
     } catch (err) {
       console.warn("[useVersionDraft] commit failed:", err);
-      setShowDraftModal(false);
     } finally {
       setIsDraftCommitting(false);
       const cb = draftResolutionCallbackRef.current;
@@ -80,6 +90,12 @@ export function useVersionDraft({
       await cb?.();
     }
   }, [journeyId, activeVersionId, chatSessionId, commitVersionDraft, getVersionHistory, getJourneyVersions, setVersionMessages, setVersionHasDraftMessages, setActiveVersionId, setVersions]);
+
+  // Step 2 (cancel): user closes VersionLabelDialog without saving → reopen draft modal.
+  const handleLabelCancel = useCallback(() => {
+    setShowLabelDialog(false);
+    setShowDraftModal(true);
+  }, []);
 
   const handleDraftModalDiscard = useCallback(async () => {
     if (!journeyId || !activeVersionId || !chatSessionId) return;
@@ -113,6 +129,9 @@ export function useVersionDraft({
   return {
     showDraftModal,
     setShowDraftModal,
+    showLabelDialog,
+    handleLabelConfirm,
+    handleLabelCancel,
     isDraftCommitting,
     draftResolutionCallbackRef,
     handleDraftModalCommit,

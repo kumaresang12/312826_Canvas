@@ -2248,10 +2248,16 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [journeyTimingById, resolvedJourneyId]);
 
   // Fetch journey timing once and reconnect to any in-flight IH stream.
+  // Skip when a version snapshot is active — versions are not running executions,
+  // and the timing fetch (GET /journeys/{id}) would be redundant with the
+  // Phase 11 session-resume journey fetch that already happened.
+  const activeVersionIdForTimingGuard = useTabMetadataStore(
+    (s) => activeChatSessionId ? (s.tabs[activeChatSessionId]?.activeVersionId ?? null) : null,
+  );
   useJourneyExecutionReconnect({
     journeyId: resolvedJourneyId,
     activeChatSessionId,
-    ready: !!hierarchicalDocument,
+    ready: !!hierarchicalDocument && activeVersionIdForTimingGuard === null,
     onTimingFetched: (id, timing) => {
       setJourneyTimingById((prev) => ({ ...prev, [id]: timing }));
     },

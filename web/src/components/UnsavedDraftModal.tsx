@@ -26,7 +26,7 @@ export default function UnsavedDraftModal({
         className="relative z-[1201] mx-4 w-full max-w-sm rounded-2xl bg-bg-white p-6 shadow-[0_16px_40px_rgba(15,23,42,0.16)]"
       >
         <p className="mb-5 text-sm text-text-primary">
-          You have unsaved draft changes in this version. Save them as a new version or discard before switching?
+          You have unsaved changes. Save them as a new version or discard before switching?
         </p>
         <div className="flex gap-2 justify-end">
           <button
@@ -47,11 +47,11 @@ export default function UnsavedDraftModal({
           </button>
           <button
             type="button"
-            className="inline-flex h-[2rem] min-w-[7.5rem] items-center justify-center rounded-lg bg-accent-teal px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex h-[2rem] items-center justify-center rounded-lg bg-accent-teal px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-teal-hover disabled:cursor-not-allowed disabled:opacity-60"
             disabled={isCommitting}
             onClick={onCommit}
           >
-            {isCommitting ? "Saving…" : "Save version"}
+            {isCommitting ? "Saving…" : "Save"}
           </button>
         </div>
       </div>

@@ -22,6 +22,8 @@ export interface SessionData {
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
+  /** Server-side active_version_id from the Journey entity, set during session resume (Phase 11). */
+  journeyActiveVersionId?: string | null;
 }
 
 export interface StepItem {

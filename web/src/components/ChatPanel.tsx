@@ -23,6 +23,8 @@ import {
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  useGetJourneyDraft,
+  useGetVersionDraft,
   useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
@@ -92,6 +94,7 @@ import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
 import UnsavedDraftModal from "./UnsavedDraftModal";
+import VersionLabelDialog from "./VersionLabelDialog";
 import VersionListPanel from "./VersionListPanel";
 
 const AGENT_OPTIONS: DropdownOption[] = [
@@ -601,6 +604,8 @@ interface ChatPanelProps {
   /** Boundary message DB UUID from history load — restores the context-added icon without a second API call. */
   initialBoundaryMessageId?: string | null;
   isTemplateNoEdit: boolean;
+  /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
+  journeyActiveVersionId?: string | null;
 }
 
 /**
@@ -640,6 +645,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isReadOnly = false,
   initialBoundaryMessageId,
   isTemplateNoEdit,
+  journeyActiveVersionId,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -939,6 +945,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     handleDraftModalCommit,
     handleDraftModalDiscard,
     handleDraftModalCancel,
+    showLabelDialog,
+    handleLabelConfirm,
+    handleLabelCancel,
   } = useVersionDraft({
     chatSessionId: chatSessionId ?? null,
     journeyId,
@@ -950,7 +959,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setDocument,
   });
 
-  const { handleRestoreVersion, handleSwitchToOriginalChat } = useVersionRestore({
+  const { handleViewVersion, handleRestoreVersion, handleSwitchToOriginalChat } = useVersionRestore({
     chatSessionId: chatSessionId ?? null,
     journeyId,
     activeVersionId,
@@ -968,6 +977,44 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     draftResolutionCallbackRef,
     setShowDraftModal,
   });
+
+  // Phase 11: on session resume, if the server reported an active version, seed
+  // the version context without a full re-fetch (history already in messages prop).
+  // Uses the Phase 10 query-param draft endpoint: GET /journeys/{id}/draft?version_id=
+  const getJourneyDraftForSeed = useGetJourneyDraft();
+  useEffect(() => {
+    if (!journeyActiveVersionId || !chatSessionId || !journeyId) return;
+    // Only seed once; if the user has already switched to a version (activeVersionId set), skip.
+    if (activeVersionId !== null) return;
+
+    setActiveVersionId(journeyActiveVersionId);
+    setVersionMessages(messages);
+    setVersionHasDraftMessages(messages.some((m) => (m as { isDraft?: boolean }).isDraft === true));
+
+    // Fetch the version draft via Phase 10 query-param endpoint to populate canvas.
+    getJourneyDraftForSeed(journeyId, journeyActiveVersionId)
+      .then((doc) => {
+        if (doc) {
+          setDocument(doc);
+        }
+      })
+      .catch((err) => {
+        console.warn('[ChatPanel] Failed to load version draft on resume:', err);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    // Intentionally omit messages — using the value at effect-fire time is correct.
+    // Re-running on every message update would reset version state during streaming.
+    journeyActiveVersionId,
+    chatSessionId,
+    journeyId,
+    activeVersionId,
+    setActiveVersionId,
+    setVersionMessages,
+    setVersionHasDraftMessages,
+    getJourneyDraftForSeed,
+    setDocument,
+  ]);
 
   const blockReadOnlyInteraction = useCallback(
     (e: React.SyntheticEvent) => {
@@ -3205,7 +3252,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             versionsLoading={versionsLoading}
             activeVersionId={activeVersionId}
             restoringVersionId={restoringVersionId}
-            onSelectVersion={(v) => { void handleRestoreVersion(v); }}
+            onViewVersion={(v) => { void handleViewVersion(v); }}
+            onRestoreVersion={(v) => { void handleRestoreVersion(v); }}
             onSwitchToOC={() => { void handleSwitchToOriginalChat(); }}
           />
         ) : allMessages.length > 0 ? (
@@ -3437,7 +3485,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           isCommitting={isDraftCommitting}
           onCancel={handleDraftModalCancel}
           onDiscard={() => { void handleDraftModalDiscard(); }}
-          onCommit={() => { void handleDraftModalCommit(); }}
+          onCommit={handleDraftModalCommit}
+        />
+      )}
+      {showLabelDialog && (
+        <VersionLabelDialog
+          onConfirm={(label) => { void handleLabelConfirm(label); }}
+          onCancel={handleLabelCancel}
         />
       )}
     </aside>

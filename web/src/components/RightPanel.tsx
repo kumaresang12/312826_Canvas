@@ -47,6 +47,8 @@ interface RightPanelProps {
     isReadOnly?: boolean;
     initialBoundaryMessageId?: string | null;
     isTemplateNoEdit: boolean;
+    /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
+    journeyActiveVersionId?: string | null;
   };
 }
 
@@ -99,6 +101,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             isReadOnly={chatProps.isReadOnly}
             initialBoundaryMessageId={chatProps.initialBoundaryMessageId}
             isTemplateNoEdit={chatProps.isTemplateNoEdit}
+            journeyActiveVersionId={chatProps.journeyActiveVersionId}
           />
         );
 
