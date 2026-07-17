@@ -4,7 +4,7 @@ import json
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -42,6 +42,7 @@ from app.services.chat_service import (
 from app.helpers.conversation_helpers import (
     get_conversation_history_with_raw_content,
 )
+from app.services.journey_version_service import get_version_history_for_chat
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.project_context_service import get_chat_history_boundary
 from app.services.project_authorization_service import (
@@ -952,6 +953,7 @@ async def stream_chat_handler(
 )
 async def get_chat_history_handler(
     chat_id: UUID,
+    version_id: UUID | None = Query(default=None, description="When provided, returns the lineage-scoped version history instead of OC history."),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Retrieve conversation history for a chat session.
@@ -985,19 +987,27 @@ async def get_chat_history_handler(
             )
 
         # Retrieve conversation history from DB
-        messages_data = get_conversation_history(
-            str(chat_id),
-            str(tenant_id),
-            user_id=user_id,
-        )
-
-        messages_data = _filter_history_for_remediate_ui(
-            messages_data,
-            chat_session.get("created_from"),
-        )
-
-        # Reframe adjacent user turns so chat text appears before uploaded document rows.
-        messages_data = reorder_user_document_then_chat_message(messages_data)
+        if version_id is not None:
+            # Version path: lineage-scoped reconstruction via version service
+            result = get_version_history_for_chat(
+                chat_id=str(chat_id),
+                version_id=str(version_id),
+                tenant_id=tenant_id,
+            )
+            messages_data = result["messages"]
+        else:
+            # OC path: all non-deleted messages for this chat
+            messages_data = get_conversation_history(
+                str(chat_id),
+                str(tenant_id),
+                user_id=user_id,
+            )
+            messages_data = _filter_history_for_remediate_ui(
+                messages_data,
+                chat_session.get("created_from"),
+            )
+            # Reframe adjacent user turns so chat text appears before uploaded document rows.
+            messages_data = reorder_user_document_then_chat_message(messages_data)
 
         # Convert to ConversationMessage objects
         messages = [
@@ -1030,19 +1040,21 @@ async def get_chat_history_handler(
         ]
 
         # Include the chat-history context boundary if one has been set for this chat.
+        # Only applicable in OC mode — version history has no boundary concept.
         boundary_message_id: str | None = None
-        project_id_str = chat_session.get("project_id")
-        if project_id_str:
-            try:
-                boundary = get_chat_history_boundary(
-                    tenant_id=str(tenant_id),
-                    project_id=UUID(str(project_id_str)),
-                    chat_id=chat_id,
-                )
-                if boundary:
-                    boundary_message_id = boundary.get("boundary_message_id")
-            except Exception:
-                pass  # Non-fatal — icon just won't restore
+        if version_id is None:
+            project_id_str = chat_session.get("project_id")
+            if project_id_str:
+                try:
+                    boundary = get_chat_history_boundary(
+                        tenant_id=str(tenant_id),
+                        project_id=UUID(str(project_id_str)),
+                        chat_id=chat_id,
+                    )
+                    if boundary:
+                        boundary_message_id = boundary.get("boundary_message_id")
+                except Exception:
+                    pass  # Non-fatal — icon just won't restore
 
         return ConversationHistoryResponse(messages=messages, boundary_message_id=boundary_message_id)
 

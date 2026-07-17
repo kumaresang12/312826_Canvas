@@ -179,6 +179,9 @@ def log_conversation_message(
         raise DatabaseError(message="Failed to log conversation message", details=str(e)) from e
 
 
+def update_conversation_system_event(message_id: str, payload: dict) -> None:
+    try:
+        with Session(engine) as session:
             statement = select(ConversationHistory).where(
                 ConversationHistory.message_id == UUID(message_id),
                 ConversationHistory.is_deleted == False,  # noqa: E712
@@ -196,6 +199,9 @@ def log_conversation_message(
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
 
 
+def update_conversation_message_content(message_id: str, content: str, raw_content: str) -> None:
+    try:
+        with Session(engine) as session:
             statement = select(ConversationHistory).where(
                 ConversationHistory.message_id == UUID(message_id),
                 ConversationHistory.is_deleted == False,  # noqa: E712

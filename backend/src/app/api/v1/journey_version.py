@@ -59,7 +59,7 @@ def _require_tenant_and_user(
 
 
 # ---------------------------------------------------------------------------
-# E1 — POST /journeys/{journey_id}/versions  (Create Version)
+# POST /journeys/{journey_id}/versions  (Create Version)
 # ---------------------------------------------------------------------------
 
 @router.post("/{journey_id}/versions", response_model=JourneyVersionResponse, tags=["Journey Versions"])
@@ -128,7 +128,7 @@ async def api_create_journey_version(
 
 
 # ---------------------------------------------------------------------------
-# E2 — GET /journeys/{journey_id}/versions  (List Versions)
+# GET /journeys/{journey_id}/versions  (List Versions)
 # ---------------------------------------------------------------------------
 
 @router.get("/{journey_id}/versions", response_model=list[JourneyVersionResponse], tags=["Journey Versions"])
@@ -168,7 +168,7 @@ async def api_list_journey_versions(
 
 
 # ---------------------------------------------------------------------------
-# E7 — GET /journeys/{journey_id}/versions/{version_id}  (Get Single Version)
+# GET /journeys/{journey_id}/versions/{version_id}  (Get Single Version)
 # ---------------------------------------------------------------------------
 
 @router.get("/{journey_id}/versions/{version_id}", response_model=JourneyVersionResponse, tags=["Journey Versions"])
@@ -210,7 +210,7 @@ async def api_get_journey_version(
 
 
 # ---------------------------------------------------------------------------
-# E4 — GET /journeys/{journey_id}/versions/{version_id}/draft  (Get Version Draft)
+# GET /journeys/{journey_id}/versions/{version_id}/draft  (Get Version Draft)
 # ---------------------------------------------------------------------------
 
 @router.get("/{journey_id}/versions/{version_id}/draft", response_model=dict, tags=["Journey Versions"])
@@ -254,13 +254,14 @@ async def api_get_version_draft(
 
 
 # ---------------------------------------------------------------------------
-# E5 — POST /journeys/{journey_id}/versions/{version_id}/commit  (Commit Draft)
+# POST /journeys/{journey_id}/versions/{version_id}/commit  (Commit Draft)
 # ---------------------------------------------------------------------------
 
 @router.post("/{journey_id}/versions/{version_id}/commit", response_model=JourneyVersionResponse, tags=["Journey Versions"])
 async def api_commit_version_draft(
     journey_id: UUID,
     version_id: UUID,
+    body: JourneyVersionCreateRequest | None = None,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Promote all draft messages under a version into a new committed version.
@@ -275,6 +276,7 @@ async def api_commit_version_draft(
             version_id=str(version_id),
             tenant_id=tenant_id,
             user_id=user_id,
+            label=body.label if body else None,
         )
         return new_version
 
@@ -298,7 +300,7 @@ async def api_commit_version_draft(
 
 
 # ---------------------------------------------------------------------------
-# E6 — DELETE /journeys/{journey_id}/versions/{version_id}/draft  (Discard Draft)
+# DELETE /journeys/{journey_id}/versions/{version_id}/draft  (Discard Draft)
 # ---------------------------------------------------------------------------
 
 @router.delete("/{journey_id}/versions/{version_id}/discard", status_code=status.HTTP_204_NO_CONTENT, tags=["Journey Versions"])
@@ -424,7 +426,7 @@ async def api_clear_active_version(
 
 
 # ---------------------------------------------------------------------------
-# E3 — GET /chat-sessions/{chat_id}/versions/{version_id}/history  (Version History)
+# GET /chat-sessions/{chat_id}/versions/{version_id}/history  (Version History)
 # ---------------------------------------------------------------------------
 
 @chat_router.get("/{chat_id}/versions/{version_id}/history", response_model=dict, tags=["Journey Versions"])

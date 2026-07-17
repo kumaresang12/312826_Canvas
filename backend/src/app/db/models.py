@@ -581,7 +581,13 @@ class Journey(SQLModel, table=True):
 
     tenant: Optional["Tenant"] = Relationship(back_populates="journeys")
     drafts: List["JourneyDraft"] = Relationship(back_populates="journey")
-    versions: List["JourneyVersion"] = Relationship(back_populates="journey")
+    versions: List["JourneyVersion"] = Relationship(
+        back_populates="journey",
+        sa_relationship_kwargs={
+            "foreign_keys": "[JourneyVersion.journey_id]",
+            "primaryjoin": "Journey.journey_id == JourneyVersion.journey_id",
+        },
+    )
     chat_sessions: List["JourneyChatSession"] = Relationship(back_populates="journey")
     visualizations: List["Visualization"] = Relationship()
 
@@ -775,7 +781,12 @@ class JourneyVersion(SQLModel, table=True):
             nullable=True,
         ),
     )
-    journey: Optional["Journey"] = Relationship(back_populates="versions")
+    journey: Optional["Journey"] = Relationship(
+        back_populates="versions",
+        sa_relationship_kwargs={
+            "foreign_keys": "[JourneyVersion.journey_id]",
+        },
+    )
 
 
 class JourneyVersionBranch(SQLModel, table=True):

@@ -390,6 +390,7 @@ def commit_version_draft(
     version_id: str,
     tenant_id: str,
     user_id: str,
+    label: str | None = None,
 ) -> dict:
     """Promote all draft messages under a version into a new committed version.
 
@@ -462,7 +463,7 @@ def commit_version_draft(
                 parent_version_id=version_uuid,
                 created_by=user_id,
                 tenant_id=tenant_id,
-                label=None,
+                label=label,
             )
             session.add(new_version)
             session.flush()
@@ -499,7 +500,7 @@ def commit_version_draft(
                 source_version_label=source_version.label,
                 destination_version_id=new_version_id,
                 destination_version_seq=new_version_seq,
-                destination_version_label=None,
+                destination_version_label=label,
             )
             session.add(branch)
             session.commit()
