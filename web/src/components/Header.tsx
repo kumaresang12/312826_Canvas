@@ -85,7 +85,7 @@ const Header: React.FC<HeaderProps> = ({
             <LanguageSelector />
             <Link
               to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`}
-              className="inline-flex items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium"
+              className="inline-flex h-[var(--size-header-action-button)] items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium leading-none"
               aria-label={t("header?.supportAria")}
             >
               <BiBuoy className="w-4 h-4" aria-hidden="true" />

@@ -5560,6 +5560,7 @@ const HierarchicalJourneyFlowView: React.FC<
   currTemplateId,
   isTemplateOpened,
 }) => {
+  const { t: tTooltip } = useTranslation("tooltips");
   const isJourneyReadOnly = _isReadOnly || isTemplatePreview;
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
@@ -7038,7 +7039,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
   // Active tab state
   const [activeTab, setActiveTab] = useState(() =>
-    isCollabChat ? "Deliverables" : "Journey",
+    isCollabChat ? tTooltip("journey?.deliverablesTab") : tTooltip("journey?.journeyTab"),
   );
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
   const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
@@ -7051,13 +7052,14 @@ const HierarchicalJourneyFlowView: React.FC<
 
   useEffect(() => {
     if (!isCollabChat) return;
-    if (activeTab !== "Deliverables") {
-      setActiveTab("Deliverables");
+    const deliverablesTab = tTooltip("journey?.deliverablesTab");
+    if (activeTab !== deliverablesTab) {
+      setActiveTab(deliverablesTab);
     }
     if (isJourneyModeView) {
       setIsJourneyModeView(false);
     }
-  }, [isCollabChat, activeTab, isJourneyModeView]);
+  }, [isCollabChat, activeTab, isJourneyModeView, tTooltip]);
 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(100);
@@ -8302,6 +8304,10 @@ const HierarchicalJourneyFlowView: React.FC<
     return <JourneyFlowEmptyState />;
   }
 
+  // Store localized tab labels for consistent comparisons throughout component
+  const journeyTabLabel = tTooltip("journey?.journeyTab");
+  const deliverablesTabLabel = tTooltip("journey?.deliverablesTab");
+
   return (
     <TemplatePreviewContext.Provider value={isJourneyReadOnly}>
       <StepMenuContext.Provider
@@ -8374,10 +8380,10 @@ const HierarchicalJourneyFlowView: React.FC<
                     <AppTooltip
                       content={
                         isCollabChat
-                          ? "Not available in collab chat"
+                          ? tTooltip("journey?.notAvailableInCollabChat")
                           : isJourneyInExecutionMode
-                            ? "Not available during journey execution"
-                            : "Project Settings"
+                            ? tTooltip("journey?.notAvailableDuringExecution")
+                            : tTooltip("journey?.projectSettings")
                       }
                     >
                       <button
@@ -8387,7 +8393,7 @@ const HierarchicalJourneyFlowView: React.FC<
                       >
                         <img
                           src={img("file-explorer-journey.svg")}
-                          alt="Project Settings"
+                          alt={tTooltip("journey?.projectSettings")}
                           className="w-5 h-5"
                         />
                       </button>
@@ -8398,7 +8404,9 @@ const HierarchicalJourneyFlowView: React.FC<
 
                   <AppTooltip
                     content={
-                      isCollabChat ? "Not available in collab chat" : "Save"
+                      isCollabChat
+                        ? tTooltip("journey?.notAvailableInCollabChat")
+                        : tTooltip("journey?.save")
                     }
                   >
                     <button
@@ -8408,7 +8416,7 @@ const HierarchicalJourneyFlowView: React.FC<
                     >
                       <img
                         src={img("journey-save.svg")}
-                        alt="Save"
+                        alt={tTooltip("journey?.save")}
                         className="w-5 h-5"
                       />
                     </button>
@@ -8419,8 +8427,8 @@ const HierarchicalJourneyFlowView: React.FC<
                   <AppTooltip
                     content={
                       isCollabChat
-                        ? "Not available in collab chat"
-                        : "More Options"
+                        ? tTooltip("journey?.notAvailableInCollabChat")
+                        : tTooltip("journey?.moreOptions")
                     }
                   >
                     <button
@@ -8463,10 +8471,10 @@ const HierarchicalJourneyFlowView: React.FC<
                   <AppTooltip
                     content={
                       isCollabChat
-                        ? "Not available in shared / read-only view."
+                        ? tTooltip("journey?.notAvailableReadOnlyShared")
                         : isPausePending
-                          ? "Waiting for the current step to finish before pausing…"
-                          : "Pause execution"
+                          ? tTooltip("journey?.pausePending")
+                          : tTooltip("journey?.pauseExecution")
                     }
                   >
                     <button
@@ -8514,17 +8522,17 @@ const HierarchicalJourneyFlowView: React.FC<
                           <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
                         </svg>
                       )}
-                      Pause
+                      {tTooltip("journey?.pauseButton")}
                     </button>
                   </AppTooltip>
                 ) : isExecutionPaused ? (
                   <AppTooltip
                     content={
                       isCollabChat
-                        ? "Not available in shared / read-only view."
+                        ? tTooltip("journey?.notAvailableReadOnlyShared")
                         : isResumePending
-                          ? "Sending resume signal…"
-                          : "Resume execution from the next step"
+                          ? tTooltip("journey?.resumePending")
+                          : tTooltip("journey?.resumeExecution")
                     }
                   >
                     <button
@@ -8572,22 +8580,22 @@ const HierarchicalJourneyFlowView: React.FC<
                           <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
                         </svg>
                       )}
-                      Resume
+                      {tTooltip("journey?.resumeButton")}
                     </button>
                   </AppTooltip>
                 ) : (
                   <AppTooltip
                     content={
                       isCollabChat
-                        ? "Run isn't available in shared / read-only view."
+                        ? tTooltip("journey?.runNotAvailableReadOnlyShared")
                         : !chatSessionId || !journeyId
-                          ? "Open a journey to enable Run."
+                          ? tTooltip("journey?.openJourneyToEnableRun")
                           : !isRunOrRerunEnabled && !isJourneyApproved
-                            ? "Approve the journey plan to enable Run."
+                            ? tTooltip("journey?.approvePlanToEnableRun")
                             : !isRunOrRerunEnabled && !isStreamCheckPassed
-                              ? "Run will be available once planning finishes."
+                              ? tTooltip("journey?.runAvailableAfterPlanning")
                               : !isRunOrRerunEnabled
-                                ? "Run isn't available for the current journey state."
+                                ? tTooltip("journey?.runUnavailableCurrentState")
                                 : ""
                     }
                   >
@@ -8623,7 +8631,7 @@ const HierarchicalJourneyFlowView: React.FC<
                       }}
                       onClick={handleRunSelectedSteps}
                     >
-                      {isRerunMode ? "Re-Run" : "Run"}
+                      {isRerunMode ? tTooltip("journey?.reruns") : tTooltip("journey?.runs")}
                     </button>
                   </AppTooltip>
                 )}
@@ -8639,53 +8647,54 @@ const HierarchicalJourneyFlowView: React.FC<
           >
             <div className="flex items-center justify-between px-6">
               <div className="flex items-center gap-8">
-                {["Journey", "Deliverables"].map((tab) => {
-                  const isJourneyDisabled = isCollabChat && tab === "Journey";
+                {[0, 1].map((tabIndex) => {
+                  const tabLabel = tabIndex === 0 ? journeyTabLabel : deliverablesTabLabel;
+                  const isJourneyDisabled = isCollabChat && tabIndex === 0;
                   const isDeliverablesDisabled =
                     !isCollabChat &&
-                    tab === "Deliverables" &&
+                    tabIndex === 1 &&
                     !journeyRunStarted;
                   const isDisabled =
                     isJourneyDisabled || isDeliverablesDisabled;
                   return (
-                    <div key={tab} className="relative group">
+                    <div key={tabIndex} className="relative group">
                       <button
                         aria-disabled={isDisabled}
                         onMouseEnter={() => {
-                          if (isDisabled && tab === "Deliverables")
+                          if (isDisabled && tabIndex === 1)
                             setShowDeliverablesTooltip(true);
-                          if (isDisabled && tab === "Journey")
+                          if (isDisabled && tabIndex === 0)
                             setShowJourneyDisabledTooltip(true);
                         }}
                         onMouseLeave={() => {
-                          if (tab === "Deliverables")
+                          if (tabIndex === 1)
                             setShowDeliverablesTooltip(false);
-                          if (tab === "Journey")
+                          if (tabIndex === 0)
                             setShowJourneyDisabledTooltip(false);
                         }}
                         onFocus={() => {
-                          if (isDisabled && tab === "Deliverables")
+                          if (isDisabled && tabIndex === 1)
                             setShowDeliverablesTooltip(true);
-                          if (isDisabled && tab === "Journey")
+                          if (isDisabled && tabIndex === 0)
                             setShowJourneyDisabledTooltip(true);
                         }}
                         onBlur={() => {
-                          if (tab === "Deliverables")
+                          if (tabIndex === 1)
                             setShowDeliverablesTooltip(false);
-                          if (tab === "Journey")
+                          if (tabIndex === 0)
                             setShowJourneyDisabledTooltip(false);
                         }}
                         onClick={() => {
                           if (isDisabled) {
-                            if (tab === "Deliverables")
+                            if (tabIndex === 1)
                               setShowDeliverablesTooltip(true);
-                            if (tab === "Journey")
+                            if (tabIndex === 0)
                               setShowJourneyDisabledTooltip(true);
                             return;
                           }
                           setShowDeliverablesTooltip(false);
                           setShowJourneyDisabledTooltip(false);
-                          setActiveTab(tab);
+                          setActiveTab(tabLabel);
                           // Intentionally do NOT reset `isJourneyModeView`
                           // when leaving the Journey tab — preserving it
                           // lets the user return to whichever sub-mode
@@ -8702,28 +8711,28 @@ const HierarchicalJourneyFlowView: React.FC<
                         className={`relative py-4 text-base transition-colors ${
                           isDisabled
                             ? "font-normal text-[var(--color-text-muted)] opacity-40 cursor-not-allowed"
-                            : activeTab === tab
+                            : activeTab === tabLabel
                               ? "font-bold text-[var(--color-text-default)]"
                               : "font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]"
                         }`}
                       >
-                        {tab}
-                        {activeTab === tab && !isDisabled && (
+                        {tabLabel}
+                        {activeTab === tabLabel && !isDisabled && (
                           <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
                         )}
                       </button>
-                      {isDisabled && tab === "Deliverables" && (
+                      {isDisabled && tabIndex === 1 && (
                         <div
                           className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showDeliverablesTooltip ? "block" : "hidden"} group-hover:block`}
                         >
-                          Deliverables will be available after journey execution
+                          {tTooltip("journey?.deliverablesAvailableAfterExecution")}
                         </div>
                       )}
-                      {isDisabled && tab === "Journey" && (
+                      {isDisabled && tabIndex === 0 && (
                         <div
                           className={`journey-flow-deliverables-tooltip app-uniform-tooltip app-uniform-tooltip--nowrap ${showJourneyDisabledTooltip ? "block" : "hidden"} group-hover:block`}
                         >
-                          Journey is disabled in collab chat
+                          {tTooltip("journey?.journeyDisabledInCollab")}
                         </div>
                       )}
                     </div>
@@ -8732,7 +8741,7 @@ const HierarchicalJourneyFlowView: React.FC<
               </div>
 
               {/* Collapse / Expand All toggle — shown on Journey section and flow views */}
-              {activeTab === "Journey" && (
+              {activeTab === journeyTabLabel && (
                 <div className="flex items-center gap-2 py-2">
                   <button
                     className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
@@ -8744,8 +8753,8 @@ const HierarchicalJourneyFlowView: React.FC<
                     className="w-8 h-8 flex items-center justify-center rounded-[6px] border border-[var(--color-border-default)] hover:bg-[var(--color-bg-subtle)] transition-colors"
                     title={
                       isAllCollapsed
-                        ? "Expand all phases"
-                        : "Collapse all phases"
+                        ? tTooltip("journey?.expandAllPhases")
+                        : tTooltip("journey?.collapseAllPhases")
                     }
                     onClick={handleToggleAll}
                   >
@@ -8782,7 +8791,7 @@ const HierarchicalJourneyFlowView: React.FC<
           </div>
 
           {/* Deliverables tab - FullScreenMarkdownPreview */}
-          {activeTab === "Deliverables" && journeyRunStarted && (
+          {activeTab === deliverablesTabLabel && journeyRunStarted && (
             <div className="flex-1 overflow-hidden relative">
               <FullScreenMarkdownPreview
                 chatSessionId={chatSessionId}
@@ -8790,7 +8799,7 @@ const HierarchicalJourneyFlowView: React.FC<
                 onOpenPublishedCode={onOpenPublishedCode}
                 onClose={() => {
                   if (!isCollabChat) {
-                    setActiveTab("Journey");
+                    setActiveTab(journeyTabLabel);
                   }
                 }}
               />
@@ -8980,7 +8989,7 @@ const HierarchicalJourneyFlowView: React.FC<
           )}
 
           {/* Phases List - with zoom transform and dot background */}
-          {activeTab === "Journey" && isJourneyModeView ? (
+          {activeTab === journeyTabLabel && isJourneyModeView ? (
             <HierarchicalJourneyFlowMode
               document={currentDocument}
               journeyId={journeyId}
@@ -9001,7 +9010,7 @@ const HierarchicalJourneyFlowView: React.FC<
               zoomLevel={zoomLevel}
               onSelectedActivityIdsChange={setSelectedGroupedStepIds}
             />
-          ) : activeTab === "Journey" ? (
+          ) : activeTab === journeyTabLabel ? (
             <JourneySectionReactFlowView
               key={sectionViewRefreshKey}
               document={currentDocument}
@@ -9030,7 +9039,7 @@ const HierarchicalJourneyFlowView: React.FC<
           ) : null}
 
           {/* Bottom Toolbar - Zoom Controls */}
-          {activeTab === "Journey" && (
+          {activeTab === journeyTabLabel && (
             <>
               {!isJourneyReadOnly && (
                 <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
@@ -9038,7 +9047,7 @@ const HierarchicalJourneyFlowView: React.FC<
               <div className="absolute bottom-2 left-2 flex items-center gap-2 z-10">
                 {/* Zoom and Pan Controls Group */}
                 <div className="flex items-center bg-[var(--color-bg-default)] border border-[var(--color-border-default)] rounded-lg">
-                  <AppTooltip content="Zoom Out">
+                  <AppTooltip content={tTooltip("journey?.zoomOut")}>
                     <button
                       onClick={handleZoomOut}
                       disabled={zoomLevel <= MIN_ZOOM}
@@ -9052,7 +9061,7 @@ const HierarchicalJourneyFlowView: React.FC<
                     </button>
                   </AppTooltip>
 
-                  <AppTooltip content="Zoom In">
+                  <AppTooltip content={tTooltip("journey?.zoomIn")}>
                     <button
                       onClick={handleZoomIn}
                       disabled={zoomLevel >= MAX_ZOOM}
@@ -9066,7 +9075,7 @@ const HierarchicalJourneyFlowView: React.FC<
                     </button>
                   </AppTooltip>
 
-                  <AppTooltip content="Fit to View">
+                  <AppTooltip content={tTooltip("journey?.fitToView")}>
                     <button
                       onClick={handleFitView}
                       className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors"
@@ -9079,7 +9088,7 @@ const HierarchicalJourneyFlowView: React.FC<
                     </button>
                   </AppTooltip>
 
-                  <AppTooltip content="Pan">
+                  <AppTooltip content={tTooltip("journey?.pan")}>
                     <button
                       aria-pressed={isPanModeActive}
                       onClick={() => setIsPanModeActive((prev) => !prev)}
@@ -9100,7 +9109,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
                   <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-                  <AppTooltip content="View Options">
+                  <AppTooltip content={tTooltip("journey?.viewOptions")}>
                     <button
                       ref={viewOptionsButtonRef}
                       onClick={() => setIsViewOptionsOpen(!isViewOptionsOpen)}
@@ -9116,7 +9125,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
                   <div className="w-px h-6 bg-[var(--color-border-default)]" />
 
-                  <AppTooltip content="Refresh">
+                  <AppTooltip content={tTooltip("journey?.refresh")}>
                     <button className="p-2 rounded-lg hover:bg-[var(--color-bg-subtle)] hover:font-bold transition-colors">
                       <img
                         src={img("journey-info-corner.svg")}
@@ -9139,7 +9148,7 @@ const HierarchicalJourneyFlowView: React.FC<
                   onSectionClick={() => setIsJourneyModeView(false)}
                   onFlowClick={() => {
                     if (isCollabChat) return;
-                    setActiveTab("Journey");
+                    setActiveTab(journeyTabLabel);
                     setIsJourneyModeView(true);
                   }}
                 />

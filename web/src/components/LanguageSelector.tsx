@@ -77,6 +77,14 @@ const LanguageSelector: React.FC = () => {
     setIsOpen(false);
   };
 
+  const formatLocaleLabel = (option: AppLocale): string => {
+    const translatedName = t(`language?.${option}`);
+    // Some locale files include extra clarifiers in parentheses; drop them so
+    // every option renders uniformly as CODE (Language Name).
+    const normalizedName = String(translatedName).replace(/\s*\([^)]*\)\s*$/, '');
+    return `${option.toUpperCase()} (${normalizedName})`;
+  };
+
   const menu = isOpen ? (
     <ul
       ref={menuRef}
@@ -98,7 +106,7 @@ const LanguageSelector: React.FC = () => {
               }`}
               onClick={() => handleSelect(option)}
             >
-              {t(`language?.${option}`)}
+              {formatLocaleLabel(option)}
             </button>
           </li>
         );
@@ -107,11 +115,11 @@ const LanguageSelector: React.FC = () => {
   ) : null;
 
   return (
-    <div className="relative">
+    <div className="relative flex items-center">
       <button
         ref={triggerRef}
         type="button"
-        className="inline-flex items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium"
+        className="inline-flex h-[var(--size-header-action-button)] items-center gap-[var(--spacing-xs)] text-[var(--color-text-secondary)] hover:text-accent-teal transition-colors duration-200 text-[length:var(--font-size-body-sm)] font-medium leading-none"
         aria-label={t('language?.select')}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
