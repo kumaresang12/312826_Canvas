@@ -144,7 +144,7 @@ describe('openServiceNowChat', () => {
   });
 
   it('navigates with AMS flags in state (no query string) and marks the chat id', () => {
-    openServiceNowChat(navigate, CHAT, '/home/dashboard');
+    openServiceNowChat(navigate, CHAT);
 
     expect(navigate).toHaveBeenCalledWith('/playground/aaaa-bbbb-cccc-dddd', {
       state: {

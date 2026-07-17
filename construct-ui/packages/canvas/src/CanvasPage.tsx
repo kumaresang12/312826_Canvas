@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider } from '@/auth/context/AuthProvider';
 import { LegacyChromeProvider } from '@/contexts/LegacyChromeContext';
 import { ProjectsProvider } from '@/contexts/ProjectsContext';
@@ -6,6 +7,58 @@ import { ThemeProvider } from '@/theme';
 import JourneyPage from '@/pages/JourneyPage';
 import { LegacyCanvasEventBridge } from './LegacyCanvasEventBridge';
 import './canvas-shell.css';
+
+/**
+ * JourneyPage boots from `location.state.sessionId` (and AMS flags), not from the
+ * URL path. Shell tabs key on `/playground/:chatSessionId`. When state is missing
+ * (refresh, tab activate race, rewritten nav), inject sessionId from the route
+ * param so AppShell/useSession actually start loading.
+ */
+const PlaygroundSessionStateSync: React.FC = () => {
+  const { chatSessionId } = useParams<{ chatSessionId?: string }>();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!chatSessionId) return;
+
+    const state = (location.state ?? {}) as Record<string, unknown>;
+    if (typeof state.sessionId === 'string' && state.sessionId === chatSessionId) {
+      return;
+    }
+    if (
+      state.openAmsRemediateChat === true &&
+      typeof state.amsChatSessionId === 'string' &&
+      state.amsChatSessionId === chatSessionId
+    ) {
+      return;
+    }
+
+    navigate(
+      {
+        pathname: location.pathname,
+        search: location.search,
+        hash: location.hash,
+      },
+      {
+        replace: true,
+        state: {
+          ...state,
+          sessionId: chatSessionId,
+        },
+      },
+    );
+  }, [
+    chatSessionId,
+    location.hash,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+  ]);
+
+  return null;
+};
 
 /**
  * Mounts the legacy Chat+Canvas workspace inside the new shell.
@@ -26,6 +79,7 @@ export const CanvasPage: React.FC = () => (
       <AuthProvider>
         <ProjectsProvider>
           <div data-canvas-shell-host="" style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
+            <PlaygroundSessionStateSync />
             <LegacyCanvasEventBridge />
             <JourneyPage />
           </div>

@@ -26,6 +26,7 @@ export const AppSidebar: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  // Shared SidebarDataContext with RecentChatsSection — no extra network fetch.
   const { allChats } = useSidebarData();
 
   const handleRecentChatClick = useCallback(

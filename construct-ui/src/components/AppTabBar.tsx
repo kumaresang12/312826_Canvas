@@ -100,7 +100,7 @@ export const AppTabBar: React.FC = () => {
       };
 
       if (isMarkedAmsChatId(chatId)) {
-        openServiceNowChat(navigate, openable, pathname);
+        openServiceNowChat(navigate, openable);
       } else {
         openRegularChat(navigate, openable, pathname);
       }

@@ -3,6 +3,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { shouldReplacePlaygroundCommit } from './playgroundNavCommit';
 import {
   noteUserOpenedPlaygroundChat,
   resetUserOpenedPlaygroundChatForTests,
@@ -13,6 +14,28 @@ import {
 const SN = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const RECENT = '11111111-2222-3333-4444-555555555555';
 const COLLAB = '99999999-8888-7777-6666-555555555555';
+
+describe('shouldReplacePlaygroundCommit', () => {
+  it('uses replace when rewritten path equals the current playground chat path', () => {
+    expect(
+      shouldReplacePlaygroundCommit({
+        currentPathname: `/playground/${RECENT}`,
+        nextPathname: `/playground/${RECENT}`,
+        rewrittenPreferReplace: false,
+      }),
+    ).toBe(true);
+  });
+
+  it('uses push when opening a different playground chat id', () => {
+    expect(
+      shouldReplacePlaygroundCommit({
+        currentPathname: `/playground/${SN}`,
+        nextPathname: `/playground/${RECENT}`,
+        rewrittenPreferReplace: false,
+      }),
+    ).toBe(false);
+  });
+});
 
 describe('rewritePlaygroundNavigate', () => {
   it('rewrites bare /playground + sessionId to /playground/{id} with tabLabel', () => {
