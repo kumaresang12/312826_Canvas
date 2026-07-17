@@ -160,6 +160,7 @@ interface CanvasProps {
   isTemplateOpened: string; // from chat session API "type" field
   /** Forces journey/editor surfaces into read-only mode for template contexts. */
   isTemplateReadOnly?: boolean;
+  onViewComments?: () => void;
 }
 
 /**
@@ -406,6 +407,7 @@ const Canvas: React.FC<CanvasProps> = ({
   templateId,
   isTemplateOpened,
   isTemplateReadOnly = false,
+  onViewComments,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
@@ -4378,6 +4380,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             templateStatus={templateStatus}
                             currTemplateId={templateId}
                             isTemplateOpened={isTemplateOpened}
+                            onViewComments={onViewComments}
                           />
                         ) : isHierarchicalLoading ? (
                           <div className="flex min-h-0 flex-1">
