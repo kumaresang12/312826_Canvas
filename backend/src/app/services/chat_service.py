@@ -131,6 +131,7 @@ def _is_first_message(chat_id: UUID, tenant_id: str) -> bool:
             statement = select(ConversationHistory).where(
                 ConversationHistory.chat_id == chat_id,
                 ConversationHistory.tenant_id == tenant_id,
+                ConversationHistory.is_deleted == False,  # noqa: E712
             ).limit(1)
             result = session.exec(statement).first()
             return result is None
@@ -1925,6 +1926,7 @@ async def stream_and_log_chat_completion(
             user_id,
             journey_id=_stream_journey_id,
             version_id=version_id,
+            version_seq=_stream_context.get("version_seq"),
         )
         messages = payload_context.get("messages") or []
         candidate_summary = payload_context.get("conversation_summary")

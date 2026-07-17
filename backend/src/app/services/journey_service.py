@@ -1510,6 +1510,28 @@ def create_journey_version_for_user(
             session.commit()
             session.refresh(journey_version)
 
+            try:
+                from app.services.journey_version_service import _bootstrap_version_summary
+                parent_tag = (
+                    f"v{source_version.version_seq}"
+                    if source_version is not None
+                    else None
+                )
+                _bootstrap_version_summary(
+                    chat_id=chat_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    new_version_id=journey_version.journey_version_id,
+                    new_version_tag=f"v{next_version_seq}",
+                    parent_version_id=source_uuid,
+                    parent_version_tag=parent_tag,
+                    anchor_msg_seq=anchor_msg_seq,
+                )
+            except Exception as _bs_exc:
+                logger.warning(
+                    "Bootstrap summary failed for new version (non-fatal): %s", _bs_exc
+                )
+
             return {
                 **journey_version.model_dump(mode="json"),
                 "execution_payload": journey_version.execution_payload or {},

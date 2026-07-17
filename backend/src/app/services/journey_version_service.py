@@ -93,7 +93,7 @@ def _get_chat_id_for_journey(journey_id: UUID, session: Session) -> UUID:
 
 
 # ---------------------------------------------------------------------------
-# E3 — Version History
+# Version History
 # ---------------------------------------------------------------------------
 
 def get_version_history_for_chat(
@@ -210,7 +210,7 @@ def get_version_history_for_chat(
 
 
 # ---------------------------------------------------------------------------
-# E4 — Get Version Draft
+# Get Version Draft
 # ---------------------------------------------------------------------------
 
 def get_version_draft_for_user(
@@ -267,6 +267,116 @@ def get_version_draft_for_user(
         raise DatabaseError(
             message="Failed to fetch version draft", details=str(e)
         ) from e
+
+
+# ---------------------------------------------------------------------------
+# Bootstrap summary written at version creation
+# ---------------------------------------------------------------------------
+
+def _bootstrap_version_summary(
+    chat_id: UUID,
+    tenant_id: str,
+    user_id: str,
+    new_version_id: UUID,
+    new_version_tag: str,
+    parent_version_id: UUID | None,
+    parent_version_tag: str | None,
+    anchor_msg_seq: int | None,
+) -> None:
+    """Write the initial ``conversation_summary`` row for a newly created version.
+
+    Content = parent's latest summary text + parent's recent messages up to
+    ``anchor_msg_seq``, concatenated. Tagged with ``version_id=new_version_id``
+    so IH lookup by ``version_id`` finds it unambiguously regardless of any new
+    OC summaries that accumulate after this version was created.
+
+    Called at the end of both ``create_journey_version_for_user`` (E1) and
+    ``commit_version_draft`` (E5).
+    """
+    # Deferred imports to avoid circular dependency
+    from app.helpers.conversation_helpers import (
+        get_latest_summary_message,
+        get_conversation_history_with_raw_content,
+        _get_committed_messages_since,
+        _parse_summary_dt,
+        should_include_in_ih_replay,
+        log_conversation_message,
+    )
+
+    try:
+        chat_id_str = str(chat_id)
+
+        # 1. Parent's latest summary (OC or version)
+        parent_summary = get_latest_summary_message(
+            chat_id_str, tenant_id, user_id, version_id=parent_version_id
+        )
+
+        # 2. Parent's recent messages since that summary
+        since_dt = _parse_summary_dt(parent_summary)
+        if parent_version_id is None:
+            # OC parent: committed (is_draft=False, version_id IS NULL) messages
+            parent_recent_raw = get_conversation_history_with_raw_content(
+                chat_id_str, tenant_id, user_id=user_id, since=since_dt
+            )
+        else:
+            # Version parent: committed (is_draft=False, version_id=parent) messages
+            parent_recent_raw = _get_committed_messages_since(
+                chat_id_str, tenant_id, version_id=parent_version_id, since_dt=since_dt
+            )
+
+        # 3. Cap at anchor_msg_seq (keep all when anchor is None — first message edge case)
+        if anchor_msg_seq is not None:
+            parent_recent_raw = [
+                m for m in parent_recent_raw
+                if (m.get("msg_seq") or 0) <= anchor_msg_seq
+            ]
+        parent_recent = [m for m in parent_recent_raw if should_include_in_ih_replay(m)]
+
+        # 4. Build bootstrap text
+        parts: list[str] = []
+        if parent_summary and parent_summary.get("content"):
+            parts.append(parent_summary["content"])
+        for m in parent_recent:
+            role = (m.get("role") or "").capitalize()
+            content = (m.get("raw_content") or m.get("content") or "").strip()
+            if content:
+                parts.append(f"{role}: {content}")
+
+        if not parts:
+            logger.info(
+                "_bootstrap_version_summary: nothing to seed for version %s (chat %s)",
+                new_version_id, chat_id_str,
+            )
+            return  # Version summary grows organically from first draft turn
+
+        bootstrap_text = "\n\n".join(parts)
+
+        # 5. Store — version_id = new_version_uuid (scopes lookup to this version)
+        #            version_tag = parent_tag (lineage audit trail)
+        log_conversation_message(
+            chat_id=chat_id,
+            project_id=None,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=bootstrap_text,
+            raw_message=bootstrap_text,
+            role="system",
+            message_type="conversation_summary",
+            version_id=new_version_id,
+            is_draft=False,
+            version_tag=parent_version_tag,
+        )
+        logger.info(
+            "_bootstrap_version_summary: wrote bootstrap for version %s (chat %s, parent=%s)",
+            new_version_id, chat_id_str, parent_version_id,
+        )
+
+    except Exception as exc:
+        # Non-fatal: version can still work without bootstrap; IH falls back to OC context.
+        logger.error(
+            "_bootstrap_version_summary failed for version %s chat %s: %s",
+            new_version_id, chat_id, exc, exc_info=True,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -355,11 +465,13 @@ def commit_version_draft(
             session.add(new_version)
             session.flush()
 
-            # 4. Bulk-UPDATE draft conversation_history rows
-            draft_ids = [r.message_id for r in draft_rows]
+            # 4. Bulk-UPDATE draft conversation_history rows (chat_message + conversation_summary)
+            #    Use version_id + is_draft filter to catch ALL draft rows for this version,
+            #    including any rolling draft conversation_summary rows (Phase 8).
             session.exec(
                 update(ConversationHistory)
-                .where(ConversationHistory.message_id.in_(draft_ids))
+                .where(ConversationHistory.version_id == version_uuid)
+                .where(ConversationHistory.is_draft == True)  # noqa: E712
                 .values(
                     version_id=new_version_id,
                     is_draft=False,
