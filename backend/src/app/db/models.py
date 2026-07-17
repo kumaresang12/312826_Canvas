@@ -561,6 +561,13 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(String(50), nullable=True),
     )
+    active_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
     created_at: datetime = Field(
         sa_column=Column(
             TIMESTAMP,

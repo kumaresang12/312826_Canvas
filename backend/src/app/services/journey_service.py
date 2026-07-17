@@ -1644,11 +1644,16 @@ def get_journey_version_for_user(
 
             version, execution_payload_from_draft = version_row
 
+            # Fetch journey's active_version_id so callers know which version is active
+            journey = session.get(Journey, journey_uuid)
+            active_version_id = journey.active_version_id if journey else None
+
             return {
                 **version.model_dump(mode="json"),
                 "execution_payload": version.execution_payload
                                      or execution_payload_from_draft
                                      or {},
+                "active_version_id": active_version_id,
             }
     except NotFoundError:
         raise

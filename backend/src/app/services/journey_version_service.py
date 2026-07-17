@@ -20,11 +20,13 @@ from app.db.engine import engine
 from app.db.models import (
     ChatSession,
     ConversationHistory,
+    Journey,
     JourneyChatSession,
     JourneyDraft,
     JourneyVersion,
     JourneyVersionBranch,
 )
+from app.helpers.authorization_helpers import is_user_journey_owner
 
 logger = logging.getLogger(__name__)
 
@@ -582,4 +584,80 @@ def discard_version_changes(
         )
         raise DatabaseError(
             message="Failed to discard version draft", details=str(e)
+        ) from e
+
+
+# ---------------------------------------------------------------------------
+# Restore active version
+# ---------------------------------------------------------------------------
+
+def restore_active_version(
+    journey_id: str,
+    version_id: str | None,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Set ``journey.active_version_id`` to the given version (or ``None`` to clear).
+
+    Only the user who owns the journey (has a ``JourneyChatSession`` row for it)
+    may call this.  Raises ``NotFoundError`` with a 404 for non-owners.
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            # Ownership check — only the standard-chat owner may restore a version
+            if not is_user_journey_owner(
+                session,
+                user_id=user_id,
+                tenant_id=tenant_id,
+                journey_id=journey_uuid,
+            ):
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            # When a version_id is supplied, verify it belongs to this journey
+            version_uuid: UUID | None = None
+            if version_id is not None:
+                version_uuid = UUID(version_id)
+                exists = session.exec(
+                    select(JourneyVersion)
+                    .where(JourneyVersion.journey_version_id == version_uuid)
+                    .where(JourneyVersion.journey_id == journey_uuid)
+                ).first()
+                if not exists:
+                    raise NotFoundError(
+                        message=f"Journey version {version_id} not found",
+                        resource="journey_version",
+                    )
+
+            journey = session.get(Journey, journey_uuid)
+            if not journey:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            journey.active_version_id = version_uuid
+            session.add(journey)
+            session.commit()
+            session.refresh(journey)
+
+            return {
+                "journey_id": str(journey_uuid),
+                "active_version_id": str(version_uuid) if version_uuid else None,
+            }
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error switching active version for journey %s: %s",
+            journey_id, e, exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to switch active version", details=str(e)
         ) from e

@@ -27,6 +27,7 @@ from app.services.journey_version_service import (
     discard_version_changes,
     get_version_draft_for_user,
     get_version_history_for_chat,
+    restore_active_version,
 )
 
 logger = logging.getLogger(__name__)
@@ -337,6 +338,88 @@ async def api_discard_version_changes(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to discard version draft",
+        ) from e
+
+
+# ---------------------------------------------------------------------------
+# Restore — POST /journeys/{journey_id}/versions/{version_id}/restore
+#            DELETE /journeys/{journey_id}/versions/active  (clear)
+# ---------------------------------------------------------------------------
+
+@router.post("/{journey_id}/versions/{version_id}/restore", response_model=dict, tags=["Journey Versions"])
+async def api_restore_active_version(
+    journey_id: UUID,
+    version_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Set ``journey.active_version_id`` to the given version.
+
+    Only the journey owner (the user whose ``JourneyChatSession`` links them to
+    this journey) may restore a version.  Returns 404 for non-owners.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        result = restore_active_version(
+            journey_id=str(journey_id),
+            version_id=str(version_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+        return result
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+
+    except DatabaseError as e:
+        logger.error("Database error restoring active version: %s", e.details, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
+
+    except Exception as e:
+        logger.error("Unexpected error restoring active version: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to restore active version",
+        ) from e
+
+
+@router.delete("/{journey_id}/versions/active", status_code=status.HTTP_204_NO_CONTENT, tags=["Journey Versions"])
+async def api_clear_active_version(
+    journey_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Clear ``journey.active_version_id`` (revert to OC view).
+
+    Only the journey owner may clear the active version.
+    """
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        restore_active_version(
+            journey_id=str(journey_id),
+            version_id=None,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
+
+    except DatabaseError as e:
+        logger.error("Database error clearing active version: %s", e.details, exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e.message)) from e
+
+    except Exception as e:
+        logger.error("Unexpected error clearing active version: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to clear active version",
         ) from e
 
 

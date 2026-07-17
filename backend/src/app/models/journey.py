@@ -107,6 +107,7 @@ class JourneyVersionResponse(BaseModel):
     label: str | None = None
     anchor_msg_seq: int | None = None
     anchor_message_id: UUID | None = None
+    active_version_id: UUID | None = None
 
 class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str
