@@ -3,6 +3,7 @@
  */
 
 import type { CanvasDocument, CreateCanvasRequest, UpdateCanvasRequest, CanvasListResponse } from '@reinvention-ai/canvas-core';
+import { parseAndThrowApiError } from '../errors';
 
 export interface CanvasClientConfig {
   baseUrl: string;
@@ -39,8 +40,7 @@ export class CanvasClient {
     });
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.detail || `HTTP error ${response.status}`);
+      await parseAndThrowApiError(response);
     }
 
     if (response.status === 204) {

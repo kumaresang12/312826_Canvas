@@ -4,6 +4,7 @@
  */
 
 import { API_BASE_URL, authFetch } from "./auth-fetch";
+import { buildApiError, parseAndThrowApiError } from "../errors";
 
 
 
@@ -95,8 +96,7 @@ export interface AgentExecuteResponse {
 export async function getEmConfig(): Promise<Omit<EnterpriseMemoryConfig, "ingestion_ids">> {
   const res = await authFetch(`${API_BASE_URL}/v1/agents/em-config`, {});
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json();
 }
@@ -124,8 +124,7 @@ export async function updateAgent(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json() as Promise<AgentStatusResponse>;
 }
@@ -140,8 +139,7 @@ export async function buildAgent(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json() as Promise<AgentBuildResponse>;
 }
@@ -152,8 +150,7 @@ export async function rebuildAgent(agentId: string): Promise<AgentBuildResponse>
     headers: { "Content-Type": "application/json" },
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json() as Promise<AgentBuildResponse>;
 }
@@ -166,8 +163,7 @@ export async function publishAgent(
     method: "POST",
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json() as Promise<AgentStatusResponse>;
 }
@@ -178,8 +174,7 @@ export async function getAgentStatus(
 ): Promise<AgentStatusResponse> {
   const res = await authFetch(`${API_BASE_URL}/v1/agents/${agentId}`, {});
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json() as Promise<AgentStatusResponse>;
 }
@@ -188,8 +183,7 @@ export async function getAgentStatus(
 export async function listAgents(): Promise<AgentStatusResponse[]> {
   const res = await authFetch(`${API_BASE_URL}/v1/agents`, {});
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json() as Promise<AgentStatusResponse[]>;
 }
@@ -200,8 +194,7 @@ export async function deleteAgent(agentId: string): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
 }
 
@@ -216,8 +209,7 @@ export async function executeAgent(
     body: JSON.stringify({ message, session_id: sessionId }),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json() as Promise<AgentExecuteResponse>;
 }
@@ -272,7 +264,12 @@ export function streamAgentChat(
       });
 
       if (!res.ok || !res.body) {
-        onError(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const apiError = await buildApiError(res);
+          onError(apiError.message);
+        } else {
+          onError("Empty stream response");
+        }
         return;
       }
 
@@ -365,7 +362,12 @@ export function streamBuildStatus(
       });
 
       if (!res.ok || !res.body) {
-        onError(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const apiError = await buildApiError(res);
+          onError(apiError.message);
+        } else {
+          onError("Empty stream response");
+        }
         return;
       }
 
@@ -451,7 +453,12 @@ export function streamAgentPreview(
       });
 
       if (!res.ok || !res.body) {
-        onError(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const apiError = await buildApiError(res);
+          onError(apiError.message);
+        } else {
+          onError("Empty stream response");
+        }
         return;
       }
 
@@ -518,8 +525,7 @@ export async function uploadKnowledgeFile(
     body: formData,
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as { detail?: string }).detail ?? `HTTP ${res.status}`);
+    await parseAndThrowApiError(res);
   }
   return res.json() as Promise<KnowledgeFileUploadResponse>;
 }

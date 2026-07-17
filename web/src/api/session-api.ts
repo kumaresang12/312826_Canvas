@@ -1,4 +1,4 @@
-﻿/**
+/**
  * API Service Layer
  * Handles all backend API calls for projects and chat sessions
  */
@@ -8,6 +8,7 @@ import { useCallback } from "react";
 import { getAccessToken, getCurrentUser } from "../auth/authUtils";
 import { useAuth } from "../auth/hooks/useAuth";
 import { getConfig } from "../config/runtime";
+import { parseAndThrowApiError } from "../errors";
 import { API_BASE_URL, authFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
@@ -198,15 +199,8 @@ export async function fetchPublishedCodeTree(
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data = (await response.json()) as
         | PublishedCodeTreeResponse
@@ -294,14 +288,7 @@ export async function fetchPublishedCodeFileContent(
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const blob = await response.blob();
@@ -400,7 +387,6 @@ export function useCreateProject() {
     );
 
     if (!response.ok) {
-      const { parseAndThrowApiError } = await import("../errors");
       await parseAndThrowApiError(response);
     }
 
@@ -562,14 +548,7 @@ export async function fetchListProjects(options?: {
     if (response.status === 401) {
       // BFF auth: backend validates cookie-backed session.
     }
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data: ListProjectsResponse = await response.json();
@@ -632,14 +611,7 @@ export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
     if (response.status === 401) {
       // BFF auth: backend validates cookie-backed session.
     }
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data: ListProjectItem[] = await response.json();
@@ -691,14 +663,7 @@ export async function fetchFavorites(
   });
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data: FavoriteResponse[] = await response.json();
@@ -744,15 +709,8 @@ export function useSetFavorite() {
       });
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: FavoriteResponse = await response.json();
       return data;
@@ -796,15 +754,8 @@ export function useListUsers() {
       },
     });
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
     const data: UserItem[] = await response.json();
     return data;
   }, [user]);
@@ -840,14 +791,7 @@ export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
   });
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const responseData = await response.json();
@@ -1073,14 +1017,7 @@ export async function fetchListWorklistTasks(
   });
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data: ListWorklistTasksResponse = await response.json();
@@ -1154,14 +1091,7 @@ export async function fetchListTemplateApproverWorklistTasks(
   });
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data: ListTemplateApproverWorklistTasksResponse = await response.json();
@@ -1207,14 +1137,7 @@ export async function fetchServiceNowIncidentsSummary(): Promise<ServiceNowIncid
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data = (await response.json()) as ServiceNowIncidentsSummaryResponse;
@@ -1263,14 +1186,7 @@ export async function fetchServiceNowIncidentsMttr(
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data = (await response.json()) as ServiceNowIncidentsMttrResponse;
@@ -1328,14 +1244,7 @@ export async function fetchServiceNowIncidentsByPriority(): Promise<ServiceNowIn
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data = (await response.json()) as ServiceNowIncidentsByPriorityResponse;
@@ -1396,14 +1305,7 @@ export async function fetchServiceNowDashboardTickets(
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data = (await response.json()) as { total?: number; items?: unknown[] };
@@ -1473,16 +1375,13 @@ export async function remediateServiceNowIncidentStream(
   }
 
   if (!postResponse.ok) {
-    let errorMessage = `HTTP error ${postResponse.status}`;
     try {
-      const errorData = await postResponse.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = postResponse.statusText || errorMessage;
+      await parseAndThrowApiError(postResponse);
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      onError?.(error);
+      throw error;
     }
-    const error = new Error(errorMessage);
-    onError?.(error);
-    throw error;
   }
 
   let responseData: Record<string, unknown>;
@@ -1548,16 +1447,13 @@ export async function subscribeRemediationStream(
   }
 
   if (!streamResponse.ok) {
-    let errorMessage = `HTTP error ${streamResponse.status}`;
     try {
-      const errorData = await streamResponse.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = streamResponse.statusText || errorMessage;
+      await parseAndThrowApiError(streamResponse);
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      onError?.(error);
+      throw error;
     }
-    const error = new Error(errorMessage);
-    onError?.(error);
-    throw error;
   }
 
   if (!streamResponse.body) {
@@ -1657,14 +1553,7 @@ export async function executeJourneyAllSteps(
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   if (response.body) {
@@ -1753,15 +1642,8 @@ export function useUpdateWorklistTask() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data = await response.json();
       return data;
@@ -1827,15 +1709,8 @@ export function useCreateWorklistTask() {
       });
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       return response.json();
     },
@@ -1872,15 +1747,8 @@ export function useGetWorklistFilters() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: WorklistFiltersResponse = await response.json();
     return data;
@@ -1923,15 +1791,8 @@ export function useListWorklistAssignees() {
         },
       );
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
       const data: WorklistAssigneeItem[] = await response.json();
       return data;
     },
@@ -2041,15 +1902,8 @@ export function useCreateBatchContexts() {
       });
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       return response.json();
     },
@@ -2119,15 +1973,8 @@ export function useEditProjectContext() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       return response.json();
     },
@@ -2209,18 +2056,8 @@ export function useAddChatHistoryProjectContext() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = (await response.json()) as Record<string, unknown>;
-          const raw =
-            errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
-          errorMessage = fromApi || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       return response.json();
     },
@@ -2257,18 +2094,8 @@ export function useRemoveChatHistoryProjectContext() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = (await response.json()) as Record<string, unknown>;
-          const raw =
-            errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
-          errorMessage = fromApi || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       return response.json();
     },
@@ -2306,18 +2133,8 @@ export function useDeleteProjectContext() {
       }
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = (await response.json()) as Record<string, unknown>;
-          const raw =
-            errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
-          errorMessage = fromApi || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
     },
     [user],
   );
@@ -2389,7 +2206,6 @@ export function useCreateProjectCreate() {
       );
 
       if (!response.ok) {
-        const { parseAndThrowApiError } = await import("../errors");
         await parseAndThrowApiError(response);
       }
 
@@ -2441,15 +2257,8 @@ export function useGetProjectTypes() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: ProjectTypeOption[] = await response.json();
     return data;
@@ -2478,15 +2287,8 @@ export function useGetProjectClients() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: ProjectClientOption[] = await response.json();
     return data;
@@ -2524,15 +2326,8 @@ export function useGetProjectIndustries() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: ProjectIndustryOption[] = await response.json();
     return data;
@@ -2571,15 +2366,8 @@ export function useGetProjectModels() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: ProjectModelOption[] = await response.json();
     return data;
@@ -2621,15 +2409,8 @@ export function useGetProjectRoles() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: ProjectRoleOption[] = await response.json();
     return data;
@@ -2661,15 +2442,8 @@ export function useGetAgentSelectionPolicies() {
     );
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: ProjectAgentSelectionPolicyOption[] = await response.json();
     return data;
@@ -2762,18 +2536,17 @@ export function useCreateChatSession() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
+      let errorMessage = "";
       try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
+        await parseAndThrowApiError(response);
+      } catch (error) {
+        errorMessage = error instanceof Error ? error.message : String(error);
       }
       console.error("[API] POST /v1/chat-sessions -> failed", {
         status: response.status,
         message: errorMessage,
       });
-      throw new Error(errorMessage);
+      throw new Error(errorMessage || "Failed to create chat session");
     }
 
     const data: CreateChatSessionResponse = await response.json();
@@ -2804,19 +2577,18 @@ export function useGetChatSessionById() {
       });
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
+        let errorMessage = "";
         try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
+          await parseAndThrowApiError(response);
+        } catch (error) {
+          errorMessage = error instanceof Error ? error.message : String(error);
         }
         console.error("[API] GET /v1/chat-sessions/:id -> failed", {
           status: response.status,
           chatId: chatSessionId,
           message: errorMessage,
         });
-        throw new Error(errorMessage);
+        throw new Error(errorMessage || "Failed to fetch chat session");
       }
 
       const data: ChatSessionResponse = await response.json();
@@ -2849,19 +2621,18 @@ export function useGetArchivedChatSessionById() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
+      let errorMessage = "";
       try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
+        await parseAndThrowApiError(response);
+      } catch (error) {
+        errorMessage = error instanceof Error ? error.message : String(error);
       }
       console.error("[API] GET /v1/chat-sessions/archived/:id -> failed", {
         status: response.status,
         chatId: chatSessionId,
         message: errorMessage,
       });
-      throw new Error(errorMessage);
+      throw new Error(errorMessage || "Failed to fetch archived chat session");
     }
 
     const data: ChatSessionResponse = await response.json();
@@ -2904,18 +2675,8 @@ export function useRenameChatSession() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = (await response.json()) as Record<string, unknown>;
-          const raw =
-            errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
-          errorMessage = fromApi || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: ChatSessionResponse = await response.json();
       return data;
@@ -2950,18 +2711,8 @@ export function useDeleteChatSession() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = (await response.json()) as Record<string, unknown>;
-          const raw =
-            errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
-          errorMessage = fromApi || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
     },
     [user],
   );
@@ -3049,15 +2800,8 @@ export function useGetChatSessionHistory() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: ChatSessionHistoryResponse = await response.json();
       return data;
@@ -3092,15 +2836,8 @@ export function useGetArchivedChatSessionHistory() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: ChatSessionHistoryResponse = await response.json();
       return data;
@@ -3151,15 +2888,8 @@ export function useGetContextAttachmentUrl() {
         },
       );
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
       return response.json() as Promise<PresignedArtifactUrlResponse>;
     },
     [user],
@@ -3207,15 +2937,8 @@ export function useGetPresignedArtifactUrl() {
         },
       );
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
       const data: PresignedArtifactUrlResponse = await response.json();
       return data;
     },
@@ -3259,15 +2982,8 @@ export function usePostCustomChatMessage() {
         },
       );
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
       const data: CustomChatMessageResponse = await response.json();
       return data;
     },
@@ -3305,15 +3021,8 @@ export function usePostCustomAssistantMessage() {
         },
       );
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
       const data: CustomChatMessageResponse = await response.json();
       return data;
     },
@@ -3410,39 +3119,7 @@ export function useGetProject() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
-        try {
-          const text = await response.text();
-          if (text) {
-            try {
-              const errorData = JSON.parse(text) as Record<string, unknown>;
-              const detail =
-                errorData.detail ??
-                errorData.message ??
-                errorData.error ??
-                (typeof errorData.details === "string"
-                  ? errorData.details
-                  : null);
-              errorMessage = detail ? String(detail) : errorMessage;
-              // For 500, append raw body in dev so you can see server error details
-              if (
-                response.status === 500 &&
-                import.meta.env.DEV &&
-                text.length < 500
-              ) {
-                errorMessage += ` â€” Server response: ${text}`;
-              } else if (response.status === 500 && import.meta.env.DEV) {
-                errorMessage += ` â€” Server response (first 500 chars): ${text.slice(0, 500)}`;
-              }
-            } catch {
-              errorMessage += ` â€” ${text.slice(0, 200)}`;
-            }
-          }
-        } catch {
-          // If response is not JSON, use status text
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
+        await parseAndThrowApiError(response);
       }
 
       const data: GetProjectResponse = await response.json();
@@ -3559,18 +3236,8 @@ export function useUpdateProject() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = (await response.json()) as Record<string, unknown>;
-          const raw =
-            errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
-          errorMessage = fromApi || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
     },
     [user],
   );
@@ -3601,15 +3268,8 @@ export function useDeleteProject() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
     },
     [user],
   );
@@ -3641,15 +3301,8 @@ export function useRestoreProject() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       if (response.status === 204) {
         return null;
@@ -3687,15 +3340,8 @@ export function useGetArchivedProjectDetail() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: GetProjectResponse = await response.json();
       return data;
@@ -3767,7 +3413,6 @@ export function useGetChatSession() {
     );
 
     if (!response.ok) {
-      const { parseAndThrowApiError } = await import("../errors");
       await parseAndThrowApiError(response);
     }
 
@@ -3812,15 +3457,8 @@ export function addtoFavoriteChat() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: unknown = await response.json();
     return data;
@@ -3865,15 +3503,8 @@ export function useUpdateProjectChatSession() {
     );
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: UpdateProjectChatSessionResponse = await response.json();
     return data;
@@ -3906,15 +3537,8 @@ export function useListChatSessions() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: ChatSessionListResponse = await response.json();
     return data;
@@ -3940,14 +3564,7 @@ export async function fetchArchivedChatSessions(): Promise<ChatSessionListRespon
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data: ChatSessionListResponse = await response.json();
@@ -4029,14 +3646,7 @@ export function useGetChatHistory() {
         if (response.status === 404) {
           return { messages: [] };
         }
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
+        await parseAndThrowApiError(response);
       }
 
       const data: ConversationHistoryResponse = await response.json();
@@ -4143,14 +3753,7 @@ export async function fetchAgentById(
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   return (await response.json()) as AgentDetailsResponse;
@@ -4277,15 +3880,7 @@ export function useGetJourneyDraft() {
         });
 
         if (!response.ok) {
-          let errorMessage = `HTTP error ${response.status}`;
-          try {
-            const errorData = await response.json();
-            errorMessage =
-              errorData.detail || errorData.message || errorMessage;
-          } catch {
-            errorMessage = response.statusText || errorMessage;
-          }
-          throw new Error(errorMessage);
+          await parseAndThrowApiError(response);
         }
 
         const data = (await response.json()) as JourneyDraftApiResponse;
@@ -4427,15 +4022,8 @@ export function useGetJourneyExecutionTiming() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       return (await response.json()) as JourneyExecutionTimingResponse;
     },
@@ -4603,15 +4191,8 @@ export function useUpdateJourneyDraft() {
     );
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
       if (streamHandlers) streamHandlers.failUploadStream();
-      throw new Error(errorMessage);
+      await parseAndThrowApiError(response);
     }
 
     const contentType = response.headers.get("content-type") ?? "";
@@ -4691,15 +4272,8 @@ export function useGetJourneyVersions() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const raw: unknown = await response.json();
       // API may return an array directly or wrapped in { versions: [...] }
@@ -4748,15 +4322,8 @@ export function useCreateJourneyVersion() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: JourneyVersionItem = await response.json();
       return data;
@@ -4794,15 +4361,8 @@ export function useGetJourneyVersion() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: JourneyVersionItem = await response.json();
       return data;
@@ -4888,15 +4448,8 @@ export function useGetMarkdownVisualizationByStepId() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data = (await response.json()) as
         | VisualizationApiResponse
@@ -4945,15 +4498,8 @@ export function useGetAllVisualizationsByStepId() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data = (await response.json()) as
         | VisualizationApiResponse
@@ -5059,18 +4605,7 @@ export function useInviteStepCollaborators() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage =
-            errorData.detail?.message ||
-            errorData.detail ||
-            errorData.message ||
-            errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
+        await parseAndThrowApiError(response);
       }
 
       return (await response.json()) as CollabInviteResponse;
@@ -5103,18 +4638,7 @@ export function useRespondToCollabInvite() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage =
-            errorData.detail?.message ||
-            errorData.detail ||
-            errorData.message ||
-            errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
+        await parseAndThrowApiError(response);
       }
 
       return (await response.json()) as CollabInviteDecisionResponse;
@@ -5144,24 +4668,7 @@ export function useRevokeStepCollaborator() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          if (typeof errorData.detail === "string") {
-            errorMessage = errorData.detail;
-          } else if (
-            errorData.detail &&
-            typeof errorData.detail === "object" &&
-            typeof errorData.detail.message === "string"
-          ) {
-            errorMessage = errorData.detail.message;
-          } else if (typeof errorData.message === "string") {
-            errorMessage = errorData.message;
-          }
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
+        await parseAndThrowApiError(response);
       }
 
       return (await response.json()) as CollabRevokeResponse;
@@ -5191,24 +4698,7 @@ export function useLeaveStepCollaborator() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          if (typeof errorData.detail === "string") {
-            errorMessage = errorData.detail;
-          } else if (
-            errorData.detail &&
-            typeof errorData.detail === "object" &&
-            typeof errorData.detail.message === "string"
-          ) {
-            errorMessage = errorData.detail.message;
-          } else if (typeof errorData.message === "string") {
-            errorMessage = errorData.message;
-          }
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
+        await parseAndThrowApiError(response);
       }
 
       return (await response.json()) as CollabLeaveResponse;
@@ -5233,15 +4723,8 @@ export function useCanEditVisualization() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       return (await response.json()) as VisualizationEditPermissionResponse;
     },
@@ -5299,15 +4782,8 @@ export function useSaveVisualization() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       return (await response.json()) as SaveVisualizationResponse;
     },
@@ -5519,14 +4995,7 @@ export async function fetchJourneyTemplates(
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data = (await response.json()) as
@@ -5616,38 +5085,7 @@ export function useCreateSession() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const text = await response.text();
-        if (text) {
-          try {
-            const errorData = JSON.parse(text) as Record<string, unknown>;
-            const detail =
-              errorData.detail ??
-              errorData.message ??
-              errorData.error ??
-              (typeof errorData.details === "string"
-                ? errorData.details
-                : null);
-            errorMessage = detail ? String(detail) : errorMessage;
-            // For 500, append raw body in dev so you can see server error details
-            if (
-              response.status === 500 &&
-              import.meta.env.DEV &&
-              text.length < 500
-            ) {
-              errorMessage += ` â€” Server response: ${text}`;
-            } else if (response.status === 500 && import.meta.env.DEV) {
-              errorMessage += ` â€” Server response (first 500 chars): ${text.slice(0, 500)}`;
-            }
-          } catch {
-            errorMessage += ` â€” ${text.slice(0, 200)}`;
-          }
-        }
-      } catch {
-        // ignore
-      }
-      throw new Error(errorMessage);
+      await parseAndThrowApiError(response);
     }
 
     const data: CreateSessionResponse = await response.json();
@@ -6286,15 +5724,8 @@ export function useGetMarketplaceAgents() {
     );
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: GetMarketplaceAgentsResponse = await response.json();
     return data;
@@ -6367,15 +5798,8 @@ export function useGetFavorites() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
+    await parseAndThrowApiError(response);
+  }
 
     const data: GetFavoritesResponse | GetFavoritesEnvelopeResponse =
       await response.json();
@@ -6418,15 +5842,8 @@ export function useUnfavorite() {
       });
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       // Some successful mutation endpoints return 204 No Content.
       if (response.status === 204) {
@@ -6570,15 +5987,8 @@ export function useGetAuditLog() {
       });
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: AuditLogResponse = await response.json();
       return data;
@@ -6613,18 +6023,8 @@ export function useGetStepAuditLog() {
       );
 
       if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = (await response.json()) as Record<string, unknown>;
-          const raw =
-            errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
-          errorMessage = fromApi || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
+    await parseAndThrowApiError(response);
+  }
 
       const data: StepAuditLogResponse = await response.json();
       return data;
@@ -6681,14 +6081,7 @@ export async function postHitlResponse(
   const res = await authFetch(`${API_BASE_URL}/v1/hitl/response`, requestInit);
 
   if (!res.ok) {
-    let errorMessage = `HITL response failed: HTTP ${res.status}`;
-    try {
-      const err = (await res.json()) as { detail?: string; message?: string };
-      errorMessage = err.detail ?? err.message ?? errorMessage;
-    } catch {
-      errorMessage = res.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(res);
   }
 }
 
@@ -6725,14 +6118,7 @@ export function useGetJourneyIHStatus() {
     );
 
     if (!res.ok) {
-      let errorMessage = `Failed to fetch IH journey status: HTTP ${res.status}`;
-      try {
-        const err = (await res.json()) as { detail?: string; message?: string };
-        errorMessage = err.detail ?? err.message ?? errorMessage;
-      } catch {
-        errorMessage = res.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
+      await parseAndThrowApiError(res);
     }
 
     return res.json() as Promise<IHJourneyStatusResponse>;
@@ -6750,14 +6136,7 @@ export function useBackfillCompletedSteps() {
     );
 
     if (!res.ok) {
-      let errorMessage = `Failed to backfill completed steps: HTTP ${res.status}`;
-      try {
-        const err = (await res.json()) as { detail?: string; message?: string };
-        errorMessage = err.detail ?? err.message ?? errorMessage;
-      } catch {
-        errorMessage = res.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
+      await parseAndThrowApiError(res);
     }
 
     return res.json() as Promise<BackfillCompletedStepsResponse>;
@@ -6781,14 +6160,8 @@ export async function backfillCompletedSteps(journeyId: string) {
     },
   );
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
   return response.json();
 }
+

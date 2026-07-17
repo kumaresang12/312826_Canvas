@@ -1,4 +1,5 @@
 import { API_BASE_URL, authFetch } from './auth-fetch';
+import { parseAndThrowApiError } from '../errors';
 
 import type { SupportTabId } from '../pages/helpSupportData';
 
@@ -78,16 +79,7 @@ async function fetchHelpJson<T>(path: string, params?: URLSearchParams): Promise
   });
 
   if (!response.ok) {
-    let message = `HTTP error ${response.status}`;
-
-    try {
-      const errorData = (await response.json()) as { detail?: string; message?: string };
-      message = errorData.detail || errorData.message || message;
-    } catch {
-      message = response.statusText || message;
-    }
-
-    throw new Error(message);
+    await parseAndThrowApiError(response);
   }
 
   return (await response.json()) as T;
@@ -145,16 +137,7 @@ async function fetchHelpAssetStream(objectKey: string): Promise<Response> {
   });
 
   if (!response.ok) {
-    let message = `HTTP error ${response.status}`;
-
-    try {
-      const errorData = (await response.json()) as { detail?: string; message?: string };
-      message = errorData.detail || errorData.message || message;
-    } catch {
-      message = response.statusText || message;
-    }
-
-    throw new Error(message);
+    await parseAndThrowApiError(response);
   }
 
   return response;
@@ -199,21 +182,7 @@ export async function getHelpAssetThumbnail(objectKey: string): Promise<string> 
   });
 
   if (!response.ok) {
-    let message = `HTTP error ${response.status}`;
-
-    try {
-      const errorData = (await response.json()) as {
-        detail?: string;
-        message?: string;
-        url?: string;
-        thumbnail_url?: string;
-      };
-      message = errorData.detail || errorData.message || message;
-    } catch {
-      message = response.statusText || message;
-    }
-
-    throw new Error(message);
+    await parseAndThrowApiError(response);
   }
 
   const contentType = response.headers.get('content-type') ?? '';

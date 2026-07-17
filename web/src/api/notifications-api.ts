@@ -8,6 +8,7 @@
 import { authFetch } from './auth-fetch';
 import { getConfig } from '../config/runtime';
 import { MOCK_NOTIFICATIONS } from '../mocks/notificationFixtures';
+import { parseAndThrowApiError } from '../errors';
 import type {
   Notification,
   NotificationExportContext,
@@ -293,7 +294,9 @@ async function fetchNotificationsPageFromRealApi(
   if (params.search) url.searchParams.set('search', params.search);
 
   const res = await authFetch(url.toString(), { headers: authHeaders(userId) });
-  if (!res.ok) throw new Error(`fetchNotifications: ${res.status} ${res.statusText}`);
+  if (!res.ok) {
+    await parseAndThrowApiError(res);
+  }
 
   const json = await res.json() as {
     items: Record<string, unknown>[];
@@ -482,7 +485,7 @@ export async function fetchNotificationProjectOptions(userId?: string): Promise<
 
     const res = await authFetch(url.toString(), { headers: authHeaders(userId) });
     if (!res.ok) {
-      throw new Error(`fetchNotificationProjectOptions: ${res.status} ${res.statusText}`);
+      await parseAndThrowApiError(res);
     }
 
     const json = await res.json() as {
@@ -512,7 +515,7 @@ export async function markNotificationRead(id: string, userId?: string): Promise
       headers: authHeaders(userId),
     });
     if (!res.ok) {
-      throw new Error(`Failed to mark notification as read: ${res.status} ${res.statusText}`);
+      await parseAndThrowApiError(res);
     }
   } catch (error) {
     console.error(`Error marking notification ${id} as read:`, error);
@@ -534,7 +537,7 @@ export async function markNotificationUnread(id: string, userId?: string): Promi
       headers: authHeaders(userId),
     });
     if (!res.ok) {
-      throw new Error(`Failed to mark notification as unread: ${res.status} ${res.statusText}`);
+      await parseAndThrowApiError(res);
     }
   } catch (error) {
     console.error(`Error marking notification ${id} as unread:`, error);
@@ -555,7 +558,7 @@ export async function markAllNotificationsRead(userId?: string): Promise<void> {
       headers: authHeaders(userId),
     });
     if (!res.ok) {
-      throw new Error(`Failed to mark all notifications as read: ${res.status} ${res.statusText}`);
+      await parseAndThrowApiError(res);
     }
   } catch (error) {
     console.error('Error marking all notifications as read:', error);
@@ -599,7 +602,7 @@ export async function hideNotification(id: string, userId?: string): Promise<voi
       headers: authHeaders(userId),
     });
     if (!res.ok) {
-      throw new Error(`Failed to delete notification: ${res.status} ${res.statusText}`);
+      await parseAndThrowApiError(res);
     }
   } catch (error) {
     console.error(`Error deleting notification ${id}:`, error);

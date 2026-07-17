@@ -6,6 +6,7 @@
 import { getConfig } from '../config/runtime';
 import { authFetch } from './auth-fetch';
 import { downloadFile } from '../utils/downloadFile';
+import { parseAndThrowApiError } from '../errors';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -83,8 +84,7 @@ export async function exportArtifact(
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to export artifact: ${response.status} - ${errorText}`);
+    await parseAndThrowApiError(response);
   }
 
   const data = await response.json() as ExportResponse;
@@ -143,8 +143,7 @@ export async function downloadNotificationArtifact(opts: {
     const url = `${apiBase}/v1/artifact/presigned-url?${params.toString()}`;
     const response = await authFetch(url);
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Failed to get presigned URL: ${response.status} - ${errorText}`);
+      await parseAndThrowApiError(response);
     }
     const data = await response.json() as { presigned_url: string };
     await downloadFile(data.presigned_url, fileName);
