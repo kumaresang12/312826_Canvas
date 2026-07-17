@@ -3966,12 +3966,14 @@ def discard_template(
         )
 
 
-def _stream_em_indexing_status(stream_url: str, template_id: str) -> None:
+def _stream_em_indexing_status(stream_url: str, template_id: str, em_token: str | None = None) -> None:
     """Monitor EM SSE stream for indexing completion (non-blocking, runs in background)."""
     try:
         headers = {
             "Accept": "text/event-stream",
         }
+        if em_token:
+            headers["Authorization"] = f"Bearer {em_token}"
         
         with requests.get(stream_url, headers=headers, stream=True, timeout=320) as response:
             response.raise_for_status()
@@ -4170,7 +4172,7 @@ def _publish_private_template_to_em_nonfatal(
         )
 
         response = requests.post(
-            f"{settings.em_cognee_api_url}/v1/templates/publish",
+            f"{settings.em_api_cognee_url}/v1/templates/publish",
             json=em_payload,
             headers=headers,
             timeout=30,
@@ -4216,7 +4218,7 @@ def _publish_private_template_to_em_nonfatal(
             )
             stream_thread = threading.Thread(
                 target=_stream_em_indexing_status,
-                args=(normalized_stream_url, template_id),
+                args=(normalized_stream_url, template_id, em_token),
                 daemon=True,
             )
             stream_thread.start()
@@ -4420,7 +4422,7 @@ def approve_template(
                         em_payload,
                     )
                     response = requests.post(
-                        f"{settings.em_cognee_api_url}/v1/templates/publish",
+                        f"{settings.em_api_cognee_url}/v1/templates/publish",
                         json=em_payload,
                         headers=headers,
                         timeout=30,
@@ -4484,7 +4486,7 @@ def approve_template(
                         )
                         stream_thread = threading.Thread(
                             target=_stream_em_indexing_status,
-                            args=(normalized_stream_url, template_id),
+                            args=(normalized_stream_url, template_id, em_token),
                             daemon=True,
                         )
                         stream_thread.start()

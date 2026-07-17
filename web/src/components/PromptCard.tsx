@@ -31,7 +31,7 @@ interface PromptCardProps {
   onClick: () => void;
   disabled?: boolean;
   disabledReason?: string;
-  emVersionNo?: string;
+  emVersionNo?: number | null;
 }
 
 const toText = (value: unknown, fallback = ""): string => {

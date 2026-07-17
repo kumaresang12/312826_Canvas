@@ -292,7 +292,7 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
-  emVersionNo?: string;
+  emVersionNo?: number | null;
 };
 
 export type MyTemplateCardItem = PromptLibraryCardItem & {
