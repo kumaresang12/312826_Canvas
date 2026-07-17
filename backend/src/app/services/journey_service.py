@@ -3281,13 +3281,21 @@ def get_journey_template_for_user(
                             f"%{description.strip()}%"
                         )
                     )
-                return apply_my_templates_scope(
-                    query,
-                    creator_id,
-                    JourneyTemplate.creator_id == creator_id,
-                    JourneyTemplate.visibility != "private",
-                    JourneyTemplate.status == "published",
-                )
+                
+                # For prompts in Template Library view, show all prompts (no visibility/status filter).
+                # For journeys, only show public and published.
+                if template_type == "prompt" and creator_id is None:
+                    # Template Library view for prompts: show all (public + private)
+                    return query
+                else:
+                    # My Templates view or Journey templates: apply visibility/status filters
+                    return apply_my_templates_scope(
+                        query,
+                        creator_id,
+                        JourneyTemplate.creator_id == creator_id,
+                        JourneyTemplate.visibility != "private",
+                        JourneyTemplate.status == "published",
+                    )
 
             # Count total matching records
             total_statement = select(func.count()).select_from(JourneyTemplate)
