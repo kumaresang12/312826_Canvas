@@ -146,5 +146,65 @@
     "resultsPerPage": "Výsledků na stránku"
   },
   "emptyValue": "—",
-  "optional": "(volitelné)"
+  "optional": "(volitelné)",
+  "promptLibraryFilters": {
+    "all": "Vše",
+    "sections": {
+      "visibility": "Viditelnost",
+      "status": "Stav"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "Úroveň CxO",
+      "vpLevel": "Úroveň VP"
+    },
+    "industries": {
+      "communicationsMedia": "Komunikace a média",
+      "softwareAndPlatforms": "Software a platformy",
+      "banking": "Bankovnictví",
+      "capitalMarkets": "Kapitálové trhy",
+      "insurance": "Pojišťovnictví",
+      "health": "Zdravotnictví",
+      "publicService": "Veřejný sektor",
+      "aerospaceAndDefense": "Letecký a obranný průmysl",
+      "automotiveAndMobility": "Automobilový průmysl a mobilita",
+      "industrialEquipmentInfrastructureAndServices": "Průmyslová zařízení, infrastruktura a služby",
+      "consumerGoodsAndServices": "Spotřební zboží a služby",
+      "retail": "Maloobchod",
+      "travel": "Cestování",
+      "lifeSciences": "Biovědy",
+      "chemicals": "Chemický průmysl",
+      "naturalResources": "Přírodní zdroje",
+      "energy": "Energetika",
+      "utilities": "Komunální služby",
+      "others": "Ostatní"
+    },
+    "partners": {
+      "cybersecurity": "Kybernetická bezpečnost",
+      "digitalCore": "Digitální jádro",
+      "finance": "Finance",
+      "industryAndEnterprise": "Průmysl a podniky",
+      "song": "Song",
+      "supplyChainAndEngineering": "Dodavatelský řetězec a inženýrství",
+      "talent": "Talenty"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "Prodej",
+      "solutionArchitect": "Architekt řešení",
+      "consulting": "Poradenství",
+      "technology": "Technologie",
+      "operations": "Provoz"
+    },
+    "templateVisibility": {
+      "public": "Veřejné",
+      "private": "Soukromé"
+    },
+    "templateStatus": {
+      "published": "Publikováno",
+      "pendingApproval": "Čeká na schválení",
+      "pendingRemoval": "Čeká na odstranění",
+      "rejected": "Zamítnuto",
+      "disabled": "Deaktivováno"
+    }
+  }
 }

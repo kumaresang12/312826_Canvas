@@ -146,5 +146,65 @@
     "resultsPerPage": "Results per page"
   },
   "emptyValue": "—",
-  "optional": "(optional)"
+  "optional": "(optional)",
+  "promptLibraryFilters": {
+    "all": "All",
+    "sections": {
+      "visibility": "Visibility",
+      "status": "Status"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "CxO Level",
+      "vpLevel": "VP Level"
+    },
+    "industries": {
+      "communicationsMedia": "Communications & Media",
+      "softwareAndPlatforms": "Software & Platforms",
+      "banking": "Banking",
+      "capitalMarkets": "Capital Markets",
+      "insurance": "Insurance",
+      "health": "Health",
+      "publicService": "Public Service",
+      "aerospaceAndDefense": "Aerospace & Defense",
+      "automotiveAndMobility": "Automotive & Mobility",
+      "industrialEquipmentInfrastructureAndServices": "Industrial Equipment, Infrastructure & Services",
+      "consumerGoodsAndServices": "Consumer Goods & Services",
+      "retail": "Retail",
+      "travel": "Travel",
+      "lifeSciences": "Life Sciences",
+      "chemicals": "Chemicals",
+      "naturalResources": "Natural Resources",
+      "energy": "Energy",
+      "utilities": "Utilities",
+      "others": "Others"
+    },
+    "partners": {
+      "cybersecurity": "Cybersecurity",
+      "digitalCore": "Digital Core",
+      "finance": "Finance",
+      "industryAndEnterprise": "Industry and Enterprise",
+      "song": "Song",
+      "supplyChainAndEngineering": "Supply Chain and Engineering",
+      "talent": "Talent"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "Sales",
+      "solutionArchitect": "Solution Architect",
+      "consulting": "Consulting",
+      "technology": "Technology",
+      "operations": "Operations"
+    },
+    "templateVisibility": {
+      "public": "Public",
+      "private": "Private"
+    },
+    "templateStatus": {
+      "published": "Published",
+      "pendingApproval": "Pending Approval",
+      "pendingRemoval": "Pending Removal",
+      "rejected": "Rejected",
+      "disabled": "Disabled"
+    }
+  }
 }

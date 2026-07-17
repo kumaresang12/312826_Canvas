@@ -146,5 +146,65 @@
     "resultsPerPage": "Résultats par page"
   },
   "emptyValue": "—",
-  "optional": "(facultatif)"
+  "optional": "(facultatif)",
+  "promptLibraryFilters": {
+    "all": "Tous",
+    "sections": {
+      "visibility": "Visibilité",
+      "status": "Statut"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "Niveau CxO",
+      "vpLevel": "Niveau VP"
+    },
+    "industries": {
+      "communicationsMedia": "Communications et médias",
+      "softwareAndPlatforms": "Logiciels et plateformes",
+      "banking": "Banque",
+      "capitalMarkets": "Marchés de capitaux",
+      "insurance": "Assurance",
+      "health": "Santé",
+      "publicService": "Service public",
+      "aerospaceAndDefense": "Aérospatiale et défense",
+      "automotiveAndMobility": "Automobile et mobilité",
+      "industrialEquipmentInfrastructureAndServices": "Équipements industriels, infrastructures et services",
+      "consumerGoodsAndServices": "Biens et services de consommation",
+      "retail": "Distribution",
+      "travel": "Voyage",
+      "lifeSciences": "Sciences de la vie",
+      "chemicals": "Produits chimiques",
+      "naturalResources": "Ressources naturelles",
+      "energy": "Énergie",
+      "utilities": "Services publics",
+      "others": "Autres"
+    },
+    "partners": {
+      "cybersecurity": "Cybersécurité",
+      "digitalCore": "Noyau numérique",
+      "finance": "Finance",
+      "industryAndEnterprise": "Industrie et entreprise",
+      "song": "Song",
+      "supplyChainAndEngineering": "Chaîne logistique et ingénierie",
+      "talent": "Talents"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "Ventes",
+      "solutionArchitect": "Architecte solution",
+      "consulting": "Conseil",
+      "technology": "Technologie",
+      "operations": "Opérations"
+    },
+    "templateVisibility": {
+      "public": "Public",
+      "private": "Privé"
+    },
+    "templateStatus": {
+      "published": "Publié",
+      "pendingApproval": "En attente d'approbation",
+      "pendingRemoval": "En attente de suppression",
+      "rejected": "Rejeté",
+      "disabled": "Désactivé"
+    }
+  }
 }

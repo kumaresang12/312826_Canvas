@@ -146,5 +146,65 @@
     "resultsPerPage": "Ergebnisse pro Seite"
   },
   "emptyValue": "—",
-  "optional": "(optional)"
+  "optional": "(optional)",
+  "promptLibraryFilters": {
+    "all": "Alle",
+    "sections": {
+      "visibility": "Sichtbarkeit",
+      "status": "Status"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "CxO-Ebene",
+      "vpLevel": "VP-Ebene"
+    },
+    "industries": {
+      "communicationsMedia": "Kommunikation und Medien",
+      "softwareAndPlatforms": "Software und Plattformen",
+      "banking": "Bankwesen",
+      "capitalMarkets": "Kapitalmärkte",
+      "insurance": "Versicherungen",
+      "health": "Gesundheit",
+      "publicService": "Öffentlicher Dienst",
+      "aerospaceAndDefense": "Luft- und Raumfahrt und Verteidigung",
+      "automotiveAndMobility": "Automobil und Mobilität",
+      "industrialEquipmentInfrastructureAndServices": "Industrieausrüstung, Infrastruktur und Dienstleistungen",
+      "consumerGoodsAndServices": "Konsumgüter und Dienstleistungen",
+      "retail": "Einzelhandel",
+      "travel": "Reisen",
+      "lifeSciences": "Biowissenschaften",
+      "chemicals": "Chemie",
+      "naturalResources": "Natürliche Ressourcen",
+      "energy": "Energie",
+      "utilities": "Versorgungsunternehmen",
+      "others": "Sonstige"
+    },
+    "partners": {
+      "cybersecurity": "Cybersicherheit",
+      "digitalCore": "Digitaler Kern",
+      "finance": "Finanzen",
+      "industryAndEnterprise": "Industrie und Unternehmen",
+      "song": "Song",
+      "supplyChainAndEngineering": "Lieferkette und Engineering",
+      "talent": "Talente"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "Vertrieb",
+      "solutionArchitect": "Lösungsarchitekt",
+      "consulting": "Beratung",
+      "technology": "Technologie",
+      "operations": "Betrieb"
+    },
+    "templateVisibility": {
+      "public": "Öffentlich",
+      "private": "Privat"
+    },
+    "templateStatus": {
+      "published": "Veröffentlicht",
+      "pendingApproval": "Wartet auf Genehmigung",
+      "pendingRemoval": "Wartet auf Entfernung",
+      "rejected": "Abgelehnt",
+      "disabled": "Deaktiviert"
+    }
+  }
 }

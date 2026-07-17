@@ -146,5 +146,65 @@
     "resultsPerPage": "Resultados por página"
   },
   "emptyValue": "—",
-  "optional": "(opcional)"
+  "optional": "(opcional)",
+  "promptLibraryFilters": {
+    "all": "Todos",
+    "sections": {
+      "visibility": "Visibilidade",
+      "status": "Status"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "Nível CxO",
+      "vpLevel": "Nível VP"
+    },
+    "industries": {
+      "communicationsMedia": "Comunicações e mídia",
+      "softwareAndPlatforms": "Software e plataformas",
+      "banking": "Bancos",
+      "capitalMarkets": "Mercados de capitais",
+      "insurance": "Seguros",
+      "health": "Saúde",
+      "publicService": "Serviço público",
+      "aerospaceAndDefense": "Aeroespacial e defesa",
+      "automotiveAndMobility": "Automotivo e mobilidade",
+      "industrialEquipmentInfrastructureAndServices": "Equipamentos industriais, infraestrutura e serviços",
+      "consumerGoodsAndServices": "Bens de consumo e serviços",
+      "retail": "Varejo",
+      "travel": "Viagens",
+      "lifeSciences": "Ciências da vida",
+      "chemicals": "Químicos",
+      "naturalResources": "Recursos naturais",
+      "energy": "Energia",
+      "utilities": "Serviços públicos",
+      "others": "Outros"
+    },
+    "partners": {
+      "cybersecurity": "Cibersegurança",
+      "digitalCore": "Núcleo digital",
+      "finance": "Finanças",
+      "industryAndEnterprise": "Indústria e empresa",
+      "song": "Song",
+      "supplyChainAndEngineering": "Cadeia de suprimentos e engenharia",
+      "talent": "Talentos"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "Vendas",
+      "solutionArchitect": "Arquiteto de soluções",
+      "consulting": "Consultoria",
+      "technology": "Tecnologia",
+      "operations": "Operações"
+    },
+    "templateVisibility": {
+      "public": "Público",
+      "private": "Privado"
+    },
+    "templateStatus": {
+      "published": "Publicado",
+      "pendingApproval": "Aguardando aprovação",
+      "pendingRemoval": "Aguardando remoção",
+      "rejected": "Rejeitado",
+      "disabled": "Desativado"
+    }
+  }
 }

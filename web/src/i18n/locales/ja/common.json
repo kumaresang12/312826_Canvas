@@ -146,5 +146,65 @@
     "resultsPerPage": "Results per page"
   },
   "emptyValue": "—",
-  "optional": "(optional)"
+  "optional": "(optional)",
+  "promptLibraryFilters": {
+    "all": "すべて",
+    "sections": {
+      "visibility": "表示範囲",
+      "status": "ステータス"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "CxO レベル",
+      "vpLevel": "VP レベル"
+    },
+    "industries": {
+      "communicationsMedia": "通信・メディア",
+      "softwareAndPlatforms": "ソフトウェア・プラットフォーム",
+      "banking": "銀行",
+      "capitalMarkets": "資本市場",
+      "insurance": "保険",
+      "health": "ヘルス",
+      "publicService": "公共サービス",
+      "aerospaceAndDefense": "航空宇宙・防衛",
+      "automotiveAndMobility": "自動車・モビリティ",
+      "industrialEquipmentInfrastructureAndServices": "産業機器・インフラ・サービス",
+      "consumerGoodsAndServices": "消費財・サービス",
+      "retail": "小売",
+      "travel": "旅行",
+      "lifeSciences": "ライフサイエンス",
+      "chemicals": "化学",
+      "naturalResources": "天然資源",
+      "energy": "エネルギー",
+      "utilities": "公益事業",
+      "others": "その他"
+    },
+    "partners": {
+      "cybersecurity": "サイバーセキュリティ",
+      "digitalCore": "デジタルコア",
+      "finance": "財務",
+      "industryAndEnterprise": "業界・企業",
+      "song": "Song",
+      "supplyChainAndEngineering": "サプライチェーン・エンジニアリング",
+      "talent": "人材"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "営業",
+      "solutionArchitect": "ソリューションアーキテクト",
+      "consulting": "コンサルティング",
+      "technology": "テクノロジー",
+      "operations": "オペレーション"
+    },
+    "templateVisibility": {
+      "public": "公開",
+      "private": "非公開"
+    },
+    "templateStatus": {
+      "published": "公開済み",
+      "pendingApproval": "承認待ち",
+      "pendingRemoval": "削除待ち",
+      "rejected": "却下",
+      "disabled": "無効"
+    }
+  }
 }

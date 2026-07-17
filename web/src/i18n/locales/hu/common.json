@@ -146,5 +146,65 @@
     "resultsPerPage": "Eredmények oldalanként"
   },
   "emptyValue": "—",
-  "optional": "(opcionális)"
+  "optional": "(opcionális)",
+  "promptLibraryFilters": {
+    "all": "Összes",
+    "sections": {
+      "visibility": "Láthatóság",
+      "status": "Állapot"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "CxO szint",
+      "vpLevel": "VP szint"
+    },
+    "industries": {
+      "communicationsMedia": "Kommunikáció és média",
+      "softwareAndPlatforms": "Szoftverek és platformok",
+      "banking": "Banki szolgáltatások",
+      "capitalMarkets": "Tőkepiacok",
+      "insurance": "Biztosítás",
+      "health": "Egészségügy",
+      "publicService": "Közszolgáltatás",
+      "aerospaceAndDefense": "Lég- és űripar, védelem",
+      "automotiveAndMobility": "Autóipar és mobilitás",
+      "industrialEquipmentInfrastructureAndServices": "Ipari berendezések, infrastruktúra és szolgáltatások",
+      "consumerGoodsAndServices": "Fogyasztási cikkek és szolgáltatások",
+      "retail": "Kiskereskedelem",
+      "travel": "Utazás",
+      "lifeSciences": "Élettudományok",
+      "chemicals": "Vegyipar",
+      "naturalResources": "Természeti erőforrások",
+      "energy": "Energia",
+      "utilities": "Közművek",
+      "others": "Egyéb"
+    },
+    "partners": {
+      "cybersecurity": "Kiberbiztonság",
+      "digitalCore": "Digitális alap",
+      "finance": "Pénzügy",
+      "industryAndEnterprise": "Ipar és vállalat",
+      "song": "Song",
+      "supplyChainAndEngineering": "Ellátási lánc és mérnöki terület",
+      "talent": "Tehetség"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "Értékesítés",
+      "solutionArchitect": "Megoldástervező",
+      "consulting": "Tanácsadás",
+      "technology": "Technológia",
+      "operations": "Működés"
+    },
+    "templateVisibility": {
+      "public": "Nyilvános",
+      "private": "Privát"
+    },
+    "templateStatus": {
+      "published": "Közzétéve",
+      "pendingApproval": "Jóváhagyásra vár",
+      "pendingRemoval": "Eltávolításra vár",
+      "rejected": "Elutasítva",
+      "disabled": "Letiltva"
+    }
+  }
 }

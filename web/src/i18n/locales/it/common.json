@@ -146,5 +146,65 @@
     "resultsPerPage": "Risultati per pagina"
   },
   "emptyValue": "—",
-  "optional": "(opzionale)"
+  "optional": "(opzionale)",
+  "promptLibraryFilters": {
+    "all": "Tutti",
+    "sections": {
+      "visibility": "Visibilità",
+      "status": "Stato"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "Livello CxO",
+      "vpLevel": "Livello VP"
+    },
+    "industries": {
+      "communicationsMedia": "Comunicazioni e media",
+      "softwareAndPlatforms": "Software e piattaforme",
+      "banking": "Settore bancario",
+      "capitalMarkets": "Mercati dei capitali",
+      "insurance": "Assicurazioni",
+      "health": "Salute",
+      "publicService": "Settore pubblico",
+      "aerospaceAndDefense": "Aerospazio e difesa",
+      "automotiveAndMobility": "Automotive e mobilità",
+      "industrialEquipmentInfrastructureAndServices": "Attrezzature industriali, infrastrutture e servizi",
+      "consumerGoodsAndServices": "Beni di consumo e servizi",
+      "retail": "Vendita al dettaglio",
+      "travel": "Viaggi",
+      "lifeSciences": "Scienze della vita",
+      "chemicals": "Chimica",
+      "naturalResources": "Risorse naturali",
+      "energy": "Energia",
+      "utilities": "Servizi di pubblica utilità",
+      "others": "Altri"
+    },
+    "partners": {
+      "cybersecurity": "Sicurezza informatica",
+      "digitalCore": "Core digitale",
+      "finance": "Finanza",
+      "industryAndEnterprise": "Industria e impresa",
+      "song": "Song",
+      "supplyChainAndEngineering": "Catena di fornitura e ingegneria",
+      "talent": "Talenti"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "Vendite",
+      "solutionArchitect": "Architetto di soluzioni",
+      "consulting": "Consulenza",
+      "technology": "Tecnologia",
+      "operations": "Operazioni"
+    },
+    "templateVisibility": {
+      "public": "Pubblico",
+      "private": "Privato"
+    },
+    "templateStatus": {
+      "published": "Pubblicato",
+      "pendingApproval": "In attesa di approvazione",
+      "pendingRemoval": "In attesa di rimozione",
+      "rejected": "Rifiutato",
+      "disabled": "Disabilitato"
+    }
+  }
 }

@@ -67,6 +67,10 @@ type SellerRoleFilter =
 type BuyerPersonaLevel = "CxO Level" | "VP Level";
 
 type MultiSelectOption<T extends string> = { value: T; label: string };
+type CommonTranslateFn = (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
 
 const _JOURNEY_CATEGORIES: SellerRoleFilter[] = [
   "CAL",
@@ -248,12 +252,65 @@ const templateStatuses: TemplateStatus[] = [
   "Disabled",
 ];
 
-const industryOptions: MultiSelectOption<IndustryFilter>[] = industries.map(
-  (ind) => ({ value: ind, label: ind }),
-);
+const PROMPT_LIBRARY_FILTER_TRANSLATION_KEYS: Record<string, string> = {
+  All: "all",
+  "CxO Level": "buyerPersonaLevels.cxoLevel",
+  "VP Level": "buyerPersonaLevels.vpLevel",
+  "Communications & Media": "industries.communicationsMedia",
+  "Software & Platforms": "industries.softwareAndPlatforms",
+  Banking: "industries.banking",
+  "Capital Markets": "industries.capitalMarkets",
+  Insurance: "industries.insurance",
+  Health: "industries.health",
+  "Public Service": "industries.publicService",
+  "Aerospace & Defense": "industries.aerospaceAndDefense",
+  "Automotive & Mobility": "industries.automotiveAndMobility",
+  "Industrial Equipment, Infrastructure & Services": "industries.industrialEquipmentInfrastructureAndServices",
+  "Consumer Goods & Services": "industries.consumerGoodsAndServices",
+  Retail: "industries.retail",
+  Travel: "industries.travel",
+  "Life Sciences": "industries.lifeSciences",
+  Chemicals: "industries.chemicals",
+  "Natural Resources": "industries.naturalResources",
+  Energy: "industries.energy",
+  Utilities: "industries.utilities",
+  Others: "industries.others",
+  Cybersecurity: "partners.cybersecurity",
+  "Digital Core": "partners.digitalCore",
+  Finance: "partners.finance",
+  "Industry and Enterprise": "partners.industryAndEnterprise",
+  Song: "partners.song",
+  "Supply Chain and Engineering": "partners.supplyChainAndEngineering",
+  Talent: "partners.talent",
+  CAL: "sellerRoles.cal",
+  Sales: "sellerRoles.sales",
+  "Solution Architect": "sellerRoles.solutionArchitect",
+  Consulting: "sellerRoles.consulting",
+  Technology: "sellerRoles.technology",
+  Operations: "sellerRoles.operations",
+  Public: "templateVisibility.public",
+  Private: "templateVisibility.private",
+  Published: "templateStatus.published",
+  "Pending Approval": "templateStatus.pendingApproval",
+  "Pending Removal": "templateStatus.pendingRemoval",
+  Rejected: "templateStatus.rejected",
+  Disabled: "templateStatus.disabled",
+};
 
-const sellerRoleOptions: MultiSelectOption<SellerRoleFilter>[] =
-  sellerRoles.map((role) => ({ value: role, label: role }));
+const translatePromptLibraryFilterLabel = (
+  value: string,
+  tCommon: CommonTranslateFn,
+): string => {
+  const translationKey = PROMPT_LIBRARY_FILTER_TRANSLATION_KEYS[value];
+
+  if (!translationKey) {
+    return value;
+  }
+
+  return tCommon(`promptLibraryFilters?.${translationKey.replace(/\./g, "?.")}`, {
+    defaultValue: value,
+  });
+};
 
 const buyerPersonaPartners: ReinventionPartnerFilter[] = buyerPersonaGroups.map(
   (group) => group.partner,
@@ -529,14 +586,18 @@ const mapJourneyTemplateToMyTemplateCardItem = (
 type MultiSelectDropdownProps<T extends string> = {
   label: string;
   options: MultiSelectOption<T>[];
+  allLabel: string;
   selectedValues: T[];
   onApply: (values: T[]) => void;
 };
 
 type BuyerPersonaDropdownProps = {
   label: string;
+  allLabel: string;
   selectedValues: string[];
   onApply: (values: string[]) => void;
+  getPartnerLabel: (value: ReinventionPartnerFilter) => string;
+  getLevelLabel: (value: BuyerPersonaLevel) => string;
 };
 
 type TemplateFilterSectionProps<T extends string> = {
@@ -544,6 +605,7 @@ type TemplateFilterSectionProps<T extends string> = {
   options: T[];
   selectedValues: T[];
   onApply: (values: T[]) => void;
+  getOptionLabel?: (value: T) => string;
   defaultOpen?: boolean;
 };
 
@@ -553,6 +615,7 @@ const formatFilterCount = (count: number): string =>
 const MultiSelectDropdown = <T extends string>({
   label,
   options,
+  allLabel,
   selectedValues,
   onApply,
 }: MultiSelectDropdownProps<T>): React.JSX.Element => {
@@ -627,7 +690,7 @@ const MultiSelectDropdown = <T extends string>({
             >
               {selectedValues.length === options.length ? "✓" : ""}
             </span>
-            <span>All</span>
+            <span>{allLabel}</span>
           </button>
 
           {options.map((option) => (
@@ -653,8 +716,11 @@ const MultiSelectDropdown = <T extends string>({
 
 const BuyerPersonaDropdown = ({
   label,
+  allLabel,
   selectedValues,
   onApply,
+  getPartnerLabel,
+  getLevelLabel,
 }: BuyerPersonaDropdownProps): React.JSX.Element => {
   const [isOpen, setIsOpen] = React.useState(false);
   const [expandedPartner, setExpandedPartner] =
@@ -749,7 +815,7 @@ const BuyerPersonaDropdown = ({
             >
               {allPartnersSelected && selectedChildCount === 0 ? "✓" : ""}
             </span>
-            <span>All</span>
+            <span>{allLabel}</span>
           </button>
 
           {buyerPersonaGroups.map((group) => {
@@ -797,7 +863,7 @@ const BuyerPersonaDropdown = ({
                     >
                       {isPartnerSelected ? "✓" : ""}
                     </span>
-                    <span>{group.partner}</span>
+                    <span>{getPartnerLabel(group.partner)}</span>
                   </button>
                 </div>
 
@@ -817,7 +883,7 @@ const BuyerPersonaDropdown = ({
                               }));
                             }}
                           >
-                            {level}
+                            {getLevelLabel(level)}
                           </button>
                         ),
                       )}
@@ -856,6 +922,7 @@ const TemplateFilterSection = <T extends string>({
   options,
   selectedValues,
   onApply,
+  getOptionLabel,
   defaultOpen = true,
 }: TemplateFilterSectionProps<T>): React.JSX.Element => {
   const [isOpen, setIsOpen] = React.useState(defaultOpen);
@@ -908,7 +975,7 @@ const TemplateFilterSection = <T extends string>({
               >
                 {selectedValues.includes(option) ? "✓" : ""}
               </span>
-              <span>{option}</span>
+              <span>{getOptionLabel ? getOptionLabel(option) : option}</span>
             </button>
           ))}
         </div>
@@ -919,6 +986,7 @@ const TemplateFilterSection = <T extends string>({
 
 const PromptLibrary: React.FC = () => {
   const { t } = useTranslation("status");
+  const { t: tCommon } = useTranslation("common");
   const { t: tPages } = useTranslation("pages");
   const navigate = useNavigate();
   const location = useLocation();
@@ -987,6 +1055,34 @@ const PromptLibrary: React.FC = () => {
     Journey: tPages("promptLibrary?.tabs?.journey"),
     Prompts: tPages("promptLibrary?.tabs?.prompts"),
   };
+  const allFilterLabel = tCommon("promptLibraryFilters?.all", {
+    defaultValue: "All",
+  });
+  const industryOptions = React.useMemo(
+    (): MultiSelectOption<IndustryFilter>[] =>
+      industries.map((industry) => ({
+        value: industry,
+        label: translatePromptLibraryFilterLabel(industry, tCommon),
+      })),
+    [tCommon],
+  );
+  const sellerRoleOptions = React.useMemo(
+    (): MultiSelectOption<SellerRoleFilter>[] =>
+      sellerRoles.map((role) => ({
+        value: role,
+        label: translatePromptLibraryFilterLabel(role, tCommon),
+      })),
+    [tCommon],
+  );
+  const getTranslatedFilterLabel = React.useCallback(
+    (value: string) => translatePromptLibraryFilterLabel(value, tCommon),
+    [tCommon],
+  );
+  const getDisplayPromptCardChips = React.useCallback(
+    (item: PromptLibraryCardItem): string[] =>
+      getPromptCardChips(item).map((chip) => getTranslatedFilterLabel(chip)),
+    [getTranslatedFilterLabel],
+  );
 
   React.useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -1735,7 +1831,9 @@ const PromptLibrary: React.FC = () => {
                 </button>
                 {isLibraryTypeOpen && (
                   <div className="prompt-library-type-pills">
-                    {tabs.map((tab) => (
+                    {tabs
+                      .filter((tab) => tab !== "ALL")
+                      .map((tab) => (
                       <button
                         key={tab}
                         type="button"
@@ -1750,13 +1848,16 @@ const PromptLibrary: React.FC = () => {
                 )}
               </div>
 
-              {activeLibraryView !== "my" && (
+              {activeLibraryView !== "my" && activeTab === "Prompts" && (
                 <>
                   <div className="prompt-library-filter-group">
                     <BuyerPersonaDropdown
                       label={tPages("promptLibrary?.buyerPersona")}
+                      allLabel={allFilterLabel}
                       selectedValues={selectedBuyerPersonas}
                       onApply={setSelectedBuyerPersonas}
+                      getPartnerLabel={getTranslatedFilterLabel}
+                      getLevelLabel={getTranslatedFilterLabel}
                     />
                   </div>
 
@@ -1764,6 +1865,7 @@ const PromptLibrary: React.FC = () => {
                     <MultiSelectDropdown
                       label={tPages("promptLibrary?.roles")}
                       options={sellerRoleOptions}
+                      allLabel={allFilterLabel}
                       selectedValues={selectedSellerRoles}
                       onApply={setSelectedSellerRoles}
                     />
@@ -1773,6 +1875,7 @@ const PromptLibrary: React.FC = () => {
                     <MultiSelectDropdown
                       label={tPages("promptLibrary?.industry")}
                       options={industryOptions}
+                      allLabel={allFilterLabel}
                       selectedValues={selectedIndustries}
                       onApply={setSelectedIndustries}
                     />
@@ -1785,17 +1888,23 @@ const PromptLibrary: React.FC = () => {
               {activeLibraryView === "my" && (
                 <div className="prompt-library-template-filters">
                   <TemplateFilterSection
-                    label="Visibility"
+                    label={tCommon("promptLibraryFilters?.sections?.visibility", {
+                      defaultValue: "Visibility",
+                    })}
                     options={templateVisibilities}
                     selectedValues={selectedTemplateVisibilities}
                     onApply={setSelectedTemplateVisibilities}
+                    getOptionLabel={getTranslatedFilterLabel}
                     defaultOpen={false}
                   />
                   <TemplateFilterSection
-                    label="Status"
+                    label={tCommon("promptLibraryFilters?.sections?.status", {
+                      defaultValue: "Status",
+                    })}
                     options={templateStatuses}
                     selectedValues={selectedTemplateStatuses}
                     onApply={setSelectedTemplateStatuses}
+                    getOptionLabel={getTranslatedFilterLabel}
                     defaultOpen={false}
                   />
                 </div>
@@ -1878,7 +1987,7 @@ const PromptLibrary: React.FC = () => {
                       variant={prompt.variant}
                       title={prompt.promptName}
                       description={prompt.prompt}
-                      chips={[]}
+                      chips={getDisplayPromptCardChips(prompt)}
                       visibility={prompt.visibility}
                       status={prompt.status}
                       menuActions={getMyTemplateMenuActions(prompt)}
@@ -1931,7 +2040,7 @@ const PromptLibrary: React.FC = () => {
                     variant={prompt.variant}
                     title={prompt.promptName}
                     description={prompt.prompt}
-                    chips={[]}
+                    chips={getDisplayPromptCardChips(prompt)}
                     visibility={undefined}
                     status={undefined}
                     onClick={() => handlePromptClick(prompt)}

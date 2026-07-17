@@ -58,6 +58,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
   disabledReason,
 }) => {
   const { t } = useTranslation("pages");
+  const { t: tCommon } = useTranslation("common");
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [isTemplateMenuOpen, setIsTemplateMenuOpen] = React.useState(false);
   const [isOverflowing, setIsOverflowing] = React.useState(false);
@@ -85,6 +86,30 @@ const PromptCard: React.FC<PromptCardProps> = ({
     status === "Rejected" ||
     status === "Pending Removal" ||
     (status === "Disabled" && visibility === "Public");
+  const localizedStatus = status
+    ? tCommon(
+        `promptLibraryFilters?.templateStatus?.${
+          status === "Published"
+            ? "published"
+            : status === "Pending Approval"
+              ? "pendingApproval"
+              : status === "Pending Removal"
+                ? "pendingRemoval"
+                : status === "Rejected"
+                  ? "rejected"
+                  : "disabled"
+        }`,
+        { defaultValue: status },
+      )
+    : undefined;
+  const localizedVisibility = visibility
+    ? tCommon(
+        `promptLibraryFilters?.templateVisibility?.${
+          visibility === "Public" ? "public" : "private"
+        }`,
+        { defaultValue: visibility },
+      )
+    : undefined;
 
   React.useEffect(() => {
     visibleChipCountRef.current = visibleChipCount;
@@ -331,7 +356,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
               {status && (
                 <span className={`prompt-card-status is-${statusClass}`}>
                   <span className="prompt-card-status-dot" aria-hidden="true" />
-                  {status}
+                  {localizedStatus}
                 </span>
               )}
               <div className="flex items-center ml-1 border-l border-[var(--color-border-default)]">
@@ -424,12 +449,12 @@ const PromptCard: React.FC<PromptCardProps> = ({
             <>
               <span
                 className={`prompt-card-visibility-indicator is-${visibility.toLowerCase()}`}
-                aria-label={`${visibility} template`}
+                aria-label={`${localizedVisibility} template`}
                 tabIndex={0}
               >
                 {visibility === "Public" ? <FaRegUser /> : <LuLock />}
                 <span className="prompt-card-visibility-tooltip" role="tooltip">
-                  {visibility}
+                  {localizedVisibility}
                 </span>
               </span>
               <span

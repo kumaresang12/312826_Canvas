@@ -146,5 +146,65 @@
     "resultsPerPage": "每页结果数"
   },
   "emptyValue": "—",
-  "optional": "（可选）"
+  "optional": "（可选）",
+  "promptLibraryFilters": {
+    "all": "全部",
+    "sections": {
+      "visibility": "可见性",
+      "status": "状态"
+    },
+    "buyerPersonaLevels": {
+      "cxoLevel": "CxO 级别",
+      "vpLevel": "VP 级别"
+    },
+    "industries": {
+      "communicationsMedia": "通信与媒体",
+      "softwareAndPlatforms": "软件与平台",
+      "banking": "银行业",
+      "capitalMarkets": "资本市场",
+      "insurance": "保险业",
+      "health": "医疗健康",
+      "publicService": "公共服务",
+      "aerospaceAndDefense": "航空航天与国防",
+      "automotiveAndMobility": "汽车与出行",
+      "industrialEquipmentInfrastructureAndServices": "工业设备、基础设施与服务",
+      "consumerGoodsAndServices": "消费品与服务",
+      "retail": "零售",
+      "travel": "旅行",
+      "lifeSciences": "生命科学",
+      "chemicals": "化工",
+      "naturalResources": "自然资源",
+      "energy": "能源",
+      "utilities": "公用事业",
+      "others": "其他"
+    },
+    "partners": {
+      "cybersecurity": "网络安全",
+      "digitalCore": "数字核心",
+      "finance": "财务",
+      "industryAndEnterprise": "行业与企业",
+      "song": "Song",
+      "supplyChainAndEngineering": "供应链与工程",
+      "talent": "人才"
+    },
+    "sellerRoles": {
+      "cal": "CAL",
+      "sales": "销售",
+      "solutionArchitect": "解决方案架构师",
+      "consulting": "咨询",
+      "technology": "技术",
+      "operations": "运营"
+    },
+    "templateVisibility": {
+      "public": "公开",
+      "private": "私有"
+    },
+    "templateStatus": {
+      "published": "已发布",
+      "pendingApproval": "待审批",
+      "pendingRemoval": "待移除",
+      "rejected": "已拒绝",
+      "disabled": "已禁用"
+    }
+  }
 }
