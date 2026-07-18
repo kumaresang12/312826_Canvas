@@ -571,7 +571,19 @@ async def execute_agent(
 
     try:
         protocol = rc.get("protocol")
-        if protocol == "a2a":
+        runtime = rc.get("runtime")
+        if runtime == "bedrock_agentcore":
+            from app.services import agentcore_agent_service
+            result = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: agentcore_agent_service.invoke_agentcore_agent_sync(
+                    agentcore_config=rc["agentcore_config"],
+                    message=body.message,
+                    session_id=session_id,
+                    access_token=credentials.credentials,
+                ),
+            )
+        elif protocol == "a2a":
             result = await asyncio.get_event_loop().run_in_executor(
                 None,
                 lambda: http_agent_service.invoke_a2a_agent_sync(
@@ -647,14 +659,28 @@ async def chat_with_agent(
     result_queue: queue.Queue = queue.Queue()
 
     protocol = rc.get("protocol")
-    if protocol == "a2a":
+    runtime = rc.get("runtime")
+    history_payload = [{"role": m.role, "content": m.content} for m in body.history]
+    if runtime == "bedrock_agentcore":
+        from app.services import agentcore_agent_service
+        threading.Thread(
+            target=agentcore_agent_service.invoke_agentcore_agent_streaming,
+            args=(rc["agentcore_config"], body.message, session_id, result_queue),
+            kwargs={
+                "access_token": credentials.credentials,
+                "history": history_payload,
+                "context_id": body.a2a_context_id,
+            },
+            daemon=True,
+        ).start()
+    elif protocol == "a2a":
         threading.Thread(
             target=http_agent_service.invoke_a2a_agent_streaming,
             args=(rc["a2a_config"]["url"], body.message, session_id, result_queue),
             kwargs={
                 "access_token": credentials.credentials,
                 "context_id": body.a2a_context_id,
-                "history": [{"role": m.role, "content": m.content} for m in body.history],
+                "history": history_payload,
             },
             daemon=True,
         ).start()
@@ -664,7 +690,7 @@ async def chat_with_agent(
             args=(rc["http_config"], body.message, session_id, result_queue),
             kwargs={
                 "access_token": credentials.credentials,
-                "history": [{"role": m.role, "content": m.content} for m in body.history],
+                "history": history_payload,
             },
             daemon=True,
         ).start()

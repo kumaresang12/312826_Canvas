@@ -53,6 +53,11 @@ class AgentPreviewRequest(BaseModel):
     history: list[AgentPreviewMessage] = Field(default_factory=list)
 
 
+# Hosting target for LangGraph (http/a2a) agents.
+# Omit / null → falls back to settings.agent_deployment_target (lambda|ecs).
+AGENT_RUNTIMES = frozenset({"lambda", "ecs", "bedrock_agentcore"})
+
+
 class AgentBuildRequest(BaseModel):
     name: str
     description: str | None = None
@@ -61,6 +66,9 @@ class AgentBuildRequest(BaseModel):
     instruction_template: str | None = None
     model: str                                    # UI key e.g. "nova-pro", "claude-3-sonnet"
     protocol: str = "bedrock"
+    # Where the agent runs. Distinct from protocol (wire format).
+    # None → keep current Lambda/ECS default until the UI ships a runtime picker.
+    runtime: str | None = None
     tools: list[AgentToolInput] = Field(default_factory=list)
     test_query: str = "Hello, what can you help me with?"
     # Optional overrides — if blank, values from app settings are used

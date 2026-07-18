@@ -326,7 +326,12 @@ def _docker_available() -> bool:
     return _get_docker_command() is not None
 
 
-def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str:
+def _build_and_push_local(
+    build_dir: Path,
+    repo_uri: str,
+    image_tag: str,
+    platform: str | None = None,
+) -> str:
     """Build a Docker image from build_dir and push it to ECR using the local Docker daemon."""
     if not (build_dir / "Dockerfile").exists():
         raise RuntimeError(f"Dockerfile not found in {build_dir}")
@@ -352,8 +357,13 @@ def _build_and_push_local(build_dir: Path, repo_uri: str, image_tag: str) -> str
 
     image_ref = f"{repo_uri}:{image_tag}"
 
-    logger.info("Building Docker image: %s (context: %s)", image_ref, build_context)
-    subprocess.run(docker_cmd + ["build", "-t", image_ref, build_context], check=True)
+    build_args = docker_cmd + ["build", "-t", image_ref]
+    if platform:
+        build_args.extend(["--platform", platform])
+    build_args.append(build_context)
+
+    logger.info("Building Docker image: %s (context: %s, platform: %s)", image_ref, build_context, platform or "default")
+    subprocess.run(build_args, check=True)
 
     logger.info("Pushing image to ECR: %s", image_ref)
     subprocess.run(docker_cmd + ["push", image_ref], check=True)
@@ -391,6 +401,7 @@ def _build_and_push_via_codebuild(
     image_tag: str,
     agent_id: str,
     env_vars: dict | None = None,
+    platform: str | None = None,
 ) -> str:
     """Trigger AWS CodeBuild to build and push the agent Docker image to ECR."""
     project_name = settings.codebuild_project_name
@@ -408,6 +419,7 @@ def _build_and_push_via_codebuild(
         for key, value in env_vars.items():
             codebuild_env_vars.append({"name": f"AGENT_{key}", "value": str(value), "type": "PLAINTEXT"})
 
+    platform_flag = f" --platform {platform}" if platform else ""
     inline_buildspec = (
         "version: 0.2\n"
         "phases:\n"
@@ -417,7 +429,7 @@ def _build_and_push_via_codebuild(
         f" | docker login --username AWS --password-stdin {account_id}.dkr.ecr.{region}.amazonaws.com\n"
         "  build:\n"
         "    commands:\n"
-        f"      - docker build -t {repo_uri}:{image_tag} .\n"
+        f"      - docker build{platform_flag} -t {repo_uri}:{image_tag} .\n"
         "  post_build:\n"
         "    commands:\n"
         f"      - docker push {repo_uri}:{image_tag}\n"
@@ -493,6 +505,7 @@ def _build_and_push_to_ecr(
     repo_uri: str,
     image_tag: str,
     env_vars: dict | None = None,
+    platform: str | None = None,
 ) -> tuple[str, str]:
     """
     Build and push the agent Docker image to ECR.
@@ -502,6 +515,8 @@ def _build_and_push_to_ecr(
 
     image_tag must be unique per build (e.g. build-<id>-<epoch>) so that
     rebuilds after code changes always produce a fresh image.
+
+    platform: optional Docker platform (e.g. "linux/arm64" for AgentCore).
     """
     image_uri = f"{repo_uri}:{image_tag}"
     agent_id = build_dir.name.split("-")[-1][:8] if "-" in build_dir.name else "unknown"
@@ -514,12 +529,14 @@ def _build_and_push_to_ecr(
 
     docker_cmd = _get_docker_command()
     if docker_cmd:
-        logger.info("Docker detected — building image locally")
-        image_uri = _build_and_push_local(build_dir, repo_uri, image_tag)
+        logger.info("Docker detected — building image locally (platform=%s)", platform or "default")
+        image_uri = _build_and_push_local(build_dir, repo_uri, image_tag, platform=platform)
         return image_uri, "local"
 
-    logger.info("Docker not available — falling back to AWS CodeBuild")
-    image_uri = _build_and_push_via_codebuild(build_dir, repo_uri, image_tag, agent_id, env_vars)
+    logger.info("Docker not available — falling back to AWS CodeBuild (platform=%s)", platform or "default")
+    image_uri = _build_and_push_via_codebuild(
+        build_dir, repo_uri, image_tag, agent_id, env_vars, platform=platform,
+    )
     return image_uri, "codebuild"
 
 

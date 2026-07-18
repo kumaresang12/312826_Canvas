@@ -12,11 +12,29 @@ from sqlmodel import Session, select
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import Agent, Tenant, User
-from app.models.agent import AgentBuildRequest, AgentUpdateRequest
+from app.models.agent import AGENT_RUNTIMES, AgentBuildRequest, AgentUpdateRequest
 from app.helpers.conversation_helpers import ensure_tenant_and_user
 from app.services import sdk_agent_service, http_agent_service
 
 logger = logging.getLogger(__name__)
+
+
+def resolve_agent_runtime(runtime: str | None) -> str:
+    """
+    Resolve hosting runtime for a LangGraph agent build.
+
+    When the UI has not sent a picker value yet, fall back to the existing
+    AGENT_DEPLOYMENT_TARGET setting (lambda|ecs) so current behaviour is unchanged.
+    """
+    if runtime is None or not str(runtime).strip():
+        return settings.agent_deployment_target
+    value = str(runtime).strip().lower()
+    if value not in AGENT_RUNTIMES:
+        from app.api.exceptions import ValidationError
+        raise ValidationError(
+            f"Unsupported runtime '{runtime}'. Allowed: {', '.join(sorted(AGENT_RUNTIMES))}"
+        )
+    return value
 
 
 def create_agent_building(
@@ -36,6 +54,8 @@ def create_agent_building(
     elif payload.em_config and payload.em_config.ingestion_ids:
         knowledge_files = [{"ingestion_id": iid} for iid in payload.em_config.ingestion_ids]
 
+    resolved_runtime = resolve_agent_runtime(payload.runtime)
+
     with Session(engine) as session:
         ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
         agent = Agent(
@@ -51,6 +71,9 @@ def create_agent_building(
             tools=[t.model_dump() for t in payload.tools],
             knowledge_files=knowledge_files,
             catalog_config=payload.catalog_config,
+            # Persist chosen runtime early so rebuild/SSE clients can read it
+            # before the deploy pipeline writes the final runtime_config.
+            runtime_config={"runtime": resolved_runtime, "deployment": resolved_runtime},
             status="CREATING",
         )
         session.add(agent)
@@ -65,9 +88,18 @@ async def run_build_deploy_test_pipeline(
     access_token: str | None = None,
 ) -> None:
     """
-    Build pipeline dispatcher — routes to HTTP, A2A, or SDK (Bedrock) pipeline by protocol.
+    Build pipeline dispatcher — routes by protocol and hosting runtime.
     Runs via asyncio.create_task() — never blocks the request thread.
     """
+    runtime = resolve_agent_runtime(payload.runtime)
+
+    if payload.protocol in ("http", "a2a") and runtime == "bedrock_agentcore":
+        from app.services import agentcore_agent_service
+        await agentcore_agent_service.run_agentcore_build_pipeline(
+            agent_id, payload, access_token, protocol=payload.protocol,
+        )
+        return
+
     if payload.protocol == "a2a":
         await http_agent_service.run_a2a_build_pipeline(agent_id, payload, access_token)
     elif payload.protocol == "http":
@@ -170,6 +202,10 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
                 em_token_audience=settings.em_audience or "enterprise-memory-backend-core",
             )
 
+    stored_runtime = (agent_dict.get("runtime_config") or {}).get("runtime") or (
+        (agent_dict.get("runtime_config") or {}).get("deployment")
+    )
+
     payload = AgentBuildRequest(
         name=agent_dict["name"],
         description=agent_dict.get("description"),
@@ -178,6 +214,7 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
         instruction_template=agent_dict.get("instruction_template"),
         model=agent_dict.get("model") or "gpt-4",
         protocol=agent_dict.get("protocol") or "http",
+        runtime=stored_runtime,
         tools=tools,
         em_config=em_config,
         knowledge_files_metadata=knowledge_files_metadata,
@@ -201,26 +238,40 @@ def get_agent_runtime_config(agent_id: str, tenant_id: str) -> dict | None:
     Return the agent's runtime config for execute/chat dispatch.
     Returns None if agent not found, wrong tenant, or not yet ready.
 
+    For AgentCore agents returns: {protocol, runtime, agentcore_config}
     For SDK agents returns: {protocol, bedrock_agent_id, alias_id, region}
     For HTTP agents returns: {protocol, http_config}
+    For A2A agents returns: {protocol, a2a_config}
     """
     agent = get_agent_by_id(agent_id=agent_id, tenant_id=tenant_id)
     if not agent:
         return None
     rc = agent.get("runtime_config") or {}
     protocol = rc.get("protocol", "sdk")
+    runtime = rc.get("runtime") or rc.get("deployment")
+
+    # Amazon Bedrock AgentCore Runtime — invoke via control-plane ARN, not HTTP URL.
+    if runtime == "bedrock_agentcore":
+        agentcore = rc.get("agentcore_config") or {}
+        if not agentcore.get("agent_runtime_arn"):
+            return None
+        return {
+            "protocol": protocol if protocol in ("http", "a2a") else "http",
+            "runtime": "bedrock_agentcore",
+            "agentcore_config": agentcore,
+        }
 
     if protocol == "a2a":
         a2a_config = rc.get("a2a_config") or {}
         if not a2a_config.get("url"):
             return None
-        return {"protocol": "a2a", "a2a_config": a2a_config}
+        return {"protocol": "a2a", "runtime": runtime, "a2a_config": a2a_config}
 
     if protocol == "http":
         http_config = rc.get("http_config")
         if not http_config or not http_config.get("url"):
             return None
-        return {"protocol": "http", "http_config": http_config}
+        return {"protocol": "http", "runtime": runtime, "http_config": http_config}
 
     # Default: SDK / Bedrock (legacy)
     sdk = rc.get("sdk_config") or {}
@@ -228,6 +279,7 @@ def get_agent_runtime_config(agent_id: str, tenant_id: str) -> dict | None:
         return None
     return {
         "protocol": "sdk",
+        "runtime": runtime,
         "bedrock_agent_id": sdk["agent_id"],
         "alias_id": sdk["agent_alias_id"],
         "region": sdk.get("region") or settings.aws_region,
@@ -280,7 +332,11 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
         raise
 
     if protocol in ("http", "a2a"):
-        deployment = rc.get("deployment", "lambda")
+        deployment = rc.get("runtime") or rc.get("deployment", "lambda")
+        if deployment == "bedrock_agentcore":
+            from app.services import agentcore_agent_service
+            agentcore_agent_service.delete_agentcore_runtime(agent_id, rc)
+            return True
         http_agent_service.delete_http_server(agent_id, protocol=protocol, deployment=deployment)
         return True
 

@@ -352,6 +352,19 @@ class Settings(BaseSettings):
         default="",
         description="IAM role ARN with bedrock:InvokeModel permission for creating Bedrock agents",
     )
+    # Amazon Bedrock AgentCore Runtime (LangGraph http/a2a hosting)
+    agentcore_execution_role_arn: str = Field(
+        default="",
+        description=(
+            "IAM role ARN for Bedrock AgentCore Runtime execution "
+            "(ecr:BatchGetImage, logs, bedrock invoke). Falls back to bedrock_agent_role_arn when blank."
+        ),
+    )
+    agentcore_network_mode: str = Field(
+        default="PUBLIC",
+        pattern="^(PUBLIC|VPC)$",
+        description="AgentCore Runtime network mode",
+    )
     aws_access_key_id: str = Field(default="", description="AWS access key ID (leave blank to use instance role)")
     aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
     aws_role_arn: str = Field(default="", description="IAM role ARN to assume for AWS operations (e.g., arn:aws:iam::ACCOUNT:role/RoleName)")

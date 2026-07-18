@@ -162,6 +162,9 @@ data:
   # Uses GIT_PAT_TOKEN for GitHub Actions workflow dispatch.
   # ==========================================================================
   AGENT_DEPLOYMENT_TARGET: "${AGENT_DEPLOYMENT_TARGET}"
+  # Amazon Bedrock AgentCore Runtime (optional — used when build request runtime=bedrock_agentcore)
+  AGENTCORE_EXECUTION_ROLE_ARN: "${AGENTCORE_EXECUTION_ROLE_ARN}"
+  AGENTCORE_NETWORK_MODE: "${AGENTCORE_NETWORK_MODE}"
   GITHUB_OWNER: "Accenture-NEU"
   GITHUB_CICD_REPO: "312826_ci-cd"
   GITHUB_CICD_REF: "${GITHUB_CICD_REF}"

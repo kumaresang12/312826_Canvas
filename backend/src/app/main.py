@@ -152,6 +152,13 @@ def create_app() -> FastAPI:
     else:
         logger.warning("Assets directory not found; markdown icon URLs may not resolve: %s", assets_dir)
 
+    # Dev-only HTML tools (e.g. agent-build-tester) — same-origin, no React app needed.
+    if settings.debug:
+        dev_dir = Path(__file__).resolve().parents[2] / "dev"
+        if dev_dir.exists() and dev_dir.is_dir():
+            app.mount("/dev", StaticFiles(directory=str(dev_dir), html=True), name="dev")
+            logger.info("Dev tools mounted at /dev from %s", dev_dir)
+
     # Add exception handlers
     @app.exception_handler(ValueError)
     async def value_error_handler(_: Request, exc: ValueError):

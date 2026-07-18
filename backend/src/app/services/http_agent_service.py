@@ -21,7 +21,6 @@ from app.db.engine import engine
 from app.db.models import Agent, Tenant, User
 from app.helpers.conversation_helpers import ensure_tenant_and_user
 from app.models.agent import AgentBuildRequest
-from app.services.chat_service import get_ih_models
 from app.services.lambda_agent_service import (
     deploy_http_agent_to_lambda,
     deploy_http_agent_to_ecs,
@@ -1299,6 +1298,8 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         port = _find_free_port()
 
         try:
+            from app.services.chat_service import get_ih_models
+
             ih_response = await get_ih_models(access_token)
             selected_model = payload.model or "gpt-4"
             models_list = ih_response.get("models", ih_response) if isinstance(ih_response, dict) else ih_response
@@ -1370,6 +1371,7 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         runtime_config = {
             "type": "http",
             "protocol": "http",
+            "runtime": settings.agent_deployment_target,
             "build_dir": str(build_dir),
             "deployment": settings.agent_deployment_target,
             "http_config": {
@@ -1654,6 +1656,7 @@ async def run_a2a_build_pipeline(
         runtime_config = {
             "type": "a2a",
             "protocol": "a2a",
+            "runtime": settings.agent_deployment_target,
             "build_dir": str(build_dir),
             "deployment": settings.agent_deployment_target,
             "a2a_config": {
