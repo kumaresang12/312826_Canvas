@@ -202,6 +202,12 @@ export default defineConfig(({ mode }) => {
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
         '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
+        // Proxy Control Plane remote — same-origin so @module-federation/runtime can import it.
+        // VITE_CP_REMOTE_URL should point to http://localhost:3000/__cp_remote/remoteEntry.js
+        '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_remote/, '') }),
+        // Proxy Control Plane API — avoids collision with canvas's /v1 proxy (which goes to uat01).
+        // CP app should set VITE_API_BASE_URL=/__cp_api when running inside canvas.
+        '/__cp_api/': silenced({ target: 'http://localhost:8010', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_api/, '') }),
       },
     },
     build: {
