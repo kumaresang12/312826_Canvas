@@ -156,10 +156,28 @@ def _execution_role_arn() -> str:
     return role
 
 
-def _agentcore_runtime_name(agent_id: str, protocol: str) -> str:
-    # AgentCore names: [a-zA-Z][a-zA-Z0-9_]{0,47}
-    safe = re.sub(r"[^a-zA-Z0-9_]", "_", f"canvas_{protocol}_{agent_id[:8]}")
-    if not safe[0].isalpha():
+def _agentcore_runtime_name(
+    agent_id: str,
+    protocol: str,
+    agent_name: str | None = None,
+) -> str:
+    """Build AgentCore agentRuntimeName from the UI display name.
+
+    AgentCore constraint: [a-zA-Z][a-zA-Z0-9_]{0,47} (max 48).
+    Format: {slug}_{protocol}_{agent_id[:8]} so names stay unique and readable.
+    Falls back to canvas_{protocol}_{id} when name is empty.
+    """
+    slug = re.sub(r"[^a-zA-Z0-9_]", "_", (agent_name or "").strip())
+    slug = re.sub(r"_+", "_", slug).strip("_").lower()
+    if slug and slug[0].isdigit():
+        slug = f"a_{slug}"
+    suffix = f"_{protocol}_{agent_id[:8]}"
+    if slug:
+        slug = slug[: max(1, 48 - len(suffix))]
+        safe = f"{slug}{suffix}"
+    else:
+        safe = f"canvas{suffix}"
+    if not safe or not safe[0].isalpha():
         safe = f"a_{safe}"
     return safe[:48]
 
@@ -282,11 +300,19 @@ def generate_agentcore_build_files(
     agent_name = payload.name
     agent_slug = _slugify(agent_name)
     description = payload.description or f"Canvas agent: {agent_name}"
-    instructions = payload.instructions or f"You are {agent_name}. {description}"
+    # Prefer explicit instructions; instruction_template is the product UI alternate.
+    instructions = (
+        (payload.instructions or "").strip()
+        or (payload.instruction_template or "").strip()
+        or f"You are {agent_name}. {description}"
+    )
     model_id = payload.model or "gpt-4"
     parts = _graph_codegen_parts(payload)
 
-    (build_dir / "instructions.md").write_text(instructions, encoding="utf-8")
+    (build_dir / "instructions.md").write_text(
+        "Follow these instructions strictly for every user message.\n\n" + instructions,
+        encoding="utf-8",
+    )
 
     agent_py = (
         _AGENT_PY_TEMPLATE
@@ -505,7 +531,7 @@ async def deploy_agent_to_agentcore(
     from app.services import build_events
 
     loop = asyncio.get_event_loop()
-    runtime_name = _agentcore_runtime_name(agent_id, protocol)
+    runtime_name = _agentcore_runtime_name(agent_id, protocol, agent_name)
     image_tag = f"agentcore-{agent_id[:8]}-{int(time.time())}"
     env_variables = _build_env_variables(payload)
     role_arn = _execution_role_arn()

@@ -19,6 +19,9 @@ out/
 tsconfig.tsbuildinfo
 *.timestamp-*.mjs
 
+# Backend local AgentCore codegen / image build artifacts
+backend/builds/
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Nx & Turbo Cache
 # ─────────────────────────────────────────────────────────────────────────────
