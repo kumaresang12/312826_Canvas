@@ -100,6 +100,13 @@ async def run_build_deploy_test_pipeline(
         )
         return
 
+    if payload.protocol in ("http", "a2a") and runtime == "azure_ai_foundry":
+        from app.services import azure_ai_foundry_agent_service
+        await azure_ai_foundry_agent_service.run_foundry_build_pipeline(
+            agent_id, payload, access_token, protocol=payload.protocol,
+        )
+        return
+
     if payload.protocol == "a2a":
         await http_agent_service.run_a2a_build_pipeline(agent_id, payload, access_token)
     elif payload.protocol == "http":
@@ -239,6 +246,7 @@ def get_agent_runtime_config(agent_id: str, tenant_id: str) -> dict | None:
     Returns None if agent not found, wrong tenant, or not yet ready.
 
     For AgentCore agents returns: {protocol, runtime, agentcore_config}
+    For Azure AI Foundry agents returns: {protocol, runtime, foundry_config}
     For SDK agents returns: {protocol, bedrock_agent_id, alias_id, region}
     For HTTP agents returns: {protocol, http_config}
     For A2A agents returns: {protocol, a2a_config}
@@ -259,6 +267,17 @@ def get_agent_runtime_config(agent_id: str, tenant_id: str) -> dict | None:
             "protocol": protocol if protocol in ("http", "a2a") else "http",
             "runtime": "bedrock_agentcore",
             "agentcore_config": agentcore,
+        }
+
+    # Azure AI Foundry Hosted Agents — invoke via project Invocations endpoint.
+    if runtime == "azure_ai_foundry":
+        foundry = rc.get("foundry_config") or {}
+        if not foundry.get("invoke_url") and not foundry.get("agent_name"):
+            return None
+        return {
+            "protocol": protocol if protocol in ("http", "a2a") else "http",
+            "runtime": "azure_ai_foundry",
+            "foundry_config": foundry,
         }
 
     if protocol == "a2a":
@@ -336,6 +355,10 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
         if deployment == "bedrock_agentcore":
             from app.services import agentcore_agent_service
             agentcore_agent_service.delete_agentcore_runtime(agent_id, rc)
+            return True
+        if deployment == "azure_ai_foundry":
+            from app.services import azure_ai_foundry_agent_service
+            azure_ai_foundry_agent_service.delete_foundry_runtime(agent_id, rc)
             return True
         http_agent_service.delete_http_server(agent_id, protocol=protocol, deployment=deployment)
         return True

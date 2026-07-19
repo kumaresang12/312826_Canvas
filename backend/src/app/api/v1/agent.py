@@ -583,6 +583,17 @@ async def execute_agent(
                     access_token=credentials.credentials,
                 ),
             )
+        elif runtime == "azure_ai_foundry":
+            from app.services import azure_ai_foundry_agent_service
+            result = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: azure_ai_foundry_agent_service.invoke_foundry_agent_sync(
+                    foundry_config=rc["foundry_config"],
+                    message=body.message,
+                    session_id=session_id,
+                    access_token=credentials.credentials,
+                ),
+            )
         elif protocol == "a2a":
             result = await asyncio.get_event_loop().run_in_executor(
                 None,
@@ -666,6 +677,18 @@ async def chat_with_agent(
         threading.Thread(
             target=agentcore_agent_service.invoke_agentcore_agent_streaming,
             args=(rc["agentcore_config"], body.message, session_id, result_queue),
+            kwargs={
+                "access_token": credentials.credentials,
+                "history": history_payload,
+                "context_id": body.a2a_context_id,
+            },
+            daemon=True,
+        ).start()
+    elif runtime == "azure_ai_foundry":
+        from app.services import azure_ai_foundry_agent_service
+        threading.Thread(
+            target=azure_ai_foundry_agent_service.invoke_foundry_agent_streaming,
+            args=(rc["foundry_config"], body.message, session_id, result_queue),
             kwargs={
                 "access_token": credentials.credentials,
                 "history": history_payload,

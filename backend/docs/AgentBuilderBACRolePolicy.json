@@ -1,0 +1,111 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "S3ReadBuildZips",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetObject",
+                "s3:GetObjectVersion"
+            ],
+            "Resource": "arn:aws:s3:::riai-dev01-builder-agent-artifacts/builds_canvas_agent/*"
+        },
+        {
+            "Sid": "S3ListBuildBucket",
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": "arn:aws:s3:::riai-dev01-builder-agent-artifacts",
+            "Condition": {
+                "StringLike": {
+                    "s3:prefix": [
+                        "builds_canvas_agent/*"
+                    ]
+                }
+            }
+        },
+        {
+            "Sid": "ECRAuth",
+            "Effect": "Allow",
+            "Action": "ecr:GetAuthorizationToken",
+            "Resource": "*"
+        },
+        {
+            "Sid": "ECRPushPull",
+            "Effect": "Allow",
+            "Action": [
+                "ecr:BatchCheckLayerAvailability",
+                "ecr:GetDownloadUrlForLayer",
+                "ecr:BatchGetImage",
+                "ecr:PutImage",
+                "ecr:InitiateLayerUpload",
+                "ecr:UploadLayerPart",
+                "ecr:CompleteLayerUpload",
+                "ecr:DescribeRepositories"
+            ],
+            "Resource": "arn:aws:ecr:us-east-1:952787156724:repository/*"
+        },
+        {
+            "Sid": "LogsAgentCore",
+            "Effect": "Allow",
+            "Action": [
+                "logs:CreateLogGroup",
+                "logs:CreateLogStream",
+                "logs:PutLogEvents",
+                "logs:DescribeLogStreams",
+                "logs:DescribeLogGroups"
+            ],
+            "Resource": [
+                "arn:aws:logs:us-east-1:952787156724:log-group:/aws/bedrock-agentcore/runtimes/*",
+                "arn:aws:logs:us-east-1:952787156724:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*",
+                "arn:aws:logs:us-east-1:952787156724:log-group:*"
+            ]
+        },
+        {
+            "Sid": "LogsCodeBuild",
+            "Effect": "Allow",
+            "Action": [
+                "logs:CreateLogGroup",
+                "logs:CreateLogStream",
+                "logs:PutLogEvents"
+            ],
+            "Resource": [
+                "arn:aws:logs:us-east-1:952787156724:log-group:/aws/codebuild/sbeng01-canvas-agent-builder",
+                "arn:aws:logs:us-east-1:952787156724:log-group:/aws/codebuild/sbeng01-canvas-agent-builder:*"
+            ]
+        },
+        {
+            "Sid": "XRay",
+            "Effect": "Allow",
+            "Action": [
+                "xray:PutTraceSegments",
+                "xray:PutTelemetryRecords",
+                "xray:GetSamplingRules",
+                "xray:GetSamplingTargets"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Sid": "CloudWatchMetrics",
+            "Effect": "Allow",
+            "Action": "cloudwatch:PutMetricData",
+            "Resource": "*",
+            "Condition": {
+                "StringEquals": {
+                    "cloudwatch:namespace": "bedrock-agentcore"
+                }
+            }
+        },
+        {
+            "Sid": "BedrockModelInvocation",
+            "Effect": "Allow",
+            "Action": [
+                "bedrock:InvokeModel",
+                "bedrock:InvokeModelWithResponseStream"
+            ],
+            "Resource": [
+                "arn:aws:bedrock:*::foundation-model/*",
+                "arn:aws:bedrock:us-east-1:952787156724:*"
+            ]
+        }
+    ]
+}

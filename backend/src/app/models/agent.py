@@ -55,7 +55,7 @@ class AgentPreviewRequest(BaseModel):
 
 # Hosting target for LangGraph (http/a2a) agents.
 # Omit / null → falls back to settings.agent_deployment_target (lambda|ecs).
-AGENT_RUNTIMES = frozenset({"lambda", "ecs", "bedrock_agentcore"})
+AGENT_RUNTIMES = frozenset({"lambda", "ecs", "bedrock_agentcore", "azure_ai_foundry"})
 
 
 class AgentBuildRequest(BaseModel):

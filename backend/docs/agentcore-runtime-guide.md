@@ -4,6 +4,8 @@ This guide explains, in plain language, how Canvas builds and deploys agents to 
 
 Think of AgentCore as a managed place on AWS that runs your agent like a small always-ready service. Canvas prepares the agent code, packs it into a container image, registers that image with AgentCore, and later calls it when a user chats.
 
+For the parallel Azure path, see [`azure-ai-foundry-runtime-guide.md`](./azure-ai-foundry-runtime-guide.md) (does not change this AgentCore flow).
+
 ---
 
 ## Big picture (one glance)
@@ -106,7 +108,7 @@ Agent status becomes **PREPARED**. Chat/execute then uses that ARN.
 
 ### Important deploy details
 
-- Images are **ARM64** (`linux/arm64`). CodeBuild must use an ARM image and privileged mode for Docker.
+- Images are **ARM64** (`linux/arm64`). CodeBuild must use an ARM image and privileged mode for Docker (see [CodeBuild project settings](#codebuild-project-settings) below).
 - LiteLLM settings (`LLM_PROXY_URL`, `LLM_PROXY_API_KEY`) are passed into the runtime environment so the agent can call models.
 - Rebuild is required when you change instructions, model, or env keys — those are packaged at build/deploy time.
 
@@ -172,26 +174,53 @@ Your access keys must be allowed to **`iam:PassRole`** on that execution role AR
 
 ## 5. AWS prerequisites (resources and purpose)
 
-| Resource | Example / notes | Purpose |
+| Resource | Example / notes | Purpose | Policy JSON reference |
+| --- | --- | --- | --- |
+| **IAM user** (local) or **pod role** (K8s) | e.g. `AgentBuilderBedrockAgentCore` | Identity Canvas uses to call AWS APIs. | — |
+| **IAM permissions on caller** | S3 put, CodeBuild start, ECR, AgentCore create/invoke, `iam:PassRole`; also attach AWS managed **`BedrockAgentCoreFullAccess`** (or equivalent) so AgentCore can create its service-linked role | Lets Canvas build and deploy end-to-end. | [`AgentBuilderBACUserPolicy.json`](./AgentBuilderBACUserPolicy.json) |
+| **Execution role** | `AGENTCORE_EXECUTION_ROLE_ARN` (e.g. `AgentBuilderBedrockAgentCoreRuntimeRole`) | Role AgentCore assumes at runtime; also used as CodeBuild service role when shared. | Trust: [`AgentBuilderBACRoleTrustPolicy.json`](./AgentBuilderBACRoleTrustPolicy.json) |
+| **Execution role permissions** | ECR pull/push, CloudWatch Logs, S3 get on build zips, optional Bedrock | Actual work permissions inside AWS for build + runtime. | [`AgentBuilderBACRolePolicy.json`](./AgentBuilderBACRolePolicy.json) |
+| **S3 bucket** | `S3_BUILD_BUCKET` (e.g. `riai-dev01-builder-agent-artifacts`) | Stores zipped agent source for CodeBuild. | — |
+| **Bucket policy** | Allow caller to **PutObject**; allow execution/CodeBuild role to **GetObject** | CodeBuild must be able to download the zip. | [`BuildS3BuketPolicy.json`](./BuildS3BuketPolicy.json) |
+| **CodeBuild project** | `CODEBUILD_PROJECT_NAME` (e.g. `dev01-canvas-agent-builder`) | Builds the Docker image. Must be ARM + privileged (see below). | — |
+| **ECR repository** | e.g. `reinvention-ai/agent-source-code` | Stores the built agent images. | Covered in user + role policies above |
+| **Org SCP / network** | Must allow ECR + AgentCore in the account | Org denylists will fail image push or runtime create. | — |
+| **LiteLLM proxy** | Reachable from AgentCore network mode (`PUBLIC` by default) | Agent container calls models through this proxy. | — |
+| **Model IDs** | Must exist on your LiteLLM `/v1/models` | e.g. `gpt-4o-mini` — wrong names fail at invoke time. | — |
+
+### Policy JSON files (apply these for prerequisites)
+
+All sample policies live next to this guide in [`backend/docs/`](./).
+
+| File | Attach to | What it covers (plain English) |
 | --- | --- | --- |
-| **IAM user** (local) or **pod role** (K8s) | e.g. `AgentBuilderBedrockAgentCore` | Identity Canvas uses to call AWS APIs. |
-| **IAM permissions on caller** | S3 put, CodeBuild start, ECR, AgentCore create/invoke, `iam:PassRole`, preferably `BedrockAgentCoreFullAccess` (or equivalent) for service-linked role creation | Lets Canvas build and deploy end-to-end. |
-| **Execution role** | `AGENTCORE_EXECUTION_ROLE_ARN` | Role AgentCore assumes at runtime; trust `bedrock-agentcore.amazonaws.com` (and often `codebuild.amazonaws.com` if shared). |
-| **Execution role permissions** | ECR pull/push (if CodeBuild uses it), CloudWatch Logs, S3 get on build bucket, optional Bedrock | Actual work permissions inside AWS. |
-| **S3 bucket** | `S3_BUILD_BUCKET` | Stores zipped agent source for CodeBuild. |
-| **Bucket policy** | Allow caller to **PutObject**; allow execution/CodeBuild role to **GetObject** | CodeBuild must be able to download the zip. |
-| **CodeBuild project** | `CODEBUILD_PROJECT_NAME` | Builds the Docker image. Needs **privileged** mode + **ARM/aarch64** image. |
-| **ECR repository** | e.g. `reinvention-ai/agent-source-code` | Stores the built agent images. |
-| **Org SCP / network** | Must allow ECR + AgentCore in the account | Org denylists will fail image push or runtime create. |
-| **LiteLLM proxy** | Reachable from AgentCore network mode (`PUBLIC` by default) | Agent container calls models through this proxy. |
-| **Model IDs** | Must exist on your LiteLLM `/v1/models` | e.g. `gpt-4o-mini` — wrong names fail at invoke time. |
+| [`AgentBuilderBACUserPolicy.json`](./AgentBuilderBACUserPolicy.json) | **IAM user** used by Canvas (`AWS_ACCESS_KEY_ID`) | Put/get build artifacts in S3, start CodeBuild, ECR push/pull, AgentCore control + invoke, PassRole to the execution role. |
+| [`AgentBuilderBACRoleTrustPolicy.json`](./AgentBuilderBACRoleTrustPolicy.json) | **Trust policy** on the execution role | Lets `bedrock-agentcore.amazonaws.com` and `codebuild.amazonaws.com` assume the role. |
+| [`AgentBuilderBACRolePolicy.json`](./AgentBuilderBACRolePolicy.json) | **Permissions policy** on the execution role | CodeBuild/runtime worker rights: read S3 zips, ECR push/pull, CloudWatch logs, related Bedrock/AgentCore needs. |
+| [`BuildS3BuketPolicy.json`](./BuildS3BuketPolicy.json) | **S3 bucket policy** on the build artifacts bucket | Bucket-level allow for the IAM user (and related principals) to list/put/get objects; SSL-only deny. |
+
+Also attach AWS managed **`BedrockAgentCoreFullAccess`** on the IAM user (or equivalent custom policy) if `CreateAgentRuntime` fails with “Failed creating service linked role”.
+
+> **Note:** ARNs inside these JSON files are examples for account `952787156724` / bucket `riai-dev01-builder-agent-artifacts` / project `dev01-canvas-agent-builder`. Update account, bucket, role, and project names for other environments.
+
+### CodeBuild project settings
+
+AgentCore images are **`linux/arm64`**. The CodeBuild project must match that architecture and allow Docker-in-Docker.
+
+| Setting | Was (x86) | Must be (AgentCore) | Why |
+| --- | --- | --- | --- |
+| **Environment image** | `aws/codebuild/amazonlinux-x86_64-standard:6.0` | `aws/codebuild/amazonlinux-aarch64-standard:3.0` | Builds a real ARM64 image; x86 builders produce the wrong arch and AgentCore/runtime pull fails or misbehaves. |
+| **Privileged** | `false` (often) | **`true`** | Required so CodeBuild can run Docker to build and push the agent image. |
+| **Service role** | (project-specific) | Same execution role as AgentCore is fine when using the shared role setup | Needs S3 get + ECR push (see role policy JSON). |
+
+Where to change it: AWS Console → **CodeBuild** → project (`CODEBUILD_PROJECT_NAME`) → **Edit** → **Environment**.
 
 ### Suggested IAM split (mental model)
 
-| Actor | Job |
-| --- | --- |
-| **Caller (access keys / pod role)** | “Builder & invoker” — upload, build, create runtime, invoke. |
-| **Execution role** | “Worker” — run the container with least privilege. |
+| Actor | Job | Policy reference |
+| --- | --- | --- |
+| **Caller (access keys / pod role)** | “Builder & invoker” — upload, build, create runtime, invoke. | [`AgentBuilderBACUserPolicy.json`](./AgentBuilderBACUserPolicy.json) + `BedrockAgentCoreFullAccess` |
+| **Execution role** | “Worker” — CodeBuild build + AgentCore container least privilege. | Trust [`AgentBuilderBACRoleTrustPolicy.json`](./AgentBuilderBACRoleTrustPolicy.json) + permissions [`AgentBuilderBACRolePolicy.json`](./AgentBuilderBACRolePolicy.json) |
 
 ---
 
@@ -247,7 +276,7 @@ Models endpoint (live list from LiteLLM): `GET /v1/agents/models`
 | Symptom | Likely cause |
 | --- | --- |
 | S3 / CodeBuild DOWNLOAD_SOURCE fails | Bucket policy or CodeBuild role cannot read the zip. |
-| Docker / platform errors | CodeBuild not ARM/privileged. |
+| Docker / platform errors | CodeBuild still on `amazonlinux-x86_64-standard` or **Privileged** is off — switch to `amazonlinux-aarch64-standard:3.0` and Privileged **true**. |
 | `Failed creating service linked role` | Caller missing AgentCore full / SLR create permissions. |
 | Runtime create AccessDenied on PassRole | Caller cannot pass the **execution** role ARN. |
 | Invoke 500: missing credentials / invalid model | LiteLLM URL/key missing in runtime env, or model id not on proxy. |
@@ -267,6 +296,10 @@ Models endpoint (live list from LiteLLM): `GET /v1/agents/models`
 | `src/app/core/config.py` | Env settings listed above. |
 | `dev/simple_server.py` | Local API without Docker/Postgres/Keycloak. |
 | `dev/agent-build-tester.html` | Local build/execute UI. |
+| `docs/AgentBuilderBACUserPolicy.json` | Sample IAM user permissions. |
+| `docs/AgentBuilderBACRoleTrustPolicy.json` | Sample execution-role trust policy. |
+| `docs/AgentBuilderBACRolePolicy.json` | Sample execution-role permissions. |
+| `docs/BuildS3BuketPolicy.json` | Sample S3 bucket policy for build artifacts. |
 
 ---
 

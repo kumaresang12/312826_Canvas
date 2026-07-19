@@ -369,6 +369,36 @@ class Settings(BaseSettings):
     aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
     aws_role_arn: str = Field(default="", description="IAM role ARN to assume for AWS operations (e.g., arn:aws:iam::ACCOUNT:role/RoleName)")
 
+    # Azure AI Foundry Hosted Agents (parallel to AgentCore — do not share AWS paths)
+    azure_foundry_project_endpoint: str = Field(
+        default="",
+        description=(
+            "Foundry project endpoint, e.g. "
+            "https://{account}.services.ai.azure.com/api/projects/{project}"
+        ),
+    )
+    azure_foundry_api_version: str = Field(
+        default="v1",
+        description="Foundry Agents API version query param",
+    )
+    azure_tenant_id: str = Field(default="", description="Microsoft Entra tenant ID for Foundry client credentials")
+    azure_client_id: str = Field(default="", description="App registration client ID for Foundry deploy/invoke")
+    azure_client_secret: str = Field(default="", description="App registration client secret for Foundry deploy/invoke")
+    azure_acr_login_server: str = Field(
+        default="",
+        description="Azure Container Registry login server, e.g. myregistry.azurecr.io",
+    )
+    azure_acr_repository: str = Field(
+        default="canvas-foundry-agents",
+        description="ACR repository name for Foundry agent images",
+    )
+    azure_foundry_cpu: str = Field(default="1", description="Hosted agent CPU allocation")
+    azure_foundry_memory: str = Field(default="2Gi", description="Hosted agent memory allocation")
+    azure_foundry_prebuilt_image: str = Field(
+        default="",
+        description="Optional full image URI to skip local Docker build/push (register-only)",
+    )
+
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
 
