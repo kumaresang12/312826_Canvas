@@ -17,6 +17,7 @@ import CreateAgentCatalog from "./CreateAgentCatalog";
 import CreateAgentROI from "./CreateAgentROI";
 import AgentCreation from "./AgentCreation";
 import TryAgentScreen from "./TryAgentScreen";
+import SimpleBuildProgress from "./SimpleBuildProgress";
 import { PublishWizard } from "../publish/PublishWizard";
 import { buildAgent, rebuildAgent, streamBuildStatus, getAgentStatus, publishAgent, getEmConfig, updateAgent, pingAgentWarmup, type BuildStatusEvent, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../../api/agent-api";
 import { fetchIhModels, type ModelItemFromApi } from "../../../api/session-api";
@@ -61,6 +62,40 @@ function extractIngestionIds(agent: AgentStatusResponse): string[] {
     // ignore
   }
   return [];
+}
+
+/** Persist Simple-builder extras (policies, etc.) via catalog_config. */
+function buildCatalogConfig(state: AgentCreationState, agentMode?: string): Record<string, unknown> {
+  return {
+    version: state.version,
+    license: state.license,
+    publisher: state.publisher,
+    domain: state.domain,
+    department: state.department,
+    capabilities: state.capabilities,
+    integration: state.integration,
+    category: state.category,
+    usecases: state.usecases,
+    audience: state.audience,
+    catalogMedia: state.catalogMedia,
+    catalogDocumentation: state.catalogDocumentation,
+    catalogMetaData: state.catalogMetaData,
+    roiBusinessOutcomes: state.roiBusinessOutcomes,
+    roiCurrentBaseline: state.roiCurrentBaseline,
+    roiPricing: state.roiPricing,
+    roiImpactSummary: state.roiImpactSummary,
+    roiErrorReduction: state.roiErrorReduction,
+    roiPaybackPeriod: state.roiPaybackPeriod,
+    performanceStats: state.performanceStats,
+    businessGoal: state.businessGoal,
+    agentPattern: state.agentPattern,
+    // Policies multi-select + other Guardrails step fields
+    simpleGuardrails: state.simpleGuardrails,
+    simpleInstructions: state.simpleInstructions,
+    modelExpert: state.modelExpert,
+    knowledgeExpert: state.knowledgeExpert,
+    ...(agentMode ? { agentMode } : {}),
+  };
 }
 
 function initialStateFromAgent(agent: AgentStatusResponse): AgentCreationState {
@@ -202,6 +237,9 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   const [publishError, setPublishError] = useState<string | null>(null);
   const [buildStep, setBuildStep] = useState<string | null>(null);
   const [buildMessage, setBuildMessage] = useState<string | null>(null);
+  /** Simple builder: show loader + SSE messages after Save & Finish */
+  const [simpleFinishStarted, setSimpleFinishStarted] = useState(false);
+  const simpleFinishStartedRef = useRef(false);
   const [buildTimedOut, setBuildTimedOut] = useState(false);
   const [lambdaWarming, setLambdaWarming] = useState(false); // silent bg warmup in progress
   const buildStreamRef = useRef<AbortController | null>(null);
@@ -359,6 +397,12 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         if (result.ready) {
           stopWarmup();
           setPreviewBuildStatus("ready");
+          setBuildMessage(null);
+          if (simpleFinishStartedRef.current) {
+            simpleFinishStartedRef.current = false;
+            setSimpleFinishStarted(false);
+            setShowTestScreen(true);
+          }
         }
       } catch { /* ignore transient errors — next interval will retry */ }
       finally { warmupInFlightRef.current = false; }
@@ -401,40 +445,16 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           size_bytes: (kf.displaySize ?? kf.file.size) || undefined,
         })),
         agent_users: saveState.agentUsers,
+        domain: saveState.domain?.join(","),
+        business_goal: saveState.businessGoal,
+        target_audience: saveState.targetAudience,
+        agent_pattern: saveState.agentPattern,
+        success_metrics: saveState.successMetrics,
+        tone: saveState.simpleInstructions?.tone,
+        style: saveState.simpleInstructions?.style,
+        catalog_config: buildCatalogConfig(saveState, agentMode),
       });
 
-      /*
-        catalog_config: {
-          version: saveState.version,
-          license: saveState.license,
-          publisher: saveState.publisher,
-          domain: saveState.domain,
-          department: saveState.department,
-          capabilities: saveState.capabilities,
-          integration: saveState.integration,
-          category: saveState.category,
-          usecases: saveState.usecases,
-          audience: saveState.audience,
-          catalogMedia: saveState.catalogMedia,
-          catalogDocumentation: saveState.catalogDocumentation,
-          catalogMetaData: saveState.catalogMetaData,
-          roiBusinessOutcomes: saveState.roiBusinessOutcomes,
-          roiCurrentBaseline: saveState.roiCurrentBaseline,
-          roiPricing: saveState.roiPricing,
-          roiImpactSummary: saveState.roiImpactSummary,
-          roiErrorReduction: saveState.roiErrorReduction,
-          roiPaybackPeriod: saveState.roiPaybackPeriod,
-          performanceStats: saveState.performanceStats,
-          // Simple-mode extras
-          businessGoal: saveState.businessGoal,
-          agentPattern: saveState.agentPattern,
-          simpleGuardrails: saveState.simpleGuardrails,
-          simpleInstructions: saveState.simpleInstructions,
-          modelExpert: saveState.modelExpert,
-          knowledgeExpert: saveState.knowledgeExpert,
-          agentMode: agentMode,
-      }
-      */
       setSaveStatus("saved");
       saveTimeoutRef.current = setTimeout(() => setSaveStatus("idle"), 2500);
       return true;
@@ -512,6 +532,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             content_type: kf.file.type || undefined,
             size_bytes: (kf.displaySize ?? kf.file.size) || undefined,
           })),
+          catalog_config: buildCatalogConfig(buildState, agentMode),
         });
         await rebuildAgent(previewAgentId);
       } else {
@@ -536,6 +557,15 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
         });
         agent_id = newId;
         setPreviewAgentId(agent_id);
+
+        // Persist policies / guardrails extras (not on the build payload)
+        await updateAgent(agent_id, {
+          catalog_config: buildCatalogConfig(buildState, agentMode),
+          tone: buildState.simpleInstructions?.tone,
+          style: buildState.simpleInstructions?.style,
+          target_audience: buildState.targetAudience,
+          success_metrics: buildState.successMetrics,
+        });
       }
 
       // SSE timeout — stay in "building" so the mid-build useEffect keeps polling.
@@ -552,6 +582,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           if (event.type === "status") {
             if (event.step) setBuildStep(event.step);
             if (event.message) setBuildMessage(event.message);
+            else if (event.status) setBuildMessage(event.status);
           } else if (event.type === "ready") {
             stopStream();
             setBuildStep(null);
@@ -562,18 +593,21 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             void getAgentStatus(agent_id).then(setLatestAgentResponse).catch(() => {});
             if (isHydrated) {
               // Edit mode — rebuild succeeded, go back to the agent list
+              setSimpleFinishStarted(false);
               goToAgents();
             } else {
               // Create mode — move to warmup then show preview/chat
               setPreviewBuildStatus("warming");
+              setBuildMessage("Starting up your agent…");
               startWarmupPolling(agent_id);
             }
           } else if (event.type === "failed") {
             stopStream();
-            setPreviewBuildError(event.error ?? "Build failed");
+            const errMsg = event.error ?? "Build failed";
+            setPreviewBuildError(errMsg);
+            setBuildMessage(errMsg);
             setPreviewBuildStatus("failed");
             setBuildStep(null);
-            setBuildMessage(null);
             buildStartedRef.current = false;
           }
         },
@@ -583,9 +617,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
           if (err === "Connection lost — build status unknown") {
             // Don't auto-poll or show Retry Build — user must Check Status first.
             setBuildTimedOut(true);
-            setBuildMessage(null);
+            setBuildMessage("Connection lost — build status unknown");
           } else {
             setPreviewBuildError(err);
+            setBuildMessage(err);
             setPreviewBuildStatus("failed");
             buildStartedRef.current = false;
           }
@@ -593,7 +628,9 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
       );
     } catch (err) {
       stopStream();
-      setPreviewBuildError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setPreviewBuildError(msg);
+      setBuildMessage(msg);
       setPreviewBuildStatus("failed");
       buildStartedRef.current = false;
     }
@@ -693,9 +730,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             } else if (event.type === "failed") {
               stopStream();
               setPreviewBuildStatus("failed");
-              setPreviewBuildError(event.error ?? "Build failed. Please retry.");
+              const errMsg = event.error ?? "Build failed. Please retry.";
+              setPreviewBuildError(errMsg);
+              setBuildMessage(errMsg);
               setBuildStep(null);
-              setBuildMessage(null);
               buildStartedRef.current = false;
             }
           },
@@ -708,6 +746,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             } else {
               setPreviewBuildStatus("failed");
               setPreviewBuildError(err);
+              setBuildMessage(err);
               buildStartedRef.current = false;
             }
           },
@@ -768,6 +807,9 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   const handleSimpleFinish = (merged: AgentCreationState) => {
     setAgentState(merged);
+    simpleFinishStartedRef.current = true;
+    setSimpleFinishStarted(true);
+    setBuildMessage("Starting build…");
     void startBuild(merged);
   };
 
@@ -880,6 +922,36 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             onBack={() => setShowPublishWizard(false)}
             onPublish={(data) => {
               console.log("Publish payload:", data);
+            }}
+          />
+        ) : simpleFinishStarted &&
+          (previewBuildStatus === "building" ||
+            previewBuildStatus === "warming" ||
+            previewBuildStatus === "failed") ? (
+          <SimpleBuildProgress
+            agentName={agentState.agentName}
+            message={buildMessage ?? previewBuildError}
+            status={
+              previewBuildStatus === "warming"
+                ? "warming"
+                : previewBuildStatus === "failed"
+                  ? "failed"
+                  : "building"
+            }
+            timedOut={buildTimedOut}
+            onRetry={() => {
+              setPreviewBuildError(null);
+              setBuildMessage("Retrying build…");
+              handleRetryBuild();
+            }}
+            onCheckStatus={handleCheckStatus}
+            onDismiss={() => {
+              simpleFinishStartedRef.current = false;
+              setSimpleFinishStarted(false);
+              setPreviewBuildStatus("idle");
+              setPreviewBuildError(null);
+              setBuildMessage(null);
+              buildStartedRef.current = false;
             }}
           />
         ) : (

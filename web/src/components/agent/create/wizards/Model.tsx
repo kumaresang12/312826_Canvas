@@ -1,63 +1,245 @@
-import React from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronDown } from "react-icons/lu";
-import type { ModelExpertState, RoutingPreference } from "../wizard-types";
-import { ROUTING_OPTIONS, MODEL_OPTIONS } from "../wizard-types";
+import { fetchIhModels } from "@/api/session-api";
+import starsIcon from "@/icons/stars.svg";
+import type { AgentProtocol } from "../types";
+import type { ModelExpertState } from "../wizard-types";
+import {
+  SDK_MODEL_OPTIONS,
+  HTTP_FALLBACK_MODELS,
+  convertIhModelsToAllOptions,
+  pickFallbackModel,
+  type ModelOption,
+} from "../ih-model-options";
+
+const MODEL_SELECTION_PLACEHOLDER = "Select the model the agent will use";
 
 export const ModelStep: React.FC<{
-  routing: RoutingPreference;
-  onRoutingChange: (v: RoutingPreference) => void;
+  protocol: AgentProtocol;
+  intelligenceModel?: string;
+  onIntelligenceModelChange: (modelId: string) => void;
   mode?: string;
   modelExpert: ModelExpertState;
   onModelExpertChange: (v: ModelExpertState) => void;
-}> = ({ routing, onRoutingChange, mode, modelExpert, onModelExpertChange }) => {
-  const set = (patch: Partial<ModelExpertState>) => onModelExpertChange({ ...modelExpert, ...patch });
+}> = ({
+  protocol,
+  intelligenceModel,
+  onIntelligenceModelChange,
+  mode,
+  modelExpert,
+  onModelExpertChange,
+}) => {
+  const set = (patch: Partial<ModelExpertState>) =>
+    onModelExpertChange({ ...modelExpert, ...patch });
+
+  const [isModelMenuOpen, setIsModelMenuOpen] = useState(false);
+  const [models, setModels] = useState<ModelOption[]>(SDK_MODEL_OPTIONS);
+  const [isLoadingModels, setIsLoadingModels] = useState(false);
+  const [modelsFetchError, setModelsFetchError] = useState<string | null>(null);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const selectedModel = useMemo(
+    () => models.find((model) => model.value === intelligenceModel) ?? null,
+    [intelligenceModel, models],
+  );
+
+  // Same loading path as AgentIntelligence: HTTP/A2A → IH API; else SDK list
+  useEffect(() => {
+    let mounted = true;
+
+    if (protocol === "http" || protocol === "a2a") {
+      const loadIhModels = async () => {
+        setIsLoadingModels(true);
+        setModelsFetchError(null);
+        try {
+          const items = await fetchIhModels();
+          if (!mounted) return;
+
+          if (items && items.length > 0) {
+            const convertedModels = convertIhModelsToAllOptions(items);
+            setModels(convertedModels);
+
+            const fallback = pickFallbackModel(convertedModels, intelligenceModel);
+            if (fallback && fallback.value !== intelligenceModel) {
+              onIntelligenceModelChange(fallback.value);
+            }
+          } else {
+            setModelsFetchError("No models available from Integration Hub");
+            setModels(HTTP_FALLBACK_MODELS);
+          }
+        } catch (error) {
+          if (!mounted) return;
+          const errorMsg = error instanceof Error ? error.message : String(error);
+          setModelsFetchError(`Failed to load IH models (${errorMsg})`);
+          setModels(HTTP_FALLBACK_MODELS);
+        } finally {
+          if (mounted) setIsLoadingModels(false);
+        }
+      };
+
+      void loadIhModels();
+    } else {
+      setModels(SDK_MODEL_OPTIONS);
+      setIsLoadingModels(false);
+      setModelsFetchError(null);
+    }
+
+    return () => {
+      mounted = false;
+    };
+    // Only re-fetch when protocol changes; selection sync is handled above on load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [protocol]);
+
+  useEffect(() => {
+    if (!isModelMenuOpen) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsModelMenuOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [isModelMenuOpen]);
+
+  const handleModelSelect = (model: ModelOption) => {
+    onIntelligenceModelChange(model.value);
+    if (mode === "expert") {
+      set({ primaryModel: model.value });
+    }
+    setIsModelMenuOpen(false);
+  };
 
   return (
     <div className="simple-step">
       <header className="simple-step__header">
         <h2 className="simple-step__title">Model</h2>
-        <p className="simple-step__subtitle">Pick the brain and how it reasons.</p>
+        <p className="simple-step__subtitle">
+          Select the AI model that powers this agent, and provide example prompts to guide users.
+        </p>
       </header>
 
       <div className="simple-step__field">
         <label className="simple-step__label">
-          Routing preference <span className="simple-step__required">*</span>
-        </label>
-        <div className="simple-model__routing-group">
-          {ROUTING_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              className={`simple-model__routing-btn${routing === opt.value ? " simple-model__routing-btn--active" : ""}`}
-              onClick={() => onRoutingChange(opt.value)}
+          Model Selection <span className="simple-step__required">*</span>
+          {modelsFetchError && (
+            <span
+              className="simple-step__hint"
+              style={{ marginLeft: 8, color: "#ea580c" }}
+              title={modelsFetchError}
             >
-              {opt.label}
-            </button>
-          ))}
+              {modelsFetchError.includes("No models")
+                ? "Using fallback"
+                : "Error loading"}
+            </span>
+          )}
+        </label>
+
+        <div className="simple-model__dropdown" ref={dropdownRef}>
+          <button
+            type="button"
+            className={`simple-model__dropdown-trigger${
+              isModelMenuOpen ? " simple-model__dropdown-trigger--open" : ""
+            }`}
+            onClick={() => setIsModelMenuOpen((prev) => !prev)}
+            aria-haspopup="listbox"
+            aria-expanded={isModelMenuOpen}
+          >
+            {selectedModel ? (
+              <span className="simple-model__dropdown-selected">
+                <span className="simple-model__dropdown-label-row">
+                  <span className="simple-model__dropdown-label">
+                    {selectedModel.label}
+                  </span>
+                  {selectedModel.recommended && (
+                    <span className="simple-model__recommended">
+                      <span className="simple-model__recommended-dot" />
+                      Recommended
+                    </span>
+                  )}
+                </span>
+                {selectedModel.description ? (
+                  <span className="simple-model__dropdown-desc">
+                    {selectedModel.description}
+                  </span>
+                ) : null}
+              </span>
+            ) : (
+              <span className="simple-model__dropdown-placeholder">
+                {MODEL_SELECTION_PLACEHOLDER}
+              </span>
+            )}
+            <LuChevronDown
+              size={16}
+              className={`simple-model__dropdown-chevron${
+                isModelMenuOpen ? " simple-model__dropdown-chevron--open" : ""
+              }`}
+            />
+          </button>
+
+          {isModelMenuOpen && (
+            <div className="simple-model__dropdown-menu" role="listbox">
+              {isLoadingModels ? (
+                <div className="simple-model__dropdown-empty">Loading models...</div>
+              ) : models.length === 0 ? (
+                <div className="simple-model__dropdown-empty">No models available</div>
+              ) : (
+                models.map((option) => {
+                  const isSelected = option.value === intelligenceModel;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`simple-model__dropdown-option${
+                        isSelected ? " simple-model__dropdown-option--selected" : ""
+                      }`}
+                      onClick={() => handleModelSelect(option)}
+                    >
+                      <span className="simple-model__dropdown-label-row">
+                        <span className="simple-model__dropdown-label">
+                          {option.label}
+                        </span>
+                        {option.recommended && (
+                          <span className="simple-model__recommended">
+                            <span className="simple-model__recommended-dot" />
+                            Recommended
+                          </span>
+                        )}
+                      </span>
+                      {option.description ? (
+                        <span className="simple-model__dropdown-desc">
+                          {option.description}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
       </div>
 
+      {selectedModel && (
+        <div className="simple-model__ai-rec" role="status">
+          <img src={starsIcon} alt="" className="simple-model__ai-rec-icon" aria-hidden="true" />
+          <p className="simple-model__ai-rec-text">
+            AI Recommendation: Based on your instructions, {selectedModel.label} is
+            recommended for its superior reasoning capabilities and accuracy in
+            complex tasks.
+          </p>
+        </div>
+      )}
+
       {mode === "expert" && (
         <>
-          {/* Primary model */}
-          <div className="simple-step__field">
-            <label className="simple-step__label">
-              Primary model <span className="simple-step__required">*</span>
-            </label>
-            <div className="simple-step__select-wrap simple-step__select-wrap--full">
-              <select
-                className="simple-step__select simple-step__select--full"
-                value={modelExpert.primaryModel}
-                onChange={(e) => set({ primaryModel: e.target.value })}
-              >
-                {MODEL_OPTIONS.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-              <LuChevronDown size={14} className="simple-step__select-icon" />
-            </div>
-          </div>
-
           {/* Fallback model */}
           <div className="simple-step__field">
             <label className="simple-step__label">Fallback model</label>
@@ -68,8 +250,10 @@ export const ModelStep: React.FC<{
                 onChange={(e) => set({ fallbackModel: e.target.value })}
               >
                 <option value="">None</option>
-                {MODEL_OPTIONS.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
+                {models.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
                 ))}
               </select>
               <LuChevronDown size={14} className="simple-step__select-icon" />

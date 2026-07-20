@@ -1,25 +1,22 @@
 import React, { useState, useEffect } from "react";
-import { LuCheck, LuPlus, LuChevronDown, LuCopy } from "react-icons/lu";
+import { LuPlus, LuChevronDown, LuX } from "react-icons/lu";
 import { AGENT_ICONS } from "../types";
 import type { AgentCreationState } from "../wizard-types";
-import type { SimpleUser } from "../wizard-types";
+import type { TeamMember } from "../../../TeamMembersManager";
+import ProjectTeamMembers from "../../../project-configuration/ProjectTeamMembers";
 
 export const DescriptionStep: React.FC<{
   state: AgentCreationState;
   onStateChange: React.Dispatch<React.SetStateAction<AgentCreationState>>;
-  users: SimpleUser[];
-  onUsersChange: (u: SimpleUser[]) => void;
+  users: TeamMember[];
+  onUsersChange: (u: TeamMember[]) => void;
   mode?: string;
   metrics: string[];
   onMetricsChange: (m: string[]) => void;
   agentPattern: string;
   onAgentPatternChange: (p: string) => void;
 }> = ({ state, onStateChange, users, onUsersChange, metrics, onMetricsChange, agentPattern, onAgentPatternChange }) => {
-  const [newUserName, setNewUserName] = useState("");
-  const [newUserRole, setNewUserRole] = useState<SimpleUser["role"]>("Viewer");
-  const [newMetric, setNewMetric] = useState("");
   const [domain, setDomain] = useState(() => state.domain?.[0] ?? "ams");
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!state.domain?.length) {
@@ -28,30 +25,33 @@ export const DescriptionStep: React.FC<{
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const copyIdentifier = (id: string) => {
-    void navigator.clipboard.writeText(id).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-
-  const today = new Date();
-  const dateStr = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, "0")}${String(today.getDate()).padStart(2, "0")}`;
-  const agentName = state.agentName?.trim();
-  const identifier = agentName
-    ? `REI-${domain.toUpperCase()}-${agentName}-${dateStr}`
-    : null;
+  // Only Assistant pattern is enabled for now
+  useEffect(() => {
+    if (agentPattern !== "assistant") {
+      onAgentPatternChange("assistant");
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const update = (patch: Partial<AgentCreationState>) =>
     onStateChange((prev) => ({ ...prev, ...patch }));
 
-  const addUser = () => {
-    if (!newUserName.trim()) return;
-    onUsersChange([
-      ...users,
-      { id: `u-${Date.now()}`, name: newUserName.trim(), role: newUserRole },
-    ]);
-    setNewUserName("");
+  // Always show at least one metric input row (Figma)
+  const metricRows = metrics.length > 0 ? metrics : [""];
+
+  const updateMetricAt = (index: number, value: string) => {
+    const next = [...metricRows];
+    next[index] = value;
+    onMetricsChange(next);
+  };
+
+  const addMetricRow = () => {
+    onMetricsChange([...metricRows, ""]);
+  };
+
+  const removeMetricAt = (index: number) => {
+    const next = metricRows.filter((_, i) => i !== index);
+    onMetricsChange(next.length > 0 ? next : [""]);
   };
 
   return (
@@ -73,23 +73,6 @@ export const DescriptionStep: React.FC<{
           value={state.agentName}
           onChange={(e) => update({ agentName: e.target.value })}
         />
-        <div className={`simple-step__identifier${identifier ? " simple-step__identifier--filled" : ""}`}>
-          <span className="simple-step__identifier-hash">#</span>
-          {identifier
-            ? <span className="simple-step__identifier-value">{identifier}</span>
-            : <span className="simple-step__identifier-hint">Identifier will appear once Name and Domain are set.</span>
-          }
-          {identifier && (
-            <button
-              type="button"
-              className="simple-step__identifier-copy"
-              onClick={() => copyIdentifier(identifier)}
-              title="Copy identifier"
-            >
-              {copied ? <LuCheck size={13} /> : <LuCopy size={13} />}
-            </button>
-          )}
-        </div>
       </div>
 
       {/* Domain */}
@@ -145,46 +128,16 @@ export const DescriptionStep: React.FC<{
         </div>
       </div>
 
-      {/* Users */}
-      <div className="simple-step__field">
-        <label className="simple-step__label">
+      {/* Users — ProjectTeamMembers (GET /v1/users + GET /v1/projects/roles) */}
+      <div className="simple-step__field simple-step__field--team-members">
+        <label className="simple-step__label" htmlFor="agent-studio-users-search">
           Users <span className="simple-step__required">*</span>
         </label>
-        <div className="simple-step__users-row">
-          <input
-            type="text"
-            className="simple-step__input simple-step__input--grow"
-            placeholder="e.g. Maya Chen"
-            value={newUserName}
-            onChange={(e) => setNewUserName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") addUser(); }}
-          />
-          <div className="simple-step__select-wrap">
-            <select
-              className="simple-step__select"
-              value={newUserRole}
-              onChange={(e) => setNewUserRole(e.target.value as SimpleUser["role"])}
-            >
-              <option value="Viewer">Viewer</option>
-              <option value="Editor">Editor</option>
-              <option value="Admin">Admin</option>
-            </select>
-            <LuChevronDown size={14} className="simple-step__select-icon" />
-          </div>
-        </div>
-        {users.length > 0 && (
-          <ul className="simple-step__user-list">
-            {users.map((u) => (
-              <li key={u.id} className="simple-step__user-chip">
-                <span>{u.name}</span>
-                <span className="simple-step__user-role">{u.role}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button type="button" className="simple-step__add-user" onClick={addUser}>
-          <LuPlus size={13} /> Add user
-        </button>
+        <ProjectTeamMembers
+          teamMembers={users}
+          onTeamMembersChange={onUsersChange}
+          hideHeaders
+        />
       </div>
 
       <hr className="simple-step__divider" />
@@ -203,48 +156,48 @@ export const DescriptionStep: React.FC<{
         />
       </div>
 
-      {/* Success metrics */}
+      {/* Target audience */}
+      <div className="simple-step__field">
+        <label className="simple-step__label">Target audience</label>
+        <input
+          type="text"
+          className="simple-step__input"
+          placeholder="Who will use this agent?"
+          value={state.targetAudience ?? ""}
+          onChange={(e) => update({ targetAudience: e.target.value || undefined })}
+        />
+      </div>
+
+      {/* Success metrics — multi-row inputs; values saved as string[] */}
       <div className="simple-step__field">
         <label className="simple-step__label">Success metrics</label>
-        <div className="simple-step__users-row">
-          <input
-            type="text"
-            className="simple-step__input simple-step__input--grow"
-            placeholder="e.g. -40% time-to-resolution; CSAT ≥ 4.5"
-            value={newMetric}
-            onChange={(e) => setNewMetric(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && newMetric.trim()) {
-                onMetricsChange([...metrics, newMetric.trim()]);
-                setNewMetric("");
-              }
-            }}
-          />
+        <div className="simple-step__metrics">
+          {metricRows.map((metric, index) => (
+            <div key={index} className="simple-step__metric-row">
+              <input
+                type="text"
+                className="simple-step__input"
+                placeholder="e.g. -40% time-to-resolution; CSAT ≥ 4.5"
+                value={metric}
+                onChange={(e) => updateMetricAt(index, e.target.value)}
+              />
+              <button
+                type="button"
+                className="simple-step__metric-remove"
+                onClick={() => removeMetricAt(index)}
+                aria-label={`Remove metric ${index + 1}`}
+              >
+                <LuX size={16} strokeWidth={2} />
+              </button>
+            </div>
+          ))}
         </div>
-        {metrics.length > 0 && (
-          <ul className="simple-step__user-list">
-            {metrics.map((m, i) => (
-              <li key={i} className="simple-step__user-chip">
-                <span>{m}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button
-          type="button"
-          className="simple-step__add-user"
-          onClick={() => {
-            if (newMetric.trim()) {
-              onMetricsChange([...metrics, newMetric.trim()]);
-              setNewMetric("");
-            }
-          }}
-        >
+        <button type="button" className="simple-step__add-user" onClick={addMetricRow}>
           <LuPlus size={13} /> Add metric
         </button>
       </div>
 
-      {/* Agent pattern */}
+      {/* Agent pattern — only Assistant enabled for now */}
       <div className="simple-step__field">
         <label className="simple-step__label">Agent pattern</label>
         <div className="simple-step__select-wrap simple-step__select-wrap--full">
@@ -254,9 +207,12 @@ export const DescriptionStep: React.FC<{
             onChange={(e) => onAgentPatternChange(e.target.value)}
           >
             <option value="assistant">Assistant — Conversational Q&amp;A on any topic.</option>
-            <option value="analyst">Analyst — Structured data analysis and reporting.</option>
-            <option value="orchestrator">Orchestrator — Multi-step task automation.</option>
-            <option value="reviewer">Reviewer — Document review and approval workflows.</option>
+            <option value="workflow" disabled>Workflow Agent — Runs a fixed multi-step procedure on a schedule or trigger.</option>
+            <option value="tool-using" disabled>Tool-using Agent — Calls APIs, functions or systems on demand to take actions.</option>
+            <option value="rag" disabled>RAG Agent — Answers from your own documents with citations.</option>
+            <option value="multi-agent" disabled>Multi-agent — Orchestrator with specialist sub-agents.</option>
+            <option value="human-in-the-loop" disabled>Human-in-the-loop — Humans approve before any action is taken.</option>
+            <option value="autonomous" disabled>Autonomous — Pursues goals on its own across many steps. (Advanced only)</option>
           </select>
           <LuChevronDown size={14} className="simple-step__select-icon" />
         </div>

@@ -52,7 +52,7 @@ export interface AgentCreationState {
   businessGoal?: string;
   agentPattern?: string;
   simpleGuardrails?: {
-    policies?: string;
+    policies?: string[];
     guardrailsText?: string;
     escalationContact?: string;
     condition?: string;

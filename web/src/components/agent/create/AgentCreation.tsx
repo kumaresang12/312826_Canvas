@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from "react";
 import type { AgentCreationState } from "./types";
 import type { KnowledgeFile } from "./CreateAgentKnowledge";
+import { useTheme } from "../../../contexts/ThemeProvider";
+import { useAuth } from "../../../auth/hooks/useAuth";
+import { img } from "../../../utils/assets";
+import type { TeamMember } from "../../TeamMembersManager";
 
 // Wizard shared types & constants
 import type {
   SimpleStep,
-  SimpleUser,
   InstructionsState,
   GuardrailsState,
   ModelExpertState,
   KnowledgeExpertState,
   DeployState,
-  RoutingPreference,
   AgentCreationProps,
 } from "./wizard-types";
 import {
@@ -20,6 +22,13 @@ import {
   DEFAULT_MODEL_EXPERT,
   DEFAULT_KNOWLEDGE_EXPERT,
 } from "./wizard-types";
+import {
+  withStepCompleted,
+  withStepsCompletedBefore,
+  validateStep,
+  canNavigateToStep,
+  type StepValidationContext,
+} from "./step-completion";
 
 // Wizard UI components
 import { SimpleSidebar, Breadcrumb }   from "./SimpleSidebar";
@@ -35,6 +44,30 @@ import { ReviewStep }                  from "./wizards/Review";
 
 export type { AgentCreationProps };
 
+function toTeamMemberFromAgentUser(u: { name: string; user_id: string; permission: string }): TeamMember {
+  const parts = u.name.trim().split(/\s+/).filter(Boolean);
+  return {
+    id: u.user_id || `u-${u.name}`,
+    name: u.name,
+    first_name: parts[0] ?? "",
+    last_name: parts.slice(1).join(" ") || "",
+    role: u.permission,
+  };
+}
+
+function toTeamMemberFromAudience(a: string, index: number): TeamMember {
+  const match = /^(.+?)\s+\((\w+)\)$/.exec(a);
+  const name = match?.[1] ?? a;
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return {
+    id: `u-${index}`,
+    name,
+    first_name: parts[0] ?? "",
+    last_name: parts.slice(1).join(" ") || "",
+    role: (match?.[2] ?? "viewer").toLowerCase(),
+  };
+}
+
 const AgentCreation: React.FC<AgentCreationProps> = ({
   state,
   onStateChange,
@@ -43,18 +76,36 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
   onSaveDraft,
   isEditMode = false,
 }) => {
+  const { mode: themeMode } = useTheme();
+  const { user: currentUser } = useAuth();
   const SIMPLE_STEP_ORDER = mode === "expert" ? EXPERT_STEPS : SIMPLE_STEPS;
 
   const [currentStep, setCurrentStep] = useState<SimpleStep>("description");
   const [completedSteps, setCompletedSteps] = useState<Set<SimpleStep>>(new Set());
 
   // Restore local step state from existing agent data (hydration)
-  const [users, setUsers] = useState<SimpleUser[]>(() =>
-    (state.audience ?? []).map((a, i) => {
-      const match = /^(.+?)\s+\((\w+)\)$/.exec(a);
-      return { id: `u-${i}`, name: match?.[1] ?? a, role: (match?.[2] as SimpleUser["role"]) ?? "Viewer" };
-    })
-  );
+  const [users, setUsers] = useState<TeamMember[]>(() => {
+    if (state.agentUsers?.length) {
+      return state.agentUsers.map(toTeamMemberFromAgentUser);
+    }
+    return (state.audience ?? []).map(toTeamMemberFromAudience);
+  });
+
+  // Seed current user as owner when creating a new agent with no members yet
+  useEffect(() => {
+    if (users.length > 0 || !currentUser) return;
+    const fullName = currentUser.name ?? "Current User";
+    const nameParts = fullName.trim().split(/\s+/);
+    setUsers([{
+      id: currentUser.id ?? "current-user",
+      name: fullName,
+      first_name: nameParts[0] ?? "",
+      last_name: nameParts.length > 1 ? nameParts.slice(1).join(" ") : "",
+      email: currentUser.email,
+      role: "owner",
+    }]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id]);
 
   const [instructions, setInstructions] = useState<InstructionsState>(() => ({
     systemPrompt: state.simpleInstructions?.systemPrompt ?? state.instructions ?? "",
@@ -64,13 +115,9 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
     guardrails:   state.simpleInstructions?.guardrails   ?? "",
   }));
 
-  const [routing, setRouting] = useState<RoutingPreference>(() => {
-    const m2r: Record<string, RoutingPreference> = {
-      "nova-lite":  "faster-cheaper",
-      "nova-micro": "lowest-latency",
-    };
-    return m2r[state.intelligenceModel ?? ""] ?? "faster-cheaper";
-  });
+  const [intelligenceModel, setIntelligenceModel] = useState(
+    () => state.intelligenceModel ?? "",
+  );
 
   const [knowledgeFiles, setKnowledgeFiles] = useState<KnowledgeFile[]>(state.knowledgeFiles ?? []);
   const [connectors, setConnectors] = useState<string[]>(() => state.connectors ?? []);
@@ -120,9 +167,11 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
     enableTelemetry:      state.deployConfig?.enableTelemetry      ?? false,
   });
 
-  const [metrics, setMetrics] = useState<string[]>(
-    (state.performanceStats ?? []).map(s => s.label).filter(Boolean)
-  );
+  const [metrics, setMetrics] = useState<string[]>(() => {
+    if (state.successMetrics?.length) return [...state.successMetrics];
+    const fromPerf = (state.performanceStats ?? []).map((s) => s.label).filter(Boolean);
+    return fromPerf.length > 0 ? fromPerf : [""];
+  });
   const [agentPattern, setAgentPattern] = useState(state.agentPattern ?? "assistant");
 
   const [modelExpert, setModelExpert] = useState<ModelExpertState>(() => ({
@@ -168,25 +217,42 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
   const isFirst = currentIndex === 0;
   const isLast  = currentIndex === SIMPLE_STEP_ORDER.length - 1;
 
-  const reviewErrors = [
-    !state.agentName?.trim(),
-  ];
-  const isReviewValid  = reviewErrors.every((e) => !e);
-  const isSaveDisabled = isLast && !isReviewValid;
+  const validationCtx: StepValidationContext = {
+    state,
+    users,
+    instructions,
+    intelligenceModel,
+    guardrails,
+    deployListingName: deploy.listingName,
+  };
+
+  const currentStepValidation = validateStep(currentStep, validationCtx);
+  const isCurrentStepValid = currentStepValidation.valid;
+  const isContinueDisabled = isLast
+    ? !validateStep("review", validationCtx).valid
+    : !isCurrentStepValid;
 
   const goTo = (step: SimpleStep) => {
-    const idx = SIMPLE_STEP_ORDER.indexOf(step);
-    setCompletedSteps(new Set(SIMPLE_STEP_ORDER.slice(0, idx)));
+    if (
+      !canNavigateToStep(
+        currentStep,
+        step,
+        SIMPLE_STEP_ORDER,
+        completedSteps,
+        validationCtx,
+      )
+    ) {
+      return;
+    }
+    // Keep existing checkpoints; when jumping forward, mark all prior steps done.
+    setCompletedSteps((prev) =>
+      withStepsCompletedBefore(prev, SIMPLE_STEP_ORDER, step),
+    );
     setCurrentStep(step);
   };
 
   // ── Build merged AgentCreationState ────────────────────────────────────────
   const buildMergedState = (): AgentCreationState => {
-    const ROUTING_TO_MODEL: Record<string, string> = {
-      "faster-cheaper": "nova-lite",
-      "best-quality":   "nova-pro",
-      "lowest-latency": "nova-micro",
-    };
     const parts: string[] = [instructions.systemPrompt.trim()];
     if (instructions.tone || instructions.style) {
       parts.push(`\n## Response Style\n- Tone: ${instructions.tone}\n- Format: ${instructions.style}`);
@@ -209,9 +275,9 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
         examples:     instructions.examples,
         guardrails:   instructions.guardrails,
       },
-      intelligenceModel: ROUTING_TO_MODEL[routing] ?? "nova-pro",
+      intelligenceModel: intelligenceModel || state.intelligenceModel,
       modelExpert: mode === "expert" ? {
-        primaryModel:     modelExpert.primaryModel,
+        primaryModel:     intelligenceModel || modelExpert.primaryModel,
         fallbackModel:    modelExpert.fallbackModel || undefined,
         contextWindow:    modelExpert.contextWindow,
         temperature:      modelExpert.temperature,
@@ -273,12 +339,20 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
       knowledgeFiles: knowledgeFiles.length > 0 ? knowledgeFiles : undefined,
       connectors:     connectors.length > 0 ? connectors : undefined,
       protocol:       deploy.invocationProtocol === "http-rest" ? "http" : "a2a",
-      audience:       users.map((u) => `${u.name} (${u.role})`),
-      agentUsers:     users.map((u) => ({ name: u.name, user_id: u.name, permission: u.role.toLowerCase() })),
+      audience:       users.map((u) => `${u.name} (${u.role ?? "viewer"})`),
+      agentUsers:     users.map((u) => ({
+        name: u.name,
+        user_id: u.id,
+        permission: (u.role ?? "viewer").toLowerCase(),
+      })),
       agentPattern:   agentPattern || undefined,
-      performanceStats: metrics.length > 0
-        ? metrics.map((m) => ({ label: m, value: "" }))
-        : state.performanceStats,
+      successMetrics: metrics.map((m) => m.trim()).filter(Boolean),
+      performanceStats: (() => {
+        const cleaned = metrics.map((m) => m.trim()).filter(Boolean);
+        return cleaned.length > 0
+          ? cleaned.map((m) => ({ label: m, value: "" }))
+          : state.performanceStats;
+      })(),
       simpleGuardrails: {
         policies:          guardrails.policies.length ? guardrails.policies : undefined,
         guardrailsText:    guardrails.guardrailsText    || undefined,
@@ -291,25 +365,30 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
   };
 
   const handleNext = () => {
+    if (!isCurrentStepValid && !isLast) return;
     if (isLast) {
+      if (!validateStep("review", validationCtx).valid) return;
       const merged = buildMergedState();
       onStateChange(() => merged);
       onFinish?.(merged);
     } else {
-      setCompletedSteps((prev) => new Set([...prev, currentStep]));
+      // Checkpoint the current tab, then move to the next.
+      setCompletedSteps((prev) => withStepCompleted(prev, currentStep));
       setCurrentStep(SIMPLE_STEP_ORDER[currentIndex + 1]);
     }
   };
 
+  /** Knowledge is optional — Skip advances without requiring uploads. */
+  const handleSkip = () => {
+    if (currentStep !== "knowledge" || isLast) return;
+    setCompletedSteps((prev) => withStepCompleted(prev, currentStep));
+    setCurrentStep(SIMPLE_STEP_ORDER[currentIndex + 1]);
+  };
+
   const handlePrevious = () => {
     if (!isFirst) {
-      const prevStep = SIMPLE_STEP_ORDER[currentIndex - 1];
-      setCompletedSteps((prev) => {
-        const next = new Set(prev);
-        next.delete(prevStep);
-        return next;
-      });
-      setCurrentStep(prevStep);
+      // Keep checkpoints when going back — only change the active step.
+      setCurrentStep(SIMPLE_STEP_ORDER[currentIndex - 1]);
     }
   };
 
@@ -334,8 +413,9 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
       case "model":
         return (
           <ModelStep
-            routing={routing}
-            onRoutingChange={setRouting}
+            protocol={state.protocol ?? "http"}
+            intelligenceModel={intelligenceModel}
+            onIntelligenceModelChange={setIntelligenceModel}
             mode={mode}
             modelExpert={modelExpert}
             onModelExpertChange={setModelExpert}
@@ -402,9 +482,27 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
         onStepClick={goTo}
         stepOrder={SIMPLE_STEP_ORDER}
         modeTitle={mode === "expert" ? "Expert builder" : "Simple builder"}
+        canNavigateTo={(step) =>
+          canNavigateToStep(
+            currentStep,
+            step,
+            SIMPLE_STEP_ORDER,
+            completedSteps,
+            validationCtx,
+          )
+        }
       />
 
       <div className="simple-builder__content">
+        {/* Same decorative background as /home — content area only, not sidebar */}
+        <div className="simple-builder__bg" aria-hidden="true">
+          <img
+            src={themeMode === "dark" ? img("home-bg-dark.svg") : img("home-bg.svg")}
+            alt=""
+            className="simple-builder__bg-img"
+          />
+        </div>
+
         <Breadcrumb
           currentStep={currentStep}
           stepOrder={SIMPLE_STEP_ORDER}
@@ -419,7 +517,7 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
         <div className="simple-builder__nav">
           <button
             type="button"
-            className="simple-builder__nav-btn simple-builder__nav-btn--secondary"
+            className="simple-builder__nav-btn simple-builder__nav-btn--ghost"
             onClick={handlePrevious}
             disabled={isFirst}
           >
@@ -429,18 +527,32 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
             {!isEditMode && (
               <button
                 type="button"
-                className="simple-builder__nav-btn simple-builder__nav-btn--ghost"
+                className="simple-builder__nav-btn simple-builder__nav-btn--secondary"
                 onClick={() => onSaveDraft?.(buildMergedState())}
                 disabled={!state.agentName?.trim()}
               >
                 Save draft
               </button>
             )}
+            {currentStep === "knowledge" && (
+              <button
+                type="button"
+                className="simple-builder__nav-btn simple-builder__nav-btn--secondary"
+                onClick={handleSkip}
+              >
+                Skip
+              </button>
+            )}
             <button
               type="button"
               className="simple-builder__nav-btn simple-builder__nav-btn--primary"
               onClick={handleNext}
-              disabled={isSaveDisabled}
+              disabled={isContinueDisabled}
+              title={
+                isContinueDisabled
+                  ? currentStepValidation.message ?? "Complete required fields to continue."
+                  : undefined
+              }
             >
               {isLast ? "Save & Finish" : "Continue"}
             </button>
