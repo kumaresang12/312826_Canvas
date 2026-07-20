@@ -56,8 +56,9 @@ export const KnowledgeStep: React.FC<{
       try {
         const ingestion_id = await uploadFile(kf);
         if (idx !== -1) updated[idx] = { ...updated[idx], status: "success" as const, ingestion_id };
-      } catch {
-        if (idx !== -1) updated[idx] = { ...updated[idx], status: "error" as const, errorMessage: "Upload failed. Please try again." };
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : "Upload failed. Please try again.";
+        if (idx !== -1) updated[idx] = { ...updated[idx], status: "error" as const, errorMessage };
       }
       onFilesChange([...updated]);
     }
