@@ -3645,6 +3645,13 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     autonomy_gate: [],
   });
   const [isLoadingOptions, setIsLoadingOptions] = useState(false);
+  const [visibleStep, setVisibleStep] = useState<PublishTemplateStep>(
+    PUBLISH_TEMPLATE_STEPS[0],
+  );
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const sectionRefs = useRef<
+    Partial<Record<PublishTemplateStep, HTMLDivElement | null>>
+  >({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -3797,11 +3804,54 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     fetchBusinessContextOptions();
   }, [isOpen]);
 
+  useEffect(() => {
+    if (isOpen) {
+      setVisibleStep(PUBLISH_TEMPLATE_STEPS[0]);
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const stepIndex = PUBLISH_TEMPLATE_STEPS.indexOf(step);
+  const stepIndex = PUBLISH_TEMPLATE_STEPS.indexOf(visibleStep);
   const isFirstStep = stepIndex <= 0;
   const isLastStep = stepIndex === PUBLISH_TEMPLATE_STEPS.length - 1;
+
+  const handleScrollStep = () => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const isAtBottom =
+      container.scrollTop + container.clientHeight >= container.scrollHeight - 8;
+    if (isAtBottom) {
+      setVisibleStep(PUBLISH_TEMPLATE_STEPS[PUBLISH_TEMPLATE_STEPS.length - 1]);
+      return;
+    }
+    const containerTop = container.getBoundingClientRect().top;
+    const threshold = container.clientHeight * 0.45;
+    let activeS: PublishTemplateStep = PUBLISH_TEMPLATE_STEPS[0];
+    for (const s of PUBLISH_TEMPLATE_STEPS) {
+      const el = sectionRefs.current[s];
+      if (!el) continue;
+      const elTop = el.getBoundingClientRect().top - containerTop;
+      if (elTop <= threshold) {
+        activeS = s;
+      }
+    }
+    setVisibleStep(activeS);
+  };
+
+  const scrollToStep = (targetStep: PublishTemplateStep) => {
+    const el = sectionRefs.current[targetStep];
+    if (el && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({
+        top: el.offsetTop,
+        behavior: "smooth",
+      });
+    }
+    setVisibleStep(targetStep);
+  };
 
   const renderDropdownMultiSelect = (
     field: PublishTemplateMultiSelectField,
@@ -4079,12 +4129,10 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         </header>
 
         <div className="flex flex-1 overflow-hidden">
-          <aside className="w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
+          <aside className="side-bar w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
             <div className="space-y-4">
-              {PUBLISH_TEMPLATE_STEPS.map((candidateStep, idx) => {
-                const candidateIdx = idx;
-                const completed = candidateIdx < stepIndex;
-                const active = candidateStep === step;
+              {PUBLISH_TEMPLATE_STEPS.map((candidateStep) => {
+                const active = candidateStep === visibleStep;
                 return (
                   <div
                     key={candidateStep}
@@ -4092,7 +4140,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   >
                     <span
                       className={`inline-flex h-3 w-3 items-center justify-center rounded-full border ${
-                        completed || active
+                        active
                           ? "border-[#46AFB8] bg-[#46AFB8]"
                           : "border-[var(--color-border-default)] bg-transparent"
                       }`}
@@ -4143,7 +4191,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 </div>
               )}
             <div
+              ref={scrollContainerRef}
               className="flex-1 overflow-auto px-6 py-5"
+              onScroll={handleScrollStep}
               onClick={(e) => {
                 if (openDropdown !== null) {
                   const target = e.target as HTMLElement;
@@ -4153,8 +4203,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 }
               }}
             >
-              {step === "description" && (
-                <div className="space-y-4">
+              <div
+                ref={(el) => { sectionRefs.current["description"] = el; }}
+                className="space-y-4">
                   <div className="flex flex-col gap-2">
                     <label className="text-xs font-medium text-[var(--color-text-muted)]">
                       Name *
@@ -4234,10 +4285,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     </div>
                   )}
                 </div>
-              )}
 
-              {!duplicateTemplateError && step === "visibility" && (
-                <div className="space-y-4">
+              {!duplicateTemplateError && (
+              <div
+                ref={(el) => { sectionRefs.current["visibility"] = el; }}
+                className="space-y-4 mt-20">
                   <div className="flex flex-col gap-2">
                     <label className="text-xs font-medium text-[var(--color-text-muted)]">
                       Publish to
@@ -4337,8 +4389,10 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 </div>
               )}
 
-              {!duplicateTemplateError && step === "context" && (
-                <div className="space-y-4">
+              {!duplicateTemplateError && (
+              <div
+                ref={(el) => { sectionRefs.current["context"] = el; }}
+                className="space-y-4 mt-20">
                   {renderDropdownMultiSelect(
                     "ticket_type",
                     "Ticket Type",
@@ -4392,56 +4446,36 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   {displayForm.visibility === "public" &&
                     !readOnly &&
                     renderAdminUserDropdown()}
-                </div>
+              </div>
               )}
             </div>
           </section>
         </div>
 
         <footer className="flex shrink-0 flex-col border-t border-[var(--color-border-default)] px-6 py-4 gap-2">
-          <div className="flex items-center justify-between gap-4">
-            <button
-              type="button"
-              className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-default)] disabled:opacity-40"
-              onClick={onBack}
-              disabled={isFirstStep || isPublishing}
-            >
-              Back
-            </button>
+          <div className="flex items-center justify-end gap-4">
             {isCheckingDuplicate && (
               <p className="flex-1 flex flex-row gap-1 items-center text-[13px] text-[var(--color-text-muted)]">
                 <RiErrorWarningLine color="#74777A" /> Checking for similar
                 templates. This may take a few seconds.
               </p>
             )}
-            {isLastStep ? (
-              !readOnly && (
-                <button
-                  type="button"
-                  className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
-                  onClick={onPublish}
-                  disabled={
-                    isPublishing || isCheckingDuplicate || duplicateBlocked
-                  }
-                >
-                  {isCheckingDuplicate
-                    ? "Checking..."
-                    : !isCheckingDuplicate &&
-                        emDuplicateCheck?.duplicate_found &&
-                        !duplicateBlocked
-                      ? "Publish Anyway"
-                      : isPublishing
-                        ? "Publishing..."
-                        : "Publish"}
-                </button>
-              )
-            ) : (
+            {!readOnly && (
               <button
                 type="button"
-                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white"
-                onClick={onNext}
+                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+                onClick={onPublish}
+                disabled={isPublishing || isCheckingDuplicate || duplicateBlocked}
               >
-                Next
+                {isCheckingDuplicate
+                  ? "Checking..."
+                  : !isCheckingDuplicate &&
+                      emDuplicateCheck?.duplicate_found &&
+                      !duplicateBlocked
+                    ? "Publish Anyway"
+                    : isPublishing
+                      ? "Publishing..."
+                      : "Publish"}
               </button>
             )}
           </div>
@@ -5873,6 +5907,10 @@ const HierarchicalJourneyFlowView: React.FC<
       setReadOnlyTemplateContext(ctx ?? null);
       setIsTemplateDetailsReadOnly(true);
       setPublishTemplateStep("description");
+      setEmDuplicateCheck(null);
+      setIsCheckingDuplicate(false);
+      setDuplicateApiErrorMessage(false);
+      setDuplicateTemplateError(null);
       setIsPublishTemplateDialogOpen(true);
     };
     window.addEventListener("open-template-details-dialog", handler);
@@ -5942,6 +5980,7 @@ const HierarchicalJourneyFlowView: React.FC<
     setDuplicateTemplateError(null);
     setEmDuplicateCheck(null);
     setIsCheckingDuplicate(false);
+    setDuplicateApiErrorMessage(false);
     setIsTemplateDetailsReadOnly(false);
     setReadOnlyTemplateContext(null);
     setIsPublishTemplateDialogOpen(true);
