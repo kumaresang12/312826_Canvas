@@ -125,7 +125,7 @@ class AgentAuditEvents(AuditBase):
         TIMESTAMP(timezone=True), nullable=False, server_default="now()"
     )
     event_type: str = Column(Text, nullable=False)
-    tenant_id: Optional[uuid.UUID] = Column(UUID(as_uuid=True), nullable=True)
+    tenant_id: Optional[str] = Column(String(255), nullable=True)
     project_id: Optional[uuid.UUID] = Column(UUID(as_uuid=True), nullable=True)
     owner_id: Optional[uuid.UUID] = Column(UUID(as_uuid=True), nullable=True)
     user_uid: Optional[uuid.UUID] = Column(UUID(as_uuid=True), nullable=True)

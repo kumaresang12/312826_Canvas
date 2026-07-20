@@ -1623,7 +1623,8 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
             update_payload["knowledge_files"] = [
                 {"ingestion_id": iid} for iid in payload.em_config.ingestion_ids
             ]
-        _update_agent(agent_id, update_payload)
+        if not _update_agent(agent_id, update_payload):
+            raise RuntimeError(f"DB update to PREPARED failed for agent {agent_id} — check DB connectivity and logs")
         logger.info("HTTP build pipeline complete — agent: %s, status: PREPARED, url: %s", agent_id, function_url)
         from app.services import build_events
         build_events.emit(agent_id, {"type": "ready", "status": "PREPARED", "deploy_url": function_url})
@@ -1915,7 +1916,8 @@ async def run_a2a_build_pipeline(
         }
         if payload.knowledge_files_metadata:
             update_payload["knowledge_files"] = [kf.model_dump() for kf in payload.knowledge_files_metadata]
-        _update_agent(agent_id, update_payload)
+        if not _update_agent(agent_id, update_payload):
+            raise RuntimeError(f"DB update to PREPARED failed for agent {agent_id} — check DB connectivity and logs")
         logger.info("A2A build pipeline complete — agent: %s, status: PREPARED, url: %s", agent_id, function_url)
         build_events.emit(agent_id, {"type": "ready", "status": "PREPARED", "deploy_url": function_url})
 
@@ -2351,8 +2353,8 @@ def delete_http_server(agent_id: str, protocol: str = "http", deployment: str = 
         logger.warning("Delete [%s]: could not delete Lambda function: %s", agent_id, delete_exc)
 
 
-def _update_agent(agent_id: str, fields: dict) -> None:
-    """Partial update to an Agent row; sets updated_at automatically."""
+def _update_agent(agent_id: str, fields: dict) -> bool:
+    """Partial update to an Agent row; sets updated_at automatically. Returns True on success."""
     try:
         from uuid import UUID
         with Session(audit_engine) as session:
@@ -2363,8 +2365,12 @@ def _update_agent(agent_id: str, fields: dict) -> None:
                 agent.updated_at = datetime.now(timezone.utc)
                 session.add(agent)
                 session.commit()
+                return True
+            logger.warning("_update_agent: agent %s not found in DB", agent_id)
+            return False
     except Exception as exc:
         logger.error("Failed to update agent %s with %s: %s", agent_id, list(fields), exc)
+        return False
 
 
 def _slugify(name: str) -> str:
