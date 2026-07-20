@@ -1210,6 +1210,63 @@ class JourneyTemplateMetadata(SQLModel, table=True):
 
 
 # --------------------
+# Prompts (localized)
+# --------------------
+
+class Prompt(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "prompts"
+
+    prompt_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    prompt_key: str = Field(sa_column=Column(String(255), nullable=False, unique=True))
+    mode: str = Field(
+        default="ask",
+        sa_column=Column(String(20), nullable=False, server_default=text("'ask'")),
+    )
+    role: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    buyer_persona: list[dict[str, Any]] = Field(sa_column=Column(JSONB), default_factory=list)
+    industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    tags: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True)),
+    )
+
+    translations: List["PromptTranslation"] = Relationship(back_populates="prompt")
+
+
+class PromptTranslation(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "prompt_translations"
+
+    __table_args__ = (
+        UniqueConstraint("prompt_id", "locale", name="uq_prompt_translation_prompt_locale"),
+    )
+
+    prompt_translation_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    prompt_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("prompts.prompt_id", ondelete="CASCADE"), nullable=False)
+    )
+    locale: str = Field(sa_column=Column(String(10), nullable=False))
+    title: str = Field(max_length=255)
+    description: str = Field(
+        sa_column=Column(Text, nullable=False, server_default=text("''::text"))
+    )
+    role: Optional[list[str]] = Field(sa_column=Column(JSONB), default=None)
+    buyer_persona: Optional[list[dict[str, Any]]] = Field(sa_column=Column(JSONB), default=None)
+    industry: Optional[list[str]] = Field(sa_column=Column(JSONB), default=None)
+    tags: Optional[list[str]] = Field(sa_column=Column(JSONB), default=None)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True)),
+    )
+
+    prompt: Optional["Prompt"] = Relationship(back_populates="translations")
+
+
+# --------------------
 # Agent
 # --------------------
 

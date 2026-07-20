@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from .v1 import agent, audit, chat, chat_summary, genwizard, github, health, ih_models, integration_hub, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support, hitl, servicenow
+from .v1 import agent, audit, chat, chat_summary, genwizard, github, health, ih_models, integration_hub, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support, hitl, servicenow, prompts
 
 api_router = APIRouter(prefix="/v1")
 
@@ -35,3 +35,4 @@ api_router.include_router(github.router, tags=["GitHub Wrapper"])
 api_router.include_router(hitl.router, prefix="/hitl", tags=["HITL"])
 api_router.include_router(servicenow.router, prefix="/servicenow", tags=["ServiceNow Wrapper"])
 api_router.include_router(genwizard.router, prefix="/genwizard", tags=["GenWizard"])
+api_router.include_router(prompts.router, prefix="/prompts", tags=["Prompts"])
