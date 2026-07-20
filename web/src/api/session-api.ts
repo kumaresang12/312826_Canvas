@@ -4917,31 +4917,46 @@ export function useGetJourneyVersion() {
   );
 }
 
+/** Optional flags for version-scoped history/draft query-param GETs. */
+export interface VersionScopedFetchOptions {
+  /** When true, appends view=true (peek / read-only View mode). */
+  view?: boolean;
+}
+
 /**
- * Fetch reconstructed history for a version (path-param, no query params).
- * GET /v1/chat-sessions/{chatId}/versions/{versionId}/history
+ * Fetch reconstructed history for a version via query params.
+ * GET /v1/chat-sessions/{chatId}/history?version_id={versionId}[&view=true]
  * Returns the same ConversationHistoryResponse shape as useGetChatSessionHistory.
  */
 export function useGetVersionHistory() {
   const { user } = useAuth();
 
   return useCallback(
-    async (chatId: string, versionId: string): Promise<ChatSessionHistoryResponse> => {
+    async (
+      chatId: string,
+      versionId: string,
+      options?: VersionScopedFetchOptions,
+    ): Promise<ChatSessionHistoryResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await authFetch(
-        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/versions/${encodeURIComponent(versionId)}/history`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        },
+      const url = new URL(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
       );
+      url.searchParams.set("version_id", versionId);
+      if (options?.view) {
+        url.searchParams.set("view", "true");
+      }
+
+      const response = await authFetch(url.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -4962,29 +4977,38 @@ export function useGetVersionHistory() {
 }
 
 /**
- * Fetch the draft snapshot pinned to a version.
- * GET /v1/journeys/{journeyId}/versions/{versionId}/draft
+ * Fetch the draft snapshot pinned to a version via query params.
+ * GET /v1/journeys/{journeyId}/draft?version_id={versionId}[&view=true]
  */
 export function useGetVersionDraft() {
   const { user } = useAuth();
 
   return useCallback(
-    async (journeyId: string, versionId: string): Promise<JourneyDraftApiResponse> => {
+    async (
+      journeyId: string,
+      versionId: string,
+      options?: VersionScopedFetchOptions,
+    ): Promise<JourneyDraftApiResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
         // BFF auth: backend validates cookie-backed session.
       }
 
-      const response = await authFetch(
-        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/draft`,
-        {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        },
+      const url = new URL(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
       );
+      url.searchParams.set("version_id", versionId);
+      if (options?.view) {
+        url.searchParams.set("view", "true");
+      }
+
+      const response = await authFetch(url.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;

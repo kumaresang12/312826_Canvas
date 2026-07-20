@@ -12,8 +12,10 @@ export interface TabMetadata {
   projectId: string | null;
   canvasDocument: StrategyFlowDocument | null;
   chatHistory: ChatMessage[];
-  /** ID of the journey version currently active in this tab. Null = Original Chat mode. Resets to null on page refresh (in-memory only — by design). */
+  /** ID of the journey version currently active in this tab. Null = live/working mode (no version peek). Resets to null on page refresh (in-memory only — by design). */
   activeVersionId: string | null;
+  /** True when the user is peeking a version (View) — canvas + chat are read-only. */
+  isVersionViewMode: boolean;
   ui: {
     isProjectConfigOpen: boolean;
     projectConfigMode: ProjectConfigPanelMode;
@@ -32,6 +34,7 @@ export interface TabMetadataStore {
   setChatHistory: (chatSessionId: string, chatHistory: ChatMessage[]) => void;
   getChatHistory: (chatSessionId: string) => ChatMessage[];
   setActiveVersionId: (chatSessionId: string, versionId: string | null) => void;
+  setIsVersionViewMode: (chatSessionId: string, isVersionViewMode: boolean) => void;
   setProjectConfigOpen: (chatSessionId: string, isProjectConfigOpen: boolean) => void;
   setProjectConfigMode: (chatSessionId: string, projectConfigMode: ProjectConfigPanelMode) => void;
   setPreviewPanelOpen: (chatSessionId: string, isPreviewPanelOpen: boolean) => void;
@@ -44,6 +47,7 @@ const createEmptyTabMetadata = (chatSessionId: string): TabMetadata => ({
   canvasDocument: null,
   chatHistory: [],
   activeVersionId: null,
+  isVersionViewMode: false,
   ui: {
     isProjectConfigOpen: false,
     projectConfigMode: 'save',
@@ -132,6 +136,22 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
           [chatSessionId]: {
             ...existing,
             activeVersionId: versionId,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  setIsVersionViewMode: (chatSessionId, isVersionViewMode) => {
+    set((state) => {
+      const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
+      return {
+        tabs: {
+          ...state.tabs,
+          [chatSessionId]: {
+            ...existing,
+            isVersionViewMode,
             updatedAt: Date.now(),
           },
         },

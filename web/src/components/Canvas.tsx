@@ -792,9 +792,12 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [activeChatSessionId, journeyStatus, setTabSessionSnapshot]);
 
   // Read the active version id for the current tab early so useHierarchicalJourneyFlow
-  // can fetch the correct draft (version vs OC) before other hooks run.
+  // can fetch the correct draft (view vs live) before other hooks run.
   const activeVersionIdForHierarchicalLoad = useTabMetadataStore(
     (s) => effectiveJourneyContextChatSessionId ? (s.tabs[effectiveJourneyContextChatSessionId]?.activeVersionId ?? null) : null,
+  );
+  const isVersionViewModeForHierarchicalLoad = useTabMetadataStore(
+    (s) => effectiveJourneyContextChatSessionId ? (s.tabs[effectiveJourneyContextChatSessionId]?.isVersionViewMode ?? false) : false,
   );
 
   // Load hierarchical journey data (V3) from /drafts API only.
@@ -807,6 +810,7 @@ const Canvas: React.FC<CanvasProps> = ({
   } = useHierarchicalJourneyFlow({
     journeyId: resolvedJourneyId,
     activeVersionId: activeVersionIdForHierarchicalLoad,
+    isVersionViewMode: isVersionViewModeForHierarchicalLoad,
     contextKey: effectiveJourneyContextChatSessionId,
     useSampleData: false, // Never use sample data - wait for API response only
   });
@@ -3176,7 +3180,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setShowVersionLabelPrompt(false);
       if (!resolvedJourneyId) return;
       try {
-        await createJourneyVersion(resolvedJourneyId, {
+        const created = await createJourneyVersion(resolvedJourneyId, {
           ...(draftId ? { draft_id: draftId } : {}),
           label,
         });
@@ -3185,7 +3189,14 @@ const Canvas: React.FC<CanvasProps> = ({
           message: "A new version of this journey has been saved.",
           variant: "success",
         });
-        window.dispatchEvent(new CustomEvent("journey-version-saved"));
+        window.dispatchEvent(
+          new CustomEvent("journey-version-saved", {
+            detail: {
+              versionId: created.journey_version_id,
+              label: created.label ?? label,
+            },
+          }),
+        );
       } catch (error) {
         console.warn("[Canvas] Failed to create journey version:", error);
         setJourneySaveToast({
@@ -4213,7 +4224,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             onOpenPublishedCode={
                               openPublishedCodeInPreviewPanel
                             }
-                            isReadOnly={effectiveIsReadOnly}
+                            isReadOnly={effectiveIsReadOnly || isVersionViewModeForHierarchicalLoad}
                             isCollabChat={isCollabChat}
                             journeyRunStarted={journeyRunStarted}
                             deliverablesHost={deliverablesHost}
@@ -4361,7 +4372,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                   <ProjectDetailsPanel
                                     projectId={resolvedProjectId}
                                     onClose={handleProjectClose}
-                                    isReadOnly={effectiveIsReadOnly}
+                                    isReadOnly={effectiveIsReadOnly || isVersionViewModeForHierarchicalLoad}
                                     onEdit={(tabId) =>
                                       openProjectConfigurationForActiveChat(
                                         "save",

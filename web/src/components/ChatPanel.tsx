@@ -22,8 +22,8 @@ import {
   useGetChatSessionHistory,
   useGetJourneyVersion,
   useGetJourneyVersions,
+  useGetJourneyDraft,
   useGetPresignedArtifactUrl,
-  useGetVersionDraft,
   useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
@@ -746,10 +746,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Active version ID is stored in the tab metadata store (in-memory Zustand).
   // It survives tab switches within the same page load but resets to null on
-  // page refresh — so the user always lands on OC after a reload (by design).
+  // page refresh — so the user always lands on live context after a reload (by design).
   const setTabActiveVersionId = useTabMetadataStore((s) => s.setActiveVersionId);
+  const setTabIsVersionViewMode = useTabMetadataStore((s) => s.setIsVersionViewMode);
   const activeVersionId = useTabMetadataStore(
     (s) => (chatSessionId ? (s.tabs[chatSessionId]?.activeVersionId ?? null) : null),
+  );
+  const isVersionViewMode = useTabMetadataStore(
+    (s) => (chatSessionId ? (s.tabs[chatSessionId]?.isVersionViewMode ?? false) : false),
   );
   const setActiveVersionId = useCallback(
     (versionId: string | null) => {
@@ -757,14 +761,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     },
     [chatSessionId, setTabActiveVersionId],
   );
+  const setIsVersionViewMode = useCallback(
+    (isView: boolean) => {
+      if (chatSessionId) setTabIsVersionViewMode(chatSessionId, isView);
+    },
+    [chatSessionId, setTabIsVersionViewMode],
+  );
+
+  /** True when the active version has at least one is_draft=true message. */
+  const [versionHasDraftMessages, setVersionHasDraftMessages] = useState(false);
+  /** Local dirty: chat edits since last history refresh (before refresh detection). */
+  const [hasLocalChatDirty, setHasLocalChatDirty] = useState(false);
+  const hasUnsavedChanges = hasLocalChatDirty || versionHasDraftMessages;
 
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
   /** Version-scoped message list. Non-null while a version is active. Null only on initial session load. */
   const [versionMessages, setVersionMessages] = useState<ChatMessage[] | null>(null);
-  /** True when the active version has at least one is_draft=true message. */
-  const [versionHasDraftMessages, setVersionHasDraftMessages] = useState(false);
   const getChatSessionHistory = useGetChatSessionHistory();
   const addChatHistoryProjectContext = useAddChatHistoryProjectContext();
   const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
@@ -952,76 +966,84 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     journeyId,
     activeVersionId,
     setActiveVersionId,
+    setIsVersionViewMode,
     setVersionMessages,
     setVersionHasDraftMessages,
+    setHasLocalChatDirty,
     setVersions,
     setDocument,
+    messagesRef,
+    sessionSnapshotIdsRef,
   });
 
-  const { handleViewVersion, handleRestoreVersion, handleSwitchToOriginalChat } = useVersionRestore({
+  const { handleViewVersion, handleRestoreVersion, handleExitVersionView } = useVersionRestore({
     chatSessionId: chatSessionId ?? null,
     journeyId,
     activeVersionId,
+    isVersionViewMode,
     setActiveVersionId,
+    setIsVersionViewMode,
     messagesRef,
     setDocument,
     setVersionMessages,
     setVersionHasDraftMessages,
+    hasUnsavedChanges,
     sessionSnapshotIdsRef,
     setRestoringVersionId,
     setShowVersionHistory,
     onRestoreError: (title, message) =>
       setCopyToast({ title, message, variant: 'error' }),
-    versionHasDraftMessages,
     draftResolutionCallbackRef,
     setShowDraftModal,
+    setHasLocalChatDirty,
   });
 
   // Phase 11: on session resume, if the server reported an active version, seed
-  // the version context without a full re-fetch (history already in messages prop).
-  // Uses the path-param draft endpoint: GET /journeys/{id}/versions/{versionId}/draft
-  const getVersionDraftForSeed = useGetVersionDraft();
+  // the version context. History is already in messages; draft uses bare GET.
+  const getJourneyDraftForSeed = useGetJourneyDraft();
   useEffect(() => {
     if (!journeyActiveVersionId || !chatSessionId || !journeyId) return;
     // Only seed once; if the user has already switched to a version (activeVersionId set), skip.
     if (activeVersionId !== null) return;
 
     setActiveVersionId(journeyActiveVersionId);
+    setIsVersionViewMode(false);
     setVersionMessages(messages);
     setVersionHasDraftMessages(messages.some((m) => (m as { isDraft?: boolean }).isDraft === true));
+    setHasLocalChatDirty(false);
 
-    // Fetch the version draft to populate canvas.
-    getVersionDraftForSeed(journeyId, journeyActiveVersionId)
+    getJourneyDraftForSeed(journeyId)
       .then((draft) => {
-        if (draft?.flow_json) {
-          setDocument(normalizeStrategyFlowDocument(draft.flow_json as Parameters<typeof normalizeStrategyFlowDocument>[0]));
+        if (draft) {
+          setDocument(normalizeStrategyFlowDocument(draft));
         }
       })
       .catch((err) => {
-        console.warn('[ChatPanel] Failed to load version draft on resume:', err);
+        console.warn('[ChatPanel] Failed to load journey draft on resume:', err);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    // Intentionally omit messages — using the value at effect-fire time is correct.
-    // Re-running on every message update would reset version state during streaming.
     journeyActiveVersionId,
     chatSessionId,
     journeyId,
     activeVersionId,
     setActiveVersionId,
+    setIsVersionViewMode,
     setVersionMessages,
     setVersionHasDraftMessages,
-    getVersionDraftForSeed,
+    getJourneyDraftForSeed,
     setDocument,
   ]);
 
+  const effectiveReadOnly = isReadOnly || isVersionViewMode;
+
   const blockReadOnlyInteraction = useCallback(
     (e: React.SyntheticEvent) => {
-      if (!isReadOnly) return;
+      if (!effectiveReadOnly) return;
       e.preventDefault();
       e.stopPropagation();
     },
-    [isReadOnly],
+    [effectiveReadOnly],
   );
 
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
@@ -1385,7 +1407,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const isCollabChat = tabChatType === "collab-chat";
   const isChatMessageSendBlocked =
-    isReadOnly || isCollabChat || isTemplateNoEdit;
+    isReadOnly || isVersionViewMode || isCollabChat || isTemplateNoEdit;
   const hasProjectCreated = Boolean(projectId);
   const _hasProjectContextBinding = Boolean(projectId && chatSessionId);
 
@@ -2056,7 +2078,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     !isCollabChat && (inputText.trim().length > 0 || selectedFiles.length > 0);
   const streamOptions = {
     askMode: isAskModeSelected,
-    ...(activeVersionId !== null && { versionId: activeVersionId }),
+    ...(activeVersionId !== null && !isVersionViewMode && { versionId: activeVersionId }),
   } as const;
 
   const handleSend = async () => {
@@ -2067,6 +2089,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       isActivelyStreaming
     )
       return;
+
+    // Mark local dirty before refresh — any new chat activity counts as unsaved.
+    if (activeVersionId !== null && !isVersionViewMode) {
+      setHasLocalChatDirty(true);
+    }
 
     const resolvedInput = resolveInputForSend(inputText).trim();
 
@@ -3149,9 +3176,32 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     });
   }, [versionMessages, messages, customEventMessages]);
 
-  // Fix 4: refresh version list when a new version is saved from the diagram view
+  // Refresh version list + apply chat context when a new version is saved from canvas.
   useEffect(() => {
-    const handleVersionSaved = () => {
+    const handleVersionSaved = (event: Event) => {
+      const detail = (event as CustomEvent<{ versionId?: string; label?: string | null }>).detail;
+      if (detail?.versionId) {
+        setActiveVersionId(detail.versionId);
+        setIsVersionViewMode(false);
+        setHasLocalChatDirty(false);
+        // Bare refresh of history after save (no version query params).
+        if (chatSessionId) {
+          void getChatSessionHistory(chatSessionId)
+            .then((histRes) => {
+              const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
+              setVersionMessages(msgs);
+              sessionSnapshotIdsRef.current = new Set(
+                (messagesRef.current ?? []).map((m) => m.id),
+              );
+              setVersionHasDraftMessages(
+                (histRes.messages ?? []).some((m) => m.is_draft === true),
+              );
+            })
+            .catch((err) =>
+              console.warn("[ChatPanel] Failed to refresh history after save:", err),
+            );
+        }
+      }
       if (!showVersionHistoryRef.current || !journeyId) return;
       setVersionsLoading(true);
       getJourneyVersions(journeyId)
@@ -3167,9 +3217,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     window.addEventListener("journey-version-saved", handleVersionSaved);
     return () =>
       window.removeEventListener("journey-version-saved", handleVersionSaved);
-  }, [journeyId, getJourneyVersions]);
+  }, [
+    journeyId,
+    getJourneyVersions,
+    chatSessionId,
+    getChatSessionHistory,
+    setActiveVersionId,
+    setIsVersionViewMode,
+  ]);
 
   const handleToggleVersionHistory = useCallback(async () => {
+    // Clock toggle while View: exit View (bare refresh) and close list.
+    if (isVersionViewMode) {
+      await handleExitVersionView();
+      return;
+    }
     if (showVersionHistory) {
       setShowVersionHistory(false);
       return;
@@ -3186,7 +3248,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     } finally {
       setVersionsLoading(false);
     }
-  }, [showVersionHistory, journeyId, getJourneyVersions]);
+  }, [
+    showVersionHistory,
+    journeyId,
+    getJourneyVersions,
+    isVersionViewMode,
+    handleExitVersionView,
+  ]);
 
   // Get header title — show active version name when in version mode
   const activeVersion = activeVersionId
@@ -3198,8 +3266,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   return (
     <aside
-      className={`app-chat ${isReadOnly ? "app-chat--readonly" : ""}`}
-      aria-readonly={isReadOnly}
+      className={`app-chat ${effectiveReadOnly ? "app-chat--readonly" : ""}`}
+      aria-readonly={effectiveReadOnly}
       onClickCapture={blockReadOnlyInteraction}
       onDoubleClickCapture={blockReadOnlyInteraction}
       onMouseDownCapture={blockReadOnlyInteraction}
@@ -3253,7 +3321,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             restoringVersionId={restoringVersionId}
             onViewVersion={(v) => { void handleViewVersion(v); }}
             onRestoreVersion={(v) => { void handleRestoreVersion(v); }}
-            onSwitchToOC={() => { void handleSwitchToOriginalChat(); }}
           />
         ) : allMessages.length > 0 ? (
           <>

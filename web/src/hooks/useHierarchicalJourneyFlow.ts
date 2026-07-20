@@ -183,6 +183,8 @@ interface UseHierarchicalJourneyFlowOptions {
   journeyId?: string;
   /** When set, fetches the version draft (path-param F) instead of the OC draft. */
   activeVersionId?: string | null;
+  /** When true, fetch draft with ?view=true (peek mode). */
+  isVersionViewMode?: boolean;
   contextKey?: string;
   useSampleData?: boolean;
 }
@@ -197,7 +199,7 @@ interface UseHierarchicalJourneyFlowResult {
 export function useHierarchicalJourneyFlow(
   options: UseHierarchicalJourneyFlowOptions = {}
 ): UseHierarchicalJourneyFlowResult {
-  const { journeyId, activeVersionId, contextKey, useSampleData = false } = options;
+  const { journeyId, activeVersionId, isVersionViewMode = false, contextKey, useSampleData = false } = options;
   const [document, setDocument] = useState<StrategyFlowDocumentV3 | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -275,11 +277,11 @@ export function useHierarchicalJourneyFlow(
         cacheDocumentForContext(SAMPLE_V3_JOURNEY.flow_json);
         setIsLoading(false);
       } else if (journeyId) {
-        // When a version is active, fetch the version draft (path-param F).
-        // Otherwise fetch the OC draft via getJourneyDraft.
+        // View mode: version-scoped draft with view=true.
+        // Live/restored: bare draft (no version query params).
         let flowDocument: FlatStrategyFlowDocument;
-        if (activeVersionId) {
-          const draftResponse = await getVersionDraft(journeyId, activeVersionId);
+        if (activeVersionId && isVersionViewMode) {
+          const draftResponse = await getVersionDraft(journeyId, activeVersionId, { view: true });
           if (myRevision !== loadRevisionRef.current) return;  // stale — discard
           const raw = draftResponse?.flow_json ?? (draftResponse as unknown as FlatStrategyFlowDocument);
           flowDocument = raw as FlatStrategyFlowDocument;
@@ -371,6 +373,7 @@ export function useHierarchicalJourneyFlow(
   }, [
     journeyId,
     activeVersionId,
+    isVersionViewMode,
     contextKey,
     useSampleData,
     getJourneyDraft,

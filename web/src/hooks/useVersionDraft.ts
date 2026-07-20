@@ -3,8 +3,8 @@ import { useCallback, useRef, useState } from "react";
 import {
   useCommitVersionDraft,
   useDiscardVersionChanges,
-  useGetVersionHistory,
-  useGetVersionDraft,
+  useGetChatSessionHistory,
+  useGetJourneyDraft,
   useGetJourneyVersions,
   type JourneyVersionItem,
 } from "../api/session-api";
@@ -18,10 +18,14 @@ interface UseVersionDraftOptions {
   journeyId: string | null;
   activeVersionId: string | null;
   setActiveVersionId: (id: string | null) => void;
+  setIsVersionViewMode: (isView: boolean) => void;
   setVersionMessages: (msgs: ChatMessage[] | null) => void;
   setVersionHasDraftMessages: (has: boolean) => void;
+  setHasLocalChatDirty: (dirty: boolean) => void;
   setVersions: (versions: JourneyVersionItem[]) => void;
   setDocument: (doc: StrategyFlowDocument) => void;
+  messagesRef: React.RefObject<ChatMessage[]>;
+  sessionSnapshotIdsRef: React.MutableRefObject<Set<string>>;
 }
 
 export interface UseVersionDraftReturn {
@@ -42,10 +46,14 @@ export function useVersionDraft({
   journeyId,
   activeVersionId,
   setActiveVersionId,
+  setIsVersionViewMode,
   setVersionMessages,
   setVersionHasDraftMessages,
+  setHasLocalChatDirty,
   setVersions,
   setDocument,
+  messagesRef,
+  sessionSnapshotIdsRef,
 }: UseVersionDraftOptions): UseVersionDraftReturn {
   const [showDraftModal, setShowDraftModal] = useState(false);
   const [showLabelDialog, setShowLabelDialog] = useState(false);
@@ -54,11 +62,11 @@ export function useVersionDraft({
 
   const commitVersionDraft = useCommitVersionDraft();
   const discardVersionChanges = useDiscardVersionChanges();
-  const getVersionHistory = useGetVersionHistory();
-  const getVersionDraft = useGetVersionDraft();
+  const getChatSessionHistory = useGetChatSessionHistory();
+  const getJourneyDraft = useGetJourneyDraft();
   const getJourneyVersions = useGetJourneyVersions();
 
-  // Step 1: "Save version" in UnsavedDraftModal → hide draft modal, show label dialog.
+  // Step 1: "Save" in UnsavedDraftModal → hide draft modal, show label dialog.
   const handleDraftModalCommit = useCallback(() => {
     setShowDraftModal(false);
     setShowLabelDialog(true);
@@ -72,15 +80,22 @@ export function useVersionDraft({
     try {
       const newVersion = await commitVersionDraft(journeyId, activeVersionId, label);
       const newVersionId = newVersion.journey_version_id;
-      const [histRes, versionsResult] = await Promise.all([
-        getVersionHistory(chatSessionId, newVersionId),
+      const [histRes, versionsResult, draftDoc] = await Promise.all([
+        getChatSessionHistory(chatSessionId),
         getJourneyVersions(journeyId),
+        getJourneyDraft(journeyId).catch(() => null),
       ]);
       const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
       setVersionMessages(msgs);
-      setVersionHasDraftMessages(false);
+      sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
+      setVersionHasDraftMessages((histRes.messages ?? []).some((m) => m.is_draft === true));
+      setHasLocalChatDirty(false);
       setActiveVersionId(newVersionId);
+      setIsVersionViewMode(false);
       setVersions(versionsResult.versions ?? []);
+      if (draftDoc) {
+        setDocument(normalizeStrategyFlowDocument(draftDoc));
+      }
     } catch (err) {
       console.warn("[useVersionDraft] commit failed:", err);
     } finally {
@@ -89,7 +104,24 @@ export function useVersionDraft({
       draftResolutionCallbackRef.current = null;
       await cb?.();
     }
-  }, [journeyId, activeVersionId, chatSessionId, commitVersionDraft, getVersionHistory, getJourneyVersions, setVersionMessages, setVersionHasDraftMessages, setActiveVersionId, setVersions]);
+  }, [
+    journeyId,
+    activeVersionId,
+    chatSessionId,
+    commitVersionDraft,
+    getChatSessionHistory,
+    getJourneyVersions,
+    getJourneyDraft,
+    setVersionMessages,
+    setVersionHasDraftMessages,
+    setHasLocalChatDirty,
+    setActiveVersionId,
+    setIsVersionViewMode,
+    setVersions,
+    setDocument,
+    messagesRef,
+    sessionSnapshotIdsRef,
+  ]);
 
   // Step 2 (cancel): user closes VersionLabelDialog without saving → reopen draft modal.
   const handleLabelCancel = useCallback(() => {
@@ -102,15 +134,17 @@ export function useVersionDraft({
     try {
       await discardVersionChanges(journeyId, activeVersionId);
       setVersionHasDraftMessages(false);
-      const [draft, histRes] = await Promise.all([
-        getVersionDraft(journeyId, activeVersionId),
-        getVersionHistory(chatSessionId, activeVersionId),
+      setHasLocalChatDirty(false);
+      const [draftDoc, histRes] = await Promise.all([
+        getJourneyDraft(journeyId).catch(() => null),
+        getChatSessionHistory(chatSessionId),
       ]);
-      if (draft?.flow_json) {
-        setDocument(normalizeStrategyFlowDocument(draft.flow_json as unknown as StrategyFlowDocument));
+      if (draftDoc) {
+        setDocument(normalizeStrategyFlowDocument(draftDoc));
       }
       const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
       setVersionMessages(msgs);
+      sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
     } catch (err) {
       console.warn("[useVersionDraft] discard failed:", err);
     } finally {
@@ -119,7 +153,20 @@ export function useVersionDraft({
       draftResolutionCallbackRef.current = null;
       await cb?.();
     }
-  }, [journeyId, activeVersionId, chatSessionId, discardVersionChanges, getVersionDraft, getVersionHistory, setVersionMessages, setVersionHasDraftMessages, setDocument]);
+  }, [
+    journeyId,
+    activeVersionId,
+    chatSessionId,
+    discardVersionChanges,
+    getJourneyDraft,
+    getChatSessionHistory,
+    setVersionMessages,
+    setVersionHasDraftMessages,
+    setHasLocalChatDirty,
+    setDocument,
+    messagesRef,
+    sessionSnapshotIdsRef,
+  ]);
 
   const handleDraftModalCancel = useCallback(() => {
     draftResolutionCallbackRef.current = null;

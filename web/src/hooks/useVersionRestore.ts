@@ -1,11 +1,11 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import {
   useGetVersionHistory,
   useGetVersionDraft,
-  useGetJourneyDetails,
+  useGetChatSessionHistory,
+  useGetJourneyDraft,
   useRestoreActiveVersion,
-  useClearActiveVersion,
   type JourneyVersionItem,
 } from "../api/session-api";
 import { versionHistoryMsgToChatMessage } from "./sessionHelpers";
@@ -17,17 +17,20 @@ interface UseVersionRestoreOptions {
   chatSessionId: string | null;
   journeyId: string | null;
   activeVersionId: string | null;
+  isVersionViewMode: boolean;
   setActiveVersionId: (id: string | null) => void;
+  setIsVersionViewMode: (isView: boolean) => void;
   messagesRef: React.RefObject<ChatMessage[]>;
   setDocument: (doc: StrategyFlowDocument) => void;
   setVersionMessages: (msgs: ChatMessage[] | null) => void;
   setVersionHasDraftMessages: (has: boolean) => void;
+  setHasLocalChatDirty?: (dirty: boolean) => void;
+  /** Local chat dirty flag (new edits since last refresh) OR combined with is_draft. */
+  hasUnsavedChanges: boolean;
   sessionSnapshotIdsRef: React.MutableRefObject<Set<string>>;
   setRestoringVersionId: (id: string | null) => void;
   setShowVersionHistory: (show: boolean) => void;
   onRestoreError: (title: string, message: string) => void;
-  // From useVersionDraft — shared draft gate
-  versionHasDraftMessages: boolean;
   draftResolutionCallbackRef: React.MutableRefObject<(() => Promise<void>) | null>;
   setShowDraftModal: (show: boolean) => void;
 }
@@ -35,144 +38,255 @@ interface UseVersionRestoreOptions {
 export interface UseVersionRestoreReturn {
   handleViewVersion: (v: JourneyVersionItem) => Promise<void>;
   handleRestoreVersion: (v: JourneyVersionItem) => Promise<void>;
-  handleSwitchToOriginalChat: () => Promise<void>;
+  handleExitVersionView: () => Promise<void>;
+}
+
+function applyHistoryToUi(
+  histRes: { messages?: Array<{ is_draft?: boolean } & Record<string, unknown>> },
+  setVersionMessages: (msgs: ChatMessage[] | null) => void,
+  setVersionHasDraftMessages: (has: boolean) => void,
+  sessionSnapshotIdsRef: React.MutableRefObject<Set<string>>,
+  messagesRef: React.RefObject<ChatMessage[]>,
+) {
+  const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
+  setVersionMessages(msgs);
+  sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
+  setVersionHasDraftMessages((histRes.messages ?? []).some((m) => m.is_draft === true));
 }
 
 export function useVersionRestore({
   chatSessionId,
   journeyId,
   activeVersionId,
+  isVersionViewMode,
   setActiveVersionId,
+  setIsVersionViewMode,
   messagesRef,
   setDocument,
   setVersionMessages,
   setVersionHasDraftMessages,
+  setHasLocalChatDirty,
+  hasUnsavedChanges,
   sessionSnapshotIdsRef,
   setRestoringVersionId,
   setShowVersionHistory,
   onRestoreError,
-  versionHasDraftMessages,
   draftResolutionCallbackRef,
   setShowDraftModal,
 }: UseVersionRestoreOptions): UseVersionRestoreReturn {
   const getVersionHistory = useGetVersionHistory();
   const getVersionDraft = useGetVersionDraft();
-  const getJourneyDetails = useGetJourneyDetails();
+  const getChatSessionHistory = useGetChatSessionHistory();
+  const getJourneyDraft = useGetJourneyDraft();
   const restoreActiveVersion = useRestoreActiveVersion();
-  const clearActiveVersion = useClearActiveVersion();
 
-  /** Shared: load history + draft into the playground without touching active_version_id on the server. */
-  const loadVersion = useCallback(
+  /** Live context before entering View — restored on exit View. */
+  const liveVersionIdBeforeViewRef = useRef<string | null>(null);
+
+  /** View: history+draft with ?version_id=&view=true. Does NOT call POST /restore. */
+  const loadViewVersion = useCallback(
     async (v: JourneyVersionItem) => {
       if (!chatSessionId || !journeyId) return;
       setRestoringVersionId(v.journey_version_id);
       try {
+        if (!isVersionViewMode) {
+          liveVersionIdBeforeViewRef.current = activeVersionId;
+        }
         const [histRes, draft] = await Promise.all([
-          getVersionHistory(chatSessionId, v.journey_version_id),
-          getVersionDraft(journeyId, v.journey_version_id).catch(() => null),
+          getVersionHistory(chatSessionId, v.journey_version_id, { view: true }),
+          getVersionDraft(journeyId, v.journey_version_id, { view: true }).catch(() => null),
         ]);
-        const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
-        setVersionMessages(msgs);
-        sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
-        setVersionHasDraftMessages((histRes.messages ?? []).some((m) => m.is_draft === true));
+        applyHistoryToUi(
+          histRes,
+          setVersionMessages,
+          setVersionHasDraftMessages,
+          sessionSnapshotIdsRef,
+          messagesRef,
+        );
         if (draft?.flow_json) {
           setDocument(normalizeStrategyFlowDocument(draft.flow_json as unknown as StrategyFlowDocument));
         }
         setActiveVersionId(v.journey_version_id);
+        setIsVersionViewMode(true);
         setShowVersionHistory(false);
       } catch (err) {
-        console.warn("[useVersionRestore] loadVersion failed:", err);
-        onRestoreError("Failed to load version", "Could not restore version history. Please try again.");
+        console.warn("[useVersionRestore] loadViewVersion failed:", err);
+        onRestoreError("Failed to load version", "Could not load version history. Please try again.");
       } finally {
         setRestoringVersionId(null);
       }
     },
     [
-      chatSessionId, journeyId,
-      getVersionHistory, getVersionDraft, setDocument, setRestoringVersionId,
-      setShowVersionHistory, onRestoreError,
-      setActiveVersionId, messagesRef, sessionSnapshotIdsRef, setVersionMessages,
+      chatSessionId,
+      journeyId,
+      activeVersionId,
+      isVersionViewMode,
+      getVersionHistory,
+      getVersionDraft,
+      setDocument,
+      setRestoringVersionId,
+      setShowVersionHistory,
+      onRestoreError,
+      setActiveVersionId,
+      setIsVersionViewMode,
+      messagesRef,
+      sessionSnapshotIdsRef,
+      setVersionMessages,
       setVersionHasDraftMessages,
     ],
   );
 
-  /** View: load history + draft into playground. Does NOT persist active_version_id. */
+  /** Live refresh: bare history + draft (no version_id / view). */
+  const loadLiveContext = useCallback(
+    async (versionIdForContext: string | null) => {
+      if (!chatSessionId || !journeyId) return;
+      setRestoringVersionId(versionIdForContext ?? "live");
+      try {
+        const [histRes, draftDoc] = await Promise.all([
+          getChatSessionHistory(chatSessionId),
+          getJourneyDraft(journeyId).catch(() => null),
+        ]);
+        applyHistoryToUi(
+          histRes,
+          setVersionMessages,
+          setVersionHasDraftMessages,
+          sessionSnapshotIdsRef,
+          messagesRef,
+        );
+        if (draftDoc) {
+          setDocument(normalizeStrategyFlowDocument(draftDoc));
+        }
+        setActiveVersionId(versionIdForContext);
+        setIsVersionViewMode(false);
+        setHasLocalChatDirty?.(false);
+        setShowVersionHistory(false);
+      } catch (err) {
+        console.warn("[useVersionRestore] loadLiveContext failed:", err);
+        onRestoreError("Failed to refresh", "Could not refresh chat and canvas. Please try again.");
+      } finally {
+        setRestoringVersionId(null);
+      }
+    },
+    [
+      chatSessionId,
+      journeyId,
+      getChatSessionHistory,
+      getJourneyDraft,
+      setDocument,
+      setRestoringVersionId,
+      setShowVersionHistory,
+      onRestoreError,
+      setActiveVersionId,
+      setIsVersionViewMode,
+      setHasLocalChatDirty,
+      messagesRef,
+      sessionSnapshotIdsRef,
+      setVersionMessages,
+      setVersionHasDraftMessages,
+    ],
+  );
+
+  const gateIfUnsaved = useCallback(
+    (next: () => Promise<void>) => {
+      if (
+        activeVersionId !== null &&
+        hasUnsavedChanges &&
+        !isVersionViewMode
+      ) {
+        draftResolutionCallbackRef.current = next;
+        setShowDraftModal(true);
+        return true;
+      }
+      return false;
+    },
+    [
+      activeVersionId,
+      hasUnsavedChanges,
+      isVersionViewMode,
+      draftResolutionCallbackRef,
+      setShowDraftModal,
+    ],
+  );
+
   const handleViewVersion = useCallback(
     async (v: JourneyVersionItem) => {
-      if (activeVersionId !== null && activeVersionId !== v.journey_version_id && versionHasDraftMessages) {
-        draftResolutionCallbackRef.current = () => loadVersion(v);
+      if (activeVersionId === v.journey_version_id && isVersionViewMode) return;
+      if (
+        activeVersionId !== null &&
+        activeVersionId !== v.journey_version_id &&
+        hasUnsavedChanges &&
+        !isVersionViewMode
+      ) {
+        draftResolutionCallbackRef.current = () => loadViewVersion(v);
         setShowDraftModal(true);
         return;
       }
-      await loadVersion(v);
+      await loadViewVersion(v);
     },
-    [activeVersionId, versionHasDraftMessages, draftResolutionCallbackRef, setShowDraftModal, loadVersion],
+    [
+      activeVersionId,
+      isVersionViewMode,
+      hasUnsavedChanges,
+      draftResolutionCallbackRef,
+      setShowDraftModal,
+      loadViewVersion,
+    ],
   );
 
-  /** Restore: load history + draft AND call POST /restore to persist active_version_id on the journey. */
+  /** Restore: await POST /restore, then bare history + draft. */
   const handleRestoreVersion = useCallback(
     async (v: JourneyVersionItem) => {
       const doRestore = async () => {
-        await loadVersion(v);
-        // Fire-and-forget the persist call — version is already loaded into the UI.
-        // Non-fatal if it fails; the user can retry via the restore button.
-        if (journeyId) {
-          restoreActiveVersion(journeyId, v.journey_version_id).catch((err) => {
-            console.warn("[useVersionRestore] restoreActiveVersion failed (non-fatal):", err);
-          });
+        if (!journeyId) return;
+        setRestoringVersionId(v.journey_version_id);
+        try {
+          await restoreActiveVersion(journeyId, v.journey_version_id);
+          await loadLiveContext(v.journey_version_id);
+        } catch (err) {
+          console.warn("[useVersionRestore] handleRestoreVersion failed:", err);
+          onRestoreError("Failed to restore version", "Could not restore this version. Please try again.");
+          setRestoringVersionId(null);
         }
       };
 
-      if (activeVersionId !== null && activeVersionId !== v.journey_version_id && versionHasDraftMessages) {
-        draftResolutionCallbackRef.current = doRestore;
-        setShowDraftModal(true);
-        return;
+      if (gateIfUnsaved(doRestore)) return;
+      if (
+        activeVersionId !== null &&
+        activeVersionId !== v.journey_version_id &&
+        hasUnsavedChanges &&
+        isVersionViewMode
+      ) {
+        // Viewing a different version with no editable drafts — allow restore without modal.
       }
       await doRestore();
     },
     [
-      activeVersionId, versionHasDraftMessages, journeyId,
-      restoreActiveVersion, draftResolutionCallbackRef, setShowDraftModal, loadVersion,
+      journeyId,
+      restoreActiveVersion,
+      loadLiveContext,
+      onRestoreError,
+      setRestoringVersionId,
+      gateIfUnsaved,
+      activeVersionId,
+      hasUnsavedChanges,
+      isVersionViewMode,
     ],
   );
 
-  const handleSwitchToOriginalChat = useCallback(async () => {
-    const doSwitch = async () => {
-      setActiveVersionId(null);
-      setVersionMessages(null);
-      setVersionHasDraftMessages(false);
-      sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
-      if (journeyId) {
-        // Clear persisted active_version_id on the server (fire-and-forget).
-        clearActiveVersion(journeyId).catch((err) => {
-          console.warn("[useVersionRestore] clearActiveVersion failed (non-fatal):", err);
-        });
-        try {
-          const latestDoc = await getJourneyDetails(journeyId);
-          setDocument(latestDoc);
-        } catch {
-          // Non-critical — canvas retains its current state.
-        }
-      }
+  /** Exit View via clock toggle: back to live context + bare refresh. */
+  const handleExitVersionView = useCallback(async () => {
+    if (!isVersionViewMode) {
       setShowVersionHistory(false);
-    };
-
-    if (activeVersionId !== null && versionHasDraftMessages) {
-      draftResolutionCallbackRef.current = doSwitch;
-      setShowDraftModal(true);
       return;
     }
-    await doSwitch();
-  }, [
-    activeVersionId, versionHasDraftMessages, journeyId,
-    clearActiveVersion, getJourneyDetails, setDocument,
-    draftResolutionCallbackRef, setShowDraftModal, setActiveVersionId, messagesRef,
-    setShowVersionHistory, sessionSnapshotIdsRef, setVersionMessages, setVersionHasDraftMessages,
-  ]);
+    const liveId = liveVersionIdBeforeViewRef.current;
+    liveVersionIdBeforeViewRef.current = null;
+    await loadLiveContext(liveId);
+  }, [isVersionViewMode, loadLiveContext, setShowVersionHistory]);
 
   return {
     handleViewVersion,
     handleRestoreVersion,
-    handleSwitchToOriginalChat,
+    handleExitVersionView,
   };
 }
