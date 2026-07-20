@@ -3966,12 +3966,14 @@ def discard_template(
         )
 
 
-def _stream_em_indexing_status(stream_url: str, template_id: str) -> None:
+def _stream_em_indexing_status(stream_url: str, template_id: str, em_token: str | None = None) -> None:
     """Monitor EM SSE stream for indexing completion (non-blocking, runs in background)."""
     try:
         headers = {
             "Accept": "text/event-stream",
         }
+        if em_token:
+            headers["Authorization"] = f"Bearer {em_token}"
         
         with requests.get(stream_url, headers=headers, stream=True, timeout=320) as response:
             response.raise_for_status()
@@ -4170,7 +4172,7 @@ def _publish_private_template_to_em_nonfatal(
         )
 
         response = requests.post(
-            f"{settings.em_cognee_api_url}/v1/templates/publish",
+            f"{settings.em_api_cognee_url}/v1/templates/publish",
             json=em_payload,
             headers=headers,
             timeout=30,
@@ -4205,9 +4207,12 @@ def _publish_private_template_to_em_nonfatal(
         if stream_url:
             normalized_stream_url = stream_url
             if isinstance(stream_url, str) and stream_url.startswith("/"):
+                relative = stream_url.lstrip("/")
+                if relative.startswith("api/"):
+                    relative = relative[len("api/"):]
                 normalized_stream_url = urljoin(
-                    f"{settings.em_api_url.rstrip('/')}/",
-                    stream_url.lstrip("/"),
+                    f"{settings.em_api_cognee_url.rstrip('/')}/",
+                    relative,
                 )
             logger.info(
                 "Starting EM indexing stream: template=%s stream_url=%s",
@@ -4216,7 +4221,7 @@ def _publish_private_template_to_em_nonfatal(
             )
             stream_thread = threading.Thread(
                 target=_stream_em_indexing_status,
-                args=(normalized_stream_url, template_id),
+                args=(normalized_stream_url, template_id, em_token),
                 daemon=True,
             )
             stream_thread.start()
@@ -4420,7 +4425,7 @@ def approve_template(
                         em_payload,
                     )
                     response = requests.post(
-                        f"{settings.em_cognee_api_url}/v1/templates/publish",
+                        f"{settings.em_api_cognee_url}/v1/templates/publish",
                         json=em_payload,
                         headers=headers,
                         timeout=30,
@@ -4468,14 +4473,15 @@ def approve_template(
                         template_id,
                         returned_em_id or em_template_id,
                     )
+                    logger.info("stream_url=%s", stream_url)
 
                     # Stream SSE status in background thread (non-blocking) if stream_url provided
                     if stream_url:
                         normalized_stream_url = stream_url
                         if isinstance(stream_url, str) and stream_url.startswith("/"):
                             normalized_stream_url = urljoin(
-                                f"{settings.em_api_url.rstrip('/')}/",
-                                stream_url.lstrip("/"),
+                                f"{settings.em_api_cognee_url.rstrip('/').removesuffix('/api')}/",
+                                stream_url.lstrip("/")
                             )
                         logger.info(
                             "Starting EM indexing stream: template=%s stream_url=%s",
@@ -4484,13 +4490,13 @@ def approve_template(
                         )
                         stream_thread = threading.Thread(
                             target=_stream_em_indexing_status,
-                            args=(normalized_stream_url, template_id),
+                            args=(normalized_stream_url, template_id, em_token),
                             daemon=True,
                         )
                         stream_thread.start()
                 else:
                     logger.info(
-                        "EM API not configured (em_api_url missing). "
+                        "EM API not configured (em_api_cognee_url missing). "
                         "Skipping EM sync for template=%s",
                         template_id,
                     )
