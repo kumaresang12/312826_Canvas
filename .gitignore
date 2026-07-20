@@ -161,4 +161,4 @@ docker-compose.override.yml
 
 .vscode/settings.json
 
-/backend/builds/
+/backend/builds
