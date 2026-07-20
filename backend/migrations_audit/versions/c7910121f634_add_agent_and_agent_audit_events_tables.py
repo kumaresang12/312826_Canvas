@@ -94,7 +94,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("event_type", sa.Text(), nullable=False),
-        sa.Column("tenant_id", sa.UUID(), nullable=True),
+        sa.Column("tenant_id", sa.String(length=255), nullable=True),
         sa.Column("project_id", sa.UUID(), nullable=True),
         sa.Column("owner_id", sa.UUID(), nullable=True),
         sa.Column("user_uid", sa.UUID(), nullable=True),
