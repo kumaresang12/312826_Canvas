@@ -18,6 +18,7 @@ api_router.include_router(
 	include_in_schema=False,
 )
 api_router.include_router(journey.router, prefix="/journeys", tags=["Journey"])
+api_router.include_router(journey.template_router, prefix="/template", tags=["Journey Template"])
 api_router.include_router(visualization.router, prefix="", tags=["Visualization"])
 api_router.include_router(artifacts.router, prefix="/artifact", tags=["Artifacts"])
 api_router.include_router(tools.router, prefix="/tools", tags=["Tools"])

@@ -3662,11 +3662,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         setIsLoadingOptions(true);
         console.log(
           "[BusinessContext] Fetching options from:",
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
         );
 
         const response = await authFetch(
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
         );
 
         console.log("[BusinessContext] Response status:", response.status);
@@ -3755,7 +3755,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
       try {
         setIsLoadingOptions(true);
         const response = await authFetch(
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
           {
             method: "GET",
           },
@@ -6352,27 +6352,27 @@ const HierarchicalJourneyFlowView: React.FC<
             // If we can't identify the current user, show all users
             setAdminUsers(users);
           } else {
-            // Filter out the current user (template creator) from the admin users list
-            const filteredUsers = users.filter((user) => {
-              const userIdLower = user.user_id?.toLowerCase();
-              const userEmailLower = user.email?.toLowerCase();
-              const requesterIdLower = currentUserId?.toLowerCase();
-              const requesterEmailLower = currentUserEmail;
+          // Filter out the current user (template creator) from the admin users list
+          const filteredUsers = users.filter((user) => {
+          const userIdLower = user.user_id?.toLowerCase();
+          const userEmailLower = user.email?.toLowerCase();
+          const requesterIdLower = currentUserId?.toLowerCase();
+          const requesterEmailLower = currentUserEmail;
 
-              // Exclude if user ID matches
-              if (requesterIdLower && userIdLower === requesterIdLower) {
-                return false;
-              }
+          // Exclude if user ID matches
+          if (requesterIdLower && userIdLower === requesterIdLower) {
+          return false;
+          }
 
-              // Exclude if email matches (case-insensitive)
-              if (requesterEmailLower && userEmailLower === requesterEmailLower) {
-                return false;
-              }
+          // Exclude if email matches (case-insensitive)
+          if (requesterEmailLower && userEmailLower === requesterEmailLower) {
+          return false;
+          }
 
-              return true;
-            });
+          return true;
+          });
 
-            setAdminUsers(filteredUsers);
+          setAdminUsers(filteredUsers);
           }
         }
       })
