@@ -62,7 +62,7 @@ def apply_my_templates_scope(
     - all (no template_type) + template library: prompts + public journeys + requester's private journeys
     - all (no template_type) + my templates: creator-owned rows
     - journey + template library: public + published
-    - journey + my templates: creator-owned + private + (published or pending_approval)
+    - journey + my templates: creator-owned rows
     - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
     """
     if template_type is None:
@@ -73,11 +73,7 @@ def apply_my_templates_scope(
 
     if template_type == "journey":
         if creator_id is not None:
-            return (
-                query.where(creator_filter)
-                .where(private_filter)
-                .where(journey_creator_status_filter)
-            )
+            return query.where(creator_filter)
 
         return query.where(public_filter).where(published_filter)
 

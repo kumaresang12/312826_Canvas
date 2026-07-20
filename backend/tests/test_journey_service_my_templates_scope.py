@@ -36,7 +36,7 @@ class JourneyServiceMyTemplatesScopeTest(unittest.TestCase):
         query.where.return_value = query
         return query
 
-    def test_journey_my_templates_scope_filters_creator_private_and_status(self):
+    def test_journey_my_templates_scope_filters_by_creator_only(self):
         query = self._build_query()
 
         result = apply_my_templates_scope(
@@ -52,15 +52,7 @@ class JourneyServiceMyTemplatesScopeTest(unittest.TestCase):
         )
 
         self.assertIs(result, query)
-        self.assertEqual(query.where.call_count, 3)
-        self.assertEqual(
-            query.where.call_args_list,
-            [
-                call("creator-filter"),
-                call("private-filter"),
-                call("journey-status-filter"),
-            ],
-        )
+        query.where.assert_called_once_with("creator-filter")
 
     def test_journey_template_library_scope_filters_public_published(self):
         query = self._build_query()
@@ -209,11 +201,4 @@ class JourneyServiceMyTemplatesScopeTest(unittest.TestCase):
         )
 
         self.assertIs(result, query)
-        self.assertEqual(
-            query.where.call_args_list,
-            [
-                call("creator-filter"),
-                call("private-filter"),
-                call("journey-status-filter"),
-            ],
-        )
+        query.where.assert_called_once_with("creator-filter")
