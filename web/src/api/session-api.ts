@@ -5385,6 +5385,7 @@ export interface JourneyTemplateItem {
   created_at?: string;
   approver_name?: string;
   approver_comments?: string;
+  em_version_no?: number | null;
 }
 
 export interface JourneyTemplatesResponse {
