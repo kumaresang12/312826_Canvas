@@ -6,9 +6,11 @@
 !backend/pyproject.toml
 !backend/poetry.lock
 !backend/alembic.ini
+!backend/alembic_audit.ini
 !backend/entrypoint.sh
 !backend/src/**
 !backend/migrations/**
+!backend/migrations_audit/**
 !backend/assets/**
 
 # Keep notification library used by backend dependency resolution.
