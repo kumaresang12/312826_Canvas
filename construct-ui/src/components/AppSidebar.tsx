@@ -7,8 +7,8 @@ import {
   ProjectsSection,
   ArchivedSection,
   useSidebarData,
+  useAuth,
 } from '@riai/canvas-shell';
-import { useAuth } from '@riai/canvas-contracts';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
 import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
