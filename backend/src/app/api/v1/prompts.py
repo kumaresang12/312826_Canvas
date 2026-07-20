@@ -2,7 +2,7 @@
 
 import logging
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import DatabaseError, NotFoundError
@@ -20,8 +20,8 @@ router = APIRouter()
 @router.post("/seed", response_model=PromptSeedResponse)
 async def api_seed_prompts(
     file: UploadFile = File(...),
-    locale: str = Form(...),
     dry_run: bool | None = Form(default=False),
+    accept_language: str = Header(default="en", alias="Accept-Language"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Seed prompts from an uploaded JSON file.
@@ -32,10 +32,10 @@ async def api_seed_prompts(
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
-        if locale not in SUPPORTED_LOCALES:
+        if accept_language not in SUPPORTED_LOCALES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unsupported locale '{locale}'. Supported: {sorted(SUPPORTED_LOCALES)}",
+                detail=f"Unsupported locale '{accept_language}'. Supported: {sorted(SUPPORTED_LOCALES)}",
             )
 
         filename = (file.filename or "").strip()
@@ -63,7 +63,7 @@ async def api_seed_prompts(
         resolved_dry_run = bool(dry_run) if dry_run is not None else False
         result = seed_prompts_from_json_content(
             json_content=json_content,
-            locale=locale,
+            locale=accept_language,
             source_name=filename or "uploaded_prompts.json",
             dry_run=resolved_dry_run,
         )
@@ -77,13 +77,13 @@ async def api_seed_prompts(
             event_data={
                 "fields_audited": {
                     "source_path": result.get("source_path"),
-                    "locale": locale,
+                    "locale": accept_language,
                     "total": result.get("total"),
                     "inserted": result.get("inserted"),
                     "skipped": result.get("skipped"),
                     "dry_run": result.get("dry_run"),
                 },
-                "message": f"{actor_name} seeded prompts for locale={locale}",
+                "message": f"{actor_name} seeded prompts for locale={accept_language}",
             },
         )
 
@@ -113,7 +113,7 @@ async def api_seed_prompts(
 
 @router.get("", response_model=PromptListResponse)
 async def api_get_prompts(
-    locale: str = Query(default="en", description="BCP-47 locale code, e.g. 'en', 'fr'. Defaults to 'en'."),
+    accept_language: str = Header(default="en", alias="Accept-Language"),
     page: int = Query(default=1, ge=1, description="1-based page number"),
     page_size: int = Query(default=20, ge=1, le=100, description="Results per page"),
     role: list[str] | None = Query(default=None, description="Filter by role (AND semantics for multiple values)"),
@@ -144,14 +144,14 @@ async def api_get_prompts(
     try:
         extract_tenant_user_and_info(credentials)
 
-        if locale not in SUPPORTED_LOCALES:
+        if accept_language not in SUPPORTED_LOCALES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Unsupported locale '{locale}'. Supported: {sorted(SUPPORTED_LOCALES)}",
+                detail=f"Unsupported locale '{accept_language}'. Supported: {sorted(SUPPORTED_LOCALES)}",
             )
 
         return get_prompts(
-            locale=locale,
+            locale=accept_language,
             page=page,
             page_size=page_size,
             role=role,
