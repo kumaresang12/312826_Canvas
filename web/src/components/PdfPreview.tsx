@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
+import { parseAndThrowApiError } from '../errors';
 
 // Resolve worker through Vite so deployed base paths are handled correctly.
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -40,7 +41,9 @@ const PdfPreview: React.FC<PdfPreviewProps> = ({ src, title }) => {
       setErrorMessage('');
       try {
         const response = await fetch(src, { credentials: 'include' });
-        if (!response.ok) throw new Error(`HTTP error ${response.status}`);
+        if (!response.ok) {
+          await parseAndThrowApiError(response);
+        }
         const arrayBuffer = await response.arrayBuffer();
         if (cancelled) return;
 

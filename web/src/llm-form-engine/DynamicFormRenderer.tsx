@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { API_BASE_URL } from '../api/session-api';
 import { usePostCustomMessage } from '../contexts/CustomMessageContext';
+import { parseAndThrowApiError } from '../errors';
 import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../events/chatEvents';
 
 import { validateRequiredFields, type ValidationErrors } from './formValidation';
@@ -289,8 +290,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
               credentials: 'include',
             });
             if (!response.ok) {
-              onGeneratePPTFailed?.();
-              return;
+              await parseAndThrowApiError(response);
             }
             const data = (await response.json()) as {
               presigned_url?: string;

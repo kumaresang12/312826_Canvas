@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import JSZip from 'jszip';
 import { init } from 'pptx-preview';
+import { parseAndThrowApiError } from '../errors';
 
 interface PptxPreviewProps {
   objectKey?: string;
@@ -200,7 +201,7 @@ const PptxPreview: React.FC<PptxPreviewProps> = ({ src, title }) => {
       try {
         const fileBuffer = await fetch(src, { credentials: 'include' }).then(async (response) => {
           if (!response.ok) {
-            throw new Error(`HTTP error ${response.status}`);
+            await parseAndThrowApiError(response);
           }
 
           return response.arrayBuffer();

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { getConfig } from '../config/runtime';
 import { authFetch } from '../api/auth-fetch';
+import { parseAndThrowApiError } from '../errors';
 import { img } from '../utils/assets';
 import {
   BUSINESS_UNIT_OPTIONS,
@@ -91,7 +92,7 @@ async function submitEarlyPreviewRequest(payload: EarlyPreviewFormState): Promis
     });
 
     if (!response.ok) {
-      return false;
+      await parseAndThrowApiError(response);
     }
 
     return true;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { redirectToLoginDueToAuthFailure } from '../auth/redirectToLoginDueToAuthFailure';
 import { getConfig } from '../config/runtime';
+import { buildApiError } from '../errors';
 import { resolveChatModel } from '../utils/resolveChatModel';
 
 export interface SSEMessage {
@@ -146,12 +147,12 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         });
 
         if (!response.ok) {
-          const errorText = await response.text();
-          const streamError = new Error(`HTTP error ${response.status}: ${errorText}`);
+          const apiError = await buildApiError(response);
+          const streamError = new Error(apiError.message);
           console.error('[API] POST /v1/chat-sessions/:id/stream -> failed', {
             chatId: chatSessionId,
             status: response.status,
-            message: errorText,
+            message: streamError.message,
           });
           
           // Check for auth errors and route user to app login page.

@@ -9,6 +9,7 @@ import { useAuth } from '../auth/hooks/useAuth';
 import { useGetProjectRoles } from '../api/session-api';
 import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
+import { parseAndThrowApiError } from '../errors';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
 export type TeamMemberRole = string;
@@ -122,9 +123,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         ]);
 
         if (!usersResponse.ok) {
-          throw new Error(
-            `Failed to fetch users: ${usersResponse.status} ${usersResponse.statusText}`
-          );
+          await parseAndThrowApiError(usersResponse);
         }
 
         const apiUsers: ApiUser[] = await usersResponse.json();

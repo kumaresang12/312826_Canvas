@@ -11,6 +11,7 @@ import {
 
 import { API_BASE_URL, authFetch } from "../api/auth-fetch";
 import { useTheme } from "../contexts/ThemeProvider";
+import { parseAndThrowApiError } from "../errors";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -263,10 +264,9 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
           CONTENT_CACHE.set(contentCacheKey, null);
           return null;
         }
-        if (!response.ok)
-          throw new Error(
-            `Failed to fetch file content: HTTP ${response.status}`,
-          );
+        if (!response.ok) {
+          await parseAndThrowApiError(response);
+        }
 
         const data = (await response.json()) as DiffContentResponse;
         const resolved = data.type === "file" ? (data.content ?? "") : null;
@@ -467,14 +467,12 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
           }),
         ]);
 
-        if (!baseResponse.ok)
-          throw new Error(
-            `Failed to fetch base commit: HTTP ${baseResponse.status}`,
-          );
-        if (!headResponse.ok)
-          throw new Error(
-            `Failed to fetch head commit: HTTP ${headResponse.status}`,
-          );
+        if (!baseResponse.ok) {
+          await parseAndThrowApiError(baseResponse);
+        }
+        if (!headResponse.ok) {
+          await parseAndThrowApiError(headResponse);
+        }
 
         const baseData = (await baseResponse.json()) as DiffCommitResponse;
         const headData = (await headResponse.json()) as DiffCommitResponse;
@@ -571,17 +569,7 @@ const CommitDiffViewer: React.FC<CommitDiffViewerProps> = ({
       });
 
       if (!response.ok) {
-        let message = `Failed to fetch commit SHAs: HTTP ${response.status}`;
-        try {
-          const err = (await response.json()) as {
-            detail?: string;
-            message?: string;
-          };
-          message = err.detail ?? err.message ?? message;
-        } catch {
-          /* keep default */
-        }
-        throw new Error(message);
+        await parseAndThrowApiError(response);
       }
 
       const data = (await response.json()) as BranchCommitShasResponse;

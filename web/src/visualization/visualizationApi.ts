@@ -1,6 +1,7 @@
 import type { VisualizationListApiResponse } from "../api/session-api";
 import type { VisualizationApiResponse } from "../api/session-api";
 import { API_BASE_URL, authFetch } from "../api/auth-fetch";
+import { parseAndThrowApiError } from "../errors";
 
 /**
  * Single HTTP entry point for GET /v1/journeys/{journey_id}/visualization/{step_id}.
@@ -21,14 +22,7 @@ export async function fetchStepVisualizations(
   );
 
   if (!response.ok) {
-    let errorMessage = `HTTP error ${response.status}`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
-    } catch {
-      errorMessage = response.statusText || errorMessage;
-    }
-    throw new Error(errorMessage);
+    await parseAndThrowApiError(response);
   }
 
   const data = (await response.json()) as

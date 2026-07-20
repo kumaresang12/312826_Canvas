@@ -82,6 +82,7 @@ import {
   republishJourneyTemplate,
 } from "@/api/session-api";
 import { authFetch } from "../../api/auth-fetch";
+import { buildApiError, parseAndThrowApiError } from "../../errors";
 import { ROUTE_PATHS } from "../../router/paths";
 import type { TemplateContext } from "../TemplateStatusBar";
 
@@ -1170,37 +1171,6 @@ function countAgents(phase: StrategyFlowPhase): number {
   });
 
   return mappedPrimaryAgentsCount;
-}
-
-function parseApiErrorDetail(payload: unknown): string | null {
-  if (!payload || typeof payload !== "object") {
-    return null;
-  }
-
-  const record = payload as Record<string, unknown>;
-  const detail = record.detail;
-
-  if (typeof detail === "string" && detail.trim().length > 0) {
-    return detail.trim();
-  }
-
-  if (Array.isArray(detail)) {
-    const messages = detail
-      .map((item) => {
-        if (!item || typeof item !== "object") return null;
-        const msg = (item as Record<string, unknown>).msg;
-        return typeof msg === "string" && msg.trim().length > 0
-          ? msg.trim()
-          : null;
-      })
-      .filter((msg): msg is string => Boolean(msg));
-
-    if (messages.length > 0) {
-      return messages.join(". ");
-    }
-  }
-
-  return null;
 }
 
 interface ExecuteStepsSseResult {
@@ -3735,9 +3705,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         );
 
         if (!response.ok) {
-          throw new Error(
-            `Failed to fetch business context options: ${response.status}`,
-          );
+          await parseAndThrowApiError(response);
         }
 
         const data = await response.json();
@@ -6591,7 +6559,7 @@ const HierarchicalJourneyFlowView: React.FC<
     }
 
     if (!response.ok) {
-      throw new Error(`Failed to fetch file content: HTTP ${response.status}`);
+      await parseAndThrowApiError(response);
     }
 
     const data = (await response.json()) as DiffContentResponse;
@@ -6681,9 +6649,7 @@ const HierarchicalJourneyFlowView: React.FC<
         });
 
         if (!baseResponse.ok) {
-          throw new Error(
-            `Failed to fetch base commit: HTTP ${baseResponse.status}`,
-          );
+          await parseAndThrowApiError(baseResponse);
         }
 
         const baseData = (await baseResponse.json()) as DiffCommitResponse;
@@ -6704,9 +6670,7 @@ const HierarchicalJourneyFlowView: React.FC<
         });
 
         if (!headResponse.ok) {
-          throw new Error(
-            `Failed to fetch head commit: HTTP ${headResponse.status}`,
-          );
+          await parseAndThrowApiError(headResponse);
         }
 
         const headData = (await headResponse.json()) as DiffCommitResponse;
@@ -6787,17 +6751,7 @@ const HierarchicalJourneyFlowView: React.FC<
     });
 
     if (!response.ok) {
-      let message = `Failed to fetch commit SHAs: HTTP ${response.status}`;
-      try {
-        const errorData = (await response.json()) as {
-          detail?: string;
-          message?: string;
-        };
-        message = errorData.detail || errorData.message || message;
-      } catch {
-        // keep default message
-      }
-      throw new Error(message);
+      await parseAndThrowApiError(response);
     }
 
     const data = (await response.json()) as BranchCommitShasResponse;
@@ -7406,14 +7360,8 @@ const HierarchicalJourneyFlowView: React.FC<
         );
 
         if (!response.ok) {
-          let responsePayload: unknown = null;
-          try {
-            responsePayload = await response.json();
-          } catch {
-            responsePayload = null;
-          }
-
-          const apiMessage = parseApiErrorDetail(responsePayload);
+          const apiError = await buildApiError(response);
+          const apiMessage = apiError.message;
 
           if (response.status === 422) {
             onShowNotificationToast?.({
@@ -7699,14 +7647,8 @@ const HierarchicalJourneyFlowView: React.FC<
         );
 
         if (!response.ok) {
-          let responsePayload: unknown = null;
-          try {
-            responsePayload = await response.json();
-          } catch {
-            responsePayload = null;
-          }
-
-          const apiMessage = parseApiErrorDetail(responsePayload);
+          const apiError = await buildApiError(response);
+          const apiMessage = apiError.message;
 
           if (response.status === 422) {
             onShowNotificationToast?.({

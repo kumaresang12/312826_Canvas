@@ -1,6 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import { API_BASE_URL } from "../api/session-api";
+import { parseAndThrowApiError } from "../errors";
 import type { MetadataDetectionState } from "../llm-form-engine/streamMetadataDetector";
 import { resetMetadataDetector } from "../llm-form-engine/streamMetadataDetector";
 import { resolveChatModelForSession } from "../utils/resolveChatModel";
@@ -185,7 +186,9 @@ export function createSessionUploadActions(
       body: formData,
       credentials: "include",
     });
-    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+    if (!res.ok) {
+      await parseAndThrowApiError(res);
+    }
     if (!res.body) return;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

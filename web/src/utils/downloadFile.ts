@@ -1,3 +1,5 @@
+import { parseAndThrowApiError } from '../errors';
+
 const getFileNameFromUrl = (url: string): string => {
   const [pathWithoutHash] = url.split('#');
   const [pathWithoutQuery] = pathWithoutHash.split('?');
@@ -9,7 +11,7 @@ export const downloadFile = async (url: string, fileName?: string): Promise<void
   const response = await fetch(url, { credentials: 'include' });
 
   if (!response.ok) {
-    throw new Error(`Failed to download file: ${response.status}`);
+    await parseAndThrowApiError(response);
   }
 
   const blob = await response.blob();

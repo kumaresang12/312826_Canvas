@@ -8,6 +8,7 @@ import React, {
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { downloadFile } from "../../utils/downloadFile";
+import { parseAndThrowApiError } from "../../errors";
 
 type ViewerMode = "auto" | "office" | "google";
 
@@ -360,7 +361,9 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
     if (blobUrlsRef.current[key]) return; // already fetched
     try {
       const res = await fetch(src, { credentials: "include" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        await parseAndThrowApiError(res);
+      }
       const blob = await res.blob();
       const objectUrl = URL.createObjectURL(blob);
       blobUrlsRef.current[key] = objectUrl;
@@ -374,7 +377,9 @@ export const McpDocumentViewer: React.FC<McpDocumentViewerProps> = ({
     if (textContentsRef.current[key]) return; // already fetched
     try {
       const res = await fetch(src, { credentials: "include" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        await parseAndThrowApiError(res);
+      }
       const text = await res.text();
       textContentsRef.current[key] = text;
       setTextContents((prev) => ({ ...prev, [key]: text }));

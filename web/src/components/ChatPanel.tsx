@@ -27,6 +27,7 @@ import {
   useRenameChatSession,
   type JourneyVersionItem,
 } from "../api/session-api";
+import { parseAndThrowApiError } from "../errors";
 import { useHitlStore } from "../stores/useHitlStore";
 import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
@@ -228,7 +229,9 @@ async function forceDownloadFromUrl(
   fileName: string,
 ): Promise<void> {
   const res = await fetch(url, { mode: "cors", credentials: "include" });
-  if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+  if (!res.ok) {
+    await parseAndThrowApiError(res);
+  }
   const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);
   const a = window.document.createElement("a");
@@ -1222,11 +1225,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
           const res = await authFetch(url, { method: "POST" });
           if (!res.ok) {
-            setPptErrorToast({
-              title: tChat("pptErrorTitle"),
-              message: tChat("pptErrorMessage"),
-            });
-            return;
+            await parseAndThrowApiError(res);
           }
           const data = (await res.json()) as {
             presigned_url?: string;
@@ -1882,7 +1881,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         method: "POST",
         body: formData,
       });
-      if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+      if (!res.ok) {
+        await parseAndThrowApiError(res);
+      }
       if (!res.body) return;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
