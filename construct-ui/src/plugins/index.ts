@@ -2,6 +2,11 @@ import type { pluginRegistry } from '@riai/canvas-shell';
 import type { PluginConfig, PluginModule } from '@riai/canvas-contracts';
 import landingPlugin from './landingPlugin';
 
+// VITE_CANVAS_PLUGINS — JSON array of PluginConfig objects with an entryPoint URL.
+// Each entry is loaded at runtime via @module-federation/runtime (Phase 2 — registerRemote).
+// Set in .env.local for dev, or via k8s ConfigMap for production.
+// Example: [{"id":"talent-acquisition","entryPoint":"http://localhost:5173/remoteEntry.js","name":"Talent Acquisition","version":"0.0.0","metadata":{}}]
+
 type PluginRegistry = typeof pluginRegistry;
 
 /**
@@ -47,6 +52,22 @@ export function registerPlugins(registry: PluginRegistry): void {
       },
       landingPlugin,
     );
+  }
+
+  // ── Remote plugins from VITE_CANVAS_PLUGINS (Phase 2 — Module Federation) ──
+  // Loaded at runtime; routes appear once the fetch resolves and registry fires onChange.
+  const pluginsEnv = (import.meta.env.VITE_CANVAS_PLUGINS as string | undefined)?.trim();
+  if (pluginsEnv) {
+    try {
+      const remoteConfigs = JSON.parse(pluginsEnv) as PluginConfig[];
+      for (const config of remoteConfigs) {
+        if (!disabled.has(config.id)) {
+          void registry.registerRemote(config);
+        }
+      }
+    } catch (err) {
+      console.error('[PluginRegistry] Failed to parse VITE_CANVAS_PLUGINS:', err);
+    }
   }
 
   // ── Auto-discovered plugins (packages/*/src/index.tsx) ────────────────────

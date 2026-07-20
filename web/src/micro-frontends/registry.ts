@@ -4,7 +4,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { DashboardGalleryItem } from '../components/dashboard/DashboardGallery';
 
-export type MicroFrontendId = 'enterprise-memory-admin';
+export type MicroFrontendId = 'enterprise-memory-admin' | 'talent-acquisition';
 
 export type MicroFrontendOpenEvent = `open-${MicroFrontendId}`;
 
@@ -12,6 +12,7 @@ export type MicroFrontendAppConfig = {
   id: MicroFrontendId;
   /** Module Federation v2 remote name — matches the `name` in createPluginConfig(). */
   remoteId: string;
+  remoteName: string; // For Module Federation, must match remoteId
   /** Entry URL for the remote — VITE_EM_REMOTE_URL is baked at build time; falls back to same-origin path resolved at runtime. */
   remoteEntry: string;
   /** Path from `web/` to the cloned remote package (for error messages). */
@@ -19,6 +20,11 @@ export type MicroFrontendAppConfig = {
   tabTitle: string;
   openEvent: MicroFrontendOpenEvent;
   route?: string;
+  dev: {
+    proxyPath: string; // e.g. /riai/canvas-em-web/
+    remoteEntryPath: string; // e.g. assets/remoteEntry.js
+    previewOrigin: string; // e.g. http://localhost:5173
+  };
   gallery?: {
     title: string;
     thumbnailKind: DashboardGalleryItem['thumbnailKind'];
@@ -35,6 +41,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
   {
     id: 'enterprise-memory-admin',
     remoteId: 'enterprise-memory-admin',
+    remoteName: 'enterprise-memory-admin',
     // VITE_EM_REMOTE_URL overrides the default same-origin path for non-standard deployments.
     remoteEntry:
       (import.meta.env.VITE_EM_REMOTE_URL as string | undefined)?.trim() ||
@@ -43,9 +50,36 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
     tabTitle: 'Enterprise Memory Admin',
     openEvent: 'open-enterprise-memory-admin',
     route: '/home/enterprise-memory-admin',
+    dev: {
+      proxyPath: '/riai/canvas-em-web/',
+      remoteEntryPath: 'assets/remoteEntry.js',
+    },
     gallery: {
       title: 'Enterprise Memory Admin',
       thumbnailKind: 'enterprise-memory-admin',
+      group: 'recent',
+    },
+  },
+  {
+    id: 'talent-acquisition',
+    remoteId: 'talent-acquisition',
+    remoteName: 'talent-acquisition',
+    // VITE_TA_REMOTE_URL overrides the default same-origin path for non-standard deployments.
+    remoteEntry:
+      (import.meta.env.VITE_TA_REMOTE_URL as string | undefined)?.trim() ||
+      `${typeof window !== 'undefined' ? window.location.origin : ''}/riai/canvas-ta-web/remoteEntry.js`,
+    packagePath: '../../312826_talent-acquisition/thr-ta-ui',
+    tabTitle: 'Talent Acquisition',
+    openEvent: 'open-talent-acquisition',
+    route: '/home/talent-acquisition',
+    dev: {
+      proxyPath: '/riai/canvas-ta-web/',
+      remoteEntryPath: 'assets/remoteEntry.js',
+      previewOrigin: 'http://localhost:5173',
+    },
+    gallery: {
+      title: 'Talent Acquisition',
+      thumbnailKind: 'talent-acquisition',
       group: 'recent',
     },
   },
@@ -84,6 +118,11 @@ type MicroFrontendLoader = () => Promise<{ default: ComponentType }>;
 export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader> = {
   'enterprise-memory-admin': async () => {
     const app = getMicroFrontendApp('enterprise-memory-admin');
+    const component = await loadPlugin(app.remoteId, app.remoteEntry);
+    return { default: component };
+  },
+  'talent-acquisition': async () => {
+    const app = getMicroFrontendApp('talent-acquisition');
     const component = await loadPlugin(app.remoteId, app.remoteEntry);
     return { default: component };
   },

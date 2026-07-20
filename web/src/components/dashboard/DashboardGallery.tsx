@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { getBooleanConfig } from '../../config/runtime';
-import { getMicroFrontendGalleryItems } from '../../micro-frontends/registry';
 
 import { DashboardThumbnailCard } from './DashboardThumbnailCard';
 
@@ -10,7 +9,8 @@ export type DashboardThumbnailKind =
   | 'ams'
   | 'worklist'
   | 'marketplace'
-  | 'enterprise-memory-admin';
+  | 'enterprise-memory-admin'
+  | 'talent-acquisition';
 
 export type DashboardGroup = 'recent' | 'owned' | 'shared';
 
@@ -18,7 +18,8 @@ export type DashboardOpenEvent =
   | 'open-ams-dashboard'
   | 'open-worklist'
   | 'open-legacy-dashboard'
-  | 'open-enterprise-memory-admin';
+  | 'open-enterprise-memory-admin'
+  | 'open-talent-acquisition';
 
 export type DashboardGalleryItem = {
   id: string;
@@ -33,7 +34,7 @@ export type DashboardGalleryItem = {
   updatedAtLabel?: string;
 };
 
-const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
+const STATIC_GALLERY_ITEMS: DashboardGalleryItem[] = [
   {
     id: 'ams-dashboard',
     title: 'AMS Incident management',
@@ -58,7 +59,22 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
     group: 'recent',
     thumbnailKind: 'marketplace',
   },
-  ...getMicroFrontendGalleryItems(),
+  {
+    id: 'enterprise-memory-admin',
+    title: 'Enterprise Memory Admin',
+    route: '/home/enterprise-memory-admin',
+    openEvent: 'open-enterprise-memory-admin',
+    group: 'recent',
+    thumbnailKind: 'enterprise-memory-admin',
+  },
+  {
+    id: 'talent-acquisition',
+    title: 'Talent Acquisition',
+    route: '/home/talent-acquisition',
+    openEvent: 'open-talent-acquisition',
+    group: 'recent',
+    thumbnailKind: 'talent-acquisition',
+  },
 ];
 
 const DASHBOARD_FILTER_TABS: Array<{ id: DashboardGroup; label: string }> = [
@@ -79,7 +95,7 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
   const showEnterpriseMemoryDashboardTile = true;
 
   const dashboardItems = useMemo(() => {
-    return DASHBOARD_GALLERY_ITEMS.filter((item) => {
+    return STATIC_GALLERY_ITEMS.filter((item: DashboardGalleryItem) => {
       if (item.id === 'ams-dashboard') {
         return showAmsDashboardTile;
       }
