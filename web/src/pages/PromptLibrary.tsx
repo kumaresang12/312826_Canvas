@@ -1478,6 +1478,21 @@ const PromptLibrary: React.FC = () => {
     if (isCreatingSession) {
       return;
     }
+
+    // Public journey templates have no requester-owned chat session. Do not
+    // fall back to creating one: shared templates are view-only and must not
+    // start an editable/chat conversation for a non-creator.
+    if (
+      activeLibraryView === "template" &&
+      prompt.variant === "journey" &&
+      !prompt.chatId
+    ) {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        state: { sharedTemplatePreview: { templateId: prompt.templateId } },
+      });
+      return;
+    }
+
     setIsCreatingSession(true);
     setErrorToast(null);
     try {
