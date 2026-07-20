@@ -568,6 +568,10 @@ class Journey(SQLModel, table=True):
             nullable=True,
         ),
     )
+    active_version_label: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
     created_at: datetime = Field(
         sa_column=Column(
             TIMESTAMP,

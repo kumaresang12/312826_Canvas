@@ -12,6 +12,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import DatabaseError, ForbiddenError, NotFoundError
 from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
+from app.models.chat import (
+    ConversationHistoryResponse,
+    ConversationMessage,
+)
 from app.models.journey import (
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
@@ -429,7 +433,12 @@ async def api_clear_active_version(
 # GET /chat-sessions/{chat_id}/versions/{version_id}/history  (Version History)
 # ---------------------------------------------------------------------------
 
-@chat_router.get("/{chat_id}/versions/{version_id}/history", response_model=dict, tags=["Journey Versions"])
+@chat_router.get(
+    "/{chat_id}/versions/{version_id}/history",
+    response_model=ConversationHistoryResponse,
+    response_model_by_alias=True,
+    tags=["Journey Versions"],
+)
 async def api_get_version_history(
     chat_id: UUID,
     version_id: UUID,
@@ -440,6 +449,8 @@ async def api_get_version_history(
     Uses lineage traversal (via ``journey_version_branch``) to build the
     ancestor chain, then issues a single query with one OR segment per hop to
     retrieve all relevant messages ordered by ``msg_seq``.
+    Returns the same ``ConversationHistoryResponse`` shape as the OC history
+    endpoint so callers can use the same mapper pipeline.
     """
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
@@ -448,7 +459,35 @@ async def api_get_version_history(
             version_id=str(version_id),
             tenant_id=tenant_id,
         )
-        return result
+        messages = [
+            ConversationMessage(
+                message_id=msg["message_id"],
+                chat_id=msg["chat_id"],
+                project_id=msg["project_id"],
+                tenant_id=msg["tenant_id"],
+                user_id=msg["user_id"],
+                role=msg["role"],
+                content=msg["content"],
+                type=msg["type"],
+                source=msg["source"],
+                system_event=msg["system_event"],
+                model_used=msg["model_used"],
+                token_count=msg["token_count"],
+                minio_bucket_name=msg["minio_bucket_name"],
+                document_path=msg["document_path"],
+                mcp_ui=msg.get("mcp_ui"),
+                time_taken_ms=msg.get("time_taken_ms"),
+                created_at=msg["created_at"],
+                chain_of_thought=msg.get("chain_of_thought", []),
+                ask_mode=msg.get("mode") == "ask",
+                msg_seq=msg.get("msg_seq"),
+                version_id=msg.get("version_id"),
+                is_draft=msg.get("is_draft", False),
+                version_tag=msg.get("version_tag"),
+            )
+            for msg in result["messages"]
+        ]
+        return ConversationHistoryResponse(messages=messages)
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)

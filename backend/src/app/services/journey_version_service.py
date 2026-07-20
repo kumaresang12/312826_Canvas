@@ -224,12 +224,30 @@ def get_version_draft_for_user(
     """Return the draft snapshot pinned to a version.
 
     Reads journey_version.draft_id → fetches the journey_draft row and returns
-    it in the same shape as get_journey_draft_for_user.
+    it in the same shape as get_journey_draft_for_user (including journey_title).
     """
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
             version_uuid = UUID(version_id)
+
+            # Authorization + title: find the owner's standard-chat session in one query.
+            owner_link = session.exec(
+                select(JourneyChatSession)
+                .join(ChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
+                .where(
+                    JourneyChatSession.journey_id == journey_uuid,
+                    JourneyChatSession.tenant_id == tenant_id,
+                    JourneyChatSession.user_id == user_id,
+                    ChatSession.type == "standard-chat",
+                    ChatSession.is_deleted == False,  # noqa: E712
+                )
+            ).first()
+            if not owner_link:
+                raise NotFoundError(
+                    message=f"Journey version {version_id} not found",
+                    resource="journey_version",
+                )
 
             version = session.exec(
                 select(JourneyVersion)
@@ -256,7 +274,14 @@ def get_version_draft_for_user(
                     resource="journey_draft",
                 )
 
-            return draft.model_dump(mode="json")
+            # Resolve journey_title from the owner's chat session (already fetched above).
+            journey_title = ""
+            chat = session.get(ChatSession, owner_link.chat_id)
+            journey_title = (chat.title if chat and chat.title else "") or ""
+
+            result = draft.model_dump(mode="json")
+            result["journey_title"] = journey_title
+            return result
 
     except NotFoundError:
         raise
@@ -503,6 +528,16 @@ def commit_version_draft(
                 destination_version_label=label,
             )
             session.add(branch)
+
+            # Set the newly committed version as the journey's active version
+            journey_row = session.exec(
+                select(Journey).where(Journey.journey_id == journey_uuid)
+            ).first()
+            if journey_row:
+                journey_row.active_version_id = new_version_id
+                journey_row.active_version_label = label
+                session.add(journey_row)
+
             session.commit()
             session.refresh(new_version)
 
@@ -621,14 +656,15 @@ def restore_active_version(
 
             # When a version_id is supplied, verify it belongs to this journey
             version_uuid: UUID | None = None
+            target_version: JourneyVersion | None = None
             if version_id is not None:
                 version_uuid = UUID(version_id)
-                exists = session.exec(
+                target_version = session.exec(
                     select(JourneyVersion)
                     .where(JourneyVersion.journey_version_id == version_uuid)
                     .where(JourneyVersion.journey_id == journey_uuid)
                 ).first()
-                if not exists:
+                if not target_version:
                     raise NotFoundError(
                         message=f"Journey version {version_id} not found",
                         resource="journey_version",
@@ -642,6 +678,7 @@ def restore_active_version(
                 )
 
             journey.active_version_id = version_uuid
+            journey.active_version_label = target_version.label if target_version else None
             session.add(journey)
             session.commit()
             session.refresh(journey)
@@ -649,6 +686,7 @@ def restore_active_version(
             return {
                 "journey_id": str(journey_uuid),
                 "active_version_id": str(version_uuid) if version_uuid else None,
+                "active_version_label": journey.active_version_label,
             }
 
     except NotFoundError:

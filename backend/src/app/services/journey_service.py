@@ -1507,6 +1507,17 @@ def create_journey_version_for_user(
                 destination_version_label=label,
             )
             session.add(branch)
+
+            # Set the newly created version as the journey's active version
+            journey_result2 = session.exec(
+                select(Journey).where(Journey.journey_id == journey_uuid)
+            )
+            journey_row = journey_result2.first()
+            if journey_row:
+                journey_row.active_version_id = journey_version.journey_version_id
+                journey_row.active_version_label = journey_version.label
+                session.add(journey_row)
+
             session.commit()
             session.refresh(journey_version)
 
