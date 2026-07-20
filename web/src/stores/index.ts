@@ -18,6 +18,7 @@ export {
   getChatIdsFromPersistedTabs,
   getUiKindsFromPersistedTabs,
   chatTabIdForSession,
+  journeyTabIdForJourney,
   CANVAS_ACTIVE_CHAT_TAB_KEY,
   CANVAS_PROJECT_CONFIG_KEY,
   isBrowserPageReload,
