@@ -23,7 +23,7 @@ import {
   type PublishedCodeSource,
 } from "../api/session-api";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
-import { CreateAgentPage } from "../components/agent-creation";
+import { CreateAgentPage } from "./agent/create";
 import Collections from "../pages/CollectionsPage";
 import FavoritesPage from "../pages/FavoritesPage";
 import AgentsPage from "../pages/AgentsPage";
