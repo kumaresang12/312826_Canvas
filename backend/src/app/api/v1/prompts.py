@@ -113,7 +113,7 @@ async def api_seed_prompts(
 
 @router.get("", response_model=PromptListResponse)
 async def api_get_prompts(
-    locale: str = Query(..., description="BCP-47 locale code, e.g. 'en', 'fr'"),
+    locale: str = Query(default="en", description="BCP-47 locale code, e.g. 'en', 'fr'. Defaults to 'en'."),
     page: int = Query(default=1, ge=1, description="1-based page number"),
     page_size: int = Query(default=20, ge=1, le=100, description="Results per page"),
     role: list[str] | None = Query(default=None, description="Filter by role (AND semantics for multiple values)"),

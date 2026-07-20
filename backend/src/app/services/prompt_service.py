@@ -5,7 +5,7 @@ import logging
 import math
 from typing import Any
 
-from sqlalchemy import and_, cast, desc, func, or_
+from sqlalchemy import and_, cast, desc, func, or_, select as sa_select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, select
@@ -270,15 +270,19 @@ def get_prompts(
             PTReq = aliased(PromptTranslation, name="pt")
             PTEn = aliased(PromptTranslation, name="pt_en")
 
-            def _base_query(for_count: bool = False):
-                target = func.count(Prompt.prompt_id) if for_count else None
-                stmt = (
-                    select(func.count(Prompt.prompt_id) if for_count else (Prompt, PTReq, PTEn))
+            def _base_joins(stmt):
+                return (
+                    stmt
                     .join(PTEn, and_(PTEn.prompt_id == Prompt.prompt_id, PTEn.locale == "en"), isouter=True)
                     .join(PTReq, and_(PTReq.prompt_id == Prompt.prompt_id, PTReq.locale == locale), isouter=True)
                     .where(PTEn.prompt_translation_id.is_not(None))
                 )
-                return stmt
+
+            def _base_count_query():
+                return _base_joins(sa_select(func.count(Prompt.prompt_id)))
+
+            def _base_data_query():
+                return _base_joins(sa_select(Prompt, PTReq, PTEn))
 
             def _apply_filters(stmt):
                 normalized_groups = _normalize(buyer_persona_group)
@@ -357,13 +361,13 @@ def get_prompts(
                 return stmt
 
             # Count
-            count_stmt = _apply_filters(_base_query(for_count=True))
+            count_stmt = _apply_filters(_base_count_query())
             total = session.execute(count_stmt).scalar_one()
 
             # Fetch paginated data
             offset = (page - 1) * page_size
             data_stmt = (
-                _apply_filters(_base_query(for_count=False))
+                _apply_filters(_base_data_query())
                 .order_by(desc(Prompt.created_at), desc(Prompt.prompt_id))
                 .offset(offset)
                 .limit(page_size)
