@@ -24,10 +24,8 @@ import { getRoleByEmail } from '@/utils/userRoles';
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
  * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
  *
- * Requires a published @riai/canvas-shell that exports ProjectsSection.onChatClick
- * and RecentChatsSection.onStartNewChat (Framework feat/RIAI-0000-sidebar-missing-functionalities).
- * Do not merge this consumer until that package is on CodeArtifact and
- * construct-ui/package.json is bumped — otherwise those props are no-ops on 0.0.2.
+ * Uses ProjectsSection.onChatClick and RecentChatsSection.onStartNewChat
+ * (requires @riai/canvas-shell >= 0.3.0).
  */
 export const AppSidebar: React.FC = () => {
   const { user, logout } = useAuth();
