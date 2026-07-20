@@ -1045,9 +1045,11 @@ const PromptLibrary: React.FC = () => {
     };
 
     // Add template type filter based on active tab.
-    // My Templates defaults to journey templates when no specific tab is selected.
-    if (activeLibraryView === "my" && debouncedActiveTab === "ALL") {
-      params.templateType = "journey";
+    // - ALL tab: Show all prompts only
+    // - Journey tab: Show journey templates (visibility filtered by myTemplates parameter)
+    // - Prompts tab: Show all prompts only
+    if (debouncedActiveTab === "ALL") {
+      params.templateType = "prompt";
     } else if (debouncedActiveTab === "Journey") {
       params.templateType = "journey";
     } else if (debouncedActiveTab === "Prompts") {
@@ -1150,12 +1152,6 @@ const PromptLibrary: React.FC = () => {
             );
           } else {
             const mappedItems = response.items
-              .filter(
-                (item) =>
-                  String(item.visibility ?? "public")
-                    .trim()
-                    .toLowerCase() !== "private",
-              )
               .map(mapJourneyTemplateToCardItem);
             setAllPrompts((previousItems) => {
               if (response.page <= 1) {

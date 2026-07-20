@@ -3305,6 +3305,7 @@ def get_journey_template_for_user(
                             f"%{description.strip()}%"
                         )
                     )
+                
                 return apply_my_templates_scope(
                     query,
                     template_type,
