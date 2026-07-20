@@ -9,7 +9,8 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from uuid import UUID
+from urllib.parse import quote
+from uuid import UUID, uuid4
 
 import boto3
 from botocore.exceptions import ClientError
@@ -55,6 +56,17 @@ EXPOSE 8080
 CMD ["python", "agent.py"]
 """
 
+# AgentCore A2A contract: ARM64 container, listen on 0.0.0.0:9000, agent card + JSON-RPC.
+_AGENTCORE_A2A_DOCKERFILE = """\
+FROM public.ecr.aws/docker/library/python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+EXPOSE 9000
+CMD ["python", "a2a_server.py"]
+"""
+
 _AGENTCORE_REQUIREMENTS = """\
 python-dotenv>=1.0.0
 bedrock-agentcore>=0.1.0
@@ -71,10 +83,93 @@ httpx>=0.27.0
 requests>=2.31.0
 """
 
-_AGENTCORE_A2A_REQUIREMENTS = _AGENTCORE_REQUIREMENTS + """\
-python-jose[cryptography]>=3.3.0
-a2a-sdk>=1.0.0
+# Note: do NOT use bedrock-agentcore[a2a] / serve_a2a here — that path still
+# targets a2a-sdk 0.3.x (a2a.server.apps), while CanvasAgentExecutor is v1.x.
+# a2a-sdk[http-server] pulls starlette + sse-starlette; we pin them explicitly too.
+_AGENTCORE_A2A_REQUIREMENTS = """\
+python-dotenv>=1.0.0
+a2a-sdk[http-server]>=1.0.0,<2
+starlette>=0.37.0
+sse-starlette>=2.0.0
+uvicorn>=0.34.0
+pydantic>=2.0.0
+protobuf>=5.29.5,<7
+langgraph>=0.2.0
+langchain>=0.3.0
+langchain-core>=0.3.0
+langchain-community>=0.3.0
+langchain-litellm>=0.1.0
+httpx>=0.28.1
+requests>=2.31.0
 """
+
+# AgentCore A2A on port 9000 using a2a-sdk v1 routes (same executor as Lambda A2A).
+# IAM/SigV4 is enforced by AgentCore at the edge — no in-container JWT middleware.
+_AGENTCORE_A2A_SERVER_TEMPLATE = '''\
+"""Bedrock AgentCore A2A server for __AGENT_NAME__.
+
+Serves:
+  POST /                            A2A JSON-RPC (message/send, …)
+  GET  /.well-known/agent-card.json Agent Card discovery
+  GET  /ping                        AgentCore health check
+
+Uses a2a-sdk v1 routes on port 9000 (not bedrock_agentcore.runtime.serve_a2a,
+which still requires incompatible a2a-sdk 0.3.x).
+AGENTCORE_RUNTIME_URL is injected by the platform for the public card URL.
+"""
+import os
+
+import uvicorn
+from a2a.server.request_handlers import DefaultRequestHandler
+from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
+from a2a.server.tasks import InMemoryTaskStore
+from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+from agent_executor import CanvasAgentExecutor
+
+# Platform sets this after deploy; local default for docker/dev.
+_RUNTIME_URL = os.environ.get("AGENTCORE_RUNTIME_URL", "http://localhost:9000/")
+
+agent_card = AgentCard(
+    name="__AGENT_NAME__",
+    description="__DESCRIPTION__",
+    version="1.0.0",
+    default_input_modes=["text/plain"],
+    default_output_modes=["text/plain"],
+    capabilities=AgentCapabilities(streaming=False),
+    supported_interfaces=[
+        AgentInterface(protocol_binding="JSONRPC", url=_RUNTIME_URL),
+    ],
+    skills=[
+        AgentSkill(
+            id="__AGENT_SLUG__",
+            name="__AGENT_NAME__",
+            description="__DESCRIPTION__",
+            tags=["canvas", "a2a", "agentcore"],
+        )
+    ],
+)
+
+request_handler = DefaultRequestHandler(
+    agent_executor=CanvasAgentExecutor(),
+    task_store=InMemoryTaskStore(),
+    agent_card=agent_card,
+)
+
+routes = [
+    Route("/ping", lambda _request: JSONResponse({"status": "Healthy"}), methods=["GET"]),
+]
+routes.extend(create_agent_card_routes(agent_card))
+routes.extend(create_jsonrpc_routes(request_handler, "/", enable_v0_3_compat=True))
+
+app = Starlette(routes=routes)
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=9000)
+'''
 
 # Appended to the shared LangGraph agent.py template — AgentCore entrypoint.
 _AGENTCORE_ENTRYPOINT_TAIL = '''
@@ -326,7 +421,9 @@ def generate_agentcore_build_files(
         .replace("__GRAPH_BUILDER__", parts["graph_builder"])
         .replace("__EM_TOKEN_SETUP__", parts["em_token_setup"])
     )
-    agent_py = agent_py.rstrip() + "\n" + _AGENTCORE_ENTRYPOINT_TAIL
+    # HTTP: BedrockAgentCoreApp on 8080. A2A: LangGraph only; serve_a2a is in a2a_server.py.
+    if protocol != "a2a":
+        agent_py = agent_py.rstrip() + "\n" + _AGENTCORE_ENTRYPOINT_TAIL
     (build_dir / "agent.py").write_text(agent_py, encoding="utf-8")
 
     if parts["has_web_search"]:
@@ -340,17 +437,26 @@ def generate_agentcore_build_files(
     if parts["has_web_search"]:
         manifest_files.append("web_search_tool.py")
 
-    # A2A: keep executor module for parity / future AgentCore A2A route mounting.
     if protocol == "a2a":
         executor_py = _A2A_AGENT_EXECUTOR_TEMPLATE.replace("__AGENT_NAME__", agent_name)
         (build_dir / "agent_executor.py").write_text(executor_py, encoding="utf-8")
-        manifest_files.append("agent_executor.py")
+        a2a_server = (
+            _AGENTCORE_A2A_SERVER_TEMPLATE
+            .replace("__AGENT_NAME__", agent_name.replace("\\", "\\\\").replace('"', '\\"'))
+            .replace("__DESCRIPTION__", description.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " "))
+            .replace("__AGENT_SLUG__", agent_slug)
+        )
+        (build_dir / "a2a_server.py").write_text(a2a_server, encoding="utf-8")
+        manifest_files.extend(["agent_executor.py", "a2a_server.py"])
         (build_dir / "requirements.txt").write_text(_AGENTCORE_A2A_REQUIREMENTS, encoding="utf-8")
+        (build_dir / "Dockerfile").write_text(_AGENTCORE_A2A_DOCKERFILE, encoding="utf-8")
+        effective_port = 9000
     else:
         (build_dir / "requirements.txt").write_text(_AGENTCORE_REQUIREMENTS, encoding="utf-8")
+        (build_dir / "Dockerfile").write_text(_AGENTCORE_DOCKERFILE, encoding="utf-8")
+        effective_port = port
 
-    (build_dir / "Dockerfile").write_text(_AGENTCORE_DOCKERFILE, encoding="utf-8")
-    _write_env_file(build_dir, payload, port)
+    _write_env_file(build_dir, payload, effective_port)
 
     manifest = {
         "build_id": f"build-{build_id}",
@@ -361,7 +467,8 @@ def generate_agentcore_build_files(
         "protocol": protocol,
         "runtime": "bedrock_agentcore",
         "model": model_id,
-        "port": port,
+        "port": effective_port,
+        "server_protocol": "A2A" if protocol == "a2a" else "HTTP",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": "built",
         "files": manifest_files,
@@ -444,6 +551,13 @@ def _wait_for_runtime_ready(agent_runtime_id: str, timeout: int = 900) -> dict:
     raise RuntimeError(f"AgentCore runtime did not become READY within {timeout}s")
 
 
+def _agentcore_invocations_url(runtime_arn: str, region: str | None = None) -> str:
+    """Public AgentCore invocations base URL (agent card lives under this path)."""
+    region = region or settings.aws_region or "us-east-1"
+    encoded = quote(runtime_arn, safe="")
+    return f"https://bedrock-agentcore.{region}.amazonaws.com/runtimes/{encoded}/invocations"
+
+
 def _create_or_update_runtime(
     *,
     runtime_name: str,
@@ -451,61 +565,71 @@ def _create_or_update_runtime(
     role_arn: str,
     description: str,
     env_variables: dict[str, str],
+    server_protocol: str | None = None,
 ) -> dict:
     client = _get_control_client()
     network_mode = settings.agentcore_network_mode or "PUBLIC"
     artifact = {"containerConfiguration": {"containerUri": image_uri}}
     existing = _find_existing_runtime(runtime_name)
+    # Only set for A2A so existing HTTP runtimes keep prior create behavior.
+    protocol_kw: dict = {}
+    if server_protocol:
+        protocol_kw["protocolConfiguration"] = {"serverProtocol": server_protocol}
+
+    def _call_update(runtime_id: str, with_env: bool) -> None:
+        kwargs = {
+            "agentRuntimeId": runtime_id,
+            "agentRuntimeArtifact": artifact,
+            "roleArn": role_arn,
+            "networkConfiguration": {"networkMode": network_mode},
+            "description": description[:200] if description else runtime_name,
+            **protocol_kw,
+        }
+        if with_env:
+            kwargs["environmentVariables"] = env_variables
+        client.update_agent_runtime(**kwargs)
+
+    def _call_create(with_env: bool) -> dict:
+        kwargs = {
+            "agentRuntimeName": runtime_name,
+            "agentRuntimeArtifact": artifact,
+            "roleArn": role_arn,
+            "networkConfiguration": {"networkMode": network_mode},
+            "description": description[:200] if description else runtime_name,
+            **protocol_kw,
+        }
+        if with_env:
+            kwargs["environmentVariables"] = env_variables
+        return client.create_agent_runtime(**kwargs)
 
     if existing:
         runtime_id = existing.get("agentRuntimeId") or existing.get("id")
         if not runtime_id:
             raise RuntimeError(f"Existing AgentCore runtime '{runtime_name}' missing id")
-        logger.info("Updating AgentCore runtime %s (%s)", runtime_name, runtime_id)
+        logger.info(
+            "Updating AgentCore runtime %s (%s) serverProtocol=%s",
+            runtime_name, runtime_id, server_protocol or "(default)",
+        )
         try:
-            client.update_agent_runtime(
-                agentRuntimeId=runtime_id,
-                agentRuntimeArtifact=artifact,
-                roleArn=role_arn,
-                networkConfiguration={"networkMode": network_mode},
-                description=description[:200] if description else runtime_name,
-                environmentVariables=env_variables,
-            )
+            _call_update(runtime_id, with_env=True)
         except ClientError as exc:
-            # Older API shapes may not accept environmentVariables — retry without.
             if "environmentVariables" in str(exc) or "Unknown" in str(exc):
                 logger.warning("update_agent_runtime without environmentVariables: %s", exc)
-                client.update_agent_runtime(
-                    agentRuntimeId=runtime_id,
-                    agentRuntimeArtifact=artifact,
-                    roleArn=role_arn,
-                    networkConfiguration={"networkMode": network_mode},
-                    description=description[:200] if description else runtime_name,
-                )
+                _call_update(runtime_id, with_env=False)
             else:
                 raise
         return _wait_for_runtime_ready(runtime_id)
 
-    logger.info("Creating AgentCore runtime %s", runtime_name)
+    logger.info(
+        "Creating AgentCore runtime %s serverProtocol=%s",
+        runtime_name, server_protocol or "(default)",
+    )
     try:
-        resp = client.create_agent_runtime(
-            agentRuntimeName=runtime_name,
-            agentRuntimeArtifact=artifact,
-            roleArn=role_arn,
-            networkConfiguration={"networkMode": network_mode},
-            description=description[:200] if description else runtime_name,
-            environmentVariables=env_variables,
-        )
+        resp = _call_create(with_env=True)
     except ClientError as exc:
         if "environmentVariables" in str(exc) or "UnknownParameter" in str(exc):
             logger.warning("create_agent_runtime without environmentVariables: %s", exc)
-            resp = client.create_agent_runtime(
-                agentRuntimeName=runtime_name,
-                agentRuntimeArtifact=artifact,
-                roleArn=role_arn,
-                networkConfiguration={"networkMode": network_mode},
-                description=description[:200] if description else runtime_name,
-            )
+            resp = _call_create(with_env=False)
         else:
             raise
 
@@ -572,6 +696,7 @@ async def deploy_agent_to_agentcore(
 
     build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Deploying to AgentCore…"})
     set_build_progress(agent_id, "4/4", "Deploying to AgentCore…")
+    server_protocol = "A2A" if protocol == "a2a" else None
     ready = await loop.run_in_executor(
         None,
         lambda: _create_or_update_runtime(
@@ -580,6 +705,7 @@ async def deploy_agent_to_agentcore(
             role_arn=role_arn,
             description=payload.description or agent_name,
             env_variables=env_variables,
+            server_protocol=server_protocol,
         ),
     )
 
@@ -588,23 +714,27 @@ async def deploy_agent_to_agentcore(
         ready.get("agentRuntimeArn")
         or (ready.get("agentRuntime") or {}).get("agentRuntimeArn")
     )
+    region = settings.aws_region or "us-east-1"
     if not runtime_arn and runtime_id:
         # Construct ARN when API returns only the id.
-        region = settings.aws_region or "us-east-1"
         account = image_uri.split(".")[0]
         runtime_arn = f"arn:aws:bedrock-agentcore:{region}:{account}:runtime/{runtime_id}"
 
     if not runtime_arn:
         raise RuntimeError(f"AgentCore deploy succeeded but ARN missing: {ready}")
 
+    invocations_url = _agentcore_invocations_url(runtime_arn, region)
     agentcore_config = {
         "agent_runtime_arn": runtime_arn,
         "agent_runtime_id": runtime_id,
         "agent_runtime_name": runtime_name,
         "qualifier": "DEFAULT",
-        "region": settings.aws_region or "us-east-1",
+        "region": region,
         "image_uri": image_uri,
         "protocol": protocol,
+        "server_protocol": "A2A" if protocol == "a2a" else "HTTP",
+        "invocations_url": invocations_url,
+        "agent_card_url": f"{invocations_url}/.well-known/agent-card.json",
     }
     return agentcore_config, source_meta
 
@@ -701,9 +831,11 @@ async def run_agentcore_build_pipeline(
         # http_config / a2a_config does not break — invoke uses agentcore_config.
         if protocol == "a2a":
             runtime_config["a2a_config"] = {
-                "url": agentcore_config["agent_runtime_arn"],
+                "url": agentcore_config.get("invocations_url") or agentcore_config["agent_runtime_arn"],
+                "agent_card_url": agentcore_config.get("agent_card_url"),
                 "agent_name": payload.name,
                 "transport": "bedrock_agentcore",
+                "server_protocol": "A2A",
             }
         else:
             runtime_config["http_config"] = {
@@ -767,6 +899,86 @@ async def run_agentcore_build_pipeline(
                     logger.warning("Failed to clean AgentCore build dir %s: %s", build_dir, exc)
 
 
+def _parse_agentcore_http_response(data) -> tuple[str, list]:
+    if isinstance(data, str):
+        return data, []
+    if isinstance(data, dict):
+        output = str(
+            data.get("result")
+            or data.get("response")
+            or data.get("output")
+            or data.get("message")
+            or ""
+        )
+        tool_calls = data.get("tool_calls") if isinstance(data.get("tool_calls"), list) else []
+        return output, tool_calls
+    return str(data), []
+
+
+def _parse_agentcore_a2a_response(data: dict) -> tuple[str, list, str | None]:
+    """Extract text/tool_calls/context from A2A JSON-RPC result."""
+    if "error" in data:
+        err = data["error"] or {}
+        raise RuntimeError(f"A2A error {err.get('code')}: {err.get('message')}")
+    result = data.get("result") or {}
+    if not isinstance(result, dict):
+        return str(result), [], None
+    status = result.get("status") or {}
+    if status.get("state") == "failed":
+        parts = ((status.get("message") or {}).get("parts") or [{}])
+        fail_text = parts[0].get("text", "unknown error") if isinstance(parts[0], dict) else "unknown error"
+        raise RuntimeError(f"A2A task failed: {fail_text}")
+    text = ""
+    tool_calls: list = []
+    for artifact in result.get("artifacts") or []:
+        if not isinstance(artifact, dict):
+            continue
+        artifact_name = artifact.get("name")
+        for part in artifact.get("parts") or []:
+            if not isinstance(part, dict):
+                continue
+            part_text = ""
+            if part.get("kind") == "text":
+                part_text = part.get("text", "")
+            elif isinstance(part.get("root"), dict) and part["root"].get("kind") == "text":
+                part_text = part["root"].get("text", "")
+            if not part_text:
+                continue
+            if artifact_name == "tool_calls":
+                try:
+                    parsed = json.loads(part_text)
+                    if isinstance(parsed, list):
+                        tool_calls = parsed
+                except Exception:
+                    pass
+            else:
+                text += part_text
+    return text, tool_calls, result.get("contextId")
+
+
+def get_agentcore_agent_card(agentcore_config: dict, session_id: str | None = None) -> dict:
+    """Fetch A2A agent card via AgentCore GetAgentCard API."""
+    arn = agentcore_config.get("agent_runtime_arn")
+    if not arn:
+        raise RuntimeError("agentcore_config missing agent_runtime_arn")
+    qualifier = agentcore_config.get("qualifier") or "DEFAULT"
+    runtime_session_id = (session_id or f"canvas-card-{int(time.time())}")[:100]
+    if len(runtime_session_id) < 33:
+        runtime_session_id = (runtime_session_id + ("0" * 33))[:33]
+    client = _get_runtime_client()
+    resp = client.get_agent_card(
+        agentRuntimeArn=arn,
+        qualifier=qualifier,
+        runtimeSessionId=runtime_session_id,
+    )
+    # API may return the card nested or as the body itself.
+    if isinstance(resp, dict) and "agentCard" in resp:
+        return resp["agentCard"]
+    if isinstance(resp, dict) and "name" in resp:
+        return resp
+    return resp if isinstance(resp, dict) else {"raw": resp}
+
+
 def invoke_agentcore_agent_sync(
     agentcore_config: dict,
     message: str,
@@ -775,7 +987,11 @@ def invoke_agentcore_agent_sync(
     history: list[dict] | None = None,
     context_id: str | None = None,
 ) -> dict:
-    """Invoke a deployed AgentCore runtime. Blocking — use run_in_executor in async contexts."""
+    """Invoke a deployed AgentCore runtime. Blocking — use run_in_executor in async contexts.
+
+    HTTP protocol: JSON {prompt/...} payload.
+    A2A protocol: JSON-RPC message/send (passed through by AgentCore to port 9000).
+    """
     from app.services.http_agent_service import _validate_forwarded_user_token
 
     _validate_forwarded_user_token(access_token)
@@ -790,14 +1006,39 @@ def invoke_agentcore_agent_sync(
     if len(runtime_session_id) < 33:
         runtime_session_id = (runtime_session_id + ("0" * 33))[:33]
 
-    payload = {
-        "prompt": message,
-        "query": message,
-        "session_id": session_id,
-        "history": history or [],
-    }
-    if access_token:
-        payload["authorization_token"] = access_token
+    is_a2a = (
+        (agentcore_config.get("server_protocol") or "").upper() == "A2A"
+        or agentcore_config.get("protocol") == "a2a"
+    )
+    if is_a2a:
+        metadata: dict = {}
+        if access_token:
+            metadata["authorization_token"] = access_token
+        if history:
+            metadata["history"] = history
+        payload = {
+            "jsonrpc": "2.0",
+            "id": str(uuid4()),
+            "method": "message/send",
+            "params": {
+                "message": {
+                    "role": "user",
+                    "parts": [{"kind": "text", "text": message}],
+                    "messageId": str(uuid4()),
+                    **({"metadata": metadata} if metadata else {}),
+                },
+                "contextId": context_id or session_id,
+            },
+        }
+    else:
+        payload = {
+            "prompt": message,
+            "query": message,
+            "session_id": session_id,
+            "history": history or [],
+        }
+        if access_token:
+            payload["authorization_token"] = access_token
 
     start = time.perf_counter()
     client = _get_runtime_client()
@@ -819,27 +1060,17 @@ def invoke_agentcore_agent_sync(
         raw = raw.decode("utf-8")
     data = json.loads(raw) if isinstance(raw, str) and raw else (raw or {})
 
-    if isinstance(data, str):
-        output = data
-        tool_calls: list = []
-    elif isinstance(data, dict):
-        output = str(
-            data.get("result")
-            or data.get("response")
-            or data.get("output")
-            or data.get("message")
-            or ""
-        )
-        tool_calls = data.get("tool_calls") if isinstance(data.get("tool_calls"), list) else []
+    a2a_context = None
+    if is_a2a and isinstance(data, dict):
+        output, tool_calls, a2a_context = _parse_agentcore_a2a_response(data)
     else:
-        output = str(data)
-        tool_calls = []
+        output, tool_calls = _parse_agentcore_http_response(data)
 
     return {
         "output": output,
         "elapsed": time.perf_counter() - start,
         "tool_calls": tool_calls,
-        "context_id": runtime_session_id,
+        "context_id": a2a_context or runtime_session_id,
     }
 
 

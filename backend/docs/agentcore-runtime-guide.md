@@ -69,12 +69,37 @@ Format: `{slug_from_name}_{protocol}_{first_8_chars_of_agent_id}`
 
 ### Protocols
 
-| Protocol | Meaning |
-| --- | --- |
-| `http` | Standard Canvas HTTP-style agent hosted on AgentCore. |
-| `a2a` | Same LangGraph core, with A2A-oriented extras in the package. |
+| Protocol | AgentCore `serverProtocol` | Container | Discovery / invoke |
+| --- | --- | --- | --- |
+| `http` | HTTP (default) | Port **8080**, `BedrockAgentCoreApp` | `InvokeAgentRuntime` with `{prompt: ...}` |
+| `a2a` | **A2A** | Port **9000**, `serve_a2a` + Agent Card | Agent card + JSON-RPC `message/send` (proxied by AgentCore) |
 
 Both use `runtime = bedrock_agentcore`.
+
+#### Real A2A (agent card + endpoint)
+
+When you build with `protocol=a2a`, Canvas:
+
+1. Generates `a2a_server.py` on **port 9000** using **a2a-sdk v1** routes (`create_jsonrpc_routes` / `create_agent_card_routes`) plus AgentCore `/ping`. We intentionally do **not** call `bedrock_agentcore.runtime.serve_a2a` — that helper still imports `a2a.server.apps` (a2a-sdk **0.3.x** only) and breaks with v1 (`No module named 'a2a.server.apps'`).
+2. Creates the runtime with `protocolConfiguration.serverProtocol = A2A`.
+3. Stores URLs on the agent:
+
+| Field | Example shape |
+| --- | --- |
+| `invocations_url` | `https://bedrock-agentcore.<region>.amazonaws.com/runtimes/<urlencoded-arn>/invocations` |
+| `agent_card_url` | `{invocations_url}/.well-known/agent-card.json` |
+
+Fetch the card (SigV4 / IAM session required), e.g. AgentCore `GetAgentCard`, or:
+
+```http
+GET {agent_card_url}?qualifier=DEFAULT
+X-Amzn-Bedrock-AgentCore-Runtime-Session-Id: <33+ character session id>
+```
+
+Canvas execute for A2A sends **JSON-RPC** `message/send` through `InvokeAgentRuntime` (AgentCore proxies it unchanged to the A2A container).
+
+**424 Failed Dependency** on Get Agent Card almost always means the runtime container failed to start — check CloudWatch:
+`/aws/bedrock-agentcore/runtimes/<runtime-id>-DEFAULT`.
 
 ### Local tester
 
@@ -254,7 +279,14 @@ Where to change it: AWS Console → **CodeBuild** → project (`CODEBUILD_PROJEC
 
 ---
 
-## 7. Local quick start
+## 7. Postman / Bruno (SigV4 HTTPS)
+
+Importable collections (ARN + AWS keys from environment variables):
+
+- **Bruno (recommended):** open folder [`docs/bruno/AgentCore-Runtime`](./bruno/AgentCore-Runtime) — see [`docs/bruno/README.md`](./bruno/README.md)
+- **Postman:** [`docs/postman/`](./postman/) collection + environment JSONs — see [`docs/postman/README.md`](./postman/README.md)
+
+## 8. Local quick start
 
 ```powershell
 cd backend
@@ -271,7 +303,7 @@ Models endpoint (live list from LiteLLM): `GET /v1/agents/models`
 
 ---
 
-## 8. Common failures (plain English)
+## 9. Common failures (plain English)
 
 | Symptom | Likely cause |
 | --- | --- |
@@ -285,7 +317,7 @@ Models endpoint (live list from LiteLLM): `GET /v1/agents/models`
 
 ---
 
-## 9. Key code / files (for developers)
+## 10. Key code / files (for developers)
 
 | Path | Role |
 | --- | --- |
@@ -303,6 +335,6 @@ Models endpoint (live list from LiteLLM): `GET /v1/agents/models`
 
 ---
 
-## 10. One-sentence summary
+## 11. One-sentence summary
 
 **Canvas fills agent templates → CodeBuild builds an ARM64 image into ECR → AgentCore runs that image under an IAM execution role → Canvas invokes it with IAM/SigV4 → the container calls LiteLLM for the model.**

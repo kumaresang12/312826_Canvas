@@ -1,0 +1,10 @@
+{
+  "name": "AgentCore Smoke Test",
+  "model": "gpt-4o-mini",
+  "protocol": "http",
+  "runtime": "bedrock_agentcore",
+  "instructions": "Be short.",
+  "test_query": "Hello",
+  "tools": [],
+  "knowledge_files_metadata": []
+}

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Build Tester — Bedrock AgentCore</title>
+  <link rel="stylesheet" href="./agent-build-tester.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Agent Build Tester</h1>
+      <p class="sub">POST <code>/v1/agents/build</code> with full <code>AgentBuildRequest</code> — verify <code>bedrock_agentcore</code> runtime</p>
+    </div>
+    <button type="button" id="btnAgentcorePreset" class="secondary">Apply AgentCore preset</button>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Connection</h2>
+      <div class="grid two">
+        <label>API base URL
+          <input id="apiBase" type="text" placeholder="http://localhost:8000" />
+        </label>
+        <label>Bearer token
+          <input id="token" type="password" placeholder="dev-token (simple server) or real JWT" autocomplete="off" />
+        </label>
+      </div>
+      <p class="hint">Token + base URL are saved in <code>localStorage</code>. When served from the backend, leave base URL empty to use the current origin.</p>
+    </section>
+
+    <section class="card">
+      <h2>Core fields</h2>
+      <div class="grid two">
+        <label>name *
+          <input id="name" type="text" value="AgentCore Smoke Test" required />
+          <small class="hint">Sent as AgentBuildRequest.name — also used as the AgentCore runtime name prefix (not canvas_http).</small>
+        </label>
+        <label>model *
+          <input id="model" type="text" list="modelKeys" value="gpt-4o-mini" required />
+          <datalist id="modelKeys">
+            <option value="gpt-4o-mini"></option>
+            <option value="gpt-4o"></option>
+            <option value="gpt-5-mini"></option>
+            <option value="gpt-5.1-chat"></option>
+            <option value="gpt-5.2"></option>
+            <option value="gpt-5.5"></option>
+            <option value="bedrock-claude-haiku-4-5"></option>
+            <option value="bedrock-claude-sonnet-4-5"></option>
+            <option value="bedrock-claude-sonnet-4-6"></option>
+            <option value="azure-claude-sonnet-4-5"></option>
+            <option value="gemini-2.5-pro"></option>
+            <option value="qwen.qwen3-next-80b-a3b"></option>
+          </datalist>
+        </label>
+        <label>protocol *
+          <select id="protocol">
+            <option value="http" selected>http</option>
+            <option value="a2a">a2a</option>
+            <option value="bedrock">bedrock</option>
+          </select>
+        </label>
+        <label>runtime
+          <select id="runtime">
+            <option value="bedrock_agentcore" selected>bedrock_agentcore</option>
+            <option value="azure_ai_foundry">azure_ai_foundry</option>
+            <option value="lambda">lambda</option>
+            <option value="ecs">ecs</option>
+            <option value="">(omit — use server default)</option>
+          </select>
+        </label>
+        <label>icon
+          <input id="icon" type="text" placeholder="optional" />
+        </label>
+        <label>test_query
+          <input id="test_query" type="text" value="Hello, what can you help me with?" />
+        </label>
+        <label>bedrock_agent_role_arn
+          <input id="bedrock_agent_role_arn" type="text" placeholder="optional override" />
+        </label>
+        <label>aws_region
+          <input id="aws_region" type="text" placeholder="optional override e.g. us-east-1" />
+        </label>
+      </div>
+      <label>description
+        <textarea id="description" rows="2">Smoke test agent for Bedrock AgentCore runtime</textarea>
+      </label>
+      <label>instructions
+        <textarea id="instructions" rows="4">You are a helpful assistant. Keep answers short.</textarea>
+      </label>
+      <label>instruction_template
+        <textarea id="instruction_template" rows="2" placeholder="optional"></textarea>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>tools <span class="muted">(JSON array of {tool_id, tool_name})</span></h2>
+      <textarea id="tools" rows="4" class="mono">[]</textarea>
+    </section>
+
+    <section class="card">
+      <h2>knowledge_files_metadata <span class="muted">(JSON array)</span></h2>
+      <textarea id="knowledge_files_metadata" rows="5" class="mono">[]</textarea>
+      <p class="hint">Example item: <code>{"filename":"doc.pdf","content_type":"application/pdf","size_bytes":1234,"minio_bucket_name":"...","minio_object_path":"...","ingestion_id":"..."}</code></p>
+    </section>
+
+    <section class="card">
+      <div class="row between">
+        <h2>em_config <span class="muted">(Enterprise Memory — omit if unused)</span></h2>
+        <div class="row gap">
+          <label class="inline"><input type="checkbox" id="includeEmConfig" /> include em_config</label>
+          <button type="button" id="btnLoadEmDefaults" class="secondary small">Load /em-config defaults</button>
+        </div>
+      </div>
+      <div class="grid two" id="emFields">
+        <label>base_url
+          <input id="em_base_url" type="text" />
+        </label>
+        <label>tenant_id
+          <input id="em_tenant_id" type="text" />
+        </label>
+        <label>classification_context
+          <input id="em_classification_context" type="text" value="sop" />
+        </label>
+        <label>language
+          <input id="em_language" type="text" value="en" />
+        </label>
+        <label>similarity_percentage
+          <input id="em_similarity_percentage" type="number" value="60" />
+        </label>
+        <label>chunk_limit
+          <input id="em_chunk_limit" type="number" value="10" />
+        </label>
+        <label>em_token_audience
+          <input id="em_token_audience" type="text" value="enterprise-memory-backend-core" />
+        </label>
+        <label>ingestion_ids <span class="muted">(comma-separated)</span>
+          <input id="em_ingestion_ids" type="text" placeholder="id1, id2" />
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>catalog_config <span class="muted">(JSON object or leave empty)</span></h2>
+      <textarea id="catalog_config" rows="4" class="mono" placeholder='{"key": "value"}'></textarea>
+    </section>
+
+    <section class="card">
+      <div class="row between">
+        <h2>Request payload preview</h2>
+        <button type="button" id="btnRefreshPreview" class="secondary small">Refresh</button>
+      </div>
+      <pre id="payloadPreview" class="mono"></pre>
+      <div class="actions">
+        <button type="button" id="btnBuild" class="primary">Build agent</button>
+        <button type="button" id="btnRebuild" class="secondary" disabled>Rebuild last agent</button>
+        <button type="button" id="btnPoll" class="secondary" disabled>Poll status once</button>
+        <label class="inline"><input type="checkbox" id="autoPoll" checked /> auto-poll every 3s</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Build status</h2>
+      <div class="status-bar">
+        <span>agent_id: <code id="agentIdDisplay">—</code></span>
+        <span>status: <strong id="statusDisplay">—</strong></span>
+      </div>
+      <pre id="statusLog" class="mono log"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Execute / chat (after PREPARED)</h2>
+      <div class="grid two">
+        <label>session_id
+          <input id="sessionId" type="text" placeholder="auto if blank" />
+        </label>
+        <label>message
+          <input id="chatMessage" type="text" value="Say hello in one sentence." />
+        </label>
+      </div>
+      <div class="actions">
+        <button type="button" id="btnExecute" class="primary" disabled>POST /execute</button>
+        <button type="button" id="btnChat" class="secondary" disabled>POST /chat (SSE)</button>
+        <button type="button" id="btnGetAgent" class="secondary" disabled>GET agent</button>
+      </div>
+      <pre id="invokeLog" class="mono log"></pre>
+    </section>
+  </main>
+
+  <script src="./agent-build-tester.js"></script>
+</body>
+</html>
