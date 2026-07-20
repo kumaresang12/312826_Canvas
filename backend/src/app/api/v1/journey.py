@@ -72,7 +72,6 @@ from app.services.journey_service import (
     has_unsubmitted_template_journey_changes,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
-from app.services.journey_version_service import get_version_draft_for_user
 from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
 from app.services.artifact_service import ArtifactService
 from app.helpers.conversation_helpers import get_latest_summary_message
@@ -818,29 +817,12 @@ async def api_get_journey(
 @router.get("/{journey_id}/draft", response_model=dict)
 async def api_get_journey_draft(
     journey_id: UUID,
-    version_id: UUID | None = Query(default=None, description="When provided, returns the draft snapshot pinned to this version instead of the live OC draft."),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Get the active draft for a journey.
-    
-    Pass ``?version_id=<uuid>`` to retrieve the immutable snapshot pinned to a
-    specific version.  Omit it to get the live OC draft (with step-output backfill).
-    """
+    """Get the active draft for a journey."""
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
 
-        if version_id is not None:
-            # Version path: return the draft snapshot pinned to this version.
-            # No backfill — version drafts are immutable snapshots.
-            draft = get_version_draft_for_user(
-                journey_id=str(journey_id),
-                version_id=str(version_id),
-                tenant_id=tenant_id,
-                user_id=user_id,
-            )
-            return draft
-
-        # OC path: live draft with pending step-output backfill.
         draft = get_journey_draft_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
