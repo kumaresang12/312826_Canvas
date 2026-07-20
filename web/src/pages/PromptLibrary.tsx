@@ -942,7 +942,10 @@ const PromptLibrary: React.FC = () => {
       return params.get("view") === "my" ? "my" : "template";
     },
   );
-  const [activeTab, setActiveTab] = React.useState<PromptTab>("ALL");
+  const [activeTab, setActiveTab] = React.useState<PromptTab>(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get("tab")?.toLowerCase() === "journey" ? "Journey" : "ALL";
+  });
   const [selectedIndustries, setSelectedIndustries] =
     React.useState<IndustryFilter[]>(industries);
   const [selectedBuyerPersonas, setSelectedBuyerPersonas] =
@@ -1000,9 +1003,12 @@ const PromptLibrary: React.FC = () => {
   React.useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
     const requestedView = searchParams.get("view");
-    if (requestedView === "my") {
-      setActiveLibraryView("my");
-    }
+    setActiveLibraryView(requestedView === "my" ? "my" : "template");
+    setActiveTab(
+      searchParams.get("tab")?.toLowerCase() === "journey"
+        ? "Journey"
+        : "ALL",
+    );
   }, [location.search]);
 
   React.useEffect(() => {
