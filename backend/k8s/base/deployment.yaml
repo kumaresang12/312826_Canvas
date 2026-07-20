@@ -63,6 +63,7 @@ spec:
       #         python /app/src/app/db/init_db.py
       #         echo "Running Alembic migrations..."
       #         alembic upgrade head
+      #         alembic -c alembic_audit.ini upgrade head
       #         echo "Init container done!"
       #     workingDir: /app
       #     envFrom:

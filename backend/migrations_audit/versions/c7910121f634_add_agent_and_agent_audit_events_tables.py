@@ -107,7 +107,7 @@ def upgrade() -> None:
         sa.Column("parent_event_id", sa.UUID(), nullable=True),
         sa.Column("duration_ms", sa.Integer(), nullable=True),
         sa.Column("working_dir", sa.Text(), nullable=True),
-        sa.Column("environment", sa.Text(), server_default="sandbox", nullable=True),
+        sa.Column("environment", sa.Text(), server_default="'sandbox'", nullable=True),
         sa.Column(
             "payload",
             postgresql.JSONB(astext_type=sa.Text()),
