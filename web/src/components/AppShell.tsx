@@ -2220,8 +2220,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const templateVisibility = String(activeTemplateContext?.visibility ?? "")
     .trim()
     .toLowerCase();
+  // A shared-preview shell may also contain normal chat tabs. Template context
+  // restored during those tab transitions must not make those chats read-only.
+  const appliesActiveTemplateRestrictions = !sharedTemplatePreview;
+  const isActiveSessionTemplatePreview =
+    appliesActiveTemplateRestrictions &&
+    activeTemplateContext?.chatSessionType === "template-noedit" &&
+    activeTemplateContext?.templateStatus !== "Published";
 
   const isDisabledPrivateTemplate =
+    appliesActiveTemplateRestrictions &&
     activeTemplateContext?.templateStatus === "Disabled" &&
     (templateVisibility === "private" || templateVisibility === "");
 
@@ -2344,11 +2352,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       : undefined
                   }
                   onActiveTabChange={handleActiveTabChange}
-                  isTemplatePreview={
-                    activeTemplateContext?.chatSessionType ===
-                      "template-noedit" &&
-                    activeTemplateContext?.templateStatus !== "Published"
-                  }
+                  isTemplatePreview={isActiveSessionTemplatePreview}
                   isTemplateReadOnly={isDisabledPrivateTemplate}
                   templateName={activeTemplateContext?.templateName ?? ""}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
@@ -2537,8 +2541,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           : isDraftTab
                             ? false
                             : isReadOnly ||
-                              activeTemplateContext?.templateStatus ===
-                                "Pending Removal" ||
+                              (appliesActiveTemplateRestrictions &&
+                                activeTemplateContext?.templateStatus ===
+                                  "Pending Removal") ||
                               isDisabledPrivateTemplate,
                         previewEmptyState: isSharedTemplatePreviewTabActive ? (
                           <div className="flex h-full flex-col items-center justify-center px-8 text-center">
@@ -2556,10 +2561,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         isTemplateNoEdit:
                           isSharedTemplatePreviewTabActive ||
                           isDisabledPrivateTemplate ||
-                          (activeTemplateContext?.chatSessionType ===
-                            "template-noedit" &&
-                            activeTemplateContext?.templateStatus !==
-                              "Published"),
+                          isActiveSessionTemplatePreview,
                       }}
                     />
                   </div>

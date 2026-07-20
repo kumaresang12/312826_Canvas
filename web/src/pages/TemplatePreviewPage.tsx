@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { getJourneyTemplateDetails } from "../api/session-api";
 import AppShell from "../components/AppShell";
 import type { TemplateContext } from "../components/TemplateStatusBar";
+import { ProjectsProvider } from "../contexts/ProjectsContext";
 import {
   migrateToV3,
   type StrategyFlowDocumentV3,
@@ -111,14 +112,16 @@ const TemplatePreviewPage: React.FC<TemplatePreviewPageProps> = ({
   }
 
   return (
-    <AppShell
-      sharedTemplatePreview={{
-        templateId,
-        templateName,
-        document,
-        templateContext,
-      }}
-    />
+    <ProjectsProvider>
+      <AppShell
+        sharedTemplatePreview={{
+          templateId,
+          templateName,
+          document,
+          templateContext,
+        }}
+      />
+    </ProjectsProvider>
   );
 };
 

@@ -184,6 +184,8 @@ type DocTab = {
   id: string;
   title: string;
   chatSessionId?: string;
+  /** A public template flow that intentionally has no chat session. */
+  isSharedTemplatePreview?: boolean;
   projectId?: string;
   journeyId?: string;
   isMcpCanvas?: boolean;
@@ -264,6 +266,7 @@ function isUiShellDocTab(tab: DocTab | undefined): boolean {
 function isDraftDocTab(tab: DocTab | undefined): boolean {
   if (!tab || tab.chatSessionId) return false;
   return (
+    !tab.isSharedTemplatePreview &&
     !tab.isMcpCanvas &&
     !tab.isMarketplace &&
     !tab.isWorklist &&
@@ -499,10 +502,12 @@ const Canvas: React.FC<CanvasProps> = ({
 
     const bootstrapChatId =
       activeChatSessionId ?? getBootstrapChatIdFromPersistence() ?? undefined;
-    const restored = restorePlaygroundTabsFromStorage({
-      activeChatSessionId: bootstrapChatId,
-      defaultTitle,
-    });
+    const restored = sharedTemplatePreview
+      ? null
+      : restorePlaygroundTabsFromStorage({
+          activeChatSessionId: bootstrapChatId,
+          defaultTitle,
+        });
     if (restored) {
       return {
         docTabs: restored.tabs.map((tab) =>
@@ -546,6 +551,7 @@ const Canvas: React.FC<CanvasProps> = ({
             title: defaultTitle,
             chatSessionId: activeChatSessionId,
             projectId: draftProjectId,
+            isSharedTemplatePreview: Boolean(sharedTemplatePreview),
           },
           tabMetadata,
         )
@@ -554,6 +560,7 @@ const Canvas: React.FC<CanvasProps> = ({
           title: defaultTitle,
           chatSessionId: activeChatSessionId,
           projectId: draftProjectId,
+          isSharedTemplatePreview: Boolean(sharedTemplatePreview),
         };
 
     return {
@@ -859,7 +866,8 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeDocTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeDocTabChatSessionId = activeDocTab?.chatSessionId;
   const isSharedTemplatePreviewTab =
-    Boolean(sharedTemplatePreview) && activeDocTab?.id === "default";
+    Boolean(sharedTemplatePreview) &&
+    activeDocTab?.isSharedTemplatePreview === true;
   useEffect(() => {
     onSharedTemplatePreviewTabActiveChange?.(isSharedTemplatePreviewTab);
   }, [isSharedTemplatePreviewTab, onSharedTemplatePreviewTabActiveChange]);
