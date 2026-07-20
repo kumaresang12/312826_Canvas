@@ -142,6 +142,8 @@ async def api_get_prompts(
 ):
     """Retrieve paginated, locale-aware prompts with optional filtering."""
     try:
+        extract_tenant_user_and_info(credentials)
+
         if locale not in SUPPORTED_LOCALES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
