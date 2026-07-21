@@ -10,7 +10,7 @@ from uuid import UUID
 
 import requests
 
-from sqlalchemy import desc, func, or_, update
+from sqlalchemy import and_, desc, func, or_, update
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
@@ -48,16 +48,40 @@ logger = logging.getLogger(__name__)
 
 def apply_my_templates_scope(
     query,
+    template_type: str | None,
     creator_id: str | None,
+    all_templates_filter,
     creator_filter,
     public_filter,
     published_filter,
+    private_filter,
+    journey_creator_status_filter,
 ):
-    """Apply creator/non-creator visibility rules for My Templates listing."""
+    """Apply listing scope rules by template type and my-templates context.
+
+    Rules:
+    - all (no template_type) + template library: prompts + public journeys + requester's private journeys
+    - all (no template_type) + my templates: creator-owned rows
+    - journey + template library: public + published
+    - journey + my templates: creator-owned rows
+    - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
+    """
+    if template_type is None:
+        if creator_id is not None:
+            return query.where(creator_filter)
+
+        return query.where(all_templates_filter)
+
+    if template_type == "journey":
+        if creator_id is not None:
+            return query.where(creator_filter)
+
+        return query.where(public_filter).where(published_filter)
+
     if creator_id is not None:
         return query.where(creator_filter)
 
-    return query.where(public_filter).where(published_filter)
+    return query
 
 
 def resolve_request_removal_status(
@@ -3566,12 +3590,28 @@ def get_journey_template_for_user(
                             f"%{description.strip()}%"
                         )
                     )
+                
                 return apply_my_templates_scope(
                     query,
+                    template_type,
                     creator_id,
+                    or_(
+                        JourneyTemplate.template_type == "prompt",
+                        and_(
+                            JourneyTemplate.template_type == "journey",
+                            JourneyTemplate.visibility == "public",
+                        ),
+                        and_(
+                            JourneyTemplate.template_type == "journey",
+                            JourneyTemplate.visibility == "private",
+                            JourneyTemplate.creator_id == requester_user_id,
+                        ),
+                    ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
                     JourneyTemplate.status == "published",
+                    JourneyTemplate.visibility == "private",
+                    JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
 
             # Count total matching records

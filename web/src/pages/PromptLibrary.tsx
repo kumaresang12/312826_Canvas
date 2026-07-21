@@ -989,7 +989,10 @@ const PromptLibrary: React.FC = () => {
       return params.get("view") === "my" ? "my" : "template";
     },
   );
-  const [activeTab, setActiveTab] = React.useState<PromptTab>("ALL");
+  const [activeTab, setActiveTab] = React.useState<PromptTab>(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get("tab")?.toLowerCase() === "journey" ? "Journey" : "ALL";
+  });
   const [selectedIndustries, setSelectedIndustries] =
     React.useState<IndustryFilter[]>(industries);
   const [selectedBuyerPersonas, setSelectedBuyerPersonas] =
@@ -1050,9 +1053,12 @@ const PromptLibrary: React.FC = () => {
   React.useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
     const requestedView = searchParams.get("view");
-    if (requestedView === "my") {
-      setActiveLibraryView("my");
-    }
+    setActiveLibraryView(requestedView === "my" ? "my" : "template");
+    setActiveTab(
+      searchParams.get("tab")?.toLowerCase() === "journey"
+        ? "Journey"
+        : "ALL",
+    );
   }, [location.search]);
 
   React.useEffect(() => {
@@ -1583,6 +1589,21 @@ const PromptLibrary: React.FC = () => {
     if (isCreatingSession) {
       return;
     }
+
+    // Public journey templates have no requester-owned chat session. Do not
+    // fall back to creating one: shared templates are view-only and must not
+    // start an editable/chat conversation for a non-creator.
+    if (
+      activeLibraryView === "template" &&
+      prompt.variant === "journey" &&
+      !prompt.chatId
+    ) {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        state: { sharedTemplatePreview: { templateId: prompt.templateId } },
+      });
+      return;
+    }
+
     setIsCreatingSession(true);
     setErrorToast(null);
     try {
@@ -1732,6 +1753,8 @@ const PromptLibrary: React.FC = () => {
     setIsInitialLoad(view === "template");
   };
 
+  const isToggleDisabled = activeTab !== "Journey";
+
   return (
     <div className="home-page prompt-library-page relative w-full h-full min-h-0">
       <div className="prompt-library-container mx-auto w-full">
@@ -1753,12 +1776,13 @@ const PromptLibrary: React.FC = () => {
               Library
             </Typography>
             <div
-              className="prompt-library-view-toggle"
+              className={`prompt-library-view-toggle ${isToggleDisabled ? "is-disabled" : ""}`}
               role="group"
               aria-label="Library view"
             >
               <button
                 type="button"
+                disabled={isToggleDisabled}
                 className={`prompt-library-view-toggle-label ${
                   activeLibraryView === "template" ? "is-active" : ""
                 }`}
@@ -1769,6 +1793,7 @@ const PromptLibrary: React.FC = () => {
               <button
                 type="button"
                 role="switch"
+                disabled={isToggleDisabled}
                 aria-checked={activeLibraryView === "my"}
                 aria-label="Toggle my templates"
                 className={`prompt-library-view-switch ${
@@ -1784,6 +1809,7 @@ const PromptLibrary: React.FC = () => {
               </button>
               <button
                 type="button"
+                disabled={isToggleDisabled}
                 className={`prompt-library-view-toggle-label ${
                   activeLibraryView === "my" ? "is-active" : ""
                 }`}
@@ -1877,7 +1903,12 @@ const PromptLibrary: React.FC = () => {
                       <button
                         key={tab}
                         type="button"
-                        onClick={() => setActiveTab(tab)}
+                        onClick={() => {
+                          setActiveTab(tab);
+                          if (tab !== "Journey" && activeLibraryView !== "template") {
+                            handleLibraryViewChange("template");
+                          }
+                        }}
                         className={`prompt-library-type-pill ${activeTab === tab ? "is-active" : ""}`}
                         aria-current={activeTab === tab ? "page" : undefined}
                       >

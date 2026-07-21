@@ -5505,7 +5505,7 @@ export async function getJourneyTemplateDetails(
   templateId: string,
 ): Promise<JourneyTemplateDetailsResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${encodeURIComponent(templateId)}/details`,
+    `${API_BASE_URL}/v1/template/${encodeURIComponent(templateId)}`,
     {
       method: "GET",
       headers: {
@@ -5675,7 +5675,7 @@ export async function fetchJourneyTemplates(
   const query = searchParams.toString();
 
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template${query ? `?${query}` : ""}`,
+    `${API_BASE_URL}/v1/template${query ? `?${query}` : ""}`,
     {
       method: "GET",
       headers: {
@@ -5737,11 +5737,11 @@ export interface CreateDraftFromTemplateRequest {
 }
 
 /**
- * POST /v1/journeys/draft â€” Create a journey draft from a saved template.
+ * POST /v1/template/draft â€” Create a journey draft from a saved template.
  * Returns an SSE stream (same format as /stream).
  */
 export function getDraftFromTemplateUrl(): string {
-  return `${API_BASE_URL}/v1/journeys/draft`;
+  return `${API_BASE_URL}/v1/template/draft`;
 }
 
 // ============================================================================
@@ -5877,7 +5877,7 @@ export class DuplicateJourneyTemplateError extends Error {
 export async function saveJourneyTemplate(
   payload: SaveJourneyTemplateRequest,
 ): Promise<SaveJourneyTemplateResponse> {
-  const response = await authFetch(`${API_BASE_URL}/v1/journeys/save/template`, {
+  const response = await authFetch(`${API_BASE_URL}/v1/template/save`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -5987,7 +5987,7 @@ export async function checkTemplateDuplicate(
   payload: TemplateDuplicateCheckPayload,
 ): Promise<TemplateDuplicateCheckResult> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/duplicate-check`,
+    `${API_BASE_URL}/v1/template/duplicate-check`,
     {
       method: "POST",
       headers: {
@@ -6013,7 +6013,7 @@ export async function republishJourneyTemplate(
   currTemplateId: string,
 ): Promise<SaveJourneyTemplateResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`,
+    `${API_BASE_URL}/v1/template/${currTemplateId}/publish-for-review`,
     {
       method: "POST",
       headers: {
@@ -6076,7 +6076,7 @@ export async function republishJourneyTemplate(
 
 export async function cancelTemplateReview(templateId: string): Promise<void> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/cancel-review`,
+    `${API_BASE_URL}/v1/template/${templateId}/cancel-review`,
     { method: "POST", headers: { Accept: "application/json" } },
   );
   if (!response.ok) {
@@ -6116,7 +6116,7 @@ export async function publishTemplateForReview(
   payload?: PublishTemplateForReviewRequest,
 ): Promise<ApproveJourneyTemplateResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/publish-for-review`,
+    `${API_BASE_URL}/v1/template/${templateId}/publish-for-review`,
     {
       method: "POST",
       headers: {
@@ -6175,7 +6175,7 @@ export async function approveJourneyTemplate(
   payload?: ApproveJourneyTemplateRequest,
 ): Promise<ApproveJourneyTemplateResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/approve`,
+    `${API_BASE_URL}/v1/template/${templateId}/approve`,
     {
       method: "POST",
       headers: {
@@ -6209,7 +6209,7 @@ export async function denyJourneyTemplate(
   payload: DenyJourneyTemplateRequest,
 ): Promise<ApproveJourneyTemplateResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/deny`,
+    `${API_BASE_URL}/v1/template/${templateId}/deny`,
     {
       method: "POST",
       headers: {
@@ -6270,7 +6270,7 @@ export function useApproveJourneyTemplate() {
 
 export async function discardTemplate(templateId: string): Promise<void> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/discard`,
+    `${API_BASE_URL}/v1/template/${templateId}/discard`,
     { method: "POST", headers: { Accept: "application/json" } },
   );
   if (!response.ok) {
@@ -6296,7 +6296,7 @@ export async function requestTemplateRemoval(
   comment?: string,
 ): Promise<TemplateRemovalRequestResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/request-removal`,
+    `${API_BASE_URL}/v1/template/${templateId}/request-removal`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -6316,31 +6316,6 @@ export async function requestTemplateRemoval(
   }
 
   return response.json() as Promise<TemplateRemovalRequestResponse>;
-}
-
-export interface TemplateChatSessionTypeResponse {
-  type: "journey" | "template" | "template-noedit" | null;
-  template_id: string;
-  journey_id?: string;
-  template_name?: string;
-  template_status?: string;
-  creator_name?: string;
-  created_at?: string;
-}
-
-export async function getTemplateChatSessionType(
-  templateId: string,
-): Promise<TemplateChatSessionTypeResponse> {
-  const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/chat-session-type`,
-    { method: "GET", headers: { Accept: "application/json" } },
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Failed to get template session type (HTTP ${response.status})`,
-    );
-  }
-  return response.json() as Promise<TemplateChatSessionTypeResponse>;
 }
 
 // ============================================================================

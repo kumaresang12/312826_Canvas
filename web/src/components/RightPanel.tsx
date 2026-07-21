@@ -42,6 +42,7 @@ interface RightPanelProps {
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
     isAgentCreationTab?: boolean;
+    previewEmptyState?: React.ReactNode;
     initialAgent?: string;
     initialModel?: string;
     isReadOnly?: boolean;
@@ -94,6 +95,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
             isAgentCreationTab={chatProps.isAgentCreationTab}
+            previewEmptyState={chatProps.previewEmptyState}
             initialAgent={chatProps.initialAgent}
             initialModel={chatProps.initialModel}
             isReadOnly={chatProps.isReadOnly}
