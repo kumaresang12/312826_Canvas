@@ -30,23 +30,42 @@ const _ALLOWED_ATTR: string[] = ['href', 'target'];
  */
 function basicSanitize(content: string): string {
   if (!content) return '';
-  
-  // Remove script tags and their content
-  let sanitized = content.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-  
-  // Remove style tags and their content
-  sanitized = sanitized.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
-  
-  // Remove event handler attributes
-  sanitized = sanitized.replace(/\s*on\w+\s*=\s*["'][^"']*["']/gi, '');
-  sanitized = sanitized.replace(/\s*on\w+\s*=\s*[^\s>]*/gi, '');
-  
-  // Remove javascript: protocol from attributes
-  sanitized = sanitized.replace(/javascript:/gi, '');
-  
-  // Remove iframe, object, embed tags
-  sanitized = sanitized.replace(/<(iframe|object|embed|form|input|button)[^>]*>/gi, '');
-  
+
+  let sanitized = content;
+
+  // Repeat the same replacement until the result no longer changes.
+  // This avoids cases where a replacement can expose a new unsafe match.
+  const replaceUntilStable = (input: string, pattern: RegExp, replacement = ''): string => {
+    let previous = '';
+    let output = input;
+
+    while (output !== previous) {
+      previous = output;
+      output = output.replace(pattern, replacement);
+    }
+
+    return output;
+  };
+
+  // Remove script and style tags with full content.
+  // Closing tags with trailing parser-error attributes are also stripped.
+  sanitized = replaceUntilStable(sanitized, /<script\b[^>]*>[\s\S]*?<\/script(?:\s[^>]*)?>/gi);
+  sanitized = replaceUntilStable(sanitized, /<style\b[^>]*>[\s\S]*?<\/style(?:\s[^>]*)?>/gi);
+
+  // Remove HTML comments and malformed comment markers.
+  sanitized = replaceUntilStable(sanitized, /<!--[\s\S]*?-->/g);
+  sanitized = replaceUntilStable(sanitized, /<!--|--!?>/g);
+
+  // Remove event handler attributes.
+  sanitized = replaceUntilStable(sanitized, /\s*on\w+\s*=\s*["'][^"']*["']/gi);
+  sanitized = replaceUntilStable(sanitized, /\s*on\w+\s*=\s*[^\s>]*/gi);
+
+  // Remove executable URL schemes from attributes.
+  sanitized = replaceUntilStable(sanitized, /javascript:|data:|vbscript:/gi);
+
+  // Remove dangerous container and embed tags (opening and closing).
+  sanitized = replaceUntilStable(sanitized, /<\/?(iframe|object|embed|form|input|button|div)\b[^>]*>/gi);
+
   return sanitized;
 }
 
