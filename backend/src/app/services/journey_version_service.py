@@ -154,7 +154,8 @@ def get_version_history_for_chat(
     1. Walk journey_version_branch backwards from version_id → build ordered
        chain [root_version, ..., target_version].
     2. Build a single SQL query with one OR-clause per chain segment:
-       - Segment 0 (OC base):  version_id IS NULL AND msg_seq <= root.anchor_msg_seq
+       - Segment 0 (baseline): committed rows tagged to the root version, plus
+         legacy version_id-null rows, through root.anchor_msg_seq
        - Middle segment i:     version_id = chain[i+1].uuid AND is_draft = false
                                AND msg_seq > chain[i].anchor AND msg_seq <= chain[i+1].anchor
        - Last segment (draft, when included): version_id = target.uuid
@@ -174,11 +175,20 @@ def get_version_history_for_chat(
 
             if len(chain) == 1:
                 v = chain[0]
-                # OC messages before anchor
+                # Root baseline through the first version's anchor. Keep the
+                # null-version clause for data created before baseline promotion.
                 clauses.append(
-                    and_(
-                        ConversationHistory.version_id == None,  # noqa: E711
-                        ConversationHistory.msg_seq <= anchor(v),
+                    or_(
+                        and_(
+                            ConversationHistory.version_id
+                            == v.journey_version_id,
+                            ConversationHistory.is_draft == False,  # noqa: E712
+                            ConversationHistory.msg_seq <= anchor(v),
+                        ),
+                        and_(
+                            ConversationHistory.version_id == None,  # noqa: E711
+                            ConversationHistory.msg_seq <= anchor(v),
+                        ),
                     )
                 )
                 if include_drafts:
@@ -192,11 +202,19 @@ def get_version_history_for_chat(
                     )
             else:
                 root = chain[0]
-                # Segment 0: OC base
+                # Segment 0: promoted root baseline plus legacy OC rows.
                 clauses.append(
-                    and_(
-                        ConversationHistory.version_id == None,  # noqa: E711
-                        ConversationHistory.msg_seq <= anchor(root),
+                    or_(
+                        and_(
+                            ConversationHistory.version_id
+                            == root.journey_version_id,
+                            ConversationHistory.is_draft == False,  # noqa: E712
+                            ConversationHistory.msg_seq <= anchor(root),
+                        ),
+                        and_(
+                            ConversationHistory.version_id == None,  # noqa: E711
+                            ConversationHistory.msg_seq <= anchor(root),
+                        ),
                     )
                 )
                 # Middle segments (for chains longer than 2)

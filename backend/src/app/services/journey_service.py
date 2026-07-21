@@ -1472,6 +1472,32 @@ def get_journey_draft_context_for_user(
         ) from e
 
 
+def _promote_baseline_messages_to_version(
+    session: Session,
+    *,
+    chat_id: UUID,
+    version_id: UUID,
+    version_tag: str,
+    anchor_msg_seq: int,
+) -> None:
+    """Attach OC baseline messages through the anchor to the first version."""
+    if anchor_msg_seq <= 0:
+        return
+
+    session.exec(
+        update(ConversationHistory)
+        .where(ConversationHistory.chat_id == chat_id)
+        .where(ConversationHistory.version_id == None)  # noqa: E711
+        .where(ConversationHistory.is_deleted == False)  # noqa: E712
+        .where(ConversationHistory.msg_seq <= anchor_msg_seq)
+        .values(
+            version_id=version_id,
+            is_draft=False,
+            version_tag=version_tag,
+        )
+    )
+
+
 def create_journey_version_for_user(
     journey_id: str,
     tenant_id: str,
@@ -1597,6 +1623,15 @@ def create_journey_version_for_user(
             draft.is_draft = False
             draft.version_tag = f"v{next_version_seq}"
             session.add(draft)
+
+            if latest_version is None:
+                _promote_baseline_messages_to_version(
+                    session,
+                    chat_id=chat_id,
+                    version_id=journey_version.journey_version_id,
+                    version_tag=f"v{next_version_seq}",
+                    anchor_msg_seq=anchor_msg_seq,
+                )
 
             # Insert JourneyVersionBranch — always, even when source is OC (source fields = null)
             branch = JourneyVersionBranch(

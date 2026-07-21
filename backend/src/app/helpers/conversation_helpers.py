@@ -830,11 +830,35 @@ def _get_version_scoped_history(chat_id: UUID, version_id: UUID) -> list[dict]:
 
             if len(chain) == 1:
                 v = chain[0]
-                clauses.append(and_(ConversationHistory.version_id == None, ConversationHistory.msg_seq <= anchor(v)))  # noqa: E711
+                clauses.append(
+                    or_(
+                        and_(
+                            ConversationHistory.version_id == v.journey_version_id,
+                            ConversationHistory.is_draft == False,  # noqa: E712
+                            ConversationHistory.msg_seq <= anchor(v),
+                        ),
+                        and_(
+                            ConversationHistory.version_id == None,  # noqa: E711
+                            ConversationHistory.msg_seq <= anchor(v),
+                        ),
+                    )
+                )
                 clauses.append(and_(ConversationHistory.version_id == v.journey_version_id, ConversationHistory.is_draft == True, ConversationHistory.msg_seq > anchor(v)))  # noqa: E712
             else:
                 root = chain[0]
-                clauses.append(and_(ConversationHistory.version_id == None, ConversationHistory.msg_seq <= anchor(root)))  # noqa: E711
+                clauses.append(
+                    or_(
+                        and_(
+                            ConversationHistory.version_id == root.journey_version_id,
+                            ConversationHistory.is_draft == False,  # noqa: E712
+                            ConversationHistory.msg_seq <= anchor(root),
+                        ),
+                        and_(
+                            ConversationHistory.version_id == None,  # noqa: E711
+                            ConversationHistory.msg_seq <= anchor(root),
+                        ),
+                    )
+                )
                 for i in range(1, len(chain) - 1):
                     prev = chain[i - 1]
                     curr = chain[i]
