@@ -16,13 +16,24 @@ function buildVersionScopedUrl(
   return `${url.pathname}${url.search}`;
 }
 
-/** List-row action gate used by VersionListPanel (open version is disabled). */
-function areVersionActionsDisabled(
+/** List-row action gates used by VersionListPanel. */
+function isViewActionDisabled(
+  activeVersionId: string | null,
+  versionId: string,
+  isVersionViewMode: boolean,
+  restoringVersionId: string | null,
+): boolean {
+  if (restoringVersionId === versionId) return true;
+  return isVersionViewMode && activeVersionId === versionId;
+}
+
+function isRestoreActionDisabled(
   activeVersionId: string | null,
   versionId: string,
   restoringVersionId: string | null,
 ): boolean {
-  return activeVersionId === versionId || restoringVersionId === versionId;
+  if (restoringVersionId === versionId) return true;
+  return activeVersionId === versionId;
 }
 
 /** Clock toggle while viewing: reopen list first; exit view only when list is open. */
@@ -68,21 +79,43 @@ describe("version scoped query params", () => {
 });
 
 describe("has_unsaved_changes", () => {
-  it("is true when local dirty or any is_draft", () => {
-    const compute = (localDirty: boolean, messages: Array<{ is_draft?: boolean }>) =>
-      localDirty || messages.some((m) => m.is_draft === true);
+  it("is true when local dirty, chat is_draft, or journey draft is_draft", () => {
+    const compute = (args: {
+      localDirty: boolean;
+      chatDraftMessages: boolean;
+      journeyDraftIsDirty: boolean;
+    }) =>
+      args.localDirty || args.chatDraftMessages || args.journeyDraftIsDirty;
 
-    expect(compute(true, [])).toBe(true);
-    expect(compute(false, [{ is_draft: true }])).toBe(true);
-    expect(compute(false, [{ is_draft: false }])).toBe(false);
+    expect(
+      compute({ localDirty: true, chatDraftMessages: false, journeyDraftIsDirty: false }),
+    ).toBe(true);
+    expect(
+      compute({ localDirty: false, chatDraftMessages: true, journeyDraftIsDirty: false }),
+    ).toBe(true);
+    expect(
+      compute({ localDirty: false, chatDraftMessages: false, journeyDraftIsDirty: true }),
+    ).toBe(true);
+    expect(
+      compute({ localDirty: false, chatDraftMessages: false, journeyDraftIsDirty: false }),
+    ).toBe(false);
   });
 });
 
 describe("version list rules", () => {
-  it("disables actions for the currently open version", () => {
-    expect(areVersionActionsDisabled("v1", "v1", null)).toBe(true);
-    expect(areVersionActionsDisabled("v1", "v2", null)).toBe(false);
-    expect(areVersionActionsDisabled("v1", "v2", "v2")).toBe(true);
+  it("allows View on the live active version so user can peek the saved snapshot", () => {
+    expect(isViewActionDisabled("v1", "v1", false, null)).toBe(false);
+  });
+
+  it("disables View only while already peeking that version", () => {
+    expect(isViewActionDisabled("v1", "v1", true, null)).toBe(true);
+    expect(isViewActionDisabled("v1", "v2", true, null)).toBe(false);
+  });
+
+  it("disables Restore for the live active version", () => {
+    expect(isRestoreActionDisabled("v1", "v1", null)).toBe(true);
+    expect(isRestoreActionDisabled("v1", "v2", null)).toBe(false);
+    expect(isRestoreActionDisabled("v1", "v2", "v2")).toBe(true);
   });
 
   it("does not include an Original Chat sentinel in the version list model", () => {
@@ -109,6 +142,44 @@ describe("version history clock toggle", () => {
       }),
     ).toBe("exit-view");
   });
+
+  it("gates opening the list on unsaved changes while live", () => {
+    const shouldGateOpenList = (args: {
+      isVersionViewMode: boolean;
+      showVersionHistory: boolean;
+      activeVersionId: string | null;
+      hasUnsavedChanges: boolean;
+    }) =>
+      !args.isVersionViewMode &&
+      !args.showVersionHistory &&
+      args.activeVersionId !== null &&
+      args.hasUnsavedChanges;
+
+    expect(
+      shouldGateOpenList({
+        isVersionViewMode: false,
+        showVersionHistory: false,
+        activeVersionId: "v1",
+        hasUnsavedChanges: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldGateOpenList({
+        isVersionViewMode: false,
+        showVersionHistory: false,
+        activeVersionId: "v1",
+        hasUnsavedChanges: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldGateOpenList({
+        isVersionViewMode: true,
+        showVersionHistory: false,
+        activeVersionId: "v1",
+        hasUnsavedChanges: true,
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("draft fetch dedupe", () => {
@@ -124,6 +195,17 @@ describe("draft fetch dedupe", () => {
   it("fetches draft on restore only when already live", () => {
     expect(restoreShouldFetchDraft(false)).toBe(true);
     expect(restoreShouldFetchDraft(true)).toBe(false);
+  });
+});
+
+describe("journey draft dirty sync", () => {
+  it("treats is_draft true as dirty and false/missing as clean", () => {
+    const fromResponse = (data: { is_draft?: unknown } | null | undefined) =>
+      data?.is_draft === true;
+    expect(fromResponse({ is_draft: true })).toBe(true);
+    expect(fromResponse({ is_draft: false })).toBe(false);
+    expect(fromResponse({})).toBe(false);
+    expect(fromResponse(null)).toBe(false);
   });
 });
 

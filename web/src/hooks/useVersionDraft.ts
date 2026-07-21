@@ -10,6 +10,7 @@ import {
 } from "../api/session-api";
 import { versionHistoryMsgToChatMessage } from "./sessionHelpers";
 import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
+import { useJourneyDraftDirtyStore } from "../stores/useJourneyDraftDirtyStore";
 import type { ChatMessage } from "./useSession";
 import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
 
@@ -92,6 +93,7 @@ export function useVersionDraft({
       sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
       setVersionHasDraftMessages((histRes.messages ?? []).some((m) => m.is_draft === true));
       setHasLocalChatDirty(false);
+      useJourneyDraftDirtyStore.getState().setDirty(false);
       setActiveVersionId(newVersionId);
       setIsVersionViewMode(false);
       setVersions(versionsResult.versions ?? []);
@@ -143,6 +145,7 @@ export function useVersionDraft({
       await discardVersionChanges(journeyId, activeVersionId);
       setVersionHasDraftMessages(false);
       setHasLocalChatDirty(false);
+      useJourneyDraftDirtyStore.getState().setDirty(false);
       const [draftDoc, histRes] = await Promise.all([
         getJourneyDraft(journeyId).catch(() => null),
         getChatSessionHistory(chatSessionId),

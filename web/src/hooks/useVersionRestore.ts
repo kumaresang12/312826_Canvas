@@ -232,12 +232,8 @@ export function useVersionRestore({
   const handleViewVersion = useCallback(
     async (v: JourneyVersionItem) => {
       if (activeVersionId === v.journey_version_id && isVersionViewMode) return;
-      if (
-        activeVersionId !== null &&
-        activeVersionId !== v.journey_version_id &&
-        hasUnsavedChanges &&
-        !isVersionViewMode
-      ) {
+      // Any View while live with unsaved changes (including the active version).
+      if (activeVersionId !== null && hasUnsavedChanges && !isVersionViewMode) {
         draftResolutionCallbackRef.current = () => loadViewVersion(v);
         setShowDraftModal(true);
         return;
