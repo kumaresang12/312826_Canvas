@@ -61,7 +61,7 @@ def apply_my_templates_scope(
     Rules:
     - all (no template_type) + template library: prompts + public journeys + requester's private journeys
     - all (no template_type) + my templates: creator-owned rows
-    - journey + template library: public + published
+    - journey + template library: public + published or pending_removal
     - journey + my templates: creator-owned rows
     - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
     """
@@ -3324,7 +3324,7 @@ def get_journey_template_for_user(
                     ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
-                    JourneyTemplate.status == "published",
+                    JourneyTemplate.status.in_(["published", "pending_removal"]),
                     JourneyTemplate.visibility == "private",
                     JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
@@ -3350,6 +3350,10 @@ def get_journey_template_for_user(
             templates = template_result.all()
 
             # Resolve the linked preview chat for the authenticated requester.
+            # Template Library is a shared-view surface. Only the creator is
+            # given a linked chat here; approvers resolve review and removal
+            # tasks through Worklist, while their library view remains
+            # read-only like every other shared viewer.
             new_journey_ids = [
                 t.new_journey_id for t in templates if t.new_journey_id is not None
             ]
@@ -3365,18 +3369,13 @@ def get_journey_template_for_user(
             requested_role_user_ids: set[str] = set()
             selected_user_by_template_id: dict[str, str] = {}
             for template in templates:
-                approver_user = (
-                    str(template.approver_id).strip()
-                    if template.approver_id is not None
-                    else None
-                )
                 creator_user = (
                     str(template.creator_id).strip()
                     if template.creator_id is not None
                     else None
                 )
 
-                if requester_user and requester_user in {creator_user, approver_user}:
+                if requester_user and requester_user == creator_user:
                     selected_user_by_template_id[str(template.template_id)] = requester_user
                     requested_role_user_ids.add(requester_user)
 
