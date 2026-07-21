@@ -73,13 +73,12 @@ COPY construct-ui/nginx.conf /etc/nginx/conf.d/default.conf
 
 COPY --from=build /app/construct-ui/dist /usr/share/nginx/html
 
-# Add non-root user
-RUN adduser -D -g '' appuser && \
-    chown -R appuser:appuser /usr/share/nginx/html && \
-    chown -R appuser:appuser /var/cache/nginx && \
-    chown -R appuser:appuser /var/log/nginx && \
+# Use nginx user (UID 101) to match K8s securityContext.runAsUser
+RUN chown -R nginx:nginx /usr/share/nginx/html && \
+    chown -R nginx:nginx /var/cache/nginx && \
+    chown -R nginx:nginx /var/log/nginx && \
     touch /var/run/nginx.pid && \
-    chown -R appuser:appuser /var/run/nginx.pid
+    chown -R nginx:nginx /var/run/nginx.pid
 
 EXPOSE 80
 
