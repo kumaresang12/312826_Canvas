@@ -629,6 +629,7 @@ export default function WorklistView() {
         sourceType: details.source_type ?? item.sourceType,
         role: details.role ?? undefined,
         industry: details.industry ?? undefined,
+        isWorklistView: true,
         buyerPersona: Array.isArray(details.buyer_persona)
           ? (details.buyer_persona as Array<Record<string, unknown>>)
               .map((persona) => {
@@ -2292,7 +2293,7 @@ export default function WorklistView() {
                 </colgroup>
                 <tbody className="bg-bg-white">
                   {filteredApprovalItems.map((item) => (
-                    <tr key={item.taskId} className="border-b border-border-default last:border-b-0">
+                    <tr key={item.taskId} className="group border-b border-border-default last:border-b-0">
                       <td className="px-4 py-3 text-sm font-normal text-text-primary">{item.templateName}</td>
                       <td className="px-4 py-3 text-sm text-text-secondary">{item.sourceType}</td>
                       <td className="px-4 py-3 text-sm text-text-secondary">{item.type}</td>
@@ -2302,7 +2303,7 @@ export default function WorklistView() {
                         <span
                           className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${getApprovalStatusClassName(item.status)}`}
                         >
-                          {item.status || '-'}
+                          {getStatusDisplayLabel(item.status) || '-'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -2389,6 +2390,16 @@ export default function WorklistView() {
                             }}
                           >
                             <LuEllipsisVertical size={14} />
+                          </button>
+
+                          <button
+                            type="button"
+                            aria-label={`View ${item.templateName}`}
+                            disabled={!item.templateId}
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-reinvent-gradient text-text-inverse opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-0"
+                            onClick={() => openTemplateLibrary(item)}
+                          >
+                            <LuArrowRight size={14} />
                           </button>
                         </div>
                       </td>

@@ -79,6 +79,7 @@ import {
 import type { StrategyFlowStep as StrategyFlowPanelStep } from "../utils/journeyFlowTypes";
 import type {
   StrategyFlowPhase,
+  StrategyFlowDocumentV3,
   StrategyFlowStep as StrategyFlowStepV3,
   StrategyFlowSubStep as StrategyFlowSubStepV3,
 } from "../utils/journeyFlowTypesV3";
@@ -160,6 +161,14 @@ interface CanvasProps {
   isTemplateOpened: string; // from chat session API "type" field
   /** Forces journey/editor surfaces into read-only mode for template contexts. */
   isTemplateReadOnly?: boolean;
+  /** A shared published template displayed without a requester chat session. */
+  sharedTemplatePreview?: {
+    templateId: string;
+    templateName: string;
+    document: StrategyFlowDocumentV3;
+  };
+  /** Reports whether the read-only shared-template tab is the selected tab. */
+  onSharedTemplatePreviewTabActiveChange?: (active: boolean) => void;
   onViewComments?: () => void;
 }
 
@@ -175,6 +184,8 @@ type DocTab = {
   id: string;
   title: string;
   chatSessionId?: string;
+  /** A public template flow that intentionally has no chat session. */
+  isSharedTemplatePreview?: boolean;
   projectId?: string;
   journeyId?: string;
   isMcpCanvas?: boolean;
@@ -255,6 +266,7 @@ function isUiShellDocTab(tab: DocTab | undefined): boolean {
 function isDraftDocTab(tab: DocTab | undefined): boolean {
   if (!tab || tab.chatSessionId) return false;
   return (
+    !tab.isSharedTemplatePreview &&
     !tab.isMcpCanvas &&
     !tab.isMarketplace &&
     !tab.isWorklist &&
@@ -407,6 +419,8 @@ const Canvas: React.FC<CanvasProps> = ({
   templateId,
   isTemplateOpened,
   isTemplateReadOnly = false,
+  sharedTemplatePreview,
+  onSharedTemplatePreviewTabActiveChange,
   onViewComments,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -414,9 +428,10 @@ const Canvas: React.FC<CanvasProps> = ({
     Record<string, JourneyExecutionTimingResponse | null>
   >({});
   const defaultTitle =
-    isTemplatePreview && templateName
+    sharedTemplatePreview?.templateName ||
+    (isTemplatePreview && templateName
       ? templateName
-      : sessionTitle || "New tab";
+      : sessionTitle || "New tab");
   const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
   const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
 
@@ -487,10 +502,20 @@ const Canvas: React.FC<CanvasProps> = ({
 
     const bootstrapChatId =
       activeChatSessionId ?? getBootstrapChatIdFromPersistence() ?? undefined;
-    const restored = restorePlaygroundTabsFromStorage({
-      activeChatSessionId: bootstrapChatId,
-      defaultTitle,
-    });
+    // When navigating to the dashboard from outside the playground, skip tab restoration
+    // and immediately initialize as a "Dashboard" tab so no prior project tabs appear.
+    if (routeState?.openDashboard === true) {
+      return {
+        docTabs: [{ id: "default", title: "Dashboard", isDashboard: true }],
+        activeDocTabId: "default",
+      };
+    }
+    const restored = sharedTemplatePreview
+      ? null
+      : restorePlaygroundTabsFromStorage({
+          activeChatSessionId: bootstrapChatId,
+          defaultTitle,
+        });
     if (restored) {
       return {
         docTabs: restored.tabs.map((tab) =>
@@ -534,6 +559,7 @@ const Canvas: React.FC<CanvasProps> = ({
             title: defaultTitle,
             chatSessionId: activeChatSessionId,
             projectId: draftProjectId,
+            isSharedTemplatePreview: Boolean(sharedTemplatePreview),
           },
           tabMetadata,
         )
@@ -542,6 +568,7 @@ const Canvas: React.FC<CanvasProps> = ({
           title: defaultTitle,
           chatSessionId: activeChatSessionId,
           projectId: draftProjectId,
+          isSharedTemplatePreview: Boolean(sharedTemplatePreview),
         };
 
     return {
@@ -763,7 +790,10 @@ const Canvas: React.FC<CanvasProps> = ({
     [locationState],
   );
   const isReadOnly = locationState?.isReadOnly === true;
-  const effectiveIsReadOnly = isReadOnly || isTemplateReadOnly;
+  const effectiveIsReadOnly =
+    isReadOnly ||
+    isTemplateReadOnly ||
+    Boolean(sharedTemplatePreview && activeDocTabId === "default");
   const activeSelectedAgent = useTabUiStore((state) =>
     activeChatSessionId
       ? (state.uiByChatId[activeChatSessionId]?.selectedAgent ?? null)
@@ -843,7 +873,14 @@ const Canvas: React.FC<CanvasProps> = ({
   // created, which is the root cause of journey bleed-through).
   const activeDocTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeDocTabChatSessionId = activeDocTab?.chatSessionId;
+  const isSharedTemplatePreviewTab =
+    Boolean(sharedTemplatePreview) &&
+    activeDocTab?.isSharedTemplatePreview === true;
+  useEffect(() => {
+    onSharedTemplatePreviewTabActiveChange?.(isSharedTemplatePreviewTab);
+  }, [isSharedTemplatePreviewTab, onSharedTemplatePreviewTabActiveChange]);
   const isPendingBindingActiveTab =
+    !isSharedTemplatePreviewTab &&
     pendingChatBindingTabRef.current === activeDocTabId &&
     activeDocTabChatSessionId == null;
   const effectiveJourneyContextChatSessionId =
@@ -1399,6 +1436,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(existingDashboardTab.id);
     } else {
       const shouldReplaceDefaultTab =
+        !sharedTemplatePreview &&
         docTabsRef.current.length === 1 &&
         docTabsRef.current[0].id === "default" &&
         !docTabsRef.current[0].chatSessionId &&
@@ -1451,7 +1489,7 @@ const Canvas: React.FC<CanvasProps> = ({
         state: nextState,
       });
     };
-  }, [location, locationState?.openDashboard, navigate]);
+  }, [location, locationState?.openDashboard, navigate, sharedTemplatePreview]);
 
   useEffect(() => {
     const shouldOpenAmsDashboard =
@@ -3643,6 +3681,7 @@ const Canvas: React.FC<CanvasProps> = ({
       }
 
       const shouldReplaceDefaultTab =
+        !sharedTemplatePreview &&
         docTabsRef.current.length === 1 &&
         docTabsRef.current[0].id === "default" &&
         !docTabsRef.current[0].chatSessionId &&
@@ -3691,6 +3730,7 @@ const Canvas: React.FC<CanvasProps> = ({
       }
 
       const shouldReplaceDefaultTab =
+        !sharedTemplatePreview &&
         docTabsRef.current.length === 1 &&
         docTabsRef.current[0].id === "default" &&
         !docTabsRef.current[0].chatSessionId &&
@@ -3924,10 +3964,18 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
       window.removeEventListener("open-agents", handleOpenAgents);
     };
-  }, [getConversationTitle, onSelectChatTab, openAmsDashboardTab]);
+  }, [
+    getConversationTitle,
+    onSelectChatTab,
+    openAmsDashboardTab,
+    sharedTemplatePreview,
+  ]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {
+    if (isSharedTemplatePreviewTab && sharedTemplatePreview?.templateName) {
+      return sharedTemplatePreview.templateName;
+    }
     if (isTemplatePreview && templateName) return templateName;
     const draftJourneyTitle = journeyDocument?.journey_title?.trim();
     if (draftJourneyTitle) return draftJourneyTitle;
@@ -4350,6 +4398,48 @@ const Canvas: React.FC<CanvasProps> = ({
                           <div className="flex min-h-0 flex-1">
                             <JourneyFlowEmptyState />
                           </div>
+                        ) : isSharedTemplatePreviewTab &&
+                          sharedTemplatePreview?.document ? (
+                          <HierarchicalJourneyFlowView
+                            key={activeDocTabId}
+                            document={sharedTemplatePreview.document}
+                            journeyId={resolvedJourneyId}
+                            journeyTiming={activeJourneyTiming}
+                            journeyTitle={activeJourneyHeaderTitle}
+                            journeyStatus={resolvedJourneyStatusForActiveTab}
+                            onStepClick={handleHierarchicalStepClick}
+                            onSubStepClick={handleHierarchicalSubStepClick}
+                            onFileExplorerClick={() =>
+                              openProjectConfigurationForActiveChat("view")
+                            }
+                            onSaveJourney={handleJourneySave}
+                            onOpenPublishedCode={
+                              openPublishedCodeInPreviewPanel
+                            }
+                            isReadOnly={effectiveIsReadOnly}
+                            isCollabChat={isCollabChat}
+                            journeyRunStarted={journeyRunStarted}
+                            deliverablesHost={deliverablesHost}
+                            chatSessionId={activeChatSessionId}
+                            projectId={sessionProjectId}
+                            onShowNotificationToast={setJourneySaveToast}
+                            isTemplatePreview={
+                              Boolean(sharedTemplatePreview) ||
+                              isTemplatePreview
+                            }
+                            templateStatus={
+                              sharedTemplatePreview ? "Published" : templateStatus
+                            }
+                            currTemplateId={
+                              sharedTemplatePreview?.templateId ?? templateId
+                            }
+                            isTemplateOpened={
+                              sharedTemplatePreview
+                                ? "template-noedit"
+                                : isTemplateOpened
+                            }
+                            onViewComments={onViewComments}
+                          />
                         ) : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
                         ) : hierarchicalDocument ? (
