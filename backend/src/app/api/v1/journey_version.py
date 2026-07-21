@@ -74,8 +74,9 @@ async def api_create_journey_version(
 ):
     """Create a JourneyVersion snapshot from the current draft state.
 
-    Pass ``source_version_id`` in the body when branching from an existing
-    version.  Omit it (or pass ``null``) when branching from OC.
+    Pass ``source_version_id`` to branch from a specific version. When omitted,
+    the journey's active version is used; if none exists, the version branches
+    from OC.
     """
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)

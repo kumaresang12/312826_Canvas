@@ -1498,6 +1498,31 @@ def _promote_baseline_messages_to_version(
     )
 
 
+def _resolve_version_parent(
+    session: Session,
+    *,
+    journey_id: UUID,
+    requested_source_version_id: str | None,
+    active_version_id: UUID | None,
+) -> tuple[UUID | None, JourneyVersion | None]:
+    """Resolve and validate an explicit or active parent journey version."""
+    source_version_id = (
+        UUID(requested_source_version_id)
+        if requested_source_version_id
+        else active_version_id
+    )
+    if source_version_id is None:
+        return None, None
+
+    source_version = session.get(JourneyVersion, source_version_id)
+    if source_version is None or source_version.journey_id != journey_id:
+        raise NotFoundError(
+            message=f"Source version {source_version_id} not found",
+            resource="journey_version",
+        )
+    return source_version_id, source_version
+
+
 def create_journey_version_for_user(
     journey_id: str,
     tenant_id: str,
@@ -1509,8 +1534,8 @@ def create_journey_version_for_user(
     """Create a JourneyVersion from a draft snapshot.
 
     If ``source_version_id`` is provided, the version is branched from that
-    existing version (used when the user is in version mode). Otherwise it is
-    branched from OC.  A ``JourneyVersionBranch`` row is always inserted.
+    version. Otherwise the journey's active version is used; when no active
+    version exists, the new version is branched from OC.
     """
     try:
         with Session(engine) as session:
@@ -1526,7 +1551,8 @@ def create_journey_version_for_user(
                 .with_for_update()
             )
             journey_result = session.exec(journey_statement)
-            if not journey_result.first():
+            journey_row = journey_result.first()
+            if not journey_row:
                 raise NotFoundError(
                     message=f"Journey {journey_id} not found",
                     resource="journey",
@@ -1568,16 +1594,14 @@ def create_journey_version_for_user(
 
             next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
 
-            # Resolve parent: explicit source_version_id takes precedence over latest
-            source_uuid: UUID | None = UUID(source_version_id) if source_version_id else None
-            source_version: JourneyVersion | None = None
-            if source_uuid:
-                source_version = session.get(JourneyVersion, source_uuid)
-                if not source_version or source_version.journey_id != journey_uuid:
-                    raise NotFoundError(
-                        message=f"Source version {source_version_id} not found",
-                        resource="journey_version",
-                    )
+            # Resolve parent: an explicit source takes precedence; otherwise
+            # branch from the journey's currently active version.
+            source_uuid, source_version = _resolve_version_parent(
+                session,
+                journey_id=journey_uuid,
+                requested_source_version_id=source_version_id,
+                active_version_id=journey_row.active_version_id,
+            )
             parent_version_id = source_uuid  # None means branched from OC
 
             created_by = None
@@ -1632,6 +1656,18 @@ def create_journey_version_for_user(
                     version_tag=f"v{next_version_seq}",
                     anchor_msg_seq=anchor_msg_seq,
                 )
+            elif source_uuid is not None:
+                from app.services.journey_version_service import (
+                    _promote_version_draft_rows,
+                )
+
+                _promote_version_draft_rows(
+                    session,
+                    journey_id=journey_uuid,
+                    source_version_id=source_uuid,
+                    destination_version_id=journey_version.journey_version_id,
+                    destination_version_tag=f"v{next_version_seq}",
+                )
 
             # Insert JourneyVersionBranch — always, even when source is OC (source fields = null)
             branch = JourneyVersionBranch(
@@ -1646,15 +1682,10 @@ def create_journey_version_for_user(
             )
             session.add(branch)
 
-            # Set the newly created version as the journey's active version
-            journey_result2 = session.exec(
-                select(Journey).where(Journey.journey_id == journey_uuid)
-            )
-            journey_row = journey_result2.first()
-            if journey_row:
-                journey_row.active_version_id = journey_version.journey_version_id
-                journey_row.active_version_label = journey_version.label
-                session.add(journey_row)
+            # Set the newly created version as the journey's active version.
+            journey_row.active_version_id = journey_version.journey_version_id
+            journey_row.active_version_label = journey_version.label
+            session.add(journey_row)
 
             session.commit()
             session.refresh(journey_version)
