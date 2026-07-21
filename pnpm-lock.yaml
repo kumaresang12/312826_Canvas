@@ -24,17 +24,17 @@ importers:
         specifier: ^2.5.1
         version: 2.6.0
       '@riai/canvas-contracts':
-        specifier: 0.0.3-alpha.14
-        version: 0.0.3-alpha.14(react@18.3.1)
+        specifier: 0.0.3-alpha.17
+        version: 0.0.3-alpha.17(react@18.3.1)
       '@riai/canvas-federation':
-        specifier: 0.0.3-alpha.14
-        version: 0.0.3-alpha.14(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
+        specifier: 0.0.3-alpha.17
+        version: 0.0.3-alpha.17(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
       '@riai/canvas-shell':
-        specifier: 0.0.3-alpha.14
-        version: 0.0.3-alpha.14(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)
+        specifier: 0.0.3-alpha.17
+        version: 0.0.3-alpha.17(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)
       '@riai/canvas-ui':
-        specifier: 0.0.3-alpha.14
-        version: 0.0.3-alpha.14(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
+        specifier: 0.0.3-alpha.17
+        version: 0.0.3-alpha.17(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
       '@untitledui/icons':
         specifier: ^0.0.22
         version: 0.0.22(react@18.3.1)
@@ -1434,8 +1434,8 @@ packages:
     resolution: {integrity: sha512-Ic6m2U/rMjTkhERIa/0ZtXJP17QUi2CbWE7cqx4J58M8aA3QTfW+2UlQ4psvTX9IO1RfNVhK3pcpdjej7L+t2w==}
     engines: {node: '>=14.0.0'}
 
-  '@riai/canvas-contracts@0.0.3-alpha.14':
-    resolution: {integrity: sha512-yVqJCfUlPdQv4eBhJkRZ3fRGv594PprQ6BOy9Umrql6ic4atSUwHKRjCaBSIqHo1nMW3h8do1fdUY/Ks4A++fw==}
+  '@riai/canvas-contracts@0.0.3-alpha.17':
+    resolution: {integrity: sha512-jXcf4adnW3YHzVd8ydqPe2EqrpKGr73mjYbYQhWq0eTxmOyvPCQgQDtdqC2r3Mdv3DaIFoA2xV6Of4YnWQzf7w==}
     peerDependencies:
       react: ^18.0.0
 
@@ -1447,23 +1447,23 @@ packages:
       react-dom: '>=18.0.0'
       vite: '>=5.0.0'
 
-  '@riai/canvas-federation@0.0.3-alpha.14':
-    resolution: {integrity: sha512-KSNTWIQDMlKGD+GTsJJ2/DIvvji9lcZtkeBQtnu/QJ7qE9HGbsH1PTVKwWkVbNG27E8x7ibG1g0mDft+np8MQw==}
+  '@riai/canvas-federation@0.0.3-alpha.17':
+    resolution: {integrity: sha512-0aBXRtJrKtgj9nmzpsPy6pNebDo/qPWsFn+gEmoYNTxlya1sWwv0nPiqk8ezCpAIz4hKtvVPnPWn/a7Iad9CeQ==}
     peerDependencies:
       '@vitejs/plugin-react': '>=4.0.0'
       react: '>=18.0.0'
       react-dom: '>=18.0.0'
       vite: '>=5.0.0'
 
-  '@riai/canvas-shell@0.0.3-alpha.14':
-    resolution: {integrity: sha512-GvqxLMKDNhoS36KcDgqi5Hgm7OYgF3Rz1ZWsaclX6qJiWKbdYV3phY3k5U5FTupj4n5i1ii1d3DfK8omWHyJBw==}
+  '@riai/canvas-shell@0.0.3-alpha.17':
+    resolution: {integrity: sha512-7G0L/LmP0UHxYrFNBsThyGrJRiMSUeKlPECj6ZiqVEofp/gliFYsCyCIpu0Tb88s3q9MASMkYzU4EHKXTjvXOQ==}
     peerDependencies:
       react: ^18.3.1
       react-dom: ^18.3.1
       react-router-dom: ^6.28.0
 
-  '@riai/canvas-ui@0.0.3-alpha.14':
-    resolution: {integrity: sha512-+rUYKyAqfkOSGa1/1MfhLdWMK1YY7wFlQCrAqHLievgerKJ/TGhNYHDUOq6sfCrl9FaEYl/TAH9hK9g2j44Y8A==}
+  '@riai/canvas-ui@0.0.3-alpha.17':
+    resolution: {integrity: sha512-CldysHbzQFwhYkZM79a4pULS7VcMREDNd17IFIcK4CXJG9w+wd5ABKY6dL/2RRRVW4CJXB+Tj5PnKL28f5kbpA==}
     peerDependencies:
       react: ^18.0.0
       react-dom: ^18.0.0
@@ -5908,7 +5908,7 @@ snapshots:
 
   '@remix-run/router@1.23.2': {}
 
-  '@riai/canvas-contracts@0.0.3-alpha.14(react@18.3.1)':
+  '@riai/canvas-contracts@0.0.3-alpha.17(react@18.3.1)':
     dependencies:
       react: 18.3.1
 
@@ -5927,7 +5927,7 @@ snapshots:
       - utf-8-validate
       - vue-tsc
 
-  '@riai/canvas-federation@0.0.3-alpha.14(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))':
+  '@riai/canvas-federation@0.0.3-alpha.17(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))':
     dependencies:
       '@module-federation/runtime': 2.6.0
       '@module-federation/vite': 1.16.12(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
@@ -5944,11 +5944,11 @@ snapshots:
       - utf-8-validate
       - vue-tsc
 
-  '@riai/canvas-shell@0.0.3-alpha.14(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)':
+  '@riai/canvas-shell@0.0.3-alpha.17(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)':
     dependencies:
       '@module-federation/runtime': 2.6.0
-      '@riai/canvas-contracts': 0.0.3-alpha.14(react@18.3.1)
-      '@riai/canvas-ui': 0.0.3-alpha.14(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
+      '@riai/canvas-contracts': 0.0.3-alpha.17(react@18.3.1)
+      '@riai/canvas-ui': 0.0.3-alpha.17(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       react-router-dom: 6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -5960,7 +5960,7 @@ snapshots:
       - react-is
       - redux
 
-  '@riai/canvas-ui@0.0.3-alpha.14(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)':
+  '@riai/canvas-ui@0.0.3-alpha.17(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)':
     dependencies:
       '@internationalized/date': 3.12.2
       '@react-aria/utils': 3.34.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
