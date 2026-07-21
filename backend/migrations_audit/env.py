@@ -29,16 +29,10 @@ def _resolve_audit_db_url() -> str:
     uses dedicated credentials (AUDIT_DB_USER / AUDIT_DB_PASSWORD) and its
     own database name (AUDIT_DB_NAME, default: agent_registry).
 
-    Resolution order:
-    1. AUDIT_DB_URL          — full override, used as-is.
-    2. AUDIT_DB_USER + AUDIT_DB_PASSWORD + host/port from DB_HOST/DB_PORT
-       + AUDIT_DB_NAME.
+    Built from AUDIT_DB_USER + AUDIT_DB_PASSWORD + host/port from
+    DB_HOST/DB_PORT + AUDIT_DB_NAME. These are supplied via SSM parameters
+    through the deployment configmap.
     """
-    explicit_url = os.getenv("AUDIT_DB_URL")
-    if explicit_url:
-        logger.info("Audit migration: using AUDIT_DB_URL override")
-        return explicit_url
-
     db_user = os.getenv("AUDIT_DB_USER")
     db_password = os.getenv("AUDIT_DB_PASSWORD")
     db_host = os.getenv("DB_HOST")
@@ -127,10 +121,10 @@ def run_migrations_online() -> None:
             logger.info("Audit migration: completed successfully")
     except Exception as e:
         logger.error(
-            "Audit migration FAILED — could not connect to agent_registry DB. "
-            "Check AUDIT_DB_USER, AUDIT_DB_PASSWORD and that the user has the correct grants. "
+            "Audit migration FAILED — agent_registry DB. "
             "Error: %s",
             e,
+            exc_info=True,
         )
         raise
 

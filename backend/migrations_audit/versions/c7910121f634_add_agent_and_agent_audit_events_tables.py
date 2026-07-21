@@ -181,49 +181,27 @@ def upgrade() -> None:
         postgresql_where=sa.text("user_uid IS NOT NULL"),
     )
     # Append-only enforcement - triggers block UPDATE and DELETE on agent_audit_events
-    op.execute(sa.text("""
-        DO $$
-        BEGIN
-            IF NOT EXISTS (
-                SELECT 1 FROM pg_proc p
-                JOIN pg_namespace n ON n.oid = p.pronamespace
-                WHERE n.nspname = 'public'
-                  AND p.proname = 'deny_update_delete_agent_audit_events'
-            ) THEN
-                EXECUTE $func$
-                    CREATE FUNCTION public.deny_update_delete_agent_audit_events()
-                    RETURNS trigger LANGUAGE plpgsql AS
-                    $body$BEGIN RETURN NULL; END;$body$
-                $func$;
-            END IF;
-
-            IF NOT EXISTS (
-                SELECT 1 FROM pg_trigger t
-                JOIN pg_class c ON c.oid = t.tgrelid
-                JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'public'
-                  AND c.relname = 'agent_audit_events'
-                  AND t.tgname  = 'no_update_agent_audit_events'
-            ) THEN
-                EXECUTE 'CREATE TRIGGER no_update_agent_audit_events
-                    BEFORE UPDATE ON public.agent_audit_events
-                    FOR EACH ROW EXECUTE FUNCTION public.deny_update_delete_agent_audit_events()';
-            END IF;
-
-            IF NOT EXISTS (
-                SELECT 1 FROM pg_trigger t
-                JOIN pg_class c ON c.oid = t.tgrelid
-                JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'public'
-                  AND c.relname = 'agent_audit_events'
-                  AND t.tgname  = 'no_delete_agent_audit_events'
-            ) THEN
-                EXECUTE 'CREATE TRIGGER no_delete_agent_audit_events
-                    BEFORE DELETE ON public.agent_audit_events
-                    FOR EACH ROW EXECUTE FUNCTION public.deny_update_delete_agent_audit_events()';
-            END IF;
-        END $$;
-    """))
+    op.execute(sa.text(
+        "CREATE OR REPLACE FUNCTION public.deny_update_delete_agent_audit_events() "
+        "RETURNS trigger LANGUAGE plpgsql AS "
+        "$body$BEGIN RETURN NULL; END;$body$"
+    ))
+    op.execute(sa.text(
+        "DROP TRIGGER IF EXISTS no_update_agent_audit_events ON public.agent_audit_events"
+    ))
+    op.execute(sa.text(
+        "CREATE TRIGGER no_update_agent_audit_events "
+        "BEFORE UPDATE ON public.agent_audit_events "
+        "FOR EACH ROW EXECUTE FUNCTION public.deny_update_delete_agent_audit_events()"
+    ))
+    op.execute(sa.text(
+        "DROP TRIGGER IF EXISTS no_delete_agent_audit_events ON public.agent_audit_events"
+    ))
+    op.execute(sa.text(
+        "CREATE TRIGGER no_delete_agent_audit_events "
+        "BEFORE DELETE ON public.agent_audit_events "
+        "FOR EACH ROW EXECUTE FUNCTION public.deny_update_delete_agent_audit_events()"
+    ))
     # ### end Alembic commands ###
 
 
