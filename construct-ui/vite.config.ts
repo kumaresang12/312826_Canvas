@@ -201,6 +201,8 @@ export default defineConfig(({ mode }) => {
         'react',
         'react-dom',
         'react-router-dom',
+        // One AuthContext — shell + app must share the same contracts module.
+        '@riai/canvas-contracts',
         '@module-federation/runtime',
         'react-aria-components',
         '@untitledui/icons',
@@ -214,6 +216,7 @@ export default defineConfig(({ mode }) => {
       // startup, which blocks the dev server for minutes. Legacy deps are discovered
       // lazily as pages load instead (a first-load re-optimize may prompt one reload).
       exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+      include: ['react', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client'],
     },
     server: {
       port: 3000,

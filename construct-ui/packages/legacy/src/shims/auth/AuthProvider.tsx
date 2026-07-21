@@ -10,7 +10,7 @@
 //
 // This shim reproduces web's AuthContextValue shape so legacy components keep working.
 import React, { createContext, useEffect } from 'react';
-import { useAuth as useShellAuth } from '@riai/canvas-contracts';
+import { useAuth as useShellAuth } from '@riai/canvas-shell';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 

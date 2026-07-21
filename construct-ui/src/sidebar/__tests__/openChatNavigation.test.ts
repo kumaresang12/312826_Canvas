@@ -5,9 +5,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   isMarkedAmsChatId,
   markAmsChatId,
+  openDraftChat,
   openNewChat,
   openRegularChat,
   openServiceNowChat,
+  DRAFT_CHAT_NAV_STATE,
   type OpenableChat,
 } from '../openChatNavigation';
 import {
@@ -144,7 +146,7 @@ describe('openServiceNowChat', () => {
   });
 
   it('navigates with AMS flags in state (no query string) and marks the chat id', () => {
-    openServiceNowChat(navigate, CHAT, '/home/dashboard');
+    openServiceNowChat(navigate, CHAT);
 
     expect(navigate).toHaveBeenCalledWith('/playground/aaaa-bbbb-cccc-dddd', {
       state: {
@@ -192,5 +194,20 @@ describe('openNewChat', () => {
     expect(openChatEvents).toHaveLength(1);
     dispatchSpy.mockRestore();
     sessionStorage.clear();
+  });
+});
+
+describe('openDraftChat', () => {
+  it('navigates to bare /playground with openDraftChatTab (no session create)', () => {
+    const navigate = vi.fn();
+    sessionStorage.setItem('canvas-active-chat-tab', 'some-old-chat');
+    openDraftChat(navigate);
+    expect(navigate).toHaveBeenCalledWith('/playground', {
+      state: { ...DRAFT_CHAT_NAV_STATE },
+    });
+    expect(navigate.mock.calls[0][1].state).not.toHaveProperty('sessionId');
+    expect(navigate.mock.calls[0][1].state.openDraftChatTab).toBe(true);
+    expect(navigate.mock.calls[0][1].state.chatInitiator).toBe('journey-page');
+    expect(sessionStorage.getItem('canvas-active-chat-tab')).toBeNull();
   });
 });

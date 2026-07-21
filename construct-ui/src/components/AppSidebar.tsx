@@ -9,20 +9,25 @@ import {
   FederatedRemoteNavItems,
   useSidebarData,
   useSubSidebar,
+  useAuth,
 } from '@riai/canvas-shell';
-import { useAuth } from '@riai/canvas-contracts';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
 import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
-import { openNewChat, openRegularChat } from '../sidebar/openChatNavigation';
+import {
+  DRAFT_CHAT_NAV_STATE,
+  openDraftChat,
+  openRegularChat,
+  prepareDraftChatNav,
+} from '../sidebar/openChatNavigation';
 import { getRoleByEmail } from '@/utils/userRoles';
 
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
  * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
  *
- * Nav items intentionally avoid plugin-registry discovery: these are RIAI product
- * links, not framework plugin routes. Add items here as pages are extracted from web/.
+ * Uses ProjectsSection.onChatClick and RecentChatsSection.onStartNewChat
+ * (requires @riai/canvas-shell >= 0.3.0).
  */
 export const AppSidebar: React.FC = () => {
   const { user, logout } = useAuth();
@@ -33,7 +38,7 @@ export const AppSidebar: React.FC = () => {
   // (e.g. UMP's UmpSubSidebar) — matches the shell's default Sidebar behavior.
   const forceCollapsed = !!useSubSidebar();
 
-  const handleRecentChatClick = useCallback(
+  const handleChatClick = useCallback(
     (id: string, title: string | null) => {
       const chat = allChats.find((c: { chat_id: string }) => c.chat_id === id);
       openRegularChat(
@@ -51,24 +56,23 @@ export const AppSidebar: React.FC = () => {
     [allChats, navigate, pathname],
   );
 
-  const handleChatCreated = useCallback(
-    (id: string) => {
-      openNewChat(navigate, id, 'Untitled', pathname);
-    },
-    [navigate, pathname],
-  );
+  const handleStartNewChat = useCallback(() => {
+    openDraftChat(navigate);
+  }, [navigate]);
 
   return (
     <Sidebar
       nav={
         <>
-          <SidebarNavItem
-            to="/playground"
-            label="New chat"
-            icon="sparkles"
-            action
-            state={{ tabLabel: 'New chat' }}
-          />
+          <span onClickCapture={prepareDraftChatNav}>
+            <SidebarNavItem
+              to="/playground"
+              label="New chat"
+              icon="sparkles"
+              action
+              state={DRAFT_CHAT_NAV_STATE}
+            />
+          </span>
           <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
           <SidebarNavItem to="/home/marketplace" label="Marketplace" icon="marketplace" />
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
@@ -88,11 +92,11 @@ export const AppSidebar: React.FC = () => {
       storageKey="riai-sidebar-collapsed"
       forceCollapsed={forceCollapsed}
     >
-      <ProjectsSection />
+      <ProjectsSection onChatClick={handleChatClick} />
       <RecentChatsSection
         filter={selectRiaiRecentChats}
-        onChatClick={handleRecentChatClick}
-        onChatCreated={handleChatCreated}
+        onChatClick={handleChatClick}
+        onStartNewChat={handleStartNewChat}
       />
       <ServiceNowChatsSection />
       <CollabChatsSection />

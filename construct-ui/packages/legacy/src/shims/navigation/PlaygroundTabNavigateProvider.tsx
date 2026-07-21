@@ -3,6 +3,11 @@
  * stale JourneyPage / AMS REPLACE races that reopen the previous ServiceNow tab.
  *
  * Mount inside BrowserRouter (see App.tsx) so it covers LegacyApp + CanvasPage.
+ *
+ * Uses React Router's `UNSAFE_NavigationContext` to wrap `navigator.push/replace`.
+ * Migration path: remove this provider once JourneyPage stops REPLACE-navigating
+ * to bare `/playground` (session id only in state) and AMS consume navigations
+ * no longer race with shell tabs.
  */
 import React, { useContext, useMemo, useRef, type ReactNode } from 'react';
 import {
@@ -13,9 +18,12 @@ import {
 } from 'react-router-dom';
 
 import {
+  pathnameOf,
   rewritePlaygroundNavigate,
   shouldDropStalePlaygroundNavigation,
 } from './rewritePlaygroundNavigate';
+import { shouldReplacePlaygroundCommit } from './playgroundNavCommit';
+import { isDraftChatIntentActive } from './draftChatIntent';
 
 export function PlaygroundTabNavigateProvider({ children }: { children: ReactNode }) {
   const ctx = useContext(NavigationContext);
@@ -25,6 +33,27 @@ export function PlaygroundTabNavigateProvider({ children }: { children: ReactNod
 
   const value = useMemo(() => {
     const { navigator } = ctx;
+
+    const commit = (to: To, state: unknown, opts: unknown, rewrittenPreferReplace: boolean) => {
+      const nextPath = pathnameOf(to);
+      // JourneyPage often REPLACE→bare `/playground` which we rewrite back to the
+      // current `/playground/:id`. Forcing PUSH onto the same path churns history,
+      // flips useTabManager into PUSH mode, and can leave the outlet blank.
+      // Stay on the same path → REPLACE (update state only).
+      // Navigator opts are typed inconsistently across RR versions (often unknown).
+      if (
+        shouldReplacePlaygroundCommit({
+          currentPathname: pathnameRef.current,
+          nextPathname: nextPath,
+          rewrittenPreferReplace,
+          draftIntentActive: isDraftChatIntentActive(),
+        })
+      ) {
+        navigator.replace(to, state, opts as never);
+      } else {
+        navigator.push(to, state, opts as never);
+      }
+    };
 
     const patched: Navigator = {
       ...navigator,
@@ -40,7 +69,7 @@ export function PlaygroundTabNavigateProvider({ children }: { children: ReactNod
           return;
         }
         const rewritten = rewritePlaygroundNavigate(to, state, { replace: false });
-        navigator.push(rewritten.to, rewritten.state, opts as never);
+        commit(rewritten.to, rewritten.state, opts, rewritten.replace);
       },
       replace(to: To, state?: unknown, opts?: unknown) {
         if (
@@ -54,11 +83,9 @@ export function PlaygroundTabNavigateProvider({ children }: { children: ReactNod
           return;
         }
         const rewritten = rewritePlaygroundNavigate(to, state, { replace: true });
-        if (rewritten.replace) {
-          navigator.replace(rewritten.to, rewritten.state, opts as never);
-        } else {
-          navigator.push(rewritten.to, rewritten.state, opts as never);
-        }
+        // rewritten.replace is false when bare `/playground` was expanded to
+        // `/playground/:id` — still prefer REPLACE when that equals the current URL.
+        commit(rewritten.to, rewritten.state, opts, rewritten.replace);
       },
     };
 

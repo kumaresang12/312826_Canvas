@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { useAuth } from '@riai/canvas-contracts';
+// Same module instance as CanvasProvider's AuthProvider (avoids duplicate AuthContext under Vite).
+import { useAuth } from '@riai/canvas-shell';
 
 /**
  * Listens for `canvas-auth-required` from embedded micro-frontends (e.g. Enterprise
