@@ -502,6 +502,14 @@ const Canvas: React.FC<CanvasProps> = ({
 
     const bootstrapChatId =
       activeChatSessionId ?? getBootstrapChatIdFromPersistence() ?? undefined;
+    // When navigating to the dashboard from outside the playground, skip tab restoration
+    // and immediately initialize as a "Dashboard" tab so no prior project tabs appear.
+    if (routeState?.openDashboard === true) {
+      return {
+        docTabs: [{ id: "default", title: "Dashboard", isDashboard: true }],
+        activeDocTabId: "default",
+      };
+    }
     const restored = sharedTemplatePreview
       ? null
       : restorePlaygroundTabsFromStorage({

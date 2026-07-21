@@ -629,6 +629,7 @@ export default function WorklistView() {
         sourceType: details.source_type ?? item.sourceType,
         role: details.role ?? undefined,
         industry: details.industry ?? undefined,
+        isWorklistView: true,
         buyerPersona: Array.isArray(details.buyer_persona)
           ? (details.buyer_persona as Array<Record<string, unknown>>)
               .map((persona) => {
@@ -2302,7 +2303,7 @@ export default function WorklistView() {
                         <span
                           className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${getApprovalStatusClassName(item.status)}`}
                         >
-                          {item.status || '-'}
+                          {getStatusDisplayLabel(item.status) || '-'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
