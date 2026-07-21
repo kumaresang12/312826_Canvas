@@ -1209,6 +1209,42 @@ class JourneyTemplateMetadata(SQLModel, table=True):
     )
 
 
+class StaticPromptTemplate(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "static_prompt_template"
+
+    __table_args__ = (
+        UniqueConstraint("prompt_key", "language", name="uq_static_prompt_key_language"),
+    )
+
+    prompt_template_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    prompt_key: str = Field(sa_column=Column(Text, nullable=False))
+    template_title: str = Field(sa_column=Column(Text, nullable=False))
+    template_description: Optional[str] = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
+    template_prompt: str = Field(sa_column=Column(Text, nullable=False))
+    mode: str = Field(
+        default="ask",
+        sa_column=Column(String(20), nullable=False, server_default=text("'ask'")),
+    )
+    role: list[str] = Field(sa_column=Column(JSONB, nullable=False), default_factory=list)
+    buyer_persona: list[dict[str, Any]] = Field(
+        sa_column=Column(JSONB, nullable=False), default_factory=list
+    )
+    industry: list[str] = Field(sa_column=Column(JSONB, nullable=False), default_factory=list)
+    language: str = Field(sa_column=Column(String(16), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+
+
 # --------------------
 # Agent
 # --------------------

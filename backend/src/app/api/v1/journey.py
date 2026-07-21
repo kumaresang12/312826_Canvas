@@ -9,7 +9,7 @@ import httpx
 from collections.abc import AsyncGenerator
 from typing import AsyncIterator
 from uuid import UUID
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
@@ -17,6 +17,8 @@ from app.models.journey import (
     TemplateType,
     JourneyTemplateRequest,
     PromptTemplateSeedResponse,
+    SUPPORTED_PROMPT_LANGUAGES,
+    StaticPromptSeedResponse,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
@@ -42,6 +44,7 @@ from app.core.security import (
     extract_tenant_and_user,
     extract_tenant_and_user_from_cookie_or_bearer,
     extract_tenant_user_and_info,
+    require_any_role,
 )
 from app.services.project_authorization_service import (
     ProjectAuthorizationService,
@@ -60,6 +63,8 @@ from app.services.journey_service import (
     get_journey_template_for_user,
     get_journey_template_details,
     seed_prompt_templates_from_json_content,
+    seed_static_prompts,
+    get_static_prompts,
     get_journey_draft_context_for_user,
     create_journey_version_for_user,
     list_journey_versions_for_user,
@@ -1613,6 +1618,151 @@ async def api_seed_prompt_templates(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to seed prompt templates",
         ) from e
+
+
+@router.post("/template/static-prompts/seed", response_model=StaticPromptSeedResponse)
+async def api_seed_static_prompts(
+    file: UploadFile = File(...),
+    dry_run: bool | None = Form(default=True),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Bulk seed static multilingual prompt library records from an uploaded JSON file (insert-only, skips existing prompt_key+language)."""
+    try:
+        tenant_id, user_id = require_any_role(credentials, {"admin"})
+
+        resolved_dry_run = bool(dry_run) if dry_run is not None else True
+
+        filename = (file.filename or "").strip()
+        if not filename.lower().endswith(".json"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file must be a .json file",
+            )
+
+        raw_content = await file.read()
+        if not raw_content:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded file is empty",
+            )
+
+        try:
+            json_content = raw_content.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Uploaded JSON file must be UTF-8 encoded",
+            ) from e
+
+        try:
+            records = json.loads(json_content)
+        except json.JSONDecodeError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid JSON: {e}",
+            ) from e
+
+        if not isinstance(records, list):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="JSON file must contain a top-level array of prompt records",
+            )
+
+        result = seed_static_prompts(records=records, dry_run=resolved_dry_run)
+
+        emit_audit_event(
+            event_type="static_prompt_template.seeded",
+            resource_type="static_prompt_template",
+            resource_id="static-prompt-seed",
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            event_data={
+                "fields_audited": {
+                    "source_file": filename,
+                    "total": result.get("total"),
+                    "inserted": result.get("inserted"),
+                    "skipped": result.get("skipped"),
+                    "dry_run": result.get("dry_run"),
+                },
+                "message": "Static prompt templates seeded",
+            },
+        )
+
+        return StaticPromptSeedResponse.model_validate(result)
+
+    except HTTPException:
+        raise
+    except DatabaseError as e:
+        logger.error("Database error seeding static prompt templates: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+    except Exception as e:
+        logger.error("Unexpected error seeding static prompt templates: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to seed static prompt templates",
+        ) from e
+
+
+@router.get("/template/static-prompts")
+async def api_get_static_prompts(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    language: str | None = Query(default=None),
+    mode: str | None = Query(default=None),
+    role: list[str] | None = Query(default=None),
+    industry: list[str] | None = Query(default=None),
+    buyer_persona_group: list[str] | None = Query(default=None),
+    cxo_level: list[str] | None = Query(default=None),
+    vp_level: list[str] | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=500),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Retrieve paginated, filtered static multilingual prompt library records."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        resolved_language = language
+        if resolved_language is None and accept_language:
+            candidate = accept_language.split(",")[0].strip().split("-")[0].lower()
+            if candidate in SUPPORTED_PROMPT_LANGUAGES:
+                resolved_language = candidate
+
+        result = get_static_prompts(
+            page=page,
+            page_size=page_size,
+            language=resolved_language,
+            mode=mode,
+            role=role,
+            industry=industry,
+            buyer_persona_group=buyer_persona_group,
+            cxo_level=cxo_level,
+            vp_level=vp_level,
+            search=search,
+        )
+        return result
+
+    except HTTPException:
+        raise
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except DatabaseError as e:
+        logger.error("Database error retrieving static prompt templates: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+    except Exception as e:
+        logger.error("Unexpected error retrieving static prompt templates: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve static prompt templates",
+        ) from e
+
 
 @router.post("/draft")
 async def api_draft_for_journey_template(
