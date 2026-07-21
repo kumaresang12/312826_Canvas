@@ -28,7 +28,6 @@ from app.models.journey import (
     BackfillCompletedStepsResponse,
     TemplateDenyRequest,
     TemplateApproveRequest,
-    TemplateDisableRequest,
     TemplatePublishForReviewRequest,
     TemplateAdminActionResponse,
     TemplateRequestRemovalRequest,
@@ -71,7 +70,6 @@ from app.services.journey_service import (
     discard_template,
     approve_template,
     deny_template,
-    disable_template,
     request_removal,
     get_chat_session_type_for_journey,
     has_unsubmitted_template_journey_changes,
@@ -132,6 +130,7 @@ def _notify_template_submission_failure(
         logger.exception("Failed to send template submission failure notification")
 security_optional = HTTPBearer(auto_error=False)
 router = APIRouter()
+template_router = APIRouter()
 
 
 def _require_tenant_and_user(
@@ -681,7 +680,7 @@ async def api_create_journey(
             detail="Failed to create journey",
         ) from e
 
-@router.get("/template", response_model=dict)
+@template_router.get("", response_model=dict)
 async def api_get_journey_template(
     page: int = Query(default=1, ge=1, description="1-based page number"),
     page_size: int = Query(default=20, ge=1, le=100, description="Number of templates per page"),
@@ -1169,7 +1168,7 @@ async def api_get_journey_version(
         ) from e
 
 
-@router.post("/template/duplicate-check", response_model=dict)
+@template_router.post("/duplicate-check", response_model=dict)
 async def api_template_duplicate_check(
     request: TemplateDuplicateCheckRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -1251,7 +1250,7 @@ async def api_template_duplicate_check(
         ) from e
 
 
-@router.post("/save/template")
+@template_router.post("/save")
 async def api_save_promptlibrary_template(
     request: JourneyTemplateRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -1614,7 +1613,7 @@ async def api_seed_prompt_templates(
             detail="Failed to seed prompt templates",
         ) from e
 
-@router.post("/draft")
+@template_router.post("/draft")
 async def api_draft_for_journey_template(
     request: JourneyTemplateDraftRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -1688,7 +1687,7 @@ async def api_draft_for_journey_template(
         ) from e
 
 
-@router.post("/template/{template_id}/publish-for-review", response_model=dict)
+@template_router.post("/{template_id}/publish-for-review", response_model=dict)
 async def api_publish_template_for_review(
     template_id: UUID,
     request: TemplatePublishForReviewRequest | None = None,
@@ -1720,7 +1719,7 @@ async def api_publish_template_for_review(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
-@router.post("/template/{template_id}/cancel-review", response_model=dict)
+@template_router.post("/{template_id}/cancel-review", response_model=dict)
 async def api_cancel_template_review(
     template_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -1748,7 +1747,7 @@ async def api_cancel_template_review(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
-@router.post("/template/{template_id}/discard", status_code=status.HTTP_204_NO_CONTENT)
+@template_router.post("/{template_id}/discard", status_code=status.HTTP_204_NO_CONTENT)
 async def api_discard_template(
     template_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -1775,7 +1774,7 @@ async def api_discard_template(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
-@router.post("/template/{template_id}/approve", response_model=dict)
+@template_router.post("/{template_id}/approve", response_model=dict)
 async def api_approve_template(
     template_id: UUID,
     request: TemplateApproveRequest | None = None,
@@ -1825,7 +1824,7 @@ async def api_approve_template(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
-@router.post("/template/{template_id}/deny", response_model=dict)
+@template_router.post("/{template_id}/deny", response_model=dict)
 async def api_deny_template(
     template_id: UUID,
     request: TemplateDenyRequest,
@@ -1869,51 +1868,7 @@ async def api_deny_template(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
-@router.post("/template/{template_id}/disable", response_model=dict)
-async def api_disable_template(
-    template_id: UUID,
-    request: TemplateDisableRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Disable a template that is pending removal (status: pending_removal).
-
-    Sets status = 'disabled', stores the mandatory reason as approver_comments,
-    and notifies the creator. Creator must have previously requested removal
-    before this endpoint is callable.
-    """
-    try:
-        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-        result = disable_template(
-            template_id=str(template_id),
-            approver_id=str(user_id),
-            approver_name=actor_name,
-            reason=request.reason,
-            tenant_id=tenant_id,
-            access_token=credentials.credentials if credentials else None,
-        )
-        emit_audit_event(
-            event_type="journey_template.disabled",
-            resource_type="journey_template",
-            resource_id=str(template_id),
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            event_data={
-                "message": f"{actor_name} disabled template",
-                "fields_audited": {"reason": request.reason},
-            },
-        )
-        return result
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
-    except ValidationError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
-    except DatabaseError as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
-
-
-@router.post("/template/{template_id}/request-removal", response_model=dict)
+@template_router.post("/{template_id}/request-removal", response_model=dict)
 async def api_request_removal(
     template_id: UUID,
     request: TemplateRequestRemovalRequest | None = None,
@@ -1959,7 +1914,7 @@ async def api_request_removal(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=e.message) from e
 
 
-@router.get("/template/{template_id}/details", response_model=dict)
+@template_router.get("/{template_id}", response_model=dict)
 async def api_get_template_details(
     template_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -2080,7 +2035,7 @@ async def api_get_template_details(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)) from e
 
 
-@router.delete("/template/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+@template_router.delete("/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_journey_template(template_id: UUID, credentials: HTTPAuthorizationCredentials = Depends(security)):
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
@@ -2929,7 +2884,7 @@ async def api_backfill_completed_steps(
         ) from e      
 
 
-@router.get("/template/business-context/all", response_model=list[TemplateBusinessContextTagResponse])
+@template_router.get("/business-context/all", response_model=list[TemplateBusinessContextTagResponse])
 async def get_all_business_context(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -2948,7 +2903,7 @@ async def get_all_business_context(
         ) from e
 
 
-@router.get("/template/business-context/{tag_name}", response_model=TemplateBusinessContextTagResponse)
+@template_router.get("/business-context/{tag_name}", response_model=TemplateBusinessContextTagResponse)
 async def get_business_context_by_tag(
     tag_name: str,
     credentials: HTTPAuthorizationCredentials = Depends(security),

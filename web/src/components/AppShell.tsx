@@ -59,6 +59,7 @@ import {
   parseAndValidateStrategyFlow,
   type StrategyFlowDocument,
 } from "../utils/journeyFlowTypes";
+import type { StrategyFlowDocumentV3 } from "../utils/journeyFlowTypesV3";
 
 import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefresh";
 
@@ -329,6 +330,12 @@ interface AppShellInnerProps {
   ) => void;
   onChatTabClosed?: (chatId: string) => void;
   onActiveChatSelected?: (chatId: string) => void;
+  sharedTemplatePreview?: {
+    templateId: string;
+    templateName: string;
+    document: StrategyFlowDocumentV3;
+    templateContext: TemplateContext;
+  };
 }
 
 const AppShellInner: React.FC<AppShellInnerProps> = ({
@@ -337,6 +344,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   onCurrentChatCreated,
   onChatTabClosed,
   onActiveChatSelected,
+  sharedTemplatePreview,
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -346,7 +354,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [currentChatIDState, setCurrentChatIDState] = useState<
     string | null | undefined
   >(currentChatID);
+  const [isSharedTemplatePreviewTabActive, setIsSharedTemplatePreviewTabActive] =
+    useState(Boolean(sharedTemplatePreview));
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
+
+  useEffect(() => {
+    if (!sharedTemplatePreview) setIsSharedTemplatePreviewTabActive(false);
+  }, [sharedTemplatePreview]);
   const [pendingNewChatId, setPendingNewChatId] = useState<string | null>(null);
   const [knownChatIds, setKnownChatIds] = useState<string[]>([]);
   const [workerDataByChat, setWorkerDataByChat] = useState<
@@ -2206,12 +2220,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const templateVisibility = String(activeTemplateContext?.visibility ?? "")
     .trim()
     .toLowerCase();
+  // A shared-preview shell may also contain normal chat tabs. Template context
+  // restored during those tab transitions must not make those chats read-only.
+  const appliesActiveTemplateRestrictions = !sharedTemplatePreview;
+  const isActiveSessionTemplatePreview =
+    appliesActiveTemplateRestrictions &&
+    activeTemplateContext?.chatSessionType === "template-noedit" &&
+    activeTemplateContext?.templateStatus !== "Published";
 
   const isDisabledPrivateTemplate =
+    appliesActiveTemplateRestrictions &&
     activeTemplateContext?.templateStatus === "Disabled" &&
     (templateVisibility === "private" || templateVisibility === "");
 
   const isTemplateBarVisible =
+    !sharedTemplatePreview &&
     !isDraftTab &&
     activeTemplateContext?.templateId &&
     activeTemplateContext?.chatSessionType === "template-noedit" &&
@@ -2329,17 +2352,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       : undefined
                   }
                   onActiveTabChange={handleActiveTabChange}
-                  isTemplatePreview={
-                    activeTemplateContext?.chatSessionType ===
-                      "template-noedit" &&
-                    activeTemplateContext?.templateStatus !== "Published"
-                  }
+                  isTemplatePreview={isActiveSessionTemplatePreview}
                   isTemplateReadOnly={isDisabledPrivateTemplate}
                   templateName={activeTemplateContext?.templateName ?? ""}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
                   templateId={activeTemplateContext?.templateId ?? ""}
                   isTemplateOpened={
                     activeTemplateContext?.chatSessionType || ""
+                  }
+                  sharedTemplatePreview={sharedTemplatePreview}
+                  onSharedTemplatePreviewTabActiveChange={
+                    setIsSharedTemplatePreviewTabActive
                   }
                   onViewComments={() => {
                     const templateIdToFetch = activeTemplateContext?.templateId;
@@ -2461,6 +2484,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     onViewComments={() => setCommentsDialogTemplate(true)}
                   />
                 )}
+                {isSharedTemplatePreviewTabActive && sharedTemplatePreview && (
+                  <TemplateStatusBar
+                    context={sharedTemplatePreview.templateContext}
+                    currentUserId={user?.id ?? null}
+                    onViewDetails={() =>
+                      window.dispatchEvent(
+                        new CustomEvent("open-template-details-dialog", {
+                          detail: sharedTemplatePreview.templateContext,
+                        }),
+                      )
+                    }
+                  />
+                )}
               </div>
               {typeof rightPanelWrapperWidth === "number" && (
                 <div
@@ -2477,7 +2513,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   <div className="app-right-panel-resize-panel">
                     <RightPanel
                       chatProps={{
-                        messages: messagesToRender,
+                        messages: isSharedTemplatePreviewTabActive
+                          ? []
+                          : messagesToRender,
                         isLoading: isChatLoading,
                         isAgentCreationTab: isAgentCreationTabActive,
                         isStreaming,
@@ -2498,21 +2536,32 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         onAddAssistantMessageOnly: addAssistantMessageOnly,
                         initialAgent: isDraftTab ? "Agent" : historyAgentValue,
                         initialModel: isDraftTab ? "auto" : historyModelValue,
-                        isReadOnly: isDraftTab
-                          ? false
-                          : isReadOnly ||
-                            activeTemplateContext?.templateStatus ===
-                              "Pending Removal" ||
-                            isDisabledPrivateTemplate,
+                        isReadOnly: isSharedTemplatePreviewTabActive
+                          ? true
+                          : isDraftTab
+                            ? false
+                            : isReadOnly ||
+                              (appliesActiveTemplateRestrictions &&
+                                activeTemplateContext?.templateStatus ===
+                                  "Pending Removal") ||
+                              isDisabledPrivateTemplate,
+                        previewEmptyState: isSharedTemplatePreviewTabActive ? (
+                          <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+                            <p className="text-sm font-medium text-text-primary">
+                              This template is view-only
+                            </p>
+                            <p className="mt-2 text-sm text-text-secondary">
+                              Chat is available only to the template creator.
+                            </p>
+                          </div>
+                        ) : undefined,
                         initialBoundaryMessageId: isDraftTab
                           ? undefined
                           : session?.boundaryMessageId,
                         isTemplateNoEdit:
+                          isSharedTemplatePreviewTabActive ||
                           isDisabledPrivateTemplate ||
-                          (activeTemplateContext?.chatSessionType ===
-                            "template-noedit" &&
-                            activeTemplateContext?.templateStatus !==
-                              "Published"),
+                          isActiveSessionTemplatePreview,
                       }}
                     />
                   </div>
@@ -2727,6 +2776,12 @@ interface AppShellProps {
   ) => void;
   onChatTabClosed?: (chatId: string) => void;
   onActiveChatSelected?: (chatId: string) => void;
+  sharedTemplatePreview?: {
+    templateId: string;
+    templateName: string;
+    document: StrategyFlowDocumentV3;
+    templateContext: TemplateContext;
+  };
 }
 
 /**
@@ -2739,6 +2794,7 @@ const AppShell: React.FC<AppShellProps> = ({
   onCurrentChatCreated,
   onChatTabClosed,
   onActiveChatSelected,
+  sharedTemplatePreview,
 }) => {
   return (
     <StrategyFlowChannelEffects>
@@ -2749,6 +2805,7 @@ const AppShell: React.FC<AppShellProps> = ({
           onCurrentChatCreated={onCurrentChatCreated}
           onChatTabClosed={onChatTabClosed}
           onActiveChatSelected={onActiveChatSelected}
+          sharedTemplatePreview={sharedTemplatePreview}
         />
       </StepProgressEffects>
     </StrategyFlowChannelEffects>
