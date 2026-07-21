@@ -19,6 +19,19 @@ const VIDEO_FILE_EXTENSIONS = [
 const YOUTUBE_URL_REGEX =
   /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i;
 
+const ALLOWED_YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtu.be",
+]);
+
+const normalizeHostname = (hostname: string): string =>
+  hostname.toLowerCase().replace(/\.+$/, "");
+
+const isAllowedYouTubeHost = (hostname: string): boolean =>
+  ALLOWED_YOUTUBE_HOSTS.has(normalizeHostname(hostname));
+
 const normalizeUrl = (url: string): string => {
   if (/^https?:\/\//i.test(url)) return url;
   if (/^www\./i.test(url)) return `https://${url}`;
@@ -45,15 +58,12 @@ export const toYouTubeEmbedUrl = (url: string): string | null => {
 
   try {
     const parsed = new URL(normalizeUrl(url));
+    const hostname = normalizeHostname(parsed.hostname);
     let videoId: string | null = null;
 
-    if (parsed.hostname.includes("youtu.be")) {
+    if (hostname === "youtu.be") {
       videoId = parsed.pathname.replace("/", "").trim();
-    } else if (
-      parsed.hostname.includes("youtube.com") ||
-      parsed.hostname.includes("www.youtube.com") ||
-      parsed.hostname.includes("m.youtube.com")
-    ) {
+    } else if (isAllowedYouTubeHost(hostname)) {
       videoId = parsed.searchParams.get("v");
       if (!videoId && parsed.pathname.startsWith("/shorts/")) {
         videoId = parsed.pathname.replace("/shorts/", "").split("/")[0] || null;
