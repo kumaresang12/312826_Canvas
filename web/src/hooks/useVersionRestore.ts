@@ -180,6 +180,8 @@ export function useVersionRestore({
         }
         setHasLocalChatDirty?.(false);
         setShowVersionHistory(false);
+        // Canvas uses hierarchicalDocument — force reload after restore/exit view.
+        window.dispatchEvent(new CustomEvent("journey-live-draft-refresh"));
       } catch (err) {
         console.warn("[useVersionRestore] loadLiveContext failed:", err);
         onRestoreError("Failed to refresh", "Could not refresh chat and canvas. Please try again.");

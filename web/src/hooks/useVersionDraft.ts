@@ -105,6 +105,8 @@ export function useVersionDraft({
       if (draftDoc) {
         setDocument(normalizeStrategyFlowDocument(draftDoc));
       }
+      // Canvas renders hierarchicalDocument, not the strategy store — force reload.
+      window.dispatchEvent(new CustomEvent("journey-live-draft-refresh"));
     } catch (err) {
       console.warn("[useVersionDraft] commit failed:", err);
     } finally {
@@ -156,6 +158,8 @@ export function useVersionDraft({
       const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
       setVersionMessages(msgs);
       sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
+      // Canvas renders hierarchicalDocument, not the strategy store — force reload.
+      window.dispatchEvent(new CustomEvent("journey-live-draft-refresh"));
     } catch (err) {
       console.warn("[useVersionDraft] discard failed:", err);
     } finally {
