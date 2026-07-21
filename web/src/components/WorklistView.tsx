@@ -2303,7 +2303,7 @@ export default function WorklistView() {
                         <span
                           className={`inline-flex rounded-md px-2 py-1 text-xs font-medium ${getApprovalStatusClassName(item.status)}`}
                         >
-                          {item.status || '-'}
+                          {getStatusDisplayLabel(item.status) || '-'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
