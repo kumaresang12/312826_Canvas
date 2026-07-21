@@ -186,14 +186,14 @@ class JourneyTemplateDraftRequest(BaseModel):
     model: str | None = None
 
 
-class PromptTemplateSeedResponse(BaseModel):
-    source_path: str
-    total: int
-    inserted: int
-    skipped: int
-    skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
-    dry_run: bool
-    message: str
+# class PromptTemplateSeedResponse(BaseModel):
+#     source_path: str
+#     total: int
+#     inserted: int
+#     skipped: int
+#     skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
+#     dry_run: bool
+#     message: str
 
 
 SUPPORTED_PROMPT_LANGUAGES = {"en", "es", "fr", "de", "it", "pt", "ja", "zh"}

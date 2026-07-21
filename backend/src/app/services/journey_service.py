@@ -3022,138 +3022,138 @@ def _save_prompt_template(
     return template, True, False
 
 
-def seed_prompt_templates_from_json_content(
-    json_content: str,
-    source_name: str,
-    dry_run: bool = False,
-) -> dict[str, Any]:
-    """Insert prompt templates from uploaded JSON content."""
+# def seed_prompt_templates_from_json_content(
+#     json_content: str,
+#     source_name: str,
+#     dry_run: bool = False,
+# ) -> dict[str, Any]:
+#     """Insert prompt templates from uploaded JSON content."""
 
-    try:
-        payload = json.loads(json_content)
-    except Exception as e:
-        raise DatabaseError(
-            message="Failed to load prompt template seed data",
-            details=str(e),
-        ) from e
+#     try:
+#         payload = json.loads(json_content)
+#     except Exception as e:
+#         raise DatabaseError(
+#             message="Failed to load prompt template seed data",
+#             details=str(e),
+#         ) from e
 
-    if not isinstance(payload, list):
-        raise DatabaseError(
-            message="Prompt template seed data must be a JSON array",
-            details=f"source={source_name}",
-        )
+#     if not isinstance(payload, list):
+#         raise DatabaseError(
+#             message="Prompt template seed data must be a JSON array",
+#             details=f"source={source_name}",
+#         )
 
-    inserted = 0
-    skipped = 0
-    skipped_objects: list[dict[str, Any]] = []
-    valid_records: list[tuple[int, dict[str, Any], JourneyTemplateRequest]] = []
+#     inserted = 0
+#     skipped = 0
+#     skipped_objects: list[dict[str, Any]] = []
+#     valid_records: list[tuple[int, dict[str, Any], JourneyTemplateRequest]] = []
 
-    try:
-        for index, item in enumerate(payload):
-            if not isinstance(item, dict):
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": "Record is not a JSON object",
-                    }
-                )
-                continue
+#     try:
+#         for index, item in enumerate(payload):
+#             if not isinstance(item, dict):
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": "Record is not a JSON object",
+#                     }
+#                 )
+#                 continue
 
-            try:
-                validated = JourneyTemplateRequest.model_validate(item)
-            except Exception as e:
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": f"Schema validation failed: {e}",
-                    }
-                )
-                continue
+#             try:
+#                 validated = JourneyTemplateRequest.model_validate(item)
+#             except Exception as e:
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": f"Schema validation failed: {e}",
+#                     }
+#                 )
+#                 continue
 
-            if validated.template_type != TemplateType.PROMPT:
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": "template_type must be 'prompt'",
-                    }
-                )
-                continue
+#             if validated.template_type != TemplateType.PROMPT:
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": "template_type must be 'prompt'",
+#                     }
+#                 )
+#                 continue
 
-            valid_records.append((index, item, validated))
+#             valid_records.append((index, item, validated))
 
-        with Session(engine) as session:
-            for index, item, validated in valid_records:
-                try:
-                    template = JourneyTemplate(
-                        template_name=validated.template_name,
-                        template_description=validated.template_description,
-                        mode=validated.mode.value,
-                        role=validated.role,
-                        buyer_persona=[
-                            persona.model_dump() for persona in validated.buyer_persona
-                        ],
-                        industry=validated.industry,
-                        template_type=validated.template_type.value,
-                    )
-                    session.add(template)
-                    inserted += 1
+#         with Session(engine) as session:
+#             for index, item, validated in valid_records:
+#                 try:
+#                     template = JourneyTemplate(
+#                         template_name=validated.template_name,
+#                         template_description=validated.template_description,
+#                         mode=validated.mode.value,
+#                         role=validated.role,
+#                         buyer_persona=[
+#                             persona.model_dump() for persona in validated.buyer_persona
+#                         ],
+#                         industry=validated.industry,
+#                         template_type=validated.template_type.value,
+#                     )
+#                     session.add(template)
+#                     inserted += 1
 
-                except Exception as e:
-                    skipped += 1
-                    skipped_objects.append(
-                        {
-                            "index": index,
-                            "object": item,
-                            "reason": f"Insert failed: {e}",
-                        }
-                    )
-                    continue
+#                 except Exception as e:
+#                     skipped += 1
+#                     skipped_objects.append(
+#                         {
+#                             "index": index,
+#                             "object": item,
+#                             "reason": f"Insert failed: {e}",
+#                         }
+#                     )
+#                     continue
 
-            if dry_run:
-                session.rollback()
-            else:
-                session.commit()
+#             if dry_run:
+#                 session.rollback()
+#             else:
+#                 session.commit()
 
-    except NotFoundError:
-        raise
-    except DatabaseError:
-        raise
-    except Exception as e:
-        logger.error(
-            "Error seeding prompt templates from uploaded source %s: %s",
-            source_name,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to seed prompt templates",
-            details=str(e),
-        ) from e
+#     except NotFoundError:
+#         raise
+#     except DatabaseError:
+#         raise
+#     except Exception as e:
+#         logger.error(
+#             "Error seeding prompt templates from uploaded source %s: %s",
+#             source_name,
+#             e,
+#             exc_info=True,
+#         )
+#         raise DatabaseError(
+#             message="Failed to seed prompt templates",
+#             details=str(e),
+#         ) from e
 
-    no_valid_records = inserted == 0 and skipped == len(payload)
+#     no_valid_records = inserted == 0 and skipped == len(payload)
 
-    if dry_run:
-        message = "Dry run completed. No records were inserted."
-    elif no_valid_records:
-        message = "No valid prompt templates to insert."
-    else:
-        message = "Prompt templates inserted successfully."
+#     if dry_run:
+#         message = "Dry run completed. No records were inserted."
+#     elif no_valid_records:
+#         message = "No valid prompt templates to insert."
+#     else:
+#         message = "Prompt templates inserted successfully."
 
-    return {
-        "source_path": source_name,
-        "total": len(payload),
-        "inserted": inserted,
-        "skipped": skipped,
-        "skipped_objects": skipped_objects,
-        "dry_run": dry_run,
-        "message": message,
-    }
+#     return {
+#         "source_path": source_name,
+#         "total": len(payload),
+#         "inserted": inserted,
+#         "skipped": skipped,
+#         "skipped_objects": skipped_objects,
+#         "dry_run": dry_run,
+#         "message": message,
+#     }
 
 
 def seed_static_prompts(

@@ -16,7 +16,7 @@ from app.models.journey import (
     JourneyCreateRequest,
     TemplateType,
     JourneyTemplateRequest,
-    PromptTemplateSeedResponse,
+    # PromptTemplateSeedResponse,
     SUPPORTED_PROMPT_LANGUAGES,
     StaticPromptSeedResponse,
     JourneyUpdateDraftRequest,
@@ -62,7 +62,7 @@ from app.services.journey_service import (
     get_journey_draft_for_user,
     get_journey_template_for_user,
     get_journey_template_details,
-    seed_prompt_templates_from_json_content,
+    # seed_prompt_templates_from_json_content,
     seed_static_prompts,
     get_static_prompts,
     get_journey_draft_context_for_user,
@@ -1529,95 +1529,95 @@ async def api_save_promptlibrary_template(
             detail="Failed to save journey template",
         ) from e
 
-@router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
-async def api_seed_prompt_templates(
-    file: UploadFile = File(...),
-    dry_run: bool | None = Form(default=True),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Seed prompt templates from an uploaded JSON file into journey_template."""
-    try:
-        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-        resolved_dry_run = bool(dry_run) if dry_run is not None else True
+# @router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
+# async def api_seed_prompt_templates(
+#     file: UploadFile = File(...),
+#     dry_run: bool | None = Form(default=True),
+#     credentials: HTTPAuthorizationCredentials = Depends(security),
+# ):
+#     """Seed prompt templates from an uploaded JSON file into journey_template."""
+#     try:
+#         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+#         resolved_dry_run = bool(dry_run) if dry_run is not None else True
 
-        filename = (file.filename or "").strip()
-        if not filename.lower().endswith(".json"):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uploaded file must be a .json file",
-            )
+#         filename = (file.filename or "").strip()
+#         if not filename.lower().endswith(".json"):
+#             raise HTTPException(
+#                 status_code=status.HTTP_400_BAD_REQUEST,
+#                 detail="Uploaded file must be a .json file",
+#             )
 
-        raw_content = await file.read()
-        if not raw_content:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uploaded file is empty",
-            )
+#         raw_content = await file.read()
+#         if not raw_content:
+#             raise HTTPException(
+#                 status_code=status.HTTP_400_BAD_REQUEST,
+#                 detail="Uploaded file is empty",
+#             )
 
-        try:
-            json_content = raw_content.decode("utf-8")
-        except UnicodeDecodeError as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Uploaded JSON file must be UTF-8 encoded",
-            ) from e
+#         try:
+#             json_content = raw_content.decode("utf-8")
+#         except UnicodeDecodeError as e:
+#             raise HTTPException(
+#                 status_code=status.HTTP_400_BAD_REQUEST,
+#                 detail="Uploaded JSON file must be UTF-8 encoded",
+#             ) from e
 
-        result = seed_prompt_templates_from_json_content(
-            json_content=json_content,
-            source_name=filename or "uploaded_prompt_templates.json",
-            dry_run=resolved_dry_run,
-        )
+#         result = seed_prompt_templates_from_json_content(
+#             json_content=json_content,
+#             source_name=filename or "uploaded_prompt_templates.json",
+#             dry_run=resolved_dry_run,
+#         )
 
-        emit_audit_event(
-            event_type="journey_template.seeded",
-            resource_type="journey_template",
-            resource_id="prompt-template-seed",
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            event_data={
-                "fields_audited": {
-                    "source_path": result.get("source_path"),
-                    "total": result.get("total"),
-                    "inserted": result.get("inserted"),
-                    "skipped": result.get("skipped"),
-                    "skipped_objects": result.get("skipped_objects"),
-                    "dry_run": result.get("dry_run"),
-                },
-                "message": f"{actor_name} seeded prompt templates",
-            },
-        )
+#         emit_audit_event(
+#             event_type="journey_template.seeded",
+#             resource_type="journey_template",
+#             resource_id="prompt-template-seed",
+#             tenant_id=tenant_id,
+#             user_id=str(user_id),
+#             event_data={
+#                 "fields_audited": {
+#                     "source_path": result.get("source_path"),
+#                     "total": result.get("total"),
+#                     "inserted": result.get("inserted"),
+#                     "skipped": result.get("skipped"),
+#                     "skipped_objects": result.get("skipped_objects"),
+#                     "dry_run": result.get("dry_run"),
+#                 },
+#                 "message": f"{actor_name} seeded prompt templates",
+#             },
+#         )
 
-        return PromptTemplateSeedResponse.model_validate(result)
+#         return PromptTemplateSeedResponse.model_validate(result)
 
-    except HTTPException:
-        raise
+#     except HTTPException:
+#         raise
 
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
+#     except ValueError as e:
+#         logger.warning("Token validation failed: %s", e)
+#         raise HTTPException(
+#             status_code=status.HTTP_401_UNAUTHORIZED,
+#             detail=str(e),
+#         ) from e
 
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
+#     except NotFoundError as e:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND,
+#             detail=str(e.message),
+#         ) from e
 
-    except DatabaseError as e:
-        logger.error("Database error seeding prompt templates: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
+#     except DatabaseError as e:
+#         logger.error("Database error seeding prompt templates: %s", e.details, exc_info=True)
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail=str(e.message),
+#         ) from e
 
-    except Exception as e:
-        logger.error("Unexpected error seeding prompt templates: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to seed prompt templates",
-        ) from e
+#     except Exception as e:
+#         logger.error("Unexpected error seeding prompt templates: %s", e, exc_info=True)
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail="Failed to seed prompt templates",
+#         ) from e
 
 
 @router.post("/template/static-prompts/seed", response_model=StaticPromptSeedResponse)
