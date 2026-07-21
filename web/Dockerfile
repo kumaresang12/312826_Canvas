@@ -39,12 +39,11 @@ COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 
 COPY --from=build /app/web/dist /usr/share/nginx/html
 
-RUN adduser -D -g '' appuser && \
-    chown -R appuser:appuser /usr/share/nginx/html && \
-    chown -R appuser:appuser /var/cache/nginx && \
-    chown -R appuser:appuser /var/log/nginx && \
+RUN chown -R nginx:nginx /usr/share/nginx/html && \
+    chown -R nginx:nginx /var/cache/nginx && \
+    chown -R nginx:nginx /var/log/nginx && \
     touch /var/run/nginx.pid && \
-    chown -R appuser:appuser /var/run/nginx.pid
+    chown -R nginx:nginx /var/run/nginx.pid
 
 EXPOSE 80
 
