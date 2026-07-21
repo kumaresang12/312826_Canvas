@@ -54,6 +54,14 @@ describe('sanitizeHtml', () => {
     expect(result).toContain('safe text');
   });
 
+  it('enforces allow-list by removing non-allowed tags and attributes', () => {
+    const result = sanitizeHtml('<img src="x" alt="x"><svg><g>icon</g></svg><p style="color:red">ok</p>');
+    expect(result).not.toContain('<img');
+    expect(result).not.toContain('<svg');
+    expect(result).not.toContain('style=');
+    expect(result).toContain('<p>ok</p>');
+  });
+
   it('removes javascript: URLs from href attributes', () => {
     const result = sanitizeHtml('<a href="javascript:alert(1)">click</a>');
     expect(result).not.toContain('javascript:');
@@ -69,6 +77,13 @@ describe('sanitizeHtml', () => {
     expect(result).not.toContain('vbscript:');
   });
 
+  it('removes non-allowlisted attributes from allowed tags', () => {
+    const result = sanitizeHtml('<a href="https://example.com" title="x" rel="noopener">link</a>');
+    expect(result).toContain('<a href="https://example.com">link</a>');
+    expect(result).not.toContain('title=');
+    expect(result).not.toContain('rel=');
+  });
+
   it('returns empty string for empty input', () => {
     expect(sanitizeHtml('')).toBe('');
   });
@@ -76,6 +91,12 @@ describe('sanitizeHtml', () => {
   it('handles plain text without markup safely', () => {
     const result = sanitizeHtml('Hello, world!');
     expect(result).toBe('Hello, world!');
+  });
+
+  it('does not alter protocol-like substrings in plain text', () => {
+    const result = sanitizeHtml('metadata: keep this; javascript: appears as plain text');
+    expect(result).toContain('metadata:');
+    expect(result).toContain('javascript:');
   });
 
   it('strips <script> injected within an attribute value', () => {

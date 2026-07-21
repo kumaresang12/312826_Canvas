@@ -24,6 +24,50 @@ const _ALLOWED_TAGS: string[] = ['b', 'i', 'em', 'strong', 'a', 'p', 'br'];
  */
 const _ALLOWED_ATTR: string[] = ['href', 'target'];
 
+function enforceAllowList(html: string, allowedTags: string[], allowedAttrs: string[]): string {
+  if (!html || typeof DOMParser === 'undefined') return html;
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  if (!root) return '';
+
+  const allowedTagSet = new Set(allowedTags.map((tag) => tag.toLowerCase()));
+  const allowedAttrSet = new Set(allowedAttrs.map((attr) => attr.toLowerCase()));
+  const allElements = Array.from(root.querySelectorAll('*'));
+
+  // Process from deepest node upwards so unwrapped children were sanitized first.
+  for (let i = allElements.length - 1; i >= 0; i -= 1) {
+    const element = allElements[i];
+    const tagName = element.tagName.toLowerCase();
+
+    if (!allowedTagSet.has(tagName)) {
+      const parent = element.parentNode;
+      if (!parent) continue;
+      while (element.firstChild) {
+        parent.insertBefore(element.firstChild, element);
+      }
+      parent.removeChild(element);
+      continue;
+    }
+
+    for (const attr of Array.from(element.attributes)) {
+      const attrName = attr.name.toLowerCase();
+      if (!allowedAttrSet.has(attrName)) {
+        element.removeAttribute(attr.name);
+        continue;
+      }
+
+      // Guard href against executable URL schemes if attribute survived the regex pass.
+      if (attrName === 'href' && /^(?:javascript|data|vbscript)\s*:/i.test(attr.value.trim())) {
+        element.removeAttribute(attr.name);
+      }
+    }
+  }
+
+  return root.innerHTML;
+}
+
 /**
  * Basic HTML sanitization - strips all HTML tags and dangerous content
  * This is a temporary fallback until DOMPurify is installed
@@ -60,8 +104,12 @@ function basicSanitize(content: string): string {
   sanitized = replaceUntilStable(sanitized, /\s*on\w+\s*=\s*["'][^"']*["']/gi);
   sanitized = replaceUntilStable(sanitized, /\s*on\w+\s*=\s*[^\s>]*/gi);
 
-  // Remove executable URL schemes from attributes.
-  sanitized = replaceUntilStable(sanitized, /javascript:|data:|vbscript:/gi);
+  // Remove executable URL schemes from HTML attribute values (quoted or unquoted).
+  sanitized = replaceUntilStable(
+    sanitized,
+    /(\b[\w:-]+\s*=\s*["']?)(?:javascript|data|vbscript):/gi,
+    '$1',
+  );
 
   // Remove dangerous container and embed tags (opening and closing).
   sanitized = replaceUntilStable(sanitized, /<\/?(iframe|object|embed|form|input|button|div)\b[^>]*>/gi);
@@ -86,7 +134,18 @@ export function sanitizeHtml(content: string): string {
   if (!content) return '';
 
   // TODO: Replace with DOMPurify.sanitize once package is installed
-  return basicSanitize(content);
+  let sanitized = enforceAllowList(basicSanitize(content), _ALLOWED_TAGS, _ALLOWED_ATTR);
+  let previous = '';
+
+  // DOM parsing can normalize malformed comment markers into comment nodes.
+  // Run a final stable cleanup pass to remove any remaining comment artifacts.
+  while (sanitized !== previous) {
+    previous = sanitized;
+    sanitized = sanitized.replace(/<!--[\s\S]*?-->/g, '');
+    sanitized = sanitized.replace(/<!--|--!?>/g, '');
+  }
+
+  return sanitized;
 }
 
 /**
