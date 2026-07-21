@@ -27,6 +27,7 @@ from app.services.chat_service import (
     get_archived_chat_session_by_id,
     get_conversation_history,
     get_journey_for_chat,
+    get_version_draft_context,
     reorder_user_document_then_chat_message,
     list_chat_sessions_for_user,
     list_archived_chat_sessions_for_user,
@@ -891,6 +892,8 @@ async def stream_chat_handler(
         except Exception:
             logger.debug("Failed to resolve journey context for chat %s", chat_id, exc_info=True)
 
+        version_seq, version_tag = get_version_draft_context(payload.version_id)
+
         # Log user message to conversation history
         user_message_id = log_conversation_message(
             chat_id=chat_id,
@@ -905,7 +908,7 @@ async def stream_chat_handler(
             ask_mode=ask_mode,
             version_id=payload.version_id,
             is_draft=payload.version_id is not None,
-            version_tag=None,
+            version_tag=version_tag,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -917,6 +920,7 @@ async def stream_chat_handler(
                 model=payload.model if payload is not None else None,
                 ask_mode=ask_mode,
                 version_id=payload.version_id,
+                version_seq=version_seq,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
