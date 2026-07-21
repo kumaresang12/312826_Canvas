@@ -185,7 +185,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     if (approverNotifTypes.has(notification.type)) {
       navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.WORKLIST}?tab=approvals`);
     } else {
-      navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my`);
+      navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my&tab=journey`);
     }
   };
 

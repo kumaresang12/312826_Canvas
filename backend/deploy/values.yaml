@@ -33,7 +33,6 @@ values:
   IH_AUDIENCE:            "ssm:///${ENVIRONMENT}/riai/integration_hub/keycloak/backend_client_id"
   EM_AUDIENCE:            "ssm:///${ENVIRONMENT}/riai/enterprise_memory/keycloak/backend_client_id"
   EM_API_URL:             "ssm:///${ENVIRONMENT}/riai/enterprise_memory/external_url"
-  EM_API_COGNEE_URL:      "ssm:///${ENVIRONMENT}/riai/enterprise_memory/cognee_external_url"
   KAFKA_BROKERS:          "ssm:///${ENVIRONMENT}/riai/kafka/bootstrap_servers"
   TOOLS_REGION:           "ssm:///${ENVIRONMENT}/riai/environment/aws_region"
   TOOLS_SERVICE_URL:      "ssm:///${ENVIRONMENT}/riai/tools/service_url"
