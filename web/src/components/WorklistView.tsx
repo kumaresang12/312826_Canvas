@@ -629,6 +629,7 @@ export default function WorklistView() {
         sourceType: details.source_type ?? item.sourceType,
         role: details.role ?? undefined,
         industry: details.industry ?? undefined,
+        isWorklistView: true,
         buyerPersona: Array.isArray(details.buyer_persona)
           ? (details.buyer_persona as Array<Record<string, unknown>>)
               .map((persona) => {
