@@ -475,6 +475,38 @@ def _bootstrap_version_summary(
 # E5 — Commit Draft as New Version
 # ---------------------------------------------------------------------------
 
+def _promote_version_draft_rows(
+    session: Session,
+    *,
+    journey_id: UUID,
+    source_version_id: UUID,
+    destination_version_id: UUID,
+    destination_version_tag: str,
+) -> None:
+    """Promote pending conversation and journey drafts to a committed version."""
+    session.exec(
+        update(ConversationHistory)
+        .where(ConversationHistory.version_id == source_version_id)
+        .where(ConversationHistory.is_draft == True)  # noqa: E712
+        .values(
+            version_id=destination_version_id,
+            is_draft=False,
+            version_tag=destination_version_tag,
+        )
+    )
+    session.exec(
+        update(JourneyDraft)
+        .where(JourneyDraft.journey_id == journey_id)
+        .where(JourneyDraft.version_id == source_version_id)
+        .where(JourneyDraft.is_draft == True)  # noqa: E712
+        .values(
+            version_id=destination_version_id,
+            is_draft=False,
+            version_tag=destination_version_tag,
+        )
+    )
+
+
 def commit_version_draft(
     journey_id: str,
     version_id: str,
@@ -570,31 +602,13 @@ def commit_version_draft(
             session.add(new_version)
             session.flush()
 
-            # 4. Bulk-UPDATE draft conversation_history rows (chat_message + conversation_summary)
-            #    Use version_id + is_draft filter to catch ALL draft rows for this version,
-            #    including any rolling draft conversation_summary rows (Phase 8).
-            session.exec(
-                update(ConversationHistory)
-                .where(ConversationHistory.version_id == version_uuid)
-                .where(ConversationHistory.is_draft == True)  # noqa: E712
-                .values(
-                    version_id=new_version_id,
-                    is_draft=False,
-                    version_tag=new_version_tag,
-                )
-            )
-
-            # 5. Promote all journey drafts written under the source version.
-            session.exec(
-                update(JourneyDraft)
-                .where(JourneyDraft.journey_id == journey_uuid)
-                .where(JourneyDraft.version_id == version_uuid)
-                .where(JourneyDraft.is_draft == True)  # noqa: E712
-                .values(
-                    version_id=new_version_id,
-                    is_draft=False,
-                    version_tag=new_version_tag,
-                )
+            # 4–5. Promote all pending message and journey-draft rows.
+            _promote_version_draft_rows(
+                session,
+                journey_id=journey_uuid,
+                source_version_id=version_uuid,
+                destination_version_id=new_version_id,
+                destination_version_tag=new_version_tag,
             )
 
             # 6. INSERT journey_version_branch
