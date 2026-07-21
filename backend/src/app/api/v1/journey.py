@@ -1627,7 +1627,8 @@ async def api_seed_static_prompts(
 ):
     """Bulk seed static multilingual prompt library records from an uploaded JSON file (insert-only, skips existing prompt_key+language)."""
     try:
-        tenant_id, user_id = require_any_role(credentials, {"admin"})
+        # tenant_id, user_id = require_any_role(credentials, {"admin"})
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         resolved_dry_run = bool(dry_run) if dry_run is not None else True
 
@@ -1683,7 +1684,7 @@ async def api_seed_static_prompts(
                     "skipped": result.get("skipped"),
                     "dry_run": result.get("dry_run"),
                 },
-                "message": "Static prompt templates seeded",
+                "message": f"{actor_name} seeded prompt templates",
             },
         )
 
