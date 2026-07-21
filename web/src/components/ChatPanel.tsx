@@ -2313,6 +2313,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return false;
     }
 
+    // No reaction bar for welcome messages (e.g., "Welcome! You are exploring...")
+    if (message.content && message.content.trim().startsWith("Welcome! You are exploring")) {
+      return false;
+    }
+
     // Must not be streaming
     if (message.isStreaming) {
       return false;

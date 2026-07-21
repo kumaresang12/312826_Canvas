@@ -313,6 +313,7 @@ class Settings(BaseSettings):
 
     # Enterprise Memory settings
     em_api_url: str = Field(default="", description="Enterprise Memory API URL")
+    em_api_cognee_url: str = Field(default="", description="Enterprise Memory Cognee API URL")
     em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")

@@ -20,6 +20,7 @@ api_router.include_router(
 api_router.include_router(journey.router, prefix="/journeys", tags=["Journey"])
 api_router.include_router(journey_version.router, prefix="/journeys", tags=["Journey Versions"])
 api_router.include_router(journey_version.chat_router, prefix="/chat-sessions", tags=["Journey Versions"])
+api_router.include_router(journey.template_router, prefix="/template", tags=["Journey Template"])
 api_router.include_router(visualization.router, prefix="", tags=["Visualization"])
 api_router.include_router(artifacts.router, prefix="/artifact", tags=["Artifacts"])
 api_router.include_router(tools.router, prefix="/tools", tags=["Tools"])

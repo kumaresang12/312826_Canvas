@@ -62,7 +62,8 @@ import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
 import { useCanvasStore } from "../../stores/useCanvasStore";
 import { useFlowKindStore } from "../../stores/useFlowKindStore";
-import { getAccessToken, getCurrentUser } from "../../auth/authUtils";
+import { getAccessToken, getCurrentUser, getStoredUserData } from "../../auth/authUtils";
+import { useAuth } from "../../auth/hooks/useAuth";
 import { HitlActionModal } from "./HitlActionModal";
 import {
   API_BASE_URL,
@@ -252,6 +253,7 @@ interface HierarchicalJourneyFlowViewProps {
   templateStatus: string; // from chat session API "template_status" field
   currTemplateId: string; // from chat session API "template_id" field
   isTemplateOpened: string; // from chat session API "type" field
+  onViewComments?: () => void;
 }
 
 const TemplatePreviewContext = createContext(false);
@@ -3333,6 +3335,9 @@ interface HeaderMoreOptionsMenuProps {
   currTemplateStatus: string;
   hasUnsubmittedJourneyChanges?: boolean;
   onRepublishTemplate: () => void;
+  isCollabChat: boolean;
+  isRunOrRerunEnabled: boolean;
+  onViewComments?: () => void;
 }
 
 const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
@@ -3344,6 +3349,9 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
   currTemplateStatus,
   hasUnsubmittedJourneyChanges,
   onRepublishTemplate,
+  isCollabChat,
+  isRunOrRerunEnabled,
+  onViewComments,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
@@ -3407,31 +3415,45 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
     >
       {["published", "rejected"].includes(currTemplateStatus?.toLowerCase()) ? (
         <>
+          <AppTooltip
+            content={
+              hasUnsubmittedJourneyChanges === false
+                ? "Make a journey change before re-publishing for review."
+                : !isRunOrRerunEnabled
+                ? "Approve the journey plan to enable Re-publishing."
+                : ""
+            }
+            multiline={true}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={
+                isPublishingTemplate ||
+                hasUnsubmittedJourneyChanges === false ||
+                !isRunOrRerunEnabled
+              }
+              onClick={() => {
+                onRepublishTemplate();
+                onClose();
+              }}
+            >
+              <HiOutlineDocumentText />
+              <span>Re-publish for Review</span>
+            </button>
+          </AppTooltip>
           <button
             type="button"
             role="menuitem"
             className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={
-              isPublishingTemplate || hasUnsubmittedJourneyChanges === false
-            }
-            title={
-              hasUnsubmittedJourneyChanges === false
-                ? "Make a journey change before re-publishing for review."
-                : undefined
-            }
+            disabled={!onViewComments}
             onClick={() => {
-              onRepublishTemplate();
-              onClose();
+              if (onViewComments) {
+                onViewComments();
+                onClose();
+              }
             }}
-          >
-            <HiOutlineDocumentText />
-            <span>Re-publish for Review</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)]"
-            disabled={true}
           >
             <CgLoadbarDoc />
             <span>View Comments</span>
@@ -3607,6 +3629,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     autonomy_gate: [],
   });
   const [draftAdminUserId, setDraftAdminUserId] = useState("");
+  const [adminUserSearch, setAdminUserSearch] = useState("");
   const [businessContextOptions, setBusinessContextOptions] = useState<
     Record<PublishTemplateMultiSelectField, string[]>
   >({
@@ -3622,6 +3645,13 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     autonomy_gate: [],
   });
   const [isLoadingOptions, setIsLoadingOptions] = useState(false);
+  const [visibleStep, setVisibleStep] = useState<PublishTemplateStep>(
+    PUBLISH_TEMPLATE_STEPS[0],
+  );
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const sectionRefs = useRef<
+    Partial<Record<PublishTemplateStep, HTMLDivElement | null>>
+  >({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -3632,11 +3662,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         setIsLoadingOptions(true);
         console.log(
           "[BusinessContext] Fetching options from:",
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
         );
 
         const response = await authFetch(
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
         );
 
         console.log("[BusinessContext] Response status:", response.status);
@@ -3725,7 +3755,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
       try {
         setIsLoadingOptions(true);
         const response = await authFetch(
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
           {
             method: "GET",
           },
@@ -3774,11 +3804,54 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     fetchBusinessContextOptions();
   }, [isOpen]);
 
+  useEffect(() => {
+    if (isOpen) {
+      setVisibleStep(PUBLISH_TEMPLATE_STEPS[0]);
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const stepIndex = PUBLISH_TEMPLATE_STEPS.indexOf(step);
+  const stepIndex = PUBLISH_TEMPLATE_STEPS.indexOf(visibleStep);
   const isFirstStep = stepIndex <= 0;
   const isLastStep = stepIndex === PUBLISH_TEMPLATE_STEPS.length - 1;
+
+  const handleScrollStep = () => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const isAtBottom =
+      container.scrollTop + container.clientHeight >= container.scrollHeight - 8;
+    if (isAtBottom) {
+      setVisibleStep(PUBLISH_TEMPLATE_STEPS[PUBLISH_TEMPLATE_STEPS.length - 1]);
+      return;
+    }
+    const containerTop = container.getBoundingClientRect().top;
+    const threshold = container.clientHeight * 0.45;
+    let activeS: PublishTemplateStep = PUBLISH_TEMPLATE_STEPS[0];
+    for (const s of PUBLISH_TEMPLATE_STEPS) {
+      const el = sectionRefs.current[s];
+      if (!el) continue;
+      const elTop = el.getBoundingClientRect().top - containerTop;
+      if (elTop <= threshold) {
+        activeS = s;
+      }
+    }
+    setVisibleStep(activeS);
+  };
+
+  const scrollToStep = (targetStep: PublishTemplateStep) => {
+    const el = sectionRefs.current[targetStep];
+    if (el && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({
+        top: el.offsetTop,
+        behavior: "smooth",
+      });
+    }
+    setVisibleStep(targetStep);
+  };
 
   const renderDropdownMultiSelect = (
     field: PublishTemplateMultiSelectField,
@@ -3920,7 +3993,18 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     const applyAdminSelection = () => {
       onChange({ adminUserId: draftAdminUserId });
       setOpenDropdown(null);
+      setAdminUserSearch("");
     };
+
+    const sortedFilteredAdminUsers = [...adminUsers]
+      .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email))
+      .filter((user) => {
+        const q = adminUserSearch.toLowerCase();
+        return (
+          (user.name || "").toLowerCase().includes(q) ||
+          (user.email || "").toLowerCase().includes(q)
+        );
+      });
 
     return (
       <div data-dropdown className="relative flex flex-col gap-2">
@@ -3933,9 +4017,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
           onClick={() => {
             if (openDropdown === "adminUser") {
               setOpenDropdown(null);
+              setAdminUserSearch("");
               return;
             }
             setDraftAdminUserId(form.adminUserId);
+            setAdminUserSearch("");
             setOpenDropdown("adminUser");
           }}
         >
@@ -3966,17 +4052,28 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
         {openDropdown === "adminUser" && (
           <div className="absolute left-0 right-0 top-[72px] z-20 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-default)] shadow-lg">
-            <div className="max-h-52 overflow-auto py-1">
+            <div className="border-b border-[var(--color-border-default)] px-2 py-2">
+              <input
+                type="text"
+                placeholder="Search users..."
+                value={adminUserSearch}
+                onChange={(e) => setAdminUserSearch(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full rounded-lg border border-[#d9dee8] bg-[#f8fafc] px-3 py-1.5 text-sm outline-none focus:border-[#46AFB8]"
+                autoFocus
+              />
+            </div>
+            <div className="max-h-48 overflow-auto py-1">
               {isLoadingAdminUsers ? (
                 <div className="px-3 py-3 text-sm text-[var(--color-text-muted)]">
                   Loading users...
                 </div>
-              ) : adminUsers.length === 0 ? (
+              ) : sortedFilteredAdminUsers.length === 0 ? (
                 <div className="px-3 py-3 text-sm text-[var(--color-text-muted)]">
                   No users found
                 </div>
               ) : (
-                adminUsers.map((user) => {
+                sortedFilteredAdminUsers.map((user) => {
                   const checked = draftAdminUserId === user.user_id;
                   return (
                     <label
@@ -4032,12 +4129,10 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         </header>
 
         <div className="flex flex-1 overflow-hidden">
-          <aside className="w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
+          <aside className="side-bar w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
             <div className="space-y-4">
-              {PUBLISH_TEMPLATE_STEPS.map((candidateStep, idx) => {
-                const candidateIdx = idx;
-                const completed = candidateIdx < stepIndex;
-                const active = candidateStep === step;
+              {PUBLISH_TEMPLATE_STEPS.map((candidateStep) => {
+                const active = candidateStep === visibleStep;
                 return (
                   <div
                     key={candidateStep}
@@ -4045,7 +4140,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   >
                     <span
                       className={`inline-flex h-3 w-3 items-center justify-center rounded-full border ${
-                        completed || active
+                        active
                           ? "border-[#46AFB8] bg-[#46AFB8]"
                           : "border-[var(--color-border-default)] bg-transparent"
                       }`}
@@ -4082,7 +4177,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 </span>
               </div>
             )}
-            {/* {!isCheckingDuplicate &&
+            {!isCheckingDuplicate &&
               duplicateApiErrorMessage &&
               !duplicateBlocked && (
                 <div
@@ -4094,10 +4189,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     Please try again in a few moments.
                   </span>
                 </div>
-              )} */}
-
+              )}
             <div
+              ref={scrollContainerRef}
               className="flex-1 overflow-auto px-6 py-5"
+              onScroll={handleScrollStep}
               onClick={(e) => {
                 if (openDropdown !== null) {
                   const target = e.target as HTMLElement;
@@ -4107,8 +4203,9 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 }
               }}
             >
-              {step === "description" && (
-                <div className="space-y-4">
+              <div
+                ref={(el) => { sectionRefs.current["description"] = el; }}
+                className="space-y-4">
                   <div className="flex flex-col gap-2">
                     <label className="text-xs font-medium text-[var(--color-text-muted)]">
                       Name *
@@ -4188,10 +4285,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                     </div>
                   )}
                 </div>
-              )}
 
-              {!duplicateTemplateError && step === "visibility" && (
-                <div className="space-y-4">
+              {!duplicateTemplateError && (
+              <div
+                ref={(el) => { sectionRefs.current["visibility"] = el; }}
+                className="space-y-4 mt-20">
                   <div className="flex flex-col gap-2">
                     <label className="text-xs font-medium text-[var(--color-text-muted)]">
                       Publish to
@@ -4291,8 +4389,10 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 </div>
               )}
 
-              {!duplicateTemplateError && step === "context" && (
-                <div className="space-y-4">
+              {!duplicateTemplateError && (
+              <div
+                ref={(el) => { sectionRefs.current["context"] = el; }}
+                className="space-y-4 mt-20">
                   {renderDropdownMultiSelect(
                     "ticket_type",
                     "Ticket Type",
@@ -4346,56 +4446,36 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   {displayForm.visibility === "public" &&
                     !readOnly &&
                     renderAdminUserDropdown()}
-                </div>
+              </div>
               )}
             </div>
           </section>
         </div>
 
         <footer className="flex shrink-0 flex-col border-t border-[var(--color-border-default)] px-6 py-4 gap-2">
-          <div className="flex items-center justify-between gap-4">
-            <button
-              type="button"
-              className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-default)] disabled:opacity-40"
-              onClick={onBack}
-              disabled={isFirstStep || isPublishing}
-            >
-              Back
-            </button>
+          <div className="flex items-center justify-end gap-4">
             {isCheckingDuplicate && (
               <p className="flex-1 flex flex-row gap-1 items-center text-[13px] text-[var(--color-text-muted)]">
                 <RiErrorWarningLine color="#74777A" /> Checking for similar
                 templates. This may take a few seconds.
               </p>
             )}
-            {isLastStep ? (
-              !readOnly && (
-                <button
-                  type="button"
-                  className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
-                  onClick={onPublish}
-                  disabled={
-                    isPublishing || isCheckingDuplicate || duplicateBlocked
-                  }
-                >
-                  {isCheckingDuplicate
-                    ? "Checking..."
-                    : !isCheckingDuplicate &&
-                        emDuplicateCheck?.duplicate_found &&
-                        !duplicateBlocked
-                      ? "Publish Anyway"
-                      : isPublishing
-                        ? "Publishing..."
-                        : "Publish"}
-                </button>
-              )
-            ) : (
+            {!readOnly && (
               <button
                 type="button"
-                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white"
-                onClick={onNext}
+                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+                onClick={onPublish}
+                disabled={isPublishing || isCheckingDuplicate || duplicateBlocked}
               >
-                Next
+                {isCheckingDuplicate
+                  ? "Checking..."
+                  : !isCheckingDuplicate &&
+                      emDuplicateCheck?.duplicate_found &&
+                      !duplicateBlocked
+                    ? "Publish Anyway"
+                    : isPublishing
+                      ? "Publishing..."
+                      : "Publish"}
               </button>
             )}
           </div>
@@ -5556,6 +5636,7 @@ const HierarchicalJourneyFlowView: React.FC<
   templateStatus,
   currTemplateId,
   isTemplateOpened,
+  onViewComments,
 }) => {
   const isJourneyReadOnly = _isReadOnly || isTemplatePreview;
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
@@ -5795,6 +5876,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
   const location = useLocation();
   const navigate = useNavigate();
+  const { user: authUser } = useAuth();
 
   const refreshRepublishEligibility = useCallback(async () => {
     if (!currTemplateId) {
@@ -5825,6 +5907,10 @@ const HierarchicalJourneyFlowView: React.FC<
       setReadOnlyTemplateContext(ctx ?? null);
       setIsTemplateDetailsReadOnly(true);
       setPublishTemplateStep("description");
+      setEmDuplicateCheck(null);
+      setIsCheckingDuplicate(false);
+      setDuplicateApiErrorMessage(false);
+      setDuplicateTemplateError(null);
       setIsPublishTemplateDialogOpen(true);
     };
     window.addEventListener("open-template-details-dialog", handler);
@@ -5894,6 +5980,7 @@ const HierarchicalJourneyFlowView: React.FC<
     setDuplicateTemplateError(null);
     setEmDuplicateCheck(null);
     setIsCheckingDuplicate(false);
+    setDuplicateApiErrorMessage(false);
     setIsTemplateDetailsReadOnly(false);
     setReadOnlyTemplateContext(null);
     setIsPublishTemplateDialogOpen(true);
@@ -6043,14 +6130,14 @@ const HierarchicalJourneyFlowView: React.FC<
       } catch (error) {
         setIsCheckingDuplicate(false);
         setDuplicateApiErrorMessage(true);
-        onShowNotificationToast?.({
-          title: "Duplicate check failed",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Unable to check for duplicate templates. Please try again.",
-          variant: "error",
-        });
+        // onShowNotificationToast?.({
+        //   title: "Duplicate check failed",
+        //   message:
+        //     error instanceof Error
+        //       ? error.message
+        //       : "Unable to check for duplicate templates. Please try again.",
+        //   variant: "error",
+        // });
         return;
       }
     } else if (isDuplicateBlocked(emDuplicateCheck)) {
@@ -6256,12 +6343,37 @@ const HierarchicalJourneyFlowView: React.FC<
     listUsers()
       .then((users) => {
         if (!cancelled) {
-          const requesterId = getCurrentUser()?.id;
-          setAdminUsers(
-            requesterId
-              ? users.filter((user) => user.user_id !== requesterId)
-              : users,
-          );
+          // Get current user ID to filter from admin users list
+          const currentUser = authUser || getCurrentUser();
+          const currentUserId = currentUser?.id;
+          const currentUserEmail = currentUser?.email?.toLowerCase();
+
+          if (!currentUserId && !currentUserEmail) {
+            // If we can't identify the current user, show all users
+            setAdminUsers(users);
+          } else {
+          // Filter out the current user (template creator) from the admin users list
+          const filteredUsers = users.filter((user) => {
+          const userIdLower = user.user_id?.toLowerCase();
+          const userEmailLower = user.email?.toLowerCase();
+          const requesterIdLower = currentUserId?.toLowerCase();
+          const requesterEmailLower = currentUserEmail;
+
+          // Exclude if user ID matches
+          if (requesterIdLower && userIdLower === requesterIdLower) {
+          return false;
+          }
+
+          // Exclude if email matches (case-insensitive)
+          if (requesterEmailLower && userEmailLower === requesterEmailLower) {
+          return false;
+          }
+
+          return true;
+          });
+
+          setAdminUsers(filteredUsers);
+          }
         }
       })
       .catch((error) => {
@@ -6307,7 +6419,7 @@ const HierarchicalJourneyFlowView: React.FC<
     return () => {
       cancelled = true;
     };
-  }, [isPublishTemplateDialogOpen, listUsers, onShowNotificationToast]);
+  }, [isPublishTemplateDialogOpen, listUsers, onShowNotificationToast, authUser]);
 
   useEffect(() => {
     setHasReceivedSystemStreamResponse(false);
@@ -7224,139 +7336,145 @@ const HierarchicalJourneyFlowView: React.FC<
           normalizedTimingStatus === "execution_started" ||
           normalizedTimingStatus === "execution_paused";
 
-  const executeStepsById = useCallback(async (stepIds: string[]) => {
+  const executeStepsById = useCallback(
+    async (stepIds: string[]) => {
+      // Already running: silent no-op — the button is disabled during an
+      // active run, so this branch only triggers for keyboard fast-clicks.
+      if (isExecutingRun) {
+        return;
+      }
 
-    // Already running: silent no-op — the button is disabled during an
-    // active run, so this branch only triggers for keyboard fast-clicks.
-    if (isExecutingRun) {
-      return;
-    }
+      const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
+      if (allExecutableStepIds.length === 0) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message: "No executable steps were found for this journey.",
+          variant: "error",
+        });
+        return;
+      }
 
-    const allExecutableStepIds = Array.from(selectedStepNumberById.keys());
-    if (allExecutableStepIds.length === 0) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message: "No executable steps were found for this journey.",
-        variant: "error",
-      });
-      return;
-    }
+      const liveStatusRecord =
+        useStepProgressStore.getState().liveStatusByStepId;
+      const hasStepCompleted = (stepId: string) =>
+        liveStatusRecord[stepId] === "completed";
+      const hasStepFailed = (stepId: string) =>
+        liveStatusRecord[stepId] === "failed";
+      const hasStepReachedTerminal = (stepId: string) =>
+        hasStepCompleted(stepId) || hasStepFailed(stepId);
 
-    const liveStatusRecord = useStepProgressStore.getState().liveStatusByStepId;
-    const hasStepCompleted = (stepId: string) =>
-      liveStatusRecord[stepId] === "completed";
-    const hasStepFailed = (stepId: string) =>
-      liveStatusRecord[stepId] === "failed";
-    const hasStepReachedTerminal = (stepId: string) =>
-      hasStepCompleted(stepId) || hasStepFailed(stepId);
+      const hasManualSelection = stepIds.length > 0;
 
-    const hasManualSelection = stepIds.length > 0;
+      // Re-run mode (snapshot at click time): every executable step has
+      // reached a terminal status (completed or failed). This subsumes the
+      // journey-level statuses `execution_completed` and `execution_failed`
+      // and also catches the in-between case the user described — e.g.
+      // 4/5 completed + 1 failed — even when the backend hasn't yet
+      // rolled the journey-level status up. When in re-run mode:
+      //   • the journey-state gate below is bypassed (so a `partially_
+      //     executed` or status-lagging journey still re-runs),
+      //   • the "all steps already executed" guard is suppressed (the user
+      //     is intentionally re-executing them), and
+      //   • the completed-filter is skipped, so completed/failed steps are
+      //     included in the request body alongside any manually-selected
+      //     subset.
+      const isRerunModeAtClick =
+        allExecutableStepIds.length > 0 &&
+        allExecutableStepIds.every(hasStepReachedTerminal);
 
-    // Re-run mode (snapshot at click time): every executable step has
-    // reached a terminal status (completed or failed). This subsumes the
-    // journey-level statuses `execution_completed` and `execution_failed`
-    // and also catches the in-between case the user described — e.g.
-    // 4/5 completed + 1 failed — even when the backend hasn't yet
-    // rolled the journey-level status up. When in re-run mode:
-    //   • the journey-state gate below is bypassed (so a `partially_
-    //     executed` or status-lagging journey still re-runs),
-    //   • the "all steps already executed" guard is suppressed (the user
-    //     is intentionally re-executing them), and
-    //   • the completed-filter is skipped, so completed/failed steps are
-    //     included in the request body alongside any manually-selected
-    //     subset.
-    const isRerunModeAtClick =
-      allExecutableStepIds.length > 0 &&
-      allExecutableStepIds.every(hasStepReachedTerminal);
+      // Journey-state gate: only allowed when the journey is in a runnable
+      // state — APPROVED / execution_started / execution_completed /
+      // execution_failed on hydration, or live Plan Approved received —
+      // OR we're in step-level re-run mode (every step already terminal).
+      // Anything else (DRAFT / PUBLISHED / ARCHIVED) is pre-approval, with
+      // nothing to execute.
+      if (!isJourneyRunnable && !isRerunModeAtClick) {
+        const message = !isJourneyApproved
+          ? "Run is enabled only after journey approval."
+          : "Run is unavailable for this journey state.";
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message,
+          variant: "error",
+        });
+        return;
+      }
 
-    // Journey-state gate: only allowed when the journey is in a runnable
-    // state — APPROVED / execution_started / execution_completed /
-    // execution_failed on hydration, or live Plan Approved received —
-    // OR we're in step-level re-run mode (every step already terminal).
-    // Anything else (DRAFT / PUBLISHED / ARCHIVED) is pre-approval, with
-    // nothing to execute.
-    if (!isJourneyRunnable && !isRerunModeAtClick) {
-      const message = !isJourneyApproved
-        ? "Run is enabled only after journey approval."
-        : "Run is unavailable for this journey state.";
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message,
-        variant: "error",
-      });
-      return;
-    }
+      // Stream-check is meaningful only while a planning stream is in
+      // flight. In re-run mode the planning stream is long since done, so
+      // skip the check (otherwise a status-lagging journey would always
+      // toast "Journey is still initializing.").
+      if (!isStreamCheckPassed && !isRerunModeAtClick) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message:
+            "Journey is still initializing. Please wait for the planning stream to finish before running.",
+          variant: "error",
+        });
+        return;
+      }
 
-    // Stream-check is meaningful only while a planning stream is in
-    // flight. In re-run mode the planning stream is long since done, so
-    // skip the check (otherwise a status-lagging journey would always
-    // toast "Journey is still initializing.").
-    if (!isStreamCheckPassed && !isRerunModeAtClick) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message:
-          "Journey is still initializing. Please wait for the planning stream to finish before running.",
-        variant: "error",
-      });
-      return;
-    }
+      const isAllStepsAlreadyExecuted =
+        allExecutableStepIds.every(hasStepCompleted);
+      if (
+        !hasManualSelection &&
+        isAllStepsAlreadyExecuted &&
+        !isRerunModeAtClick
+      ) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message: "All steps are already executed.",
+          variant: "error",
+        });
+        return;
+      }
 
-    const isAllStepsAlreadyExecuted = allExecutableStepIds.every(hasStepCompleted);
-    if (!hasManualSelection && isAllStepsAlreadyExecuted && !isRerunModeAtClick) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message: "All steps are already executed.",
-        variant: "error",
-      });
-      return;
-    }
+      const candidateStepIds = hasManualSelection
+        ? stepIds
+        : allExecutableStepIds;
 
-    const candidateStepIds = hasManualSelection
-      ? stepIds
-      : allExecutableStepIds;
+      // Manual selection → run exactly what the user picked.
+      // Re-run mode (no selection) → run every executable step including
+      //   already-completed and failed ones, so the journey re-runs
+      //   end-to-end.
+      // Otherwise → run only the not-yet-completed steps (resume semantics).
+      const executableStepIds =
+        hasManualSelection || isRerunModeAtClick
+          ? candidateStepIds
+          : candidateStepIds.filter((stepId) => !hasStepCompleted(stepId));
 
-    // Manual selection → run exactly what the user picked.
-    // Re-run mode (no selection) → run every executable step including
-    //   already-completed and failed ones, so the journey re-runs
-    //   end-to-end.
-    // Otherwise → run only the not-yet-completed steps (resume semantics).
-    const executableStepIds =
-      hasManualSelection || isRerunModeAtClick
-        ? candidateStepIds
-        : candidateStepIds.filter((stepId) => !hasStepCompleted(stepId));
+      const stepsToExecute = Array.from(
+        new Set(
+          executableStepIds
+            .map((stepId) => selectedStepNumberById.get(stepId))
+            .filter(
+              (stepNumber): stepNumber is string =>
+                typeof stepNumber === "string" && stepNumber.trim().length > 0,
+            ),
+        ),
+      );
 
-    const stepsToExecute = Array.from(
-      new Set(
-        executableStepIds
-          .map((stepId) => selectedStepNumberById.get(stepId))
-          .filter(
-            (stepNumber): stepNumber is string =>
-              typeof stepNumber === "string" && stepNumber.trim().length > 0,
-          ),
-      ),
-    );
-
-    // No selected/all steps resolved to executable step numbers.
-    if (stepsToExecute.length === 0) {
-      onShowNotificationToast?.({
-        title: hasManualSelection ? "Nothing to run" : "Already executed",
-        message:
-          hasManualSelection
+      // No selected/all steps resolved to executable step numbers.
+      if (stepsToExecute.length === 0) {
+        onShowNotificationToast?.({
+          title: hasManualSelection ? "Nothing to run" : "Already executed",
+          message: hasManualSelection
             ? "No executable selected step(s) were found."
             : "All steps are already executed.",
-        variant: "error",
-      });
-      return;
-    }
+          variant: "error",
+        });
+        return;
+      }
 
-    if (!chatSessionId || !journeyId) {
-      onShowNotificationToast?.({
-        title: "Run unavailable",
-        message: "Missing session context. Please refresh and open the journey again.",
-        variant: "error",
-      });
-      return;
-    }
+      if (!chatSessionId || !journeyId) {
+        onShowNotificationToast?.({
+          title: "Run unavailable",
+          message:
+            "Missing session context. Please refresh and open the journey again.",
+          variant: "error",
+        });
+        return;
+      }
 
       try {
         setIsExecutingRun(true);
@@ -8446,6 +8564,9 @@ const HierarchicalJourneyFlowView: React.FC<
                   currTemplateStatus={templateStatus}
                   hasUnsubmittedJourneyChanges={hasUnsubmittedJourneyChanges}
                   onRepublishTemplate={onRepublishTemplate}
+                  isCollabChat={isCollabChat}
+                  isRunOrRerunEnabled={isRunOrRerunEnabled}
+                  onViewComments={onViewComments}
                 />
 
                 {/* Run / Re-Run button. Label is step-level (every step in a

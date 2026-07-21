@@ -360,6 +360,8 @@ export type RestoredPlaygroundTab = {
   id: string;
   title: string;
   chatSessionId?: string;
+  journeyId?: string;
+  projectId?: string;
   isMarketplace?: boolean;
   isCollections?: boolean;
   isProjects?: boolean;
@@ -381,6 +383,44 @@ const UI_TAB_SPECS: Record<string, Omit<RestoredPlaygroundTab, 'id'>> = {
   agents: { title: 'Agents', isAgents: true },
   dashboard: { title: 'Dashboard', isDashboard: true },
 };
+
+export function journeyTabIdForJourney(journeyId: string): string {
+  return `journey-${journeyId}`;
+}
+
+function isJourneyOnlyPersistedTab(tab: {
+  journeyId?: string;
+  chatSessionId?: string;
+  isMarketplace?: boolean;
+  isCollections?: boolean;
+  isProjects?: boolean;
+  isWorklist?: boolean;
+  isFavorites?: boolean;
+  isAgents?: boolean;
+  isDashboard?: boolean;
+  isUserDashboard?: boolean;
+  isAmsDashboard?: boolean;
+  isAgentCreation?: boolean;
+  isMcpCanvas?: boolean;
+  microFrontendId?: string;
+}): boolean {
+  return Boolean(
+    tab.journeyId &&
+      !tab.chatSessionId &&
+      !tab.isMarketplace &&
+      !tab.isCollections &&
+      !tab.isProjects &&
+      !tab.isWorklist &&
+      !tab.isFavorites &&
+      !tab.isAgents &&
+      !tab.isDashboard &&
+      !tab.isUserDashboard &&
+      !tab.isAmsDashboard &&
+      !tab.isAgentCreation &&
+      !tab.isMcpCanvas &&
+      !tab.microFrontendId,
+  );
+}
 
 function buildTabsFromEntries(
   stored: string[],
@@ -423,6 +463,14 @@ function buildTabsFromEntries(
         amsInitialChatSessionId: id,
         amsForceAskAi: true,
       });
+    } else if (entry.startsWith('journey:')) {
+      const journeyId = entry.slice(8).trim();
+      if (!journeyId) continue;
+      tabs.push({
+        id: journeyTabIdForJourney(journeyId),
+        title: 'Journey',
+        journeyId,
+      });
     } else if (entry.startsWith('ui:')) {
       const kind = entry.slice(3);
       const spec = UI_TAB_SPECS[kind];
@@ -463,6 +511,12 @@ function resolveActiveTabId(
     if (tabs.some((t) => t.id === amsTabId)) return amsTabId;
     return tabs[0]?.id ?? 'default';
   }
+  if (savedActive.startsWith('journey:')) {
+    const journeyId = savedActive.slice(8).trim();
+    const journeyTabId = journeyTabIdForJourney(journeyId);
+    if (tabs.some((t) => t.id === journeyTabId)) return journeyTabId;
+    return tabs[0]?.id ?? 'default';
+  }
   const chatTabId = chatTabIdForSession(savedActive);
   if (tabs.some((t) => t.id === chatTabId)) return chatTabId;
   return tabs[0]?.id ?? 'default';
@@ -487,8 +541,9 @@ export function restorePlaygroundTabsFromStorage(options: {
     stored.some((e) => e === 'ui:dashboard');
   const chatId =
     options.activeChatSessionId ?? getBootstrapChatIdFromPersistence() ?? undefined;
+  const hasJourneyTabs = stored.some((entry) => entry.startsWith('journey:'));
 
-  if (!chatId && !dashboardOnly) return null;
+  if (!chatId && !dashboardOnly && !hasJourneyTabs) return null;
 
   const tabs = buildTabsFromEntries(stored, {
     activeChatSessionId: chatId,
@@ -506,6 +561,7 @@ export function restorePlaygroundTabsFromStorage(options: {
 /** Map a live doc tab to a persistedTabs entry (null = transient / not stored). */
 export function toPersistedTabEntry(tab: {
   chatSessionId?: string;
+  journeyId?: string;
   isMcpCanvas?: boolean;
   isAgentCreation?: boolean;
   isAmsDashboard?: boolean;
@@ -521,6 +577,9 @@ export function toPersistedTabEntry(tab: {
 }): string | null {
   if (tab.isAmsDashboard && tab.chatSessionId) {
     return `ams:${tab.chatSessionId}`;
+  }
+  if (isJourneyOnlyPersistedTab(tab)) {
+    return `journey:${tab.journeyId}`;
   }
   if (
     tab.chatSessionId &&
@@ -546,6 +605,7 @@ export function toPersistedTabEntry(tab: {
 /** Active-tab key for sessionStorage (chat id or ui:kind). Null = transient tab. */
 export function toPersistedActiveTabKey(tab: {
   chatSessionId?: string;
+  journeyId?: string;
   isMcpCanvas?: boolean;
   isAgentCreation?: boolean;
   isAmsDashboard?: boolean;
@@ -561,6 +621,9 @@ export function toPersistedActiveTabKey(tab: {
 }): string | null {
   if (tab.isAmsDashboard && tab.chatSessionId) {
     return `ams:${tab.chatSessionId}`;
+  }
+  if (isJourneyOnlyPersistedTab(tab)) {
+    return `journey:${tab.journeyId}`;
   }
   if (
     tab.chatSessionId &&
