@@ -704,7 +704,17 @@ class JourneyDraft(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True), nullable=True, server_default=text("now()")),
     )
-
+    version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    is_draft: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
     version_tag: Optional[str] = Field(
         default=None,
         sa_column=Column(String(64), nullable=True),

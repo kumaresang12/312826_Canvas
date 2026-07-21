@@ -1909,6 +1909,13 @@ async def stream_and_log_chat_completion(
     _stream_journey_id = draft_update_context.get("journey_id") if isinstance(draft_update_context, dict) else None
     _version_seq: int | None = _get_version_seq(version_id) if version_id else None
     _version_tag_draft: str | None = f"v{_version_seq}-draft" if _version_seq is not None else None
+    if isinstance(draft_update_context, dict):
+        draft_update_context = {
+            **draft_update_context,
+            "version_id": version_id,
+            "is_draft": version_id is not None,
+            "version_tag": _version_tag_draft,
+        }
 
     # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
@@ -1926,7 +1933,7 @@ async def stream_and_log_chat_completion(
             user_id,
             journey_id=_stream_journey_id,
             version_id=version_id,
-            version_seq=_stream_context.get("version_seq"),
+            version_seq=_version_seq,
         )
         messages = payload_context.get("messages") or []
         candidate_summary = payload_context.get("conversation_summary")
@@ -3504,6 +3511,9 @@ async def handleIHResponse(
                                 existing_jid,
                                 project_id,
                                 flow_json={"marketplaceInfo": marketplace_info},
+                                version_id=version_id,
+                                is_draft=is_draft,
+                                version_tag=version_tag,
                             )
                         except Exception:
                             logger.debug("append_or_create_draft failed for marketplaceInfo", exc_info=True)

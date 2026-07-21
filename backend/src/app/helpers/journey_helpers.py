@@ -1542,6 +1542,9 @@ def patch_draft_top_level_fields(journey_id: UUID, fields: dict) -> bool:
                 status="ACTIVE",
                 is_auto_save=True,
                 updated_at=datetime.now(timezone.utc),
+                version_id=draft.version_id,
+                is_draft=draft.is_draft,
+                version_tag=draft.version_tag,
             )
             session.add(new_draft)
             session.commit()
@@ -1627,6 +1630,9 @@ def patch_draft_flow_metadata(journey_id: UUID, fields: dict) -> bool:
                 status="ACTIVE",
                 is_auto_save=True,
                 updated_at=datetime.now(timezone.utc),
+                version_id=draft.version_id,
+                is_draft=draft.is_draft,
+                version_tag=draft.version_tag,
             )
             session.add(new_draft)
             session.commit()
@@ -1656,6 +1662,22 @@ def persist_flow_json_and_emit_event(
     """
     try:
         from app.services.journey_service import create_journey
+
+        draft_version_id = (
+            draft_update_context.get("version_id")
+            if isinstance(draft_update_context, dict)
+            else None
+        )
+        draft_is_draft = bool(
+            draft_update_context.get("is_draft", False)
+            if isinstance(draft_update_context, dict)
+            else False
+        )
+        draft_version_tag = (
+            draft_update_context.get("version_tag")
+            if isinstance(draft_update_context, dict)
+            else None
+        )
 
         # Update existing journey by creating a new draft
         if existing_journey_id:
@@ -1752,6 +1774,9 @@ def persist_flow_json_and_emit_event(
                     is_auto_save=True,
                     updated_at=datetime.now(timezone.utc),
                     ih_workflow_id=ih_workflow_id,
+                    version_id=draft_version_id,
+                    is_draft=draft_is_draft,
+                    version_tag=draft_version_tag,
                 )
                 session.add(new_draft)
                 session.commit()
@@ -2087,6 +2112,9 @@ def append_or_create_draft(
     step_obj: dict | None = None,
     insert_index: int | None = None,
     flow_metadata: dict | None = None,
+    version_id: UUID | None = None,
+    is_draft: bool = False,
+    version_tag: str | None = None,
 ) -> None:
     """Append or merge a step into the latest JourneyDraft for the given journey_id.
 
@@ -2277,6 +2305,9 @@ def append_or_create_draft(
                     status="ACTIVE",
                     is_auto_save=True,
                     updated_at=datetime.now(timezone.utc),
+                    version_id=version_id,
+                    is_draft=is_draft,
+                    version_tag=version_tag,
                 )
                 try:
                     _dump = json.dumps(merged_to_store, ensure_ascii=False)
@@ -2512,6 +2543,9 @@ def append_or_create_draft(
                     status="ACTIVE",
                     is_auto_save=True,
                     updated_at=now,
+                    version_id=version_id,
+                    is_draft=is_draft,
+                    version_tag=version_tag,
                 )
                 try:
                     _dump = json.dumps(flow_out_to_store, ensure_ascii=False)
@@ -2601,6 +2635,9 @@ def append_or_create_draft(
                 status="ACTIVE",
                 is_auto_save=True,
                 updated_at=now,
+                version_id=version_id,
+                is_draft=is_draft,
+                version_tag=version_tag,
             )
             try:
                 _dump = json.dumps(new_flow_to_store, ensure_ascii=False)

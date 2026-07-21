@@ -423,7 +423,7 @@ def commit_version_draft(
     2. Compute new version_seq.
     3. Create new JourneyVersion with promoted anchor.
     4. Bulk-UPDATE conversation_history: set version_id/is_draft/version_tag.
-    5. UPDATE journey_draft version_tag.
+    5. Promote matching journey_draft rows to the new version.
     6. INSERT journey_version_branch.
     7. Return new version dict.
     """
@@ -471,15 +471,27 @@ def commit_version_draft(
             anchor_msg_seq = anchor_row.msg_seq
             anchor_message_id = anchor_row.message_id
 
-            # 3. Create new JourneyVersion — snapshot from the live draft, not the old version
-            draft = session.get(JourneyDraft, source_version.draft_id) if source_version.draft_id else None
+            # 3. Create new JourneyVersion from the newest journey draft written
+            #    under the source version, falling back to its pinned snapshot.
+            draft = session.exec(
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .where(JourneyDraft.version_id == version_uuid)
+                .where(JourneyDraft.is_draft == True)  # noqa: E712
+                .order_by(
+                    JourneyDraft.created_at.desc(),
+                    JourneyDraft.draft_id.desc(),
+                )
+            ).first()
+            if draft is None and source_version.draft_id:
+                draft = session.get(JourneyDraft, source_version.draft_id)
             new_snapshot = (draft.flow_json if draft else None) or source_version.snapshot_json
             new_exec_payload = (draft.execution_payload if draft else None) or source_version.execution_payload or {}
 
             new_version = JourneyVersion(
                 journey_version_id=new_version_id,
                 journey_id=journey_uuid,
-                draft_id=source_version.draft_id,
+                draft_id=draft.draft_id if draft else source_version.draft_id,
                 version_seq=new_version_seq,
                 snapshot_json=new_snapshot,
                 execution_payload=new_exec_payload,
@@ -507,13 +519,17 @@ def commit_version_draft(
                 )
             )
 
-            # 5. UPDATE journey_draft version_tag
-            old_draft_tag = f"v{source_version.version_seq}-draft"
+            # 5. Promote all journey drafts written under the source version.
             session.exec(
                 update(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
-                .where(JourneyDraft.version_tag == old_draft_tag)
-                .values(version_tag=new_version_tag)
+                .where(JourneyDraft.version_id == version_uuid)
+                .where(JourneyDraft.is_draft == True)  # noqa: E712
+                .values(
+                    version_id=new_version_id,
+                    is_draft=False,
+                    version_tag=new_version_tag,
+                )
             )
 
             # 6. INSERT journey_version_branch
@@ -566,10 +582,10 @@ def discard_version_changes(
     tenant_id: str,
     user_id: str,
 ) -> None:
-    """Soft-delete all draft messages and clear draft version_tag for a version.
+    """Soft-delete draft messages and orphan matching journey drafts.
 
     1. Soft-delete conversation_history rows (is_draft = true, version_id = :vid).
-    2. Clear version_tag on journey_draft rows tagged 'v<seq>-draft'.
+    2. Clear version metadata on journey_draft rows for the discarded version.
     """
     try:
         with Session(engine) as session:
@@ -589,8 +605,6 @@ def discard_version_changes(
                 )
 
             now = datetime.now(timezone.utc)
-            draft_tag = f"v{version.version_seq}-draft"
-
             # 1. Soft-delete draft conversation history rows
             session.exec(
                 update(ConversationHistory)
@@ -600,12 +614,14 @@ def discard_version_changes(
                 .values(is_deleted=True, deleted_at=now)
             )
 
-            # 2. Clear version_tag on associated drafts
+            # 2. Orphan associated journey drafts so active-version lookup will
+            #    no longer treat discarded rows as pending version drafts.
             session.exec(
                 update(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
-                .where(JourneyDraft.version_tag == draft_tag)
-                .values(version_tag=None)
+                .where(JourneyDraft.version_id == version_uuid)
+                .where(JourneyDraft.is_draft == True)  # noqa: E712
+                .values(version_id=None, is_draft=False, version_tag=None)
             )
 
             session.commit()

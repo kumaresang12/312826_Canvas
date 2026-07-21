@@ -707,6 +707,91 @@ def validate_journey_access_for_user(
         ) from e
 
 
+def get_active_version_draft_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict | None:
+    """Return the newest pending draft on the active version's ancestry.
+
+    The active version is checked first. If it has no pending journey draft,
+    each ``parent_version_id`` is checked until the lineage ends. ``None`` tells
+    callers to use the existing OC/live-draft behavior.
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            _, _, chat_title = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
+            )
+
+            journey = session.exec(
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            ).first()
+            current_version_id = journey.active_version_id if journey else None
+            visited: set[UUID] = set()
+
+            while current_version_id is not None:
+                if current_version_id in visited:
+                    logger.warning(
+                        "Cycle detected in journey version ancestry at %s",
+                        current_version_id,
+                    )
+                    return None
+                visited.add(current_version_id)
+
+                version = session.exec(
+                    select(JourneyVersion)
+                    .where(
+                        JourneyVersion.journey_version_id == current_version_id
+                    )
+                    .where(JourneyVersion.journey_id == journey_uuid)
+                ).first()
+                if version is None:
+                    return None
+
+                draft = session.exec(
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .where(JourneyDraft.version_id == current_version_id)
+                    .where(JourneyDraft.is_draft == True)  # noqa: E712
+                    .order_by(
+                        desc(JourneyDraft.created_at).nulls_last(),
+                        desc(JourneyDraft.draft_id),
+                    )
+                ).first()
+                if draft is not None:
+                    result = draft.model_dump(mode="json")
+                    result["journey_title"] = chat_title
+                    return result
+
+                current_version_id = version.parent_version_id
+
+            return None
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error fetching active-version draft for journey %s "
+            "(tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch active-version journey draft",
+            details=str(e),
+        ) from e
+
+
 def get_journey_draft_for_user(
     journey_id: str,
     tenant_id: str,
@@ -1494,6 +1579,13 @@ def create_journey_version_for_user(
 
             session.add(journey_version)
             session.flush()  # ensure journey_version_id is available
+
+            # The selected OC/orphan draft is now the committed snapshot for this
+            # version. Subsequent edits create separate version-draft rows.
+            draft.version_id = journey_version.journey_version_id
+            draft.is_draft = False
+            draft.version_tag = f"v{next_version_seq}"
+            session.add(draft)
 
             # Insert JourneyVersionBranch — always, even when source is OC (source fields = null)
             branch = JourneyVersionBranch(

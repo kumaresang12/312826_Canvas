@@ -54,6 +54,7 @@ from app.services.journey_service import (
     create_prompt_template_for_user,
     delete_template,
     get_journey_for_user,
+    get_active_version_draft_for_user,
     get_journey_draft_for_user,
     get_journey_template_for_user,
     get_journey_template_details,
@@ -821,16 +822,24 @@ async def api_get_journey_draft(
 ):
     """Get the active draft for a journey.
     
-    Returns the JourneyDraft entity.
+    Returns the newest pending draft for the journey's active version, walking
+    its parent versions when necessary. Falls back to the live OC draft when no
+    version-scoped draft exists.
     """
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
 
-        draft = get_journey_draft_for_user(
+        draft = get_active_version_draft_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
         )
+        if draft is None:
+            draft = get_journey_draft_for_user(
+                journey_id=str(journey_id),
+                tenant_id=tenant_id,
+                user_id=user_id,
+            )
 
         draft = await backfill_pending_step_outputs_for_draft_response(
             journey_id=str(journey_id),

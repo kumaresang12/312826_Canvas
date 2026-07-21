@@ -127,7 +127,30 @@ def upgrade() -> None:
         ),
     )
     op.add_column(
+        "journey_draft", sa.Column("version_id", sa.Uuid(), nullable=True)
+    )
+    op.add_column(
+        "journey_draft",
+        sa.Column(
+            "is_draft", sa.Boolean(), server_default=sa.text("false"), nullable=False
+        ),
+    )
+    op.add_column(
         "journey_draft", sa.Column("version_tag", sa.String(length=64), nullable=True)
+    )
+    op.create_foreign_key(
+        "fk_journey_draft_version_id",
+        "journey_draft",
+        "journey_version",
+        ["version_id"],
+        ["journey_version_id"],
+        ondelete="SET NULL",
+    )
+    op.create_index(
+        "ix_journey_draft_version_scope",
+        "journey_draft",
+        ["journey_id", "version_id", "is_draft", "created_at"],
+        unique=False,
     )
     op.add_column(
         "journey_version", sa.Column("version_seq", sa.Integer(), nullable=False)
@@ -210,7 +233,13 @@ def downgrade() -> None:
     op.drop_column("journey_version", "execution_payload")
     op.drop_column("journey_version", "label")
     op.drop_column("journey_version", "version_seq")
+    op.drop_constraint(
+        "fk_journey_draft_version_id", "journey_draft", type_="foreignkey"
+    )
+    op.drop_index("ix_journey_draft_version_scope", table_name="journey_draft")
     op.drop_column("journey_draft", "version_tag")
+    op.drop_column("journey_draft", "is_draft")
+    op.drop_column("journey_draft", "version_id")
     op.drop_column("journey_draft", "created_at")
     op.drop_column("journey_draft", "created_by")
     op.drop_column("journey_draft", "is_latest")
