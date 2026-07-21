@@ -151,7 +151,8 @@ const makeVaultId = (): string => {
     return crypto.randomUUID().replace(/-/g, '');
   }
 
-  throw new Error('Secure random generator is not available in this environment.');
+  // Fallback for environments without Web Crypto support (not cryptographically secure).
+  return Math.random().toString(36).slice(2, 10);
 };
 
 const buildPlaceholder = (label: string, id: string): string =>
