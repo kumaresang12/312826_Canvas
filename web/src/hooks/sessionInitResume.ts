@@ -49,10 +49,6 @@ export interface SessionInitResumeContext {
   getChatSessionHistory: (
     id: string,
   ) => Promise<{ messages: ChatSessionHistoryMessage[] }>;
-  getVersionHistory: (
-    chatId: string,
-    versionId: string,
-  ) => Promise<{ messages: ChatSessionHistoryMessage[] }>;
   getJourneyById: (journeyId: string) => Promise<JourneyEntityResponse>;
   lastLoadedSessionIdRef: MutableRefObject<string | null>;
   isFirstStreamRef: MutableRefObject<boolean>;
@@ -189,7 +185,6 @@ export async function runResumeSession(
     abortControllerRef,
     getChatSessionById,
     getChatSessionHistory,
-    getVersionHistory,
     getJourneyById,
     lastLoadedSessionIdRef,
     isFirstStreamRef,
@@ -268,24 +263,28 @@ export async function runResumeSession(
       (isFreshNewTabSession ? undefined : sessionResponse?.journey_ids?.[0]) ??
       undefined;
 
-    // Fetch journey entity first to determine active_version_id, then fetch
-    // history exactly once — version-scoped (path-param E) if a version is active, OC otherwise.
+    // Fetch journey entity for active_version_id / label (UI seed). History is always
+    // the bare GET — the backend auto-scopes to the active version (including drafts)
+    // when one exists. Explicit ?version_id= is reserved for View (?view=true).
     let journeyActiveVersionId: string | null = null;
+    let journeyActiveVersionLabel: string | null = null;
     if (speculativeJourneyId) {
       try {
         const journeyEntity = await getJourneyById(speculativeJourneyId);
         if (!controller.signal.aborted) {
           journeyActiveVersionId = journeyEntity.active_version_id ?? null;
+          journeyActiveVersionLabel =
+            typeof journeyEntity.active_version_label === "string"
+              ? journeyEntity.active_version_label
+              : null;
         }
       } catch {
-        // Non-fatal: fall back to OC history
+        // Non-fatal: fall back to bare history without version seed
       }
     }
     if (controller.signal.aborted) return;
 
-    const historyResponse = journeyActiveVersionId
-      ? await getVersionHistory(sessionIdParam, journeyActiveVersionId)
-      : await getChatSessionHistory(sessionIdParam);
+    const historyResponse = await getChatSessionHistory(sessionIdParam);
     if (controller.signal.aborted) return;
 
     const rawMsgs = historyResponse.messages ?? [];
@@ -367,6 +366,7 @@ export async function runResumeSession(
             }
           : undefined,
       journeyActiveVersionId,
+      journeyActiveVersionLabel,
     };
 
     setSession(resumedSession);

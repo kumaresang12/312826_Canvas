@@ -149,6 +149,11 @@ interface CanvasProps {
   isTemplateOpened: string; // from chat session API "type" field
   /** Forces journey/editor surfaces into read-only mode for template contexts. */
   isTemplateReadOnly?: boolean;
+  /**
+   * Server-reported active_version_id from session resume. Used to gate execution
+   * stream reconnect until version context is known (avoids reconnect race on refresh).
+   */
+  journeyActiveVersionId?: string | null;
 }
 
 /**
@@ -352,6 +357,7 @@ const Canvas: React.FC<CanvasProps> = ({
   templateId,
   isTemplateOpened,
   isTemplateReadOnly = false,
+  journeyActiveVersionId: sessionJourneyActiveVersionId = null,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
@@ -2259,16 +2265,19 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [journeyTimingById, resolvedJourneyId]);
 
   // Fetch journey timing once and reconnect to any in-flight IH stream.
-  // Skip when a version snapshot is active — versions are not running executions,
-  // and the timing fetch (GET /journeys/{id}) would be redundant with the
-  // Phase 11 session-resume journey fetch that already happened.
+  // Skip when a version is (or will be) active — avoids the refresh race where
+  // hierarchicalDocument loads before ChatPanel seeds activeVersionId, which
+  // incorrectly opened /stream/reconnect.
   const activeVersionIdForTimingGuard = useTabMetadataStore(
     (s) => activeChatSessionId ? (s.tabs[activeChatSessionId]?.activeVersionId ?? null) : null,
   );
+  const hasActiveVersionContext =
+    activeVersionIdForTimingGuard !== null ||
+    sessionJourneyActiveVersionId != null;
   useJourneyExecutionReconnect({
     journeyId: resolvedJourneyId,
     activeChatSessionId,
-    ready: !!hierarchicalDocument && activeVersionIdForTimingGuard === null,
+    ready: !!hierarchicalDocument && !hasActiveVersionContext,
     onTimingFetched: (id, timing) => {
       setJourneyTimingById((prev) => ({ ...prev, [id]: timing }));
     },

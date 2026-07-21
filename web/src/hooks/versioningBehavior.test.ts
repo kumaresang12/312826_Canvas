@@ -25,6 +25,30 @@ function areVersionActionsDisabled(
   return activeVersionId === versionId || restoringVersionId === versionId;
 }
 
+/** Clock toggle while viewing: reopen list first; exit view only when list is open. */
+function nextVersionHistoryToggleAction(args: {
+  isVersionViewMode: boolean;
+  showVersionHistory: boolean;
+}): "reopen-list" | "exit-view" | "close-list" | "open-list" {
+  if (args.isVersionViewMode) {
+    return args.showVersionHistory ? "exit-view" : "reopen-list";
+  }
+  return args.showVersionHistory ? "close-list" : "open-list";
+}
+
+/** Hierarchical draft fetch key — live is stable across activeVersionId seed/restore. */
+function draftScopeKey(
+  isVersionViewMode: boolean,
+  activeVersionId: string | null,
+): string {
+  return isVersionViewMode ? `view:${activeVersionId ?? "none"}` : "live";
+}
+
+/** Whether restore should fetch draft itself (hierarchical won't, while staying live). */
+function restoreShouldFetchDraft(isVersionViewMode: boolean): boolean {
+  return !isVersionViewMode;
+}
+
 describe("version scoped query params", () => {
   it("builds View URLs with version_id and view=true", () => {
     expect(
@@ -64,5 +88,96 @@ describe("version list rules", () => {
   it("does not include an Original Chat sentinel in the version list model", () => {
     const versions = [{ id: "v1", label: "First" }, { id: "v2", label: "Second" }];
     expect(versions.some((v) => v.label === "Original Chat")).toBe(false);
+  });
+});
+
+describe("version history clock toggle", () => {
+  it("reopens the list while viewing without exiting", () => {
+    expect(
+      nextVersionHistoryToggleAction({
+        isVersionViewMode: true,
+        showVersionHistory: false,
+      }),
+    ).toBe("reopen-list");
+  });
+
+  it("exits view when the list is already open", () => {
+    expect(
+      nextVersionHistoryToggleAction({
+        isVersionViewMode: true,
+        showVersionHistory: true,
+      }),
+    ).toBe("exit-view");
+  });
+});
+
+describe("draft fetch dedupe", () => {
+  it("keeps hierarchical scope stable when seeding activeVersionId in live mode", () => {
+    expect(draftScopeKey(false, null)).toBe("live");
+    expect(draftScopeKey(false, "v1")).toBe("live");
+  });
+
+  it("changes scope when entering view mode", () => {
+    expect(draftScopeKey(true, "v2")).toBe("view:v2");
+  });
+
+  it("fetches draft on restore only when already live", () => {
+    expect(restoreShouldFetchDraft(false)).toBe(true);
+    expect(restoreShouldFetchDraft(true)).toBe(false);
+  });
+});
+
+describe("read-only click allowlist (version View)", () => {
+  function shouldAllowReadOnlyEvent(args: {
+    effectiveReadOnly: boolean;
+    isVersionViewMode: boolean;
+    targetClassPath: string[];
+  }): boolean {
+    if (!args.effectiveReadOnly) return true;
+    if (!args.isVersionViewMode) return false;
+    return (
+      args.targetClassPath.includes("app-chat__header") ||
+      args.targetClassPath.includes("version-list-panel")
+    );
+  }
+
+  it("allows clock/header clicks only in version View mode", () => {
+    expect(
+      shouldAllowReadOnlyEvent({
+        effectiveReadOnly: true,
+        isVersionViewMode: true,
+        targetClassPath: ["app-chat__header-icon-btn", "app-chat__header"],
+      }),
+    ).toBe(true);
+  });
+
+  it("allows version list View/Restore clicks in version View mode", () => {
+    expect(
+      shouldAllowReadOnlyEvent({
+        effectiveReadOnly: true,
+        isVersionViewMode: true,
+        targetClassPath: ["version-list-panel"],
+      }),
+    ).toBe(true);
+  });
+
+  it("still blocks chat body clicks while viewing a version", () => {
+    expect(
+      shouldAllowReadOnlyEvent({
+        effectiveReadOnly: true,
+        isVersionViewMode: true,
+        targetClassPath: ["app-chat__messages", "app-chat__composer"],
+      }),
+    ).toBe(false);
+  });
+
+  it("does not open header allowlist for non-view read-only (template/collab)", () => {
+    expect(
+      shouldAllowReadOnlyEvent({
+        effectiveReadOnly: true,
+        isVersionViewMode: false,
+        targetClassPath: ["app-chat__header"],
+      }),
+    ).toBe(false);
   });
 });

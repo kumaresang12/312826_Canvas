@@ -4723,6 +4723,7 @@ export interface JourneyVersionsResponse {
 export interface JourneyEntityResponse {
   journey_id: string;
   active_version_id?: string | null;
+  active_version_label?: string | null;
   [key: string]: unknown;
 }
 

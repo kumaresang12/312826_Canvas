@@ -200,6 +200,12 @@ export function useHierarchicalJourneyFlow(
   options: UseHierarchicalJourneyFlowOptions = {}
 ): UseHierarchicalJourneyFlowResult {
   const { journeyId, activeVersionId, isVersionViewMode = false, contextKey, useSampleData = false } = options;
+  // Live mode always uses bare /draft (backend uses active_version_id). Only
+  // change the fetch key when entering/leaving View so restore-while-live can
+  // refresh draft elsewhere without a duplicate hierarchical GET.
+  const draftScopeKey = isVersionViewMode
+    ? `view:${activeVersionId ?? "none"}`
+    : "live";
   const [document, setDocument] = useState<StrategyFlowDocumentV3 | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -372,7 +378,7 @@ export function useHierarchicalJourneyFlow(
     }
   }, [
     journeyId,
-    activeVersionId,
+    draftScopeKey,
     isVersionViewMode,
     contextKey,
     useSampleData,

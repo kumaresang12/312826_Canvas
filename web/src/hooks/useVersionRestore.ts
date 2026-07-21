@@ -2,7 +2,6 @@ import { useCallback, useRef } from "react";
 
 import {
   useGetVersionHistory,
-  useGetVersionDraft,
   useGetChatSessionHistory,
   useGetJourneyDraft,
   useRestoreActiveVersion,
@@ -33,6 +32,10 @@ interface UseVersionRestoreOptions {
   onRestoreError: (title: string, message: string) => void;
   draftResolutionCallbackRef: React.MutableRefObject<(() => Promise<void>) | null>;
   setShowDraftModal: (show: boolean) => void;
+  /** Updates the chat header title for the active/viewed version. */
+  setActiveVersionLabel?: (label: string | null) => void;
+  /** Current header label — captured when entering View so Exit can restore it. */
+  activeVersionLabel?: string | null;
 }
 
 export interface UseVersionRestoreReturn {
@@ -73,17 +76,23 @@ export function useVersionRestore({
   onRestoreError,
   draftResolutionCallbackRef,
   setShowDraftModal,
+  setActiveVersionLabel,
+  activeVersionLabel,
 }: UseVersionRestoreOptions): UseVersionRestoreReturn {
   const getVersionHistory = useGetVersionHistory();
-  const getVersionDraft = useGetVersionDraft();
   const getChatSessionHistory = useGetChatSessionHistory();
   const getJourneyDraft = useGetJourneyDraft();
   const restoreActiveVersion = useRestoreActiveVersion();
 
   /** Live context before entering View — restored on exit View. */
   const liveVersionIdBeforeViewRef = useRef<string | null>(null);
+  const liveVersionLabelBeforeViewRef = useRef<string | null>(null);
 
-  /** View: history+draft with ?version_id=&view=true. Does NOT call POST /restore. */
+  /**
+   * View: history with ?version_id=&view=true. Does NOT call POST /restore.
+   * Draft is loaded once by useHierarchicalJourneyFlow when view flags flip
+   * (avoids duplicate GET /draft).
+   */
   const loadViewVersion = useCallback(
     async (v: JourneyVersionItem) => {
       if (!chatSessionId || !journeyId) return;
@@ -91,11 +100,11 @@ export function useVersionRestore({
       try {
         if (!isVersionViewMode) {
           liveVersionIdBeforeViewRef.current = activeVersionId;
+          liveVersionLabelBeforeViewRef.current = activeVersionLabel ?? null;
         }
-        const [histRes, draft] = await Promise.all([
-          getVersionHistory(chatSessionId, v.journey_version_id, { view: true }),
-          getVersionDraft(journeyId, v.journey_version_id, { view: true }).catch(() => null),
-        ]);
+        const histRes = await getVersionHistory(chatSessionId, v.journey_version_id, {
+          view: true,
+        });
         applyHistoryToUi(
           histRes,
           setVersionMessages,
@@ -103,11 +112,9 @@ export function useVersionRestore({
           sessionSnapshotIdsRef,
           messagesRef,
         );
-        if (draft?.flow_json) {
-          setDocument(normalizeStrategyFlowDocument(draft.flow_json as unknown as StrategyFlowDocument));
-        }
         setActiveVersionId(v.journey_version_id);
         setIsVersionViewMode(true);
+        setActiveVersionLabel?.(v.label ?? `Version ${v.version_seq}`);
         setShowVersionHistory(false);
       } catch (err) {
         console.warn("[useVersionRestore] loadViewVersion failed:", err);
@@ -121,14 +128,14 @@ export function useVersionRestore({
       journeyId,
       activeVersionId,
       isVersionViewMode,
+      activeVersionLabel,
       getVersionHistory,
-      getVersionDraft,
-      setDocument,
       setRestoringVersionId,
       setShowVersionHistory,
       onRestoreError,
       setActiveVersionId,
       setIsVersionViewMode,
+      setActiveVersionLabel,
       messagesRef,
       sessionSnapshotIdsRef,
       setVersionMessages,
@@ -136,15 +143,25 @@ export function useVersionRestore({
     ],
   );
 
-  /** Live refresh: bare history + draft (no version_id / view). */
+  /**
+   * Live refresh: bare history (+ optional bare draft).
+   * When exiting View, skip draft here — hierarchical reload covers it.
+   * When restoring while already live, fetch draft here (hierarchical scope stays "live").
+   */
   const loadLiveContext = useCallback(
-    async (versionIdForContext: string | null) => {
+    async (
+      versionIdForContext: string | null,
+      options?: { fetchDraft?: boolean; versionLabel?: string | null },
+    ) => {
       if (!chatSessionId || !journeyId) return;
+      const fetchDraft = options?.fetchDraft ?? true;
       setRestoringVersionId(versionIdForContext ?? "live");
       try {
         const [histRes, draftDoc] = await Promise.all([
           getChatSessionHistory(chatSessionId),
-          getJourneyDraft(journeyId).catch(() => null),
+          fetchDraft
+            ? getJourneyDraft(journeyId).catch(() => null)
+            : Promise.resolve(null),
         ]);
         applyHistoryToUi(
           histRes,
@@ -158,6 +175,9 @@ export function useVersionRestore({
         }
         setActiveVersionId(versionIdForContext);
         setIsVersionViewMode(false);
+        if (options?.versionLabel !== undefined) {
+          setActiveVersionLabel?.(options.versionLabel);
+        }
         setHasLocalChatDirty?.(false);
         setShowVersionHistory(false);
       } catch (err) {
@@ -178,6 +198,7 @@ export function useVersionRestore({
       onRestoreError,
       setActiveVersionId,
       setIsVersionViewMode,
+      setActiveVersionLabel,
       setHasLocalChatDirty,
       messagesRef,
       sessionSnapshotIdsRef,
@@ -233,7 +254,7 @@ export function useVersionRestore({
     ],
   );
 
-  /** Restore: await POST /restore, then bare history + draft. */
+  /** Restore: await POST /restore, then bare history + draft (once). */
   const handleRestoreVersion = useCallback(
     async (v: JourneyVersionItem) => {
       const doRestore = async () => {
@@ -241,7 +262,12 @@ export function useVersionRestore({
         setRestoringVersionId(v.journey_version_id);
         try {
           await restoreActiveVersion(journeyId, v.journey_version_id);
-          await loadLiveContext(v.journey_version_id);
+          // If we were viewing, hierarchical will reload bare draft when view→live.
+          // If already live, hierarchical scope stays "live" so we fetch draft here.
+          await loadLiveContext(v.journey_version_id, {
+            fetchDraft: !isVersionViewMode,
+            versionLabel: v.label ?? `Version ${v.version_seq}`,
+          });
         } catch (err) {
           console.warn("[useVersionRestore] handleRestoreVersion failed:", err);
           onRestoreError("Failed to restore version", "Could not restore this version. Please try again.");
@@ -273,15 +299,20 @@ export function useVersionRestore({
     ],
   );
 
-  /** Exit View via clock toggle: back to live context + bare refresh. */
+  /** Exit View via clock toggle: back to live context; hierarchical reloads draft. */
   const handleExitVersionView = useCallback(async () => {
     if (!isVersionViewMode) {
       setShowVersionHistory(false);
       return;
     }
     const liveId = liveVersionIdBeforeViewRef.current;
+    const liveLabel = liveVersionLabelBeforeViewRef.current;
     liveVersionIdBeforeViewRef.current = null;
-    await loadLiveContext(liveId);
+    liveVersionLabelBeforeViewRef.current = null;
+    await loadLiveContext(liveId, {
+      fetchDraft: false,
+      versionLabel: liveLabel,
+    });
   }, [isVersionViewMode, loadLiveContext, setShowVersionHistory]);
 
   return {
