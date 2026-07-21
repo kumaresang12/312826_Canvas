@@ -98,10 +98,55 @@ def _get_chat_id_for_journey(journey_id: UUID, session: Session) -> UUID:
 # Version History
 # ---------------------------------------------------------------------------
 
+def get_active_version_id_for_chat(
+    chat_id: str,
+    tenant_id: str,
+) -> str | None:
+    """Return the active journey version linked to a tenant-scoped chat."""
+    try:
+        with Session(engine) as session:
+            chat_uuid = UUID(chat_id)
+            _verify_chat_tenant(chat_uuid, tenant_id, session)
+
+            journey = session.exec(
+                select(Journey)
+                .join(
+                    JourneyChatSession,
+                    JourneyChatSession.journey_id == Journey.journey_id,
+                )
+                .where(JourneyChatSession.chat_id == chat_uuid)
+                .where(JourneyChatSession.tenant_id == tenant_id)
+                .where(Journey.tenant_id == tenant_id)
+                .order_by(
+                    JourneyChatSession.last_activity_at.desc().nulls_last(),
+                    JourneyChatSession.created_at.desc(),
+                    JourneyChatSession.id.desc(),
+                )
+            ).first()
+            if journey is None or journey.active_version_id is None:
+                return None
+            return str(journey.active_version_id)
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error resolving active version for chat %s: %s",
+            chat_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to resolve active journey version",
+            details=str(e),
+        ) from e
+
+
 def get_version_history_for_chat(
     chat_id: str,
     version_id: str,
     tenant_id: str,
+    include_drafts: bool = True,
 ) -> dict:
     """Reconstruct the full visible message history for a version.
 
@@ -112,8 +157,8 @@ def get_version_history_for_chat(
        - Segment 0 (OC base):  version_id IS NULL AND msg_seq <= root.anchor_msg_seq
        - Middle segment i:     version_id = chain[i+1].uuid AND is_draft = false
                                AND msg_seq > chain[i].anchor AND msg_seq <= chain[i+1].anchor
-       - Last segment (draft): version_id = target.uuid AND is_draft = true
-                               AND msg_seq > target.anchor_msg_seq
+       - Last segment (draft, when included): version_id = target.uuid
+         AND is_draft = true AND msg_seq > target.anchor_msg_seq
     3. Return ordered by msg_seq.
     """
     try:
@@ -136,14 +181,15 @@ def get_version_history_for_chat(
                         ConversationHistory.msg_seq <= anchor(v),
                     )
                 )
-                # Draft messages after anchor
-                clauses.append(
-                    and_(
-                        ConversationHistory.version_id == v.journey_version_id,
-                        ConversationHistory.is_draft == True,  # noqa: E712
-                        ConversationHistory.msg_seq > anchor(v),
+                if include_drafts:
+                    # Draft messages after anchor
+                    clauses.append(
+                        and_(
+                            ConversationHistory.version_id == v.journey_version_id,
+                            ConversationHistory.is_draft == True,  # noqa: E712
+                            ConversationHistory.msg_seq > anchor(v),
+                        )
                     )
-                )
             else:
                 root = chain[0]
                 # Segment 0: OC base
@@ -176,14 +222,15 @@ def get_version_history_for_chat(
                         ConversationHistory.msg_seq <= anchor(target),
                     )
                 )
-                # Draft messages after target's anchor
-                clauses.append(
-                    and_(
-                        ConversationHistory.version_id == target.journey_version_id,
-                        ConversationHistory.is_draft == True,  # noqa: E712
-                        ConversationHistory.msg_seq > anchor(target),
+                if include_drafts:
+                    # Draft messages after target's anchor
+                    clauses.append(
+                        and_(
+                            ConversationHistory.version_id == target.journey_version_id,
+                            ConversationHistory.is_draft == True,  # noqa: E712
+                            ConversationHistory.msg_seq > anchor(target),
+                        )
                     )
-                )
 
             stmt = (
                 select(ConversationHistory)

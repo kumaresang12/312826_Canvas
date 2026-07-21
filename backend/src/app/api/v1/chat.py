@@ -4,7 +4,7 @@ import json
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -41,6 +41,10 @@ from app.services.chat_service import (
 )
 from app.helpers.conversation_helpers import (
     get_conversation_history_with_raw_content,
+)
+from app.services.journey_version_service import (
+    get_active_version_id_for_chat,
+    get_version_history_for_chat,
 )
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.project_context_service import get_chat_history_boundary
@@ -952,6 +956,8 @@ async def stream_chat_handler(
 )
 async def get_chat_history_handler(
     chat_id: UUID,
+    version_id: UUID | None = Query(default=None),
+    view: bool = Query(default=False),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Retrieve conversation history for a chat session.
@@ -961,6 +967,8 @@ async def get_chat_history_handler(
 
     Args:
         chat_id: UUID of the chat session (from URL path)
+        version_id: Optional version whose lineage should be returned
+        view: When true, excludes uncommitted draft messages
         credentials: Authorization bearer token
 
     Returns:
@@ -984,12 +992,31 @@ async def get_chat_history_handler(
                 detail="Chat session not found",
             )
 
-        # Retrieve conversation history from DB
-        messages_data = get_conversation_history(
-            str(chat_id),
-            str(tenant_id),
-            user_id=user_id,
+        target_version_id = (
+            str(version_id)
+            if version_id is not None
+            else get_active_version_id_for_chat(str(chat_id), tenant_id)
         )
+
+        if target_version_id is not None:
+            result = get_version_history_for_chat(
+                chat_id=str(chat_id),
+                version_id=target_version_id,
+                tenant_id=tenant_id,
+                include_drafts=not view,
+            )
+            messages_data = result["messages"]
+        else:
+            # OC fallback when the chat has no active journey version.
+            messages_data = get_conversation_history(
+                str(chat_id),
+                str(tenant_id),
+                user_id=user_id,
+            )
+            if view:
+                messages_data = [
+                    msg for msg in messages_data if not msg.get("is_draft", False)
+                ]
 
         messages_data = _filter_history_for_remediate_ui(
             messages_data,
@@ -1031,18 +1058,19 @@ async def get_chat_history_handler(
 
         # Include the chat-history context boundary if one has been set for this chat.
         boundary_message_id: str | None = None
-        project_id_str = chat_session.get("project_id")
-        if project_id_str:
-            try:
-                boundary = get_chat_history_boundary(
-                    tenant_id=str(tenant_id),
-                    project_id=UUID(str(project_id_str)),
-                    chat_id=chat_id,
-                )
-                if boundary:
-                    boundary_message_id = boundary.get("boundary_message_id")
-            except Exception:
-                pass  # Non-fatal — icon just won't restore
+        if target_version_id is None:
+            project_id_str = chat_session.get("project_id")
+            if project_id_str:
+                try:
+                    boundary = get_chat_history_boundary(
+                        tenant_id=str(tenant_id),
+                        project_id=UUID(str(project_id_str)),
+                        chat_id=chat_id,
+                    )
+                    if boundary:
+                        boundary_message_id = boundary.get("boundary_message_id")
+                except Exception:
+                    pass  # Non-fatal — icon just won't restore
 
         return ConversationHistoryResponse(messages=messages, boundary_message_id=boundary_message_id)
 
@@ -1055,6 +1083,12 @@ async def get_chat_history_handler(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
         ) from e
 
     except Exception as exc:
