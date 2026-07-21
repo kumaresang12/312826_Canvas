@@ -1148,9 +1148,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   // When the session loads and is NOT a template session, clear any stale template context
   // that may have been restored from sessionStorage (e.g. opening a journey from recents
   // after the same chatId was previously viewed as a template).
+  // Worklist views always open via event dispatch (no ?templateId= in URL), so never
+  // clear their context based on chatType — isWorklistView alone enforces read-only.
   useEffect(() => {
     if (status !== "ready") return;
     if (!activeTemplateContext?.templateId) return;
+    if (activeTemplateContext?.isWorklistView) return;
     const templateIdFromUrl = new URLSearchParams(location.search).get(
       "templateId",
     );
@@ -2237,7 +2240,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     !sharedTemplatePreview &&
     !isDraftTab &&
     activeTemplateContext?.templateId &&
-    activeTemplateContext?.chatSessionType === "template-noedit" &&
+    (activeTemplateContext?.chatSessionType === "template-noedit" ||
+      activeTemplateContext?.isWorklistView === true) &&
     isJourneyTabActive &&
     activeTemplateContext?.templateStatus !== "Published";
 
@@ -2247,7 +2251,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const shouldHideEnableInMyTemplatesView =
     activeTemplateContext?.templateStatus === "Disabled" &&
     activeTemplateContext?.chatSessionType === "template-noedit" &&
-    !isTaskViewTemplate;
+    !isTaskViewTemplate &&
+    activeTemplateContext?.isWorklistView !== true;
 
   return (
     <>
@@ -2352,8 +2357,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       : undefined
                   }
                   onActiveTabChange={handleActiveTabChange}
-                  isTemplatePreview={isActiveSessionTemplatePreview}
-                  isTemplateReadOnly={isDisabledPrivateTemplate}
+                  isTemplatePreview={
+                    (activeTemplateContext?.chatSessionType ===
+                      "template-noedit" ||
+                      activeTemplateContext?.isWorklistView === true) &&
+                    activeTemplateContext?.templateStatus !== "Published"
+                  }
+                  isTemplateReadOnly={isDisabledPrivateTemplate || activeTemplateContext?.isWorklistView === true}
                   templateName={activeTemplateContext?.templateName ?? ""}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
                   templateId={activeTemplateContext?.templateId ?? ""}
@@ -2384,8 +2394,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     context={activeTemplateContext}
                     currentUserId={user?.id ?? null}
                     onDiscard={
-                      activeTemplateContext.templateStatus ===
-                      "Pending Approval"
+                      activeTemplateContext.isWorklistView !== true &&
+                      activeTemplateContext.templateStatus === "Pending Approval"
                         ? handleDiscard
                         : undefined
                     }
@@ -2544,7 +2554,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                               (appliesActiveTemplateRestrictions &&
                                 activeTemplateContext?.templateStatus ===
                                   "Pending Removal") ||
-                              isDisabledPrivateTemplate,
+                              isDisabledPrivateTemplate ||
+                              activeTemplateContext?.isWorklistView === true,
                         previewEmptyState: isSharedTemplatePreviewTabActive ? (
                           <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                             <p className="text-sm font-medium text-text-primary">
@@ -2561,7 +2572,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         isTemplateNoEdit:
                           isSharedTemplatePreviewTabActive ||
                           isDisabledPrivateTemplate ||
-                          isActiveSessionTemplatePreview,
+                          activeTemplateContext?.isWorklistView === true ||
+                          (activeTemplateContext?.chatSessionType ===
+                            "template-noedit" &&
+                            activeTemplateContext?.templateStatus !==
+                              "Published"),
                       }}
                     />
                   </div>
