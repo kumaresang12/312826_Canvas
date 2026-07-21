@@ -1325,6 +1325,10 @@ class JourneyTemplate(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+    em_version_no: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
 
 
 class JourneyTemplateMetadata(SQLModel, table=True):

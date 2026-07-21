@@ -10,7 +10,7 @@ from uuid import UUID
 
 import requests
 
-from sqlalchemy import desc, func, or_, update
+from sqlalchemy import and_, desc, func, or_, update
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
@@ -49,16 +49,40 @@ logger = logging.getLogger(__name__)
 
 def apply_my_templates_scope(
     query,
+    template_type: str | None,
     creator_id: str | None,
+    all_templates_filter,
     creator_filter,
     public_filter,
     published_filter,
+    private_filter,
+    journey_creator_status_filter,
 ):
-    """Apply creator/non-creator visibility rules for My Templates listing."""
+    """Apply listing scope rules by template type and my-templates context.
+
+    Rules:
+    - all (no template_type) + template library: prompts + public journeys + requester's private journeys
+    - all (no template_type) + my templates: creator-owned rows
+    - journey + template library: public + published
+    - journey + my templates: creator-owned rows
+    - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
+    """
+    if template_type is None:
+        if creator_id is not None:
+            return query.where(creator_filter)
+
+        return query.where(all_templates_filter)
+
+    if template_type == "journey":
+        if creator_id is not None:
+            return query.where(creator_filter)
+
+        return query.where(public_filter).where(published_filter)
+
     if creator_id is not None:
         return query.where(creator_filter)
 
-    return query.where(public_filter).where(published_filter)
+    return query
 
 
 def resolve_request_removal_status(
@@ -3546,12 +3570,28 @@ def get_journey_template_for_user(
                             f"%{description.strip()}%"
                         )
                     )
+                
                 return apply_my_templates_scope(
                     query,
+                    template_type,
                     creator_id,
+                    or_(
+                        JourneyTemplate.template_type == "prompt",
+                        and_(
+                            JourneyTemplate.template_type == "journey",
+                            JourneyTemplate.visibility == "public",
+                        ),
+                        and_(
+                            JourneyTemplate.template_type == "journey",
+                            JourneyTemplate.visibility == "private",
+                            JourneyTemplate.creator_id == requester_user_id,
+                        ),
+                    ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
                     JourneyTemplate.status == "published",
+                    JourneyTemplate.visibility == "private",
+                    JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
 
             # Count total matching records
@@ -3647,6 +3687,7 @@ def get_journey_template_for_user(
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
                     "em_template_id": template.em_template_id,
+                    "em_version_no": template.em_version_no,
                     "chat_id": (
                         journey_user_chat_map.get(
                             (
@@ -4230,12 +4271,14 @@ def discard_template(
         )
 
 
-def _stream_em_indexing_status(stream_url: str, template_id: str) -> None:
+def _stream_em_indexing_status(stream_url: str, template_id: str, em_token: str | None = None) -> None:
     """Monitor EM SSE stream for indexing completion (non-blocking, runs in background)."""
     try:
         headers = {
             "Accept": "text/event-stream",
         }
+        if em_token:
+            headers["Authorization"] = f"Bearer {em_token}"
         
         with requests.get(stream_url, headers=headers, stream=True, timeout=320) as response:
             response.raise_for_status()
@@ -4434,7 +4477,7 @@ def _publish_private_template_to_em_nonfatal(
         )
 
         response = requests.post(
-            f"{settings.em_api_url}/api/v1/templates/publish",
+            f"{settings.em_api_cognee_url}/v1/templates/publish",
             json=em_payload,
             headers=headers,
             timeout=30,
@@ -4469,9 +4512,12 @@ def _publish_private_template_to_em_nonfatal(
         if stream_url:
             normalized_stream_url = stream_url
             if isinstance(stream_url, str) and stream_url.startswith("/"):
+                relative = stream_url.lstrip("/")
+                if relative.startswith("api/"):
+                    relative = relative[len("api/"):]
                 normalized_stream_url = urljoin(
-                    f"{settings.em_api_url.rstrip('/')}/",
-                    stream_url.lstrip("/"),
+                    f"{settings.em_api_cognee_url.rstrip('/')}/",
+                    relative,
                 )
             logger.info(
                 "Starting EM indexing stream: template=%s stream_url=%s",
@@ -4480,7 +4526,7 @@ def _publish_private_template_to_em_nonfatal(
             )
             stream_thread = threading.Thread(
                 target=_stream_em_indexing_status,
-                args=(normalized_stream_url, template_id),
+                args=(normalized_stream_url, template_id, em_token),
                 daemon=True,
             )
             stream_thread.start()
@@ -4684,7 +4730,7 @@ def approve_template(
                         em_payload,
                     )
                     response = requests.post(
-                        f"{settings.em_api_url}/api/v1/templates/publish",
+                        f"{settings.em_api_cognee_url}/v1/templates/publish",
                         json=em_payload,
                         headers=headers,
                         timeout=30,
@@ -4702,13 +4748,28 @@ def approve_template(
                     em_response = response.json()
                     returned_em_id = em_response.get("em_template_id")
                     stream_url = em_response.get("stream_url")
+                    returned_em_version = em_response.get("version")
+                    logger.info(
+                        "EM publish version=%s for template=%s",
+                        returned_em_version,
+                        template_id,
+                    )
 
-                    # Update em_template_id immediately if this is first publish
+                    # Update em_template_id and em_version_no on publish
                     if returned_em_id and not em_template_id:
                         with Session(engine) as session:
                             tmpl_to_update = session.get(JourneyTemplate, template_id)
                             if tmpl_to_update:
                                 tmpl_to_update.em_template_id = returned_em_id
+                                if returned_em_version is not None:
+                                    tmpl_to_update.em_version_no = returned_em_version
+                                session.add(tmpl_to_update)
+                                session.commit()
+                    elif returned_em_version is not None:
+                        with Session(engine) as session:
+                            tmpl_to_update = session.get(JourneyTemplate, template_id)
+                            if tmpl_to_update:
+                                tmpl_to_update.em_version_no = returned_em_version
                                 session.add(tmpl_to_update)
                                 session.commit()
 
@@ -4717,14 +4778,15 @@ def approve_template(
                         template_id,
                         returned_em_id or em_template_id,
                     )
+                    logger.info("stream_url=%s", stream_url)
 
                     # Stream SSE status in background thread (non-blocking) if stream_url provided
                     if stream_url:
                         normalized_stream_url = stream_url
                         if isinstance(stream_url, str) and stream_url.startswith("/"):
                             normalized_stream_url = urljoin(
-                                f"{settings.em_api_url.rstrip('/')}/",
-                                stream_url.lstrip("/"),
+                                f"{settings.em_api_cognee_url.rstrip('/').removesuffix('/api')}/",
+                                stream_url.lstrip("/")
                             )
                         logger.info(
                             "Starting EM indexing stream: template=%s stream_url=%s",
@@ -4733,13 +4795,13 @@ def approve_template(
                         )
                         stream_thread = threading.Thread(
                             target=_stream_em_indexing_status,
-                            args=(normalized_stream_url, template_id),
+                            args=(normalized_stream_url, template_id, em_token),
                             daemon=True,
                         )
                         stream_thread.start()
                 else:
                     logger.info(
-                        "EM API not configured (em_api_url missing). "
+                        "EM API not configured (em_api_cognee_url missing). "
                         "Skipping EM sync for template=%s",
                         template_id,
                     )
@@ -4800,7 +4862,7 @@ def approve_template(
                         em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
 
                     em_disable_response = requests.patch(
-                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/v1/templates/{em_target_id}/disable",
                         headers=em_disable_headers,
                         timeout=30,
                     )
@@ -4881,7 +4943,7 @@ def approve_template(
                         em_enable_headers["Authorization"] = f"Bearer {em_enable_token}"
 
                     em_enable_response = requests.patch(
-                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/v1/templates/{em_target_id}/disable",
                         headers=em_enable_headers,
                         timeout=30,
                     )
@@ -5312,7 +5374,7 @@ def request_removal(
                         em_disable_headers["Authorization"] = f"Bearer {em_disable_token}"
 
                     em_disable_response = requests.patch(
-                        f"{settings.em_api_url}/api/v1/templates/{em_target_id}/disable",
+                        f"{settings.em_api_cognee_url}/v1/templates/{em_target_id}/disable",
                         headers=em_disable_headers,
                         timeout=30,
                     )

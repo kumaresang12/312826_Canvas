@@ -85,11 +85,12 @@ data:
   # Enterprise Memory
   # ==========================================================================
   EM_API_URL: "${EM_API_URL}"
-  #EM_API_URL: "https://k4l8307v-8095.inc1.devtunnels.ms"
+  EM_API_COGNEE_URL: "${EM_API_URL}-cognee/api"
+  # EM_API_URL: "https://k4l8307v-8095.inc1.devtunnels.ms"
   EM_TENANT_ID: "emtenant1"
   EM_API_KEY: ""
   EM_AUDIENCE: "${EM_AUDIENCE}"
-  #EM_AUDIENCE: "enterprise-memory-backend-core"
+  # EM_AUDIENCE: "enterprise-memory-backend-core"
 
   # ==========================================================================
   # Open Policy Agent (OPA) / security-api BFF

@@ -932,9 +932,9 @@ async def deploy_http_agent_to_ecs(
     if not settings.ecs_environment:
         raise RuntimeError("ECS_ENVIRONMENT must be configured for ECS deployment")
 
-    # Step 1/3 — push source files to GitHub assets repo (mandatory for ECS; CI/CD checks it out)
-    _build_events.emit(agent_id, {"type": "status", "step": "1/3", "message": "Preparing your agent…"})
-    set_build_progress(agent_id, "1/3", "Preparing your agent…")
+    # Step 1/4 — push source files to GitHub assets repo (mandatory for ECS; CI/CD checks it out)
+    _build_events.emit(agent_id, {"type": "status", "step": "1/4", "message": "Preparing your agent…"})
+    set_build_progress(agent_id, "1/4", "Preparing your agent…")
 
     source_meta = await loop.run_in_executor(
         None,
@@ -950,9 +950,61 @@ async def deploy_http_agent_to_ecs(
     assets_ref = source_meta["branch"]
     logger.info("ECS deploy [%s]: source pushed to branch %s", agent_id, assets_ref)
 
-    # Step 2/3 — dispatch ecs-deploy.yml, poll to completion, dispatch ecs-activate.yml
-    _build_events.emit(agent_id, {"type": "status", "step": "2/3", "message": "Deploying your agent to ECS…"})
-    set_build_progress(agent_id, "2/3", "Deploying your agent to ECS…")
+    # Steps 2/4–3/4 — dispatch ecs-deploy.yml, poll to completion, dispatch ecs-activate.yml
+    # Intermediate progress (2/4 deploy running, 3/4 routing) is fired via
+    # progress_callback from inside deploy_and_wait so the SSE stream stays live.
+    def _ecs_progress(step: str, message: str) -> None:
+        loop.call_soon_threadsafe(
+            _build_events.emit, agent_id, {"type": "status", "step": step, "message": message}
+        )
+        set_build_progress(agent_id, step, message)
+
+    ecs_keycloak_url = (settings.keycloak_url or "").strip()
+    ecs_keycloak_realm = (settings.keycloak_realm or "").strip()
+    ecs_auth_audiences = [
+        item for item in {
+            (settings.keycloak_client_id or "").strip(),
+            (settings.keycloak_bff_client_id or "").strip(),
+            (settings.agentcore_qa_client_id or "").strip(),
+        } if item
+    ]
+
+    ecs_env: dict = {
+        "LOG_LEVEL": "INFO",
+        "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
+        "LLM_PROXY_API_KEY": settings.llm_proxy_api_key or "",
+        "PORT": str(settings.ecs_container_port),
+        "AGENT_ID": agent_id,
+        "AGENT_NAME": agent_name,
+        "DEPLOYMENT_TYPE": "ecs",
+        "DEPLOYMENT_METHOD": "github-actions",
+        "KEYCLOAK_URL": ecs_keycloak_url,
+        "KEYCLOAK_REALM": ecs_keycloak_realm,
+        "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
+        "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
+        "AGENT_AUTH_AUDIENCES": ",".join(ecs_auth_audiences),
+        "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
+        "WEB_SEARCH_PROVIDER": settings.web_search_provider or "parallel",
+        "WEB_SEARCH_NUM_RESULTS": "5",
+        "TAVILY_API_KEY": settings.tavily_api_key or "",
+        "PARALLEL_API_KEY": settings.parallel_api_key or "",
+    }
+
+    if em_config:
+        ecs_env.update({
+            "EM_BASE_URL": em_config.get("base_url", ""),
+            "EM_TENANT_ID": em_config.get("tenant_id", ""),
+            "EM_CLASSIFICATION_CONTEXT": _sanitize_classification_context(em_config.get("classification_context")),
+            "EM_LANGUAGE": em_config.get("language", "en"),
+            "EM_SIMILARITY_PERCENTAGE": str(em_config.get("similarity_percentage", 60)),
+            "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
+            "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids") or []),
+            "EM_TOKEN_AUDIENCE": em_config.get("em_token_audience", "enterprise-memory-backend-core"),
+            "KEYCLOAK_ENABLED": "true",
+        })
+
+    if protocol == "a2a" and settings.ecs_base_domain:
+        ecs_env["AGENT_BASE_URL"] = f"https://{settings.ecs_base_domain}/{user}/{application}"
 
     config_json = json.dumps({
         "image": {
@@ -967,24 +1019,7 @@ async def deploy_http_agent_to_ecs(
             "health_check_path": "/health",
             "command": ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", str(settings.ecs_container_port)],
         },
-        "env": {
-            "LOG_LEVEL": "INFO",
-            "KEYCLOAK_URL": settings.keycloak_url,
-            "KEYCLOAK_REALM": settings.keycloak_realm,
-            "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id,
-            "LLM_PROXY_URL": settings.llm_proxy_url,
-            "LLM_PROXY_API_KEY": settings.llm_proxy_api_key,
-            "WEB_SEARCH_PROVIDER": settings.web_search_provider,
-            "TAVILY_API_KEY": settings.tavily_api_key,
-            "PARALLEL_API_KEY": settings.parallel_api_key,
-            "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret,
-            "KEYCLOAK_VERIFY_SSL": str(settings.keycloak_verify_ssl).lower(),
-            **(
-                {"AGENT_BASE_URL": f"https://{settings.ecs_base_domain}/{user}/{application}"}
-                if protocol == "a2a" and settings.ecs_base_domain
-                else {}
-            ),
-        },
+        "env": ecs_env,
     })
 
     deployer = GithubDeployer(
@@ -1005,6 +1040,7 @@ async def deploy_http_agent_to_ecs(
             config_json=config_json,
             auto_activate=True,
             base_domain=settings.ecs_base_domain,
+            progress_callback=_ecs_progress,
         ),
     )
 
@@ -1013,8 +1049,8 @@ async def deploy_http_agent_to_ecs(
             f"ECS deployment workflow concluded '{result.conclusion}' — see: {result.run_url}"
         )
 
-    _build_events.emit(agent_id, {"type": "status", "step": "3/3", "message": "Almost there…"})
-    set_build_progress(agent_id, "3/3", "Almost there…")
+    _build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Almost there…"})
+    set_build_progress(agent_id, "4/4", "Almost there…")
 
     if not result.deployed_url:
         raise RuntimeError(
