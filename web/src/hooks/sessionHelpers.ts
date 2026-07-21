@@ -352,8 +352,18 @@ function buildChatMessageFromHistoryContent(
  * Map one history API row to one or more ChatMessages (same ordering as live stream: prose, then MCP_UI).
  * - `mcp-ui` / `mcp_ui` beside `content` → assistant text bubble + separate MCP_UI message.
  * - `type: journey_json` → skip (not shown in chat).
+ * - Propagates `is_draft` onto ChatMessage.isDraft for unsaved-version gating.
  */
 export function historyApiMessageToChatMessages(
+  apiMessage: ChatSessionHistoryMessage,
+  hitlSubmissions?: Map<string, Record<string, unknown>>,
+): ChatMessage[] {
+  const mapped = mapHistoryApiMessageToChatMessages(apiMessage, hitlSubmissions);
+  if (!apiMessage.is_draft) return mapped;
+  return mapped.map((m) => ({ ...m, isDraft: true }));
+}
+
+function mapHistoryApiMessageToChatMessages(
   apiMessage: ChatSessionHistoryMessage,
   hitlSubmissions?: Map<string, Record<string, unknown>>,
 ): ChatMessage[] {

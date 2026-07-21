@@ -35,15 +35,39 @@ interface VersionListPanelProps {
   versions: JourneyVersionItem[];
   versionsLoading: boolean;
   activeVersionId: string | null;
+  /** True when peeking a version (View) — distinct from live active version. */
+  isVersionViewMode: boolean;
   restoringVersionId: string | null;
   onViewVersion: (v: JourneyVersionItem) => void;
   onRestoreVersion: (v: JourneyVersionItem) => void;
+}
+
+/** View disabled only while already peeking this version. */
+export function isViewActionDisabled(
+  activeVersionId: string | null,
+  versionId: string,
+  isVersionViewMode: boolean,
+  restoringVersionId: string | null,
+): boolean {
+  if (restoringVersionId === versionId) return true;
+  return isVersionViewMode && activeVersionId === versionId;
+}
+
+/** Restore disabled for the live active version, or the version currently being peeked. */
+export function isRestoreActionDisabled(
+  activeVersionId: string | null,
+  versionId: string,
+  restoringVersionId: string | null,
+): boolean {
+  if (restoringVersionId === versionId) return true;
+  return activeVersionId === versionId;
 }
 
 export default function VersionListPanel({
   versions,
   versionsLoading,
   activeVersionId,
+  isVersionViewMode,
   restoringVersionId,
   onViewVersion,
   onRestoreVersion,
@@ -64,15 +88,26 @@ export default function VersionListPanel({
       ) : (
         versions.map((v) => {
           const isRestoring = restoringVersionId === v.journey_version_id;
-          const isOpen = activeVersionId === v.journey_version_id;
-          const actionsDisabled = isOpen || isRestoring;
+          const isThisVersion = activeVersionId === v.journey_version_id;
+          const isViewingThis = isThisVersion && isVersionViewMode;
+          const isLiveActive = isThisVersion && !isVersionViewMode;
+          const viewDisabled = isViewActionDisabled(
+            activeVersionId,
+            v.journey_version_id,
+            isVersionViewMode,
+            restoringVersionId,
+          );
+          const restoreDisabled = isRestoreActionDisabled(
+            activeVersionId,
+            v.journey_version_id,
+            restoringVersionId,
+          );
 
           return (
             <div
               key={v.journey_version_id}
-              aria-disabled={isOpen}
               className={`flex items-center gap-3 rounded-xl bg-bg-elevated border px-3 py-3 transition-colors${
-                isOpen ? " border-border-active opacity-70" : " border-border-default"
+                isThisVersion ? " border-border-active" : " border-border-default"
               }${isRestoring ? " opacity-60" : ""}`}
             >
               {isRestoring ? (
@@ -93,8 +128,11 @@ export default function VersionListPanel({
                   <p className="mt-0.5 text-xs text-text-secondary">Version {v.version_seq}</p>
                 )}
                 <p className="text-xs text-text-tertiary">{formatVersionDate(v.created_at)}</p>
-                {isOpen && (
-                  <p className="mt-0.5 text-xs text-text-secondary">Currently open</p>
+                {isViewingThis && (
+                  <p className="mt-0.5 text-xs text-text-secondary">Currently viewing</p>
+                )}
+                {isLiveActive && (
+                  <p className="mt-0.5 text-xs text-text-secondary">Active version</p>
                 )}
               </div>
 
@@ -103,12 +141,18 @@ export default function VersionListPanel({
                   <button
                     type="button"
                     aria-label={`View Version ${v.version_seq}`}
-                    title={isOpen ? "Already open" : "View"}
-                    disabled={actionsDisabled}
+                    title={
+                      viewDisabled
+                        ? "Already viewing"
+                        : isLiveActive
+                          ? "View saved snapshot"
+                          : "View"
+                    }
+                    disabled={viewDisabled}
                     className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (!actionsDisabled) onViewVersion(v);
+                      if (!viewDisabled) onViewVersion(v);
                     }}
                   >
                     <LuEye className="h-4 w-4" />
@@ -117,12 +161,18 @@ export default function VersionListPanel({
                   <button
                     type="button"
                     aria-label={`Restore Version ${v.version_seq}`}
-                    title={isOpen ? "Already open" : "Restore"}
-                    disabled={actionsDisabled}
+                    title={
+                      restoreDisabled
+                        ? isLiveActive
+                          ? "Already the active version"
+                          : "Already viewing"
+                        : "Restore"
+                    }
+                    disabled={restoreDisabled}
                     className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (!actionsDisabled) onRestoreVersion(v);
+                      if (!restoreDisabled) onRestoreVersion(v);
                     }}
                   >
                     <LuChevronRight className="h-4 w-4" />

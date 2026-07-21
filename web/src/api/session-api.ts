@@ -14,6 +14,7 @@ import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
+import { syncJourneyDraftDirtyFromResponse } from "../stores/useJourneyDraftDirtyStore";
 import {
   isJourneyDetailsListResponse,
   journeyDetailsApiResponseToStrategyFlowDocument,
@@ -4226,6 +4227,8 @@ export interface JourneyDraftApiResponse {
   flow_metadata?: Record<string, unknown>;
   version?: number;
   status?: string;
+  /** Uncommitted canvas snapshot after the active version. */
+  is_draft?: boolean;
   [key: string]: unknown;
 }
 
@@ -4339,6 +4342,7 @@ export function useGetJourneyDraft() {
         if (data?.draft_id) {
           useCanvasSessionStore.getState().setDraftId(data.draft_id);
         }
+        syncJourneyDraftDirtyFromResponse(data);
         // Hydrate flow_name from persisted flow_metadata so the AMS workspace
         // shows on session resume without waiting for a fresh journey_source event.
         const flowNameFromMeta =
