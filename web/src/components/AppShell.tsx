@@ -2323,6 +2323,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       ? session?.projectId
                       : undefined
                   }
+                  journeyActiveVersionId={
+                    canvasHasResolvedActiveSession
+                      ? (session?.journeyActiveVersionId ?? null)
+                      : null
+                  }
                   activeChatSessionId={canvasActiveChatSessionId}
                   allChatSessionIds={activeChatIDs}
                   activeStreams={activeStreams}
@@ -2511,6 +2516,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         journeyActiveVersionId: isDraftTab
                           ? undefined
                           : session?.journeyActiveVersionId,
+                        journeyActiveVersionLabel: isDraftTab
+                          ? undefined
+                          : session?.journeyActiveVersionLabel,
                       }}
                     />
                   </div>

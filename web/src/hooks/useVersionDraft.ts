@@ -26,6 +26,7 @@ interface UseVersionDraftOptions {
   setDocument: (doc: StrategyFlowDocument) => void;
   messagesRef: React.RefObject<ChatMessage[]>;
   sessionSnapshotIdsRef: React.MutableRefObject<Set<string>>;
+  setActiveVersionLabel?: (label: string | null) => void;
 }
 
 export interface UseVersionDraftReturn {
@@ -54,6 +55,7 @@ export function useVersionDraft({
   setDocument,
   messagesRef,
   sessionSnapshotIdsRef,
+  setActiveVersionLabel,
 }: UseVersionDraftOptions): UseVersionDraftReturn {
   const [showDraftModal, setShowDraftModal] = useState(false);
   const [showLabelDialog, setShowLabelDialog] = useState(false);
@@ -93,6 +95,11 @@ export function useVersionDraft({
       setActiveVersionId(newVersionId);
       setIsVersionViewMode(false);
       setVersions(versionsResult.versions ?? []);
+      setActiveVersionLabel?.(
+        newVersion.label ??
+          (label && label.trim().length > 0 ? label : null) ??
+          `Version ${newVersion.version_seq}`,
+      );
       if (draftDoc) {
         setDocument(normalizeStrategyFlowDocument(draftDoc));
       }
@@ -119,6 +126,7 @@ export function useVersionDraft({
     setIsVersionViewMode,
     setVersions,
     setDocument,
+    setActiveVersionLabel,
     messagesRef,
     sessionSnapshotIdsRef,
   ]);

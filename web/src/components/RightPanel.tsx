@@ -49,6 +49,8 @@ interface RightPanelProps {
     isTemplateNoEdit: boolean;
     /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
     journeyActiveVersionId?: string | null;
+    /** Server-side active_version_label from the journey entity (chat header on resume). */
+    journeyActiveVersionLabel?: string | null;
   };
 }
 
@@ -102,6 +104,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             initialBoundaryMessageId={chatProps.initialBoundaryMessageId}
             isTemplateNoEdit={chatProps.isTemplateNoEdit}
             journeyActiveVersionId={chatProps.journeyActiveVersionId}
+            journeyActiveVersionLabel={chatProps.journeyActiveVersionLabel}
           />
         );
 

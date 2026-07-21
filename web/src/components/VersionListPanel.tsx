@@ -49,7 +49,7 @@ export default function VersionListPanel({
   onRestoreVersion,
 }: VersionListPanelProps) {
   return (
-    <div className="flex flex-col gap-2 p-2">
+    <div className="version-list-panel flex flex-col gap-2 p-2">
       <p className="text-xs font-medium uppercase tracking-wider text-text-secondary mb-4">
         Version History
       </p>

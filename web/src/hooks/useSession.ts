@@ -11,7 +11,6 @@ import {
   useGetArchivedChatSessionHistory,
   useGetChatSessionById,
   useGetChatSessionHistory,
-  useGetVersionHistory,
   useGetJourneyById,
   getDraftFromTemplateUrl,
 } from "../api/session-api";
@@ -93,6 +92,8 @@ export interface SessionData {
   boundaryMessageId?: string | null;
   /** Server-side active_version_id from the Journey entity, set during session resume (Phase 11). */
   journeyActiveVersionId?: string | null;
+  /** Cached label for the active journey version (from Journey.active_version_label). */
+  journeyActiveVersionLabel?: string | null;
 }
 
 export interface StepItem {
@@ -260,7 +261,6 @@ export const useSession = (
   const getChatSessionById = useGetChatSessionById();
   const getArchivedChatSessionById = useGetArchivedChatSessionById();
   const getChatSessionHistory = useGetChatSessionHistory();
-  const getVersionHistory = useGetVersionHistory();
   const getArchivedChatSessionHistory = useGetArchivedChatSessionHistory();
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>("idle");
@@ -936,7 +936,6 @@ export const useSession = (
       getChatSessionById: getChatSessionByIdForCurrentContext,
       getChatSessionHistory: (chatId) =>
         getChatSessionHistoryForCurrentContext(chatId),
-      getVersionHistory,
       getJourneyById,
       lastLoadedSessionIdRef,
       isFirstStreamRef,
@@ -959,8 +958,6 @@ export const useSession = (
       getChatSessionByIdForCurrentContext,
 
       getChatSessionHistoryForCurrentContext,
-
-      getVersionHistory,
 
       getJourneyById,
     ],
