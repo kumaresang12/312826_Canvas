@@ -139,7 +139,21 @@ export const maskSecrets = (text: string): string => {
  */
 const PLACEHOLDER_REGEX = /\[([^\]\n]+?) • redacted-#([a-z0-9]{6,})\]/g;
 
-const makeVaultId = (): string => Math.random().toString(36).slice(2, 10);
+const makeVaultId = (): string => {
+  // Use CSPRNG output so placeholder ids are not predictable.
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '');
+  }
+
+  // Fallback for environments without Web Crypto support (not cryptographically secure).
+  return Math.random().toString(36).slice(2, 10);
+};
 
 const buildPlaceholder = (label: string, id: string): string =>
   `[${label} • redacted-#${id}]`;
