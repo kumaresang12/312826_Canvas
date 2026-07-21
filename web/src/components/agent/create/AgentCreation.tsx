@@ -80,8 +80,15 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
   const { user: currentUser } = useAuth();
   const SIMPLE_STEP_ORDER = mode === "expert" ? EXPERT_STEPS : SIMPLE_STEPS;
 
-  const [currentStep, setCurrentStep] = useState<SimpleStep>("description");
-  const [completedSteps, setCompletedSteps] = useState<Set<SimpleStep>>(new Set());
+  // Edit existing agent → land on Review with prior steps checked
+  const [currentStep, setCurrentStep] = useState<SimpleStep>(
+    () => (isEditMode ? "review" : "description"),
+  );
+  const [completedSteps, setCompletedSteps] = useState<Set<SimpleStep>>(() =>
+    isEditMode
+      ? withStepsCompletedBefore(new Set(), SIMPLE_STEP_ORDER, "review")
+      : new Set(),
+  );
 
   // Restore local step state from existing agent data (hydration)
   const [users, setUsers] = useState<TeamMember[]>(() => {

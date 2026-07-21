@@ -29,6 +29,10 @@ import FavoritesPage from "../pages/FavoritesPage";
 import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
 import {
+  getAgentStatus,
+  type AgentStatusResponse,
+} from "../api/agent-api";
+import {
   useCanvasSessionStore,
   chatTabIdForSession,
   CANVAS_ACTIVE_CHAT_TAB_KEY,
@@ -742,6 +746,7 @@ const Canvas: React.FC<CanvasProps> = ({
     conversationTitle?: string;
     openProjectConfiguration?: boolean;
     openAgentCreation?: boolean;
+    editAgentId?: string;
     projectConfigMode?: ProjectConfigPanelMode;
     projectId?: string;
     project_id?: string;
@@ -758,6 +763,24 @@ const Canvas: React.FC<CanvasProps> = ({
       | "projects_page_create_project"
       | "home_create_project";
   } | null;
+  const bootstrapEditAgentId =
+    locationState?.openAgentCreation === true &&
+    typeof locationState?.editAgentId === "string" &&
+    locationState.editAgentId.trim().length > 0
+      ? locationState.editAgentId.trim()
+      : undefined;
+  const [agentCreationInitial, setAgentCreationInitial] = useState<
+    AgentStatusResponse | undefined
+  >(undefined);
+  const [agentCreationLoading, setAgentCreationLoading] = useState(
+    Boolean(bootstrapEditAgentId),
+  );
+  const [agentCreationError, setAgentCreationError] = useState<string | null>(
+    null,
+  );
+  const [agentCreationKey, setAgentCreationKey] = useState(
+    bootstrapEditAgentId ?? "new",
+  );
   const navigationJourneyId = useMemo(
     () => journeyIdFromLocationState(locationState),
     [locationState],
@@ -1346,6 +1369,12 @@ const Canvas: React.FC<CanvasProps> = ({
     }
     handledAgentCreationLocationKeyRef.current = location.key;
 
+    const editAgentId =
+      typeof locationState?.editAgentId === "string" &&
+      locationState.editAgentId.trim().length > 0
+        ? locationState.editAgentId.trim()
+        : undefined;
+
     // Mark the default tab as agent-creation (or activate existing agent-creation tab).
     const existingAgentCreationTab = docTabs.find((tab) => tab.isAgentCreation);
     if (existingAgentCreationTab) {
@@ -1362,16 +1391,44 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId("default");
     }
 
+    // Hydrate edit flow from /agents/:id; clear for create-new.
+    if (editAgentId) {
+      setAgentCreationKey(editAgentId);
+      setAgentCreationLoading(true);
+      setAgentCreationError(null);
+      setAgentCreationInitial(undefined);
+      void getAgentStatus(editAgentId)
+        .then((agent) => {
+          setAgentCreationInitial(agent);
+          setAgentCreationError(null);
+        })
+        .catch((err) => {
+          setAgentCreationInitial(undefined);
+          setAgentCreationError(
+            err instanceof Error ? err.message : "Failed to load agent",
+          );
+        })
+        .finally(() => {
+          setAgentCreationLoading(false);
+        });
+    } else {
+      setAgentCreationKey("new");
+      setAgentCreationInitial(undefined);
+      setAgentCreationLoading(false);
+      setAgentCreationError(null);
+    }
+
     // Consume one-time navigation intent to prevent reopening on re-renders.
     const nextState = { ...(location.state as Record<string, unknown> | null) };
     if (nextState) {
       delete nextState.openAgentCreation;
+      delete nextState.editAgentId;
       navigate(`${location.pathname}${location.search}`, {
         replace: true,
         state: nextState,
       });
     }
-  }, [docTabs, location, locationState?.openAgentCreation, navigate]);
+  }, [docTabs, location, locationState?.openAgentCreation, locationState?.editAgentId, navigate]);
 
   useEffect(() => {
     const shouldOpenDashboard =
@@ -4192,18 +4249,30 @@ const Canvas: React.FC<CanvasProps> = ({
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
               }}
             >
-              <CreateAgentPage
-                onClose={() => {
-                  const tabId = activeTab?.id;
-                  if (tabId) {
-                    handleCloseDocTab(
-                      { stopPropagation: () => {} } as React.MouseEvent,
-                      tabId,
-                    );
-                  }
-                }}
-                onPublish={() => {}}
-              />
+              {agentCreationLoading ? (
+                <div className="flex items-center justify-center h-full py-24 text-text-secondary text-sm">
+                  Loading agent…
+                </div>
+              ) : agentCreationError ? (
+                <div className="flex flex-col items-center justify-center h-full py-24 gap-3">
+                  <p className="text-red-500 text-sm">{agentCreationError}</p>
+                </div>
+              ) : (
+                <CreateAgentPage
+                  key={agentCreationKey}
+                  initialAgent={agentCreationInitial}
+                  onClose={() => {
+                    const tabId = activeTab?.id;
+                    if (tabId) {
+                      handleCloseDocTab(
+                        { stopPropagation: () => {} } as React.MouseEvent,
+                        tabId,
+                      );
+                    }
+                  }}
+                  onPublish={() => {}}
+                />
+              )}
             </div>
           ) : (
             <>
