@@ -3,14 +3,18 @@
  * Shim for web/src/hooks/useOpenFavoriteNavigation.ts
  *
  * The legacy hook navigates to `/playground` with state: { sessionId, conversationTitle }.
- * The new shell tab system expects `/playground/${chatId}` with state: { tabLabel }.
+ * The new shell tab system expects `/playground/${chatId}` with PUSH + { tabLabel, sessionId }
+ * so each favorite opens (or focuses) its own tab instead of overwriting the previous one.
  *
- * This shim translates the navigation pattern so favorites work correctly with the new tab bar.
+ * Important: do not use `replace: true` when opening a favorite chat — that updates the
+ * active playground tab in-place (see useTabManager REPLACE handling).
  */
 import { useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useCreateChatSession, useGetProject } from '@/api/session-api';
+import { syncCanvasDocTabWhenLeavingAms } from './amsPlaygroundChat';
+import { noteUserOpenedPlaygroundChat } from './rewritePlaygroundNavigate';
 
 /** Shape shared by FavoriteResponse and Favorites page items. */
 export type FavoriteNavigationItem = {
@@ -20,15 +24,44 @@ export type FavoriteNavigationItem = {
   title?: string | null;
 };
 
+function openFavoriteChat(
+  navigate: ReturnType<typeof useNavigate>,
+  chatId: string,
+  title: string,
+  previousPathname: string,
+  projectId?: string | null,
+) {
+  const label = title.trim() || 'Untitled';
+  const conversationTitle = title.trim() || undefined;
+
+  // PUSH only — navigate state drives JourneyPage. Do not always emit Canvas
+  // events (event + navigate races on first click). When leaving AMS, sync
+  // the Canvas doc tab so tab-lead sync cannot block the journey view.
+  noteUserOpenedPlaygroundChat(chatId);
+  syncCanvasDocTabWhenLeavingAms(previousPathname, chatId, conversationTitle ?? label);
+  navigate(`/playground/${chatId}`, {
+    state: {
+      tabLabel: label,
+      sessionId: chatId,
+      conversationTitle,
+      project_id: projectId ?? undefined,
+      projectId: projectId ?? undefined,
+      openAmsRemediateChat: false,
+      amsChatSessionId: undefined,
+    },
+  });
+}
+
 /**
  * Same navigation as Favorites page cards, but adapted for the new tab system:
- * - chat → `/playground/${chatId}` with tabLabel
+ * - chat → `/playground/${chatId}` with tabLabel + sessionId (PUSH)
  * - project → most recent chat or new chat + project config
  * - marketplace → marketplace page
  */
 export function useOpenFavoriteNavigation() {
   const getProject = useGetProject();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const createChatSession = useCreateChatSession();
   const projectOpenInFlightRef = useRef(false);
 
@@ -36,22 +69,11 @@ export function useOpenFavoriteNavigation() {
     async (item: FavoriteNavigationItem) => {
       const title = item.title?.trim() || 'Untitled';
 
-      // Chat session → navigate to /playground/:chatId with tabLabel
       if (item.entity_type === 'chat_session' && item.chat_session_id) {
-        navigate(`/playground/${item.chat_session_id}`, {
-          state: {
-            tabLabel: title,
-            // Keep legacy state for JourneyPage compatibility
-            sessionId: item.chat_session_id,
-            conversationTitle: title,
-            project_id: item.project_id ?? undefined,
-            projectId: item.project_id ?? undefined,
-          },
-        });
+        openFavoriteChat(navigate, item.chat_session_id, title, pathname, item.project_id);
         return;
       }
 
-      // Project → open most recent chat or create new one
       if (item.entity_type === 'project' && item.project_id) {
         if (projectOpenInFlightRef.current) return;
         projectOpenInFlightRef.current = true;
@@ -66,26 +88,22 @@ export function useOpenFavoriteNavigation() {
             .find((session) => Boolean(session.chat_id));
 
           if (mostRecentChatSession?.chat_id) {
-            const chatTitle = mostRecentChatSession.title ?? item.title ?? 'Untitled';
-            navigate(`/playground/${mostRecentChatSession.chat_id}`, {
-              state: {
-                tabLabel: chatTitle,
-                sessionId: mostRecentChatSession.chat_id,
-                conversationTitle: chatTitle,
-                projectId: item.project_id,
-                project_id: item.project_id,
-                chatInitiator: 'favorites-project',
-              },
-            });
+            openFavoriteChat(
+              navigate,
+              mostRecentChatSession.chat_id,
+              mostRecentChatSession.title ?? item.title ?? 'Untitled',
+              pathname,
+              item.project_id,
+            );
             return;
           }
 
-          // No existing chat — create new one linked to the project
           const created = await createChatSession({ project_id: item.project_id ?? undefined });
           const chatId = created.chat_id;
           if (!chatId) throw new Error('Chat session id missing in create response');
+          noteUserOpenedPlaygroundChat(chatId);
+          syncCanvasDocTabWhenLeavingAms(pathname, chatId, title);
           navigate(`/playground/${chatId}`, {
-            replace: true,
             state: {
               tabLabel: title,
               sessionId: chatId,
@@ -95,6 +113,8 @@ export function useOpenFavoriteNavigation() {
               projectId: item.project_id,
               project_id: item.project_id,
               conversationTitle: title,
+              openAmsRemediateChat: false,
+              amsChatSessionId: undefined,
             },
           });
         } catch (error) {
@@ -105,12 +125,11 @@ export function useOpenFavoriteNavigation() {
         return;
       }
 
-      // Marketplace
       if (item.entity_type === 'marketplace') {
-        navigate('/home/marketplace', { replace: true });
+        navigate('/home/marketplace');
       }
     },
-    [navigate, createChatSession, getProject],
+    [navigate, createChatSession, getProject, pathname],
   );
 
   return { openFavorite };

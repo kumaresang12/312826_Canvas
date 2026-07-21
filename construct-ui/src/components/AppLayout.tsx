@@ -12,8 +12,14 @@ import { AppTabBar } from './AppTabBar';
  *               - /home/dashboard and sub-paths: dashboard multi-pane workspace
  *               - /playground and sub-paths: chat/canvas workspace
  *
- *   'page'    — everything else. No tab bar; the sidebar IS the navigation.
- *               Home, Marketplace, Projects, Agents, Favorites all use this.
+ *   'page'    — everything else for content framing; the sidebar IS the primary nav.
+ *               Home, Marketplace, Projects, Agents, Favorites use this.
+ *
+ * Tab bar is always mounted (not only in tabular routes). Unmounting it on
+ * Favorites/Marketplace caused a race: opening a second favorite remounted the
+ * tab manager after JourneyPage REPLACE'd to `/playground`, so the new chat
+ * overwrote the previous playground tab instead of opening a new one.
+ * AppTabBar already returns null when there are no tabs.
  */
 function isTabularContext(pathname: string): boolean {
   return (
@@ -32,7 +38,7 @@ export const AppLayout: React.FC = () => {
     <Layout
       header={AppHeader}
       sidebar={AppSidebar}
-      tabBar={isTabular ? AppTabBar : undefined}
+      tabBar={AppTabBar}
       contentChrome={isTabular ? 'tabular' : 'page'}
     />
   );

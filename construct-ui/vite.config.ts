@@ -50,6 +50,35 @@ function legacyAuthShim() {
   };
 }
 
+/**
+ * Redirects Favorites navigation to the construct-ui shim so each favorite opens
+ * `/playground/:chatId` (new shell tab) instead of always `/playground`.
+ *
+ * Only shim hooks that already exist in web. Inline navigates / JourneyPage
+ * REPLACE-to-bare-`/playground` are handled by PlaygroundTabNavigateProvider
+ * (mounted in App.tsx).
+ */
+function legacyNavigationShim() {
+  const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
+  const shim = resolve(__dirname, 'packages/legacy/src/shims/navigation/useOpenFavoriteNavigation.ts');
+  const needle = `${webSrc}/hooks/useOpenFavoriteNavigation`;
+  return {
+    name: 'legacy-navigation-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      if (!importer || !/useOpenFavoriteNavigation/.test(source)) return null;
+      let abs: string;
+      if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
+      else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
+      else if (isAbsolute(source)) abs = source;
+      else return null;
+      const norm = abs.replace(/\\/g, '/').replace(/\.(t|j)sx?$/, '');
+      if (norm === needle) return shim;
+      return null;
+    },
+  };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Module Federation (MF v1) — temporary bridge for Enterprise Memory
 //
@@ -146,6 +175,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       federationPlugin,
       legacyAuthShim(),
+      legacyNavigationShim(),
       react(),
       bundleBuckets(),
     ],
@@ -171,6 +201,8 @@ export default defineConfig(({ mode }) => {
         'react',
         'react-dom',
         'react-router-dom',
+        // One AuthContext — shell + app must share the same contracts module.
+        '@riai/canvas-contracts',
         '@module-federation/runtime',
         'react-aria-components',
         '@untitledui/icons',
@@ -184,6 +216,7 @@ export default defineConfig(({ mode }) => {
       // startup, which blocks the dev server for minutes. Legacy deps are discovered
       // lazily as pages load instead (a first-load re-optimize may prompt one reload).
       exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+      include: ['react', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client'],
     },
     server: {
       port: 3000,

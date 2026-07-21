@@ -18,6 +18,11 @@ let mockTabs: Array<{ id: string; path: string; label: string }> = [];
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
+  useLocation: () => ({ pathname: '/playground/aaaa-0001' }),
+}));
+
+vi.mock('@riai/canvas-contracts', () => ({
+  emitCanvasEvent: vi.fn(),
 }));
 
 vi.mock('@riai/canvas-shell', () => ({

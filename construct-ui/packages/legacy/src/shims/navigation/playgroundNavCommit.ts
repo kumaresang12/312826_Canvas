@@ -1,0 +1,30 @@
+/**
+ * Pure commit policy used by PlaygroundTabNavigateProvider.
+ * Kept separate so we can unit-test without mounting the router.
+ */
+export function shouldReplacePlaygroundCommit(args: {
+  currentPathname: string;
+  nextPathname: string | null;
+  rewrittenPreferReplace: boolean;
+  /**
+   * When true, bare `/playground` → `/playground/{id}` may REPLACE in place.
+   * Only set for construct-ui draft New chat / "+" intent — not every bare
+   * `/playground` visitor (dashboard, JourneyPage bootstrap, home, etc.).
+   */
+  draftIntentActive?: boolean;
+}): boolean {
+  const {
+    currentPathname,
+    nextPathname,
+    rewrittenPreferReplace,
+    draftIntentActive = false,
+  } = args;
+  const samePath = Boolean(nextPathname && nextPathname === currentPathname);
+  // Draft first-message handoff only: upgrade the "New chat" tab in place.
+  // Do NOT treat every bare `/playground` as draft — many flows land there.
+  const draftTabUpgrade =
+    draftIntentActive &&
+    currentPathname === '/playground' &&
+    Boolean(nextPathname && /^\/playground\/[^/]+$/.test(nextPathname));
+  return samePath || rewrittenPreferReplace || draftTabUpgrade;
+}
