@@ -871,9 +871,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         setActiveTemplateContext((prev) =>
           prev
             ? {
-                ...prev,
-                templateStatus: "Published",
-              }
+              ...prev,
+              templateStatus: "Published",
+            }
             : prev,
         );
         setWithdrawDialogTemplate(false);
@@ -1111,7 +1111,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           : undefined;
   const historyModelValue =
     typeof session?.metadata?.historyModelValue === "string" &&
-    session.metadata.historyModelValue.trim()
+      session.metadata.historyModelValue.trim()
       ? session.metadata.historyModelValue.trim()
       : initialHomeModel;
   const effectiveRightPanelProjectId = useMemo(() => {
@@ -1599,32 +1599,32 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           visibility: detail.visibility ?? undefined,
           buyerPersona: Array.isArray(detail.buyer_persona)
             ? (
-                detail.buyer_persona as Array<{
-                  group?: unknown;
-                  cxo_level?: unknown;
-                  vp_level?: unknown;
-                }>
+              detail.buyer_persona as Array<{
+                group?: unknown;
+                cxo_level?: unknown;
+                vp_level?: unknown;
+              }>
+            )
+              .map((persona) => {
+                const group = String(persona.group ?? "").trim();
+                if (!group) return null;
+                const cxo_level = Array.isArray(persona.cxo_level)
+                  ? persona.cxo_level.map((value) => String(value))
+                  : [];
+                const vp_level = Array.isArray(persona.vp_level)
+                  ? persona.vp_level.map((value) => String(value))
+                  : [];
+                return { group, cxo_level, vp_level };
+              })
+              .filter(
+                (
+                  value,
+                ): value is {
+                  group: string;
+                  cxo_level: string[];
+                  vp_level: string[];
+                } => value !== null,
               )
-                .map((persona) => {
-                  const group = String(persona.group ?? "").trim();
-                  if (!group) return null;
-                  const cxo_level = Array.isArray(persona.cxo_level)
-                    ? persona.cxo_level.map((value) => String(value))
-                    : [];
-                  const vp_level = Array.isArray(persona.vp_level)
-                    ? persona.vp_level.map((value) => String(value))
-                    : [];
-                  return { group, cxo_level, vp_level };
-                })
-                .filter(
-                  (
-                    value,
-                  ): value is {
-                    group: string;
-                    cxo_level: string[];
-                    vp_level: string[];
-                  } => value !== null,
-                )
             : undefined,
           role: detail.role ?? undefined,
           industry: detail.industry ?? undefined,
@@ -1737,7 +1737,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsCreatingChatSession(false);
     creatingChatSessionRef.current = false;
     // Best-effort delete the orphan session.
-    void deleteChatSession(chatId).catch(() => {});
+    void deleteChatSession(chatId).catch(() => { });
     // Revert the tab back to a fresh draft.
     setKnownChatIds((prev) => {
       const filtered = prev.filter((id) => id !== chatId);
@@ -2174,9 +2174,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const shouldShowTabSwitchLoader = isDraftTab
     ? isCreatingChatSession
     : isCreatingPendingNewTab ||
-      (effectiveActiveChatId
-        ? !isTargetChatReady
-        : isLoading || status === "loading");
+    (effectiveActiveChatId
+      ? !isTargetChatReady
+      : isLoading || status === "loading");
   const shouldUseCachedMessages =
     !shouldShowTabSwitchLoader &&
     cachedMessagesForCurrentChat.length > 0 &&
@@ -2357,12 +2357,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       : undefined
                   }
                   onActiveTabChange={handleActiveTabChange}
-                  isTemplatePreview={
-                    (activeTemplateContext?.chatSessionType ===
-                      "template-noedit" ||
-                      activeTemplateContext?.isWorklistView === true) &&
-                    activeTemplateContext?.templateStatus !== "Published"
-                  }
+                  isTemplatePreview={isActiveSessionTemplatePreview}
                   isTemplateReadOnly={isDisabledPrivateTemplate || activeTemplateContext?.isWorklistView === true}
                   templateName={activeTemplateContext?.templateName ?? ""}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
@@ -2395,7 +2390,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     currentUserId={user?.id ?? null}
                     onDiscard={
                       activeTemplateContext.isWorklistView !== true &&
-                      activeTemplateContext.templateStatus === "Pending Approval"
+                        activeTemplateContext.templateStatus === "Pending Approval"
                         ? handleDiscard
                         : undefined
                     }
@@ -2469,9 +2464,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       setActiveTemplateContext((prev) =>
                         prev
                           ? {
-                              ...prev,
-                              chatSessionType: "template",
-                            }
+                            ...prev,
+                            chatSessionType: "template",
+                          }
                           : null,
                       );
                       useTabContentStore
@@ -2551,11 +2546,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           : isDraftTab
                             ? false
                             : isReadOnly ||
-                              (appliesActiveTemplateRestrictions &&
-                                activeTemplateContext?.templateStatus ===
-                                  "Pending Removal") ||
-                              isDisabledPrivateTemplate ||
-                              activeTemplateContext?.isWorklistView === true,
+                            (appliesActiveTemplateRestrictions &&
+                              activeTemplateContext?.templateStatus ===
+                              "Pending Removal") ||
+                            isDisabledPrivateTemplate ||
+                            activeTemplateContext?.isWorklistView === true,
                         previewEmptyState: isSharedTemplatePreviewTabActive ? (
                           <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                             <p className="text-sm font-medium text-text-primary">
@@ -2572,11 +2567,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         isTemplateNoEdit:
                           isSharedTemplatePreviewTabActive ||
                           isDisabledPrivateTemplate ||
-                          activeTemplateContext?.isWorklistView === true ||
-                          (activeTemplateContext?.chatSessionType ===
-                            "template-noedit" &&
-                            activeTemplateContext?.templateStatus !==
-                              "Published"),
+                          isActiveSessionTemplatePreview,
                       }}
                     />
                   </div>
@@ -2760,15 +2751,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     <span>
                       {commentsState?.created_at
                         ? new Date(commentsState.created_at).toLocaleDateString(
-                            "en-US",
-                            {
-                              month: "short",
-                              day: "2-digit",
-                              year: "numeric",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            },
-                          )
+                          "en-US",
+                          {
+                            month: "short",
+                            day: "2-digit",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          },
+                        )
                         : ""}
                     </span>
                   </div>
