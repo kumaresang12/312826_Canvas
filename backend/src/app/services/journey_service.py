@@ -711,12 +711,15 @@ def get_active_version_draft_for_user(
     journey_id: str,
     tenant_id: str,
     user_id: str,
+    version_id: str | None = None,
+    is_draft: bool | None = None,
 ) -> dict | None:
-    """Return the newest pending draft on the active version's ancestry.
+    """Return the newest matching draft on a version's ancestry.
 
-    The active version is checked first. If it has no pending journey draft,
-    each ``parent_version_id`` is checked until the lineage ends. ``None`` tells
-    callers to use the existing OC/live-draft behavior.
+    The explicitly requested version is used when supplied; otherwise the
+    journey's active version is used. Each ``parent_version_id`` is checked
+    until a matching row is found or the lineage ends. ``is_draft=None``
+    includes both draft and committed rows.
     """
     try:
         with Session(engine) as session:
@@ -733,7 +736,11 @@ def get_active_version_draft_for_user(
                 .where(Journey.journey_id == journey_uuid)
                 .where(Journey.tenant_id == tenant_id)
             ).first()
-            current_version_id = journey.active_version_id if journey else None
+            current_version_id = (
+                UUID(version_id)
+                if version_id is not None
+                else (journey.active_version_id if journey else None)
+            )
             visited: set[UUID] = set()
 
             while current_version_id is not None:
@@ -755,16 +762,20 @@ def get_active_version_draft_for_user(
                 if version is None:
                     return None
 
-                draft = session.exec(
+                draft_statement = (
                     select(JourneyDraft)
                     .where(JourneyDraft.journey_id == journey_uuid)
                     .where(JourneyDraft.version_id == current_version_id)
-                    .where(JourneyDraft.is_draft == True)  # noqa: E712
                     .order_by(
                         desc(JourneyDraft.created_at).nulls_last(),
                         desc(JourneyDraft.draft_id),
                     )
-                ).first()
+                )
+                if is_draft is not None:
+                    draft_statement = draft_statement.where(
+                        JourneyDraft.is_draft == is_draft
+                    )
+                draft = session.exec(draft_statement).first()
                 if draft is not None:
                     result = draft.model_dump(mode="json")
                     result["journey_title"] = chat_title
