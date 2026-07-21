@@ -193,7 +193,7 @@ interface UseHierarchicalJourneyFlowResult {
   document: StrategyFlowDocumentV3 | null;
   isLoading: boolean;
   error: Error | null;
-  reload: () => void;
+  reload: () => void | Promise<void>;
 }
 
 export function useHierarchicalJourneyFlow(
@@ -235,7 +235,8 @@ export function useHierarchicalJourneyFlow(
     [contextKey],
   );
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (options?: { force?: boolean }) => {
+    const force = options?.force === true;
     // Stamp this invocation; any async continuation that sees a different revision is stale and must be discarded.
     loadRevisionRef.current += 1;
     const myRevision = loadRevisionRef.current;
@@ -355,7 +356,11 @@ export function useHierarchicalJourneyFlow(
 
         const prevPhaseCount = documentRef.current?.phases?.length ?? 0;
         const nextPhaseCount = documentV3.phases?.length ?? 0;
+        // Skip no-op updates only for automatic loads. Forced reloads (discard /
+        // commit) must always apply so canvas matches the restored snapshot even
+        // when phase/step counts happen to match.
         if (
+          !force &&
           hasExistingDocument &&
           prevPhaseCount === nextPhaseCount &&
           prevStepCount === nextStepCount
@@ -389,7 +394,7 @@ export function useHierarchicalJourneyFlow(
   ]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   useEffect(() => {
@@ -398,11 +403,15 @@ export function useHierarchicalJourneyFlow(
     };
   }, [clearEmptyPhaseRetryTimer]);
 
+  const reload = useCallback(() => {
+    return loadData({ force: true });
+  }, [loadData]);
+
   return {
     document,
     isLoading,
     error,
-    reload: loadData
+    reload,
   };
 }
 

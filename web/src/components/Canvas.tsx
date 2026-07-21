@@ -978,6 +978,21 @@ const Canvas: React.FC<CanvasProps> = ({
     useSampleData: false, // Never use sample data - wait for API response only
   });
 
+  // After discard/commit, ChatPanel refreshes strategy store + fires this so the
+  // canvas hierarchical document reloads from live GET /draft. Remount the view
+  // after reload so local currentDocument cannot keep stale CRUD state.
+  const [liveDraftEpoch, setLiveDraftEpoch] = useState(0);
+  useEffect(() => {
+    const onLiveDraftRefresh = () => {
+      void Promise.resolve(reloadHierarchicalJourney()).finally(() => {
+        setLiveDraftEpoch((n) => n + 1);
+      });
+    };
+    window.addEventListener("journey-live-draft-refresh", onLiveDraftRefresh);
+    return () =>
+      window.removeEventListener("journey-live-draft-refresh", onLiveDraftRefresh);
+  }, [reloadHierarchicalJourney]);
+
   // Debug logging
   // useEffect(() => {
   //   console.log("[Canvas] Journey state:", {
@@ -4498,7 +4513,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           <CanvasWorkspaceView />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
-                            key={activeDocTabId}
+                            key={`${activeDocTabId}:${liveDraftEpoch}`}
                             document={hierarchicalDocument}
                             journeyId={resolvedJourneyId}
                             journeyTiming={activeJourneyTiming}
