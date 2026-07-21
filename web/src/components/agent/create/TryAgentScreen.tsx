@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { LuArrowLeft, LuArrowUp, LuMic, LuPlus, LuChevronDown } from "react-icons/lu";
+import { LuArrowLeft, LuArrowUp } from "react-icons/lu";
 import { streamAgentChat } from "../../../api/agent-api";
 import type { PreviewBuildStatus } from "./CreateAgentPage";
 
@@ -255,21 +255,7 @@ const TryAgentScreen: React.FC<TryAgentScreenProps> = ({
                   aria-label="Chat input"
                 />
                 <div className="try-agent__input-footer">
-                  <div className="try-agent__input-pills">
-                    <button type="button" className="try-agent__pill" disabled>
-                      {agentName || "Agent"} <LuChevronDown size={12} />
-                    </button>
-                    <button type="button" className="try-agent__pill" disabled>
-                      Auto <LuChevronDown size={12} />
-                    </button>
-                  </div>
                   <div className="try-agent__input-actions">
-                    <button type="button" className="try-agent__icon-btn" aria-label="Attach" disabled>
-                      <LuPlus size={16} />
-                    </button>
-                    <button type="button" className="try-agent__icon-btn" aria-label="Voice input" disabled>
-                      <LuMic size={16} />
-                    </button>
                     <button
                       type="button"
                       className={`try-agent__send-btn${canSend ? " try-agent__send-btn--active" : ""}`}

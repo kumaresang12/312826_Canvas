@@ -445,7 +445,7 @@ const AgentCreation: React.FC<AgentCreationProps> = ({
           { label: "Instructions present",           done: !!(instructions.systemPrompt?.trim()) },
           { label: "Model selected",                  done: true },
           { label: "Knowledge configured",            done: knowledgeFiles.length > 0 },
-          { label: "Guardrails set",                  done: !!(guardrails.guardrailsText?.trim() || guardrails.policies.length) },
+          { label: "Policies set",                    done: guardrails.policies.length > 0 },
           { label: "At least one connector or tool", done: connectors.length > 0 },
           { label: "Evaluation passed (mock)",        done: true },
         ];

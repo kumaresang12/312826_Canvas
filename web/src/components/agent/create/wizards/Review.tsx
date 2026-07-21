@@ -184,7 +184,6 @@ export const ReviewStep: React.FC<{
           <button type="button" className="simple-review__card-edit" onClick={() => onFix("guardrails")}>Edit</button>
         </div>
         {([
-          { label: "Guardrails",        value: guardrails.guardrailsText?.trim() || null },
           { label: "Policies",          value: policyLabel !== "—" ? policyLabel : null },
           { label: "Escalation contact", value: guardrails.escalationContact?.trim() || null },
           { label: "Approval rules",    value: guardrails.condition?.trim() ? `${guardrails.condition} → ${guardrails.reviewer || "—"}` : null },

@@ -40,18 +40,6 @@ export const GuardrailsStep: React.FC<{
         <p className="simple-step__subtitle">Policies, approvals and escalation.</p>
       </header>
 
-      {/* Guardrails textarea */}
-      <div className="simple-step__field">
-        <label className="simple-step__label">Guardrails</label>
-        <textarea
-          className="simple-step__textarea simple-step__textarea--tall"
-          placeholder="Describe the guardrails this agent must follow."
-          rows={5}
-          value={value.guardrailsText}
-          onChange={(e) => set({ guardrailsText: e.target.value })}
-        />
-      </div>
-
       {/* Policies — multiselect */}
       <div className="simple-step__field">
         <label className="simple-step__label">

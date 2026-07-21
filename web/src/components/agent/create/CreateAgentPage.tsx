@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LuPlay, LuSave, LuShare2, LuRocket } from "react-icons/lu";
+import { LuPlay, LuSave, LuRocket } from "react-icons/lu";
 import type { AgentCreationStep, AgentCreationState } from "./types";
 import { AGENT_ICONS } from "./types";
 import CreateAgentSidebar from "./CreateAgentSidebar";
@@ -836,6 +836,8 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   // Publish button is disabled while publishing or if agent isn't ready yet
   const canPublish = previewBuildStatus === "ready" && publishStatus === "idle";
+  // Header Test / Save stay locked until Publish is available
+  const headerActionsDisabled = !isHydrated && previewBuildStatus === "idle";
 
   if (publishStatus === "published") {
     return (
@@ -889,7 +891,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             type="button"
             className="agent-creation-page__header-btn"
             onClick={() => setShowTestScreen(true)}
-            disabled={!isHydrated && previewBuildStatus === "idle"}
+            disabled={headerActionsDisabled}
           >
             <LuPlay size={14} /> Test
           </button>
@@ -897,18 +899,15 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             type="button"
             className="agent-creation-page__header-btn"
             onClick={() => { void handleSave(); }}
-            disabled={saveStatus === "saving" || (!isHydrated && !agentState.agentName?.trim())}
+            disabled={headerActionsDisabled || saveStatus === "saving"}
           >
             <LuSave size={14} /> {saveStatus === "saving" ? "Saving…" : "Save"}
-          </button>
-          <button type="button" className="agent-creation-page__header-btn">
-            <LuShare2 size={14} /> Share
           </button>
           <button
             type="button"
             className="agent-creation-page__header-btn agent-creation-page__header-btn--publish"
             onClick={() => setShowPublishWizard(true)}
-            disabled={!isHydrated && previewBuildStatus === "idle"}
+            disabled={headerActionsDisabled}
           >
             <LuRocket size={14} /> Publish
           </button>
