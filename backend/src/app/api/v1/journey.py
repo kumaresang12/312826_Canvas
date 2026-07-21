@@ -1710,7 +1710,6 @@ async def api_seed_static_prompts(
 async def api_get_static_prompts(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    language: str | None = Query(default=None),
     mode: str | None = Query(default=None),
     role: list[str] | None = Query(default=None),
     industry: list[str] | None = Query(default=None),
@@ -1725,8 +1724,8 @@ async def api_get_static_prompts(
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
 
-        resolved_language = language
-        if resolved_language is None and accept_language:
+        resolved_language: str = "en"
+        if accept_language:
             candidate = accept_language.split(",")[0].strip().split("-")[0].lower()
             if candidate in SUPPORTED_PROMPT_LANGUAGES:
                 resolved_language = candidate
