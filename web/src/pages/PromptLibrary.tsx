@@ -381,7 +381,7 @@ export const buildMyTemplateMenuActions = (
   }
 
   const statusActionLabel =
-    prompt.status === "Pending Removal" ? "Withdraw removal" : "Disable";
+    prompt.status === "Pending Removal" ? "Withdraw Request" : "Disable";
 
   return [
     viewAction,

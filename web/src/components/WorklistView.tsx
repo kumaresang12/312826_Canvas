@@ -921,8 +921,7 @@ export default function WorklistView() {
     const trimmedComment = actionComment.trim();
     const requiresComment =
       actionModalType === 'disable' ||
-      actionModalType === 'reject_removal' ||
-      actionModalType === 'approve_removal';
+      actionModalType === 'reject_removal';
     const requiresReason = actionModalType === 'reject_removal';
 
     if (requiresReason && actionReasons.length === 0) {
@@ -2412,8 +2411,8 @@ export default function WorklistView() {
           </div>
         </div>
 
-        {approvalModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
+        {approvalModalItem && createPortal(
+          <div className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
                 <h3 className="text-base font-semibold text-text-primary">Template Approval</h3>
@@ -2471,11 +2470,12 @@ export default function WorklistView() {
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
-        {rejectModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
+        {rejectModalItem && createPortal(
+          <div className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
                 <h3 className="text-base font-semibold text-text-primary">Template Removal</h3>
@@ -2532,11 +2532,12 @@ export default function WorklistView() {
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
-        {commentsModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
+        {commentsModalItem && createPortal(
+          <div className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
                 <h3 className="text-base font-semibold text-text-primary">View Comments</h3>
@@ -2549,7 +2550,7 @@ export default function WorklistView() {
                 </button>
               </div>
 
-              <div className="space-y-4 px-5 py-4">
+              <div className="space-y-4 px-5 pb-6 pt-4">
                 {commentsModalItem.creatorComments && (
                   <div>
                     <div className="flex items-start gap-3">
@@ -2568,8 +2569,12 @@ export default function WorklistView() {
                         </p>
                       </div>
                     </div>
-                    <p className="mt-2 text-sm text-text-secondary">
-                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
+                    <p className="ml-9 mt-4 flex items-center gap-2 text-sm text-text-secondary">
+                      <span>{getStatusDisplayLabel(commentsModalItem.status)}</span>
+                      <span>•</span>
+                      <span>Public</span>
+                      <span>•</span>
+                      <span>{formatApprovalDateTime(commentsModalItem.createdOn)}</span>
                     </p>
                   </div>
                 )}
@@ -2592,8 +2597,12 @@ export default function WorklistView() {
                         </p>
                       </div>
                     </div>
-                    <p className="mt-2 text-sm text-text-secondary">
-                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
+                    <p className="ml-9 mt-4 flex items-center gap-2 text-sm text-text-secondary">
+                      <span>{getStatusDisplayLabel(commentsModalItem.status)}</span>
+                      <span>•</span>
+                      <span>Public</span>
+                      <span>•</span>
+                      <span>{formatApprovalDateTime(commentsModalItem.createdOn)}</span>
                     </p>
                   </div>
                 )}
@@ -2615,18 +2624,23 @@ export default function WorklistView() {
                         </p>
                       </div>
                     </div>
-                    <p className="mt-2 text-sm text-text-secondary">
-                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
+                    <p className="ml-9 mt-4 flex items-center gap-2 text-sm text-text-secondary">
+                      <span>{getStatusDisplayLabel(commentsModalItem.status)}</span>
+                      <span>•</span>
+                      <span>Public</span>
+                      <span>•</span>
+                      <span>{formatApprovalDateTime(commentsModalItem.createdOn)}</span>
                     </p>
                   </div>
                 )}
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
-        {actionModalItem && actionModalType && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
+        {actionModalItem && actionModalType && createPortal(
+          <div className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
                 <h3 className="text-base font-semibold text-text-primary">
@@ -2729,7 +2743,8 @@ export default function WorklistView() {
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-4 py-2 text-body-md text-text-secondary">
