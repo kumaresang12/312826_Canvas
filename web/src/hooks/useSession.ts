@@ -11,6 +11,7 @@ import {
   useGetArchivedChatSessionHistory,
   useGetChatSessionById,
   useGetChatSessionHistory,
+  useGetJourneyById,
   getDraftFromTemplateUrl,
 } from "../api/session-api";
 import type { CollabStepAccessFromApi } from "../api/session-api";
@@ -89,6 +90,10 @@ export interface SessionData {
   metadata?: Record<string, unknown>;
   /** DB UUID of the chat-history context boundary message, if one has been set. */
   boundaryMessageId?: string | null;
+  /** Server-side active_version_id from the Journey entity, set during session resume (Phase 11). */
+  journeyActiveVersionId?: string | null;
+  /** Cached label for the active journey version (from Journey.active_version_label). */
+  journeyActiveVersionLabel?: string | null;
 }
 
 export interface StepItem {
@@ -167,11 +172,16 @@ export interface ChatMessage {
     markdown?: string;
     journeyId?: string;
   };
+  /** True when this message belongs to a version draft (not yet committed). */
+  isDraft?: boolean;
+  /** Version tag associated with this message, if any. */
+  versionTag?: string;
 }
 
 export interface SendMessageOptions {
   shareProjectContext?: boolean;
   askMode?: boolean | null;
+  versionId?: string | null;
   overrideUrl?: string;
   overrideBody?: Record<string, unknown>;
   /** Override the text shown in the chat bubble (API still receives the `content` argument). */
@@ -914,6 +924,8 @@ export const useSession = (
   );
   void _resumeSessionLegacy;
 
+  const getJourneyById = useGetJourneyById();
+
   const initResumeCtx = useMemo(
     (): SessionInitResumeContext => ({
       cancelRequest,
@@ -922,7 +934,9 @@ export const useSession = (
       setSession,
       abortControllerRef,
       getChatSessionById: getChatSessionByIdForCurrentContext,
-      getChatSessionHistory: getChatSessionHistoryForCurrentContext,
+      getChatSessionHistory: (chatId) =>
+        getChatSessionHistoryForCurrentContext(chatId),
+      getJourneyById,
       lastLoadedSessionIdRef,
       isFirstStreamRef,
       firstStreamChunksRef,
@@ -944,6 +958,8 @@ export const useSession = (
       getChatSessionByIdForCurrentContext,
 
       getChatSessionHistoryForCurrentContext,
+
+      getJourneyById,
     ],
   );
 
