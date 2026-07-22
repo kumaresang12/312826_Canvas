@@ -4803,7 +4803,14 @@ const Canvas: React.FC<CanvasProps> = ({
                                           (stepConfigForChat?.step as StrategyFlowPanelStep) ??
                                           null
                                         }
-                                        isTemplateReadOnly={isTemplateOpened === "template-noedit"}
+                                        isTemplateReadOnly={
+                                          effectiveIsReadOnly ||
+                                          (isTemplateOpened === "template-noedit" &&
+                                            templateStatus !== "Published")
+                                        }
+                                        isTemplateProjectRestricted={
+                                          isTemplateOpened === "template-noedit"
+                                        }
                                       />
                                     </div>
                                   </div>

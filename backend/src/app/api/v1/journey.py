@@ -1240,8 +1240,10 @@ async def api_save_promptlibrary_template(
             and request.approver_id
         ):
             _journey_id_for_task = str(template.get("journey_id") or "") if isinstance(template, dict) else ""
-            _project_id_for_task = str(template.get("project_id") or "") if isinstance(template, dict) else ""
-            _project_name_for_task = str(template.get("project_name") or request.template_name)
+            # Template approval is not project work.  Keep the task independent
+            # from the source journey's project just like the template copy.
+            _project_id_for_task = ""
+            _project_name_for_task = request.template_name
 
             if _journey_id_for_task:
                 try:
@@ -1287,7 +1289,11 @@ async def api_save_promptlibrary_template(
             finalized = create_template_journey_from_ih(
                 template_id=str(template_id),
                 template_name=request.template_name,
-                project_id=template_dict.get("project_id"),
+                # A template is a reusable, standalone definition.  Do not
+                # inherit the source journey's project into its copy or the
+                # template chat sessions; otherwise source-project members
+                # become available for assignment in the template.
+                project_id=None,
                 flow_json=template_dict.get("flow_json") or {},
                 execution_payload=template_dict.get("execution_payload") or {},
                 ih_workflow_id=ih_workflow_id,

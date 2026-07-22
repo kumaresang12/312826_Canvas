@@ -14,6 +14,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   onSaveSuccess,
   onRegisterSave,
   isTemplateReadOnly = false,
+  isTemplateProjectRestricted = false,
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const {
@@ -77,7 +78,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
             <button
               type="button"
               onClick={openCreateProjectConfiguration}
-              disabled={isTemplateReadOnly}
+              disabled={isTemplateReadOnly || isTemplateProjectRestricted}
               className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-helper font-medium text-white transition-opacity hover:opacity-90"
             >
               Create Project

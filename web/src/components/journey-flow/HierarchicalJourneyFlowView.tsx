@@ -6304,39 +6304,39 @@ const HierarchicalJourneyFlowView: React.FC<
     listUsers()
       .then((users) => {
         if (!cancelled) {
-          // Get current user ID to filter from admin users list
-          const currentUser = authUser || getCurrentUser();
-          const currentUserId = currentUser?.id;
-          const currentUserEmail = currentUser?.email?.toLowerCase();
-          if (!currentUserId && !currentUserEmail) {
-            // If we can't identify the current user, show all users
+          // // Get current user ID to filter from admin users list
+          // const currentUser = authUser || getCurrentUser();
+          // const currentUserId = currentUser?.id;
+          // const currentUserEmail = currentUser?.email?.toLowerCase();
+          // if (!currentUserId && !currentUserEmail) {
+          //   // If we can't identify the current user, show all users
             setAdminUsers(users);
-          } else {
-            // Filter out the current user (template creator) from the admin users list
-            const filteredUsers = users.filter((user) => {
-              const userIdLower = user.user_id?.toLowerCase();
-              const userEmailLower = user.email?.toLowerCase();
-              const requesterIdLower = currentUserId?.toLowerCase();
-              const requesterEmailLower = currentUserEmail;
+          // } else {
+          //   // Filter out the current user (template creator) from the admin users list
+          //   const filteredUsers = users.filter((user) => {
+          //     const userIdLower = user.user_id?.toLowerCase();
+          //     const userEmailLower = user.email?.toLowerCase();
+          //     const requesterIdLower = currentUserId?.toLowerCase();
+          //     const requesterEmailLower = currentUserEmail;
 
-              // Exclude if user ID matches
-              if (requesterIdLower && userIdLower === requesterIdLower) {
-                return false;
-              }
+          //     // Exclude if user ID matches
+          //     if (requesterIdLower && userIdLower === requesterIdLower) {
+          //       return false;
+          //     }
 
-              // Exclude if email matches (case-insensitive)
-              if (
-                requesterEmailLower &&
-                userEmailLower === requesterEmailLower
-              ) {
-                return false;
-              }
+          //     // Exclude if email matches (case-insensitive)
+          //     if (
+          //       requesterEmailLower &&
+          //       userEmailLower === requesterEmailLower
+          //     ) {
+          //       return false;
+          //     }
 
-              return true;
-            });
+          //     return true;
+          //   });
 
-            setAdminUsers(filteredUsers);
-          }
+          //   setAdminUsers(filteredUsers);
+          // }
         }
       })
       .catch((error) => {

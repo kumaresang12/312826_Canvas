@@ -63,6 +63,8 @@ interface StepsListProps {
   /** Fallback step data for hierarchical V3 steps not in the flat store. */
   stepFallback?: StrategyFlowStep | null;
   isTemplateReadOnly: boolean;
+  /** Keep templates detached from projects while allowing eligible creators to edit. */
+  isTemplateProjectRestricted?: boolean;
 }
 
 interface StepDraftState {
@@ -189,6 +191,7 @@ const StepsList: FC<StepsListProps> = ({
   chatSessionId,
   stepFallback,
   isTemplateReadOnly,
+  isTemplateProjectRestricted = false,
 }: StepsListProps) => {
   const {
     openStepConfig: _openStepConfig,
@@ -612,6 +615,7 @@ const StepsList: FC<StepsListProps> = ({
               })()
             }
             isTemplateReadOnly={isTemplateReadOnly}
+            isTemplateProjectRestricted={isTemplateProjectRestricted}
           />
         );
       case "history":
