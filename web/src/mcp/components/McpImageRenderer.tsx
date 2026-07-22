@@ -11,6 +11,9 @@ export interface McpImageRendererProps {
   images: ImageItem[];
 }
 
+/** Returns true only for http/https URLs, blocking javascript:, data:, and other schemes. */
+const isSafeHttpUrl = (url: string): boolean => /^https?:\/\//i.test(url);
+
 export const McpImageRenderer: React.FC<McpImageRendererProps> = ({
   title,
   images,
@@ -39,7 +42,7 @@ export const McpImageRenderer: React.FC<McpImageRendererProps> = ({
               </p>
             )}
             <img
-              src={image.url}
+              src={isSafeHttpUrl(image.url) ? image.url : ""}
               alt={image.alt ?? image.heading ?? `Image ${index + 1}`}
               className="mcp-image-renderer__img w-full rounded-md object-contain"
             />
