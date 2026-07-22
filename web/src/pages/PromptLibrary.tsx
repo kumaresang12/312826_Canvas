@@ -1076,6 +1076,9 @@ const PromptLibrary: React.FC = () => {
   React.useEffect(() => {
     setCurrentPage(1);
     setDebouncedActiveTab(activeTab);
+    setAllPrompts([]);
+    setApiResponse(null);
+    setIsInitialLoad(true);
   }, [activeTab, activeLibraryView]);
 
   // Handle filter changes with debounce
@@ -1092,26 +1095,26 @@ const PromptLibrary: React.FC = () => {
     };
   }, [selectedIndustries, selectedBuyerPersonas, selectedSellerRoles]);
 
-  // Memoized fetch params builder for My Templates.
+  // Memoized fetch params builder for journey template fetches (My Templates view,
+  // Template Library ALL tab, and Template Library Journey tab).
   const journeyTemplateFetchParams = React.useMemo(
     (): FetchJourneyTemplatesParams => {
       const params: FetchJourneyTemplatesParams = {
-        myTemplates: activeLibraryView === "my",
         page: currentPage,
         pageSize: 20,
       };
 
-      // Add template type filter based on active tab.
-      // My Templates defaults to journey templates when no specific tab is selected.
-      if (activeLibraryView === "my" && debouncedActiveTab === "ALL") {
-        params.templateType = "journey";
+      if (activeLibraryView === "my") {
+        params.myTemplates = true;
+        // My Templates: journey type by default; prompt type only on Prompts tab
+        params.templateType = debouncedActiveTab === "Prompts" ? "prompt" : "journey";
       } else if (debouncedActiveTab === "Journey") {
+        // Template Library Journey tab: filter by journey type
         params.templateType = "journey";
-      } else if (debouncedActiveTab === "Prompts") {
-        params.templateType = "prompt";
       }
+      // Template Library ALL tab: no templateType — API returns all types
 
-      // Add search as description filter for journey templates API.
+      // Search maps to the description param on the journey templates API
       if (debouncedSearchValue.trim().length > 0) {
         params.description = debouncedSearchValue;
       }
@@ -1205,14 +1208,17 @@ const PromptLibrary: React.FC = () => {
   }, [
     activeLibraryView,
     currentPage,
-    debouncedActiveTab,
     debouncedSelectedSellerRoles,
     debouncedSelectedIndustries,
     debouncedSelectedBuyerPersonas,
     debouncedSearchValue,
   ]);
 
-  // Fetch templates whenever params change
+  // Fetch templates whenever params change.
+  // My Templates view      → fetchJourneyTemplates (myTemplates: true)
+  // Template Library ALL   → fetchJourneyTemplates (no templateType filter)
+  // Template Library Journey → fetchJourneyTemplates (templateType: "journey")
+  // Template Library Prompts → fetchPrompts (static-prompts endpoint)
   React.useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
@@ -1243,17 +1249,7 @@ const PromptLibrary: React.FC = () => {
             });
           }
         });
-    } else {
-      if (debouncedActiveTab === "Journey") {
-        setApiResponse({ page: 1, total: 0, total_pages: 0 });
-        setAllPrompts([]);
-        setIsLoading(false);
-        setIsInitialLoad(false);
-        return () => {
-          cancelled = true;
-        };
-      }
-
+    } else if (debouncedActiveTab === "Prompts") {
       fetchPrompts(promptFetchParams)
         .then((response) => {
           if (!cancelled) {
@@ -1269,14 +1265,11 @@ const PromptLibrary: React.FC = () => {
                 return mappedItems;
               }
 
-              const seenIds = new Set(
-                previousItems.map((item) => item.promptId),
-              );
-              const nextItems = mappedItems.filter(
-                (item) => !seenIds.has(item.promptId),
-              );
-
-              return [...previousItems, ...nextItems];
+              const seenIds = new Set(previousItems.map((item) => item.promptId));
+              return [
+                ...previousItems,
+                ...mappedItems.filter((item) => !seenIds.has(item.promptId)),
+              ];
             });
 
             setIsLoading(false);
@@ -1290,6 +1283,44 @@ const PromptLibrary: React.FC = () => {
             setErrorToast({
               title: "Failed to load prompts",
               message: "Unable to fetch prompts. Please try again.",
+            });
+          }
+        });
+    } else {
+      // ALL tab (no templateType filter) and Journey tab (templateType: "journey")
+      fetchJourneyTemplates(journeyTemplateFetchParams)
+        .then((response) => {
+          if (!cancelled) {
+            setApiResponse({
+              page: response.page,
+              total: response.total,
+              total_pages: response.total_pages,
+            });
+
+            const mappedItems = response.items.map(mapJourneyTemplateToCardItem);
+            setAllPrompts((previousItems) => {
+              if (response.page <= 1) {
+                return mappedItems;
+              }
+
+              const seenIds = new Set(previousItems.map((item) => item.promptId));
+              return [
+                ...previousItems,
+                ...mappedItems.filter((item) => !seenIds.has(item.promptId)),
+              ];
+            });
+
+            setIsLoading(false);
+            setIsInitialLoad(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setIsLoading(false);
+            setIsInitialLoad(false);
+            setErrorToast({
+              title: "Failed to load templates",
+              message: "Unable to fetch templates. Please try again.",
             });
           }
         });
