@@ -1815,10 +1815,10 @@ export default function WorklistView() {
           <button
             type="button"
             onClick={() => setActiveSection('project_tasks')}
-            className={`relative pb-3 text-sm font-medium transition-colors ${
+            className={`relative pb-3 text-sm transition-colors ${
               activeSection === 'project_tasks'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
+                ? 'font-bold text-text-primary'
+                : 'font-normal text-text-secondary hover:text-text-primary'
             }`}
           >
             Project Tasks
@@ -1833,10 +1833,10 @@ export default function WorklistView() {
           <button
             type="button"
             onClick={() => setActiveSection('approvals')}
-            className={`relative pb-3 text-sm font-medium transition-colors ${
+            className={`relative pb-3 text-sm transition-colors ${
               activeSection === 'approvals'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
+                ? 'font-bold text-text-primary'
+                : 'font-normal text-text-secondary hover:text-text-primary'
             }`}
           >
             Approvals
@@ -1880,7 +1880,7 @@ export default function WorklistView() {
                   </colgroup>
                   <thead>
                     <tr className="border-b border-border-default bg-bg-white text-left">
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleSort('client')}
@@ -1898,7 +1898,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleSort('projectTitle')}
@@ -1916,7 +1916,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleSort('stepTask')}
@@ -1934,7 +1934,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleSort('taskType')}
@@ -1952,7 +1952,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         Status
                       </th>
                       <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
@@ -1962,19 +1962,19 @@ export default function WorklistView() {
                   </thead>
                 </table>
               ) : (
-                <table className="w-full table-auto border-collapse">
+                <table className="w-full table-fixed border-collapse">
                   <colgroup>
-                    <col className="min-w-[240px]" />
-                    <col className="min-w-[140px]" />
-                    <col className="min-w-[160px]" />
-                    <col className="min-w-[160px]" />
-                    <col className="min-w-[130px]" />
-                    <col className="min-w-[150px]" />
-                    <col className="min-w-[90px]" />
+                    <col className="w-[240px]" />
+                    <col className="w-[140px]" />
+                    <col className="w-[160px]" />
+                    <col className="w-[160px]" />
+                    <col className="w-[130px]" />
+                    <col className="w-[150px]" />
+                    <col className="w-[90px]" />
                   </colgroup>
                   <thead>
                     <tr className="border-b border-border-default bg-bg-white text-left">
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('templateName')}
@@ -1988,7 +1988,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('sourceType')}
@@ -2002,13 +2002,13 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('type')}
                           className="inline-flex items-center gap-1 transition hover:text-text-primary"
                         >
-                          Type
+                          Request Type
                           {approvalSortField === 'type' ? (
                             approvalSortDirection === 'asc' ? <LuArrowUp size={13} /> : <LuArrowDown size={13} />
                           ) : (
@@ -2016,7 +2016,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('createdBy')}
@@ -2030,7 +2030,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('createdOn')}
@@ -2044,7 +2044,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('status')}
@@ -2058,7 +2058,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">Action</th>
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">Action</th>
                     </tr>
                   </thead>
                 </table>
@@ -2281,23 +2281,23 @@ export default function WorklistView() {
               !loadError &&
               activeSection === 'approvals' &&
               filteredApprovalItems.length > 0 && (
-              <table className="w-full table-auto border-collapse">
+              <table className="w-full table-fixed border-collapse">
                 <colgroup>
-                  <col className="min-w-[240px]" />
-                  <col className="min-w-[140px]" />
-                  <col className="min-w-[160px]" />
-                  <col className="min-w-[160px]" />
-                  <col className="min-w-[130px]" />
-                  <col className="min-w-[150px]" />
-                  <col className="min-w-[90px]" />
+                  <col className="w-[240px]" />
+                  <col className="w-[140px]" />
+                  <col className="w-[160px]" />
+                  <col className="w-[160px]" />
+                  <col className="w-[130px]" />
+                  <col className="w-[150px]" />
+                  <col className="w-[90px]" />
                 </colgroup>
                 <tbody className="bg-bg-white">
                   {filteredApprovalItems.map((item) => (
                     <tr key={item.taskId} className="group border-b border-border-default last:border-b-0">
-                      <td className="px-4 py-3 text-sm font-normal text-text-primary">{item.templateName}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.sourceType}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.type}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.createdBy}</td>
+                      <td className="px-4 py-3 text-sm font-normal text-text-primary truncate" title={item.templateName}>{item.templateName}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary truncate">{item.sourceType}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary truncate">{item.type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary truncate" title={item.createdBy}>{item.createdBy}</td>
                       <td className="px-4 py-3 text-sm text-text-secondary">{formatApprovalDate(item.createdOn)}</td>
                       <td className="relative z-20 px-4 py-3">
                         <span
