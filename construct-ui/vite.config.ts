@@ -4,6 +4,7 @@ import federation from '@originjs/vite-plugin-federation';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
 // construct-ui consumes @riai/canvas-* as published packages from CodeArtifact (see .npmrc).
 // The legacy `web` app is still resolved from ../web SOURCE during the strangler migration.
@@ -121,6 +122,57 @@ logger.error = (msg, opts) => {
   _origError(msg, opts);
 };
 
+// ─────────────────────────────────────────────────────────────────────────────
+// CP remote transparent proxy
+//
+// A plain Vite proxy for /__cp_remote/ → :5175 breaks because the CP Vite dev
+// server's remoteEntry.js uses absolute paths like /node_modules/.vite/deps/…
+// which the browser resolves against :3000, not :5175. This middleware sits in
+// front of the proxy, fetches JS from :5175, rewrites those absolute Vite
+// internal paths to /__cp_remote/… so they loop back through this same
+// middleware, and serves the result. Non-JS assets pass through unchanged.
+// ─────────────────────────────────────────────────────────────────────────────
+const CP_ORIGIN = 'http://localhost:5175';
+const CP_PREFIX = '/__cp_remote';
+// Absolute paths emitted by the Vite dev server that must be rewritten.
+const VITE_ABS_RE = /(["'`])(\/(?:node_modules|@vite|@fs|@id|__vite|src)[^"'`]*)/g;
+
+function cpRemotePlugin() {
+  return {
+    name: 'cp-remote-rewrite',
+    configureServer(server: { middlewares: { use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void } }) {
+      server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+        if (!req.url?.startsWith(CP_PREFIX + '/') && req.url !== CP_PREFIX) return next();
+
+        const targetPath = req.url.slice(CP_PREFIX.length) || '/';
+        try {
+          const upstream = await fetch(`${CP_ORIGIN}${targetPath}`);
+          const ct = upstream.headers.get('content-type') ?? '';
+          const isJs = ct.includes('javascript') || ct.includes('text/plain') ||
+                       /\.(js|mjs|ts|tsx)(\?|$)/.test(targetPath);
+
+          if (!isJs) {
+            const buf = await upstream.arrayBuffer();
+            if (ct) res.setHeader('Content-Type', ct);
+            res.end(Buffer.from(buf));
+            return;
+          }
+
+          let body = await upstream.text();
+          // Rewrite /node_modules/…, /@vite/…, /@fs/… → /__cp_remote/…
+          // so the browser fetches them from :3000 which proxies back to :5175.
+          body = body.replace(VITE_ABS_RE, `$1${CP_PREFIX}$2`);
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.end(body);
+        } catch {
+          next();
+        }
+      });
+    },
+  };
+}
+
 function silenced(opts: Record<string, unknown>): Record<string, unknown> {
   return {
     ...opts,
@@ -146,6 +198,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       federationPlugin,
       legacyAuthShim(),
+      cpRemotePlugin(),
       react(),
       bundleBuckets(),
     ],
