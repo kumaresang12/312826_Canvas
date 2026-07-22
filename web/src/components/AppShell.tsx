@@ -214,6 +214,7 @@ function useEmitStrategyFlowFromChat(
     doc: StrategyFlowDocument | null,
   ) => void,
   setSessionJourneyId?: (journeyId: string) => void,
+  sessionActiveVersionId?: string | null,
 ) {
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
   const getJourneyDetails = useGetJourneyDetails();
@@ -268,6 +269,11 @@ function useEmitStrategyFlowFromChat(
           useTabContentStore.getState().setSessionSnapshot(chatSessionId, {
             journeyId: journeyEvent.journeyId,
           });
+        }
+        // When session resume has seeded an active version (Phase 11), skip the
+        // OC draft fetch. The ChatPanel mount effect loads the version draft instead.
+        if (sessionActiveVersionId) {
+          break;
         }
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
@@ -1819,6 +1825,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       : effectiveActiveChatId;
   const canEmitFromCurrentTab =
     !isCreatingChatSession &&
+    !isLoading &&
     !!effectiveActiveChatId &&
     !!session?.sessionId &&
     session.sessionId === effectiveActiveChatId;
@@ -1831,6 +1838,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     canEmitFromCurrentTab ? effectiveActiveChatId : undefined,
     setCanvasDocument,
     activeWorkerActions?.setSessionJourneyId,
+    canEmitFromCurrentTab ? (session?.journeyActiveVersionId ?? null) : null,
   );
 
   const getJourneyDetails = useGetJourneyDetails();
@@ -2292,9 +2300,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       ? session?.projectId
                       : undefined
                   }
+                  journeyActiveVersionId={
+                    canvasHasResolvedActiveSession
+                      ? (session?.journeyActiveVersionId ?? null)
+                      : null
+                  }
                   activeChatSessionId={canvasActiveChatSessionId}
                   allChatSessionIds={activeChatIDs}
-                  onRequestNewChatTabStart={handleStartNewChatTab}
+                  activeStreams={activeStreams}
+                onRequestNewChatTabStart={handleStartNewChatTab}
                   onRequestNewChatTab={() => {
                     void handleCreateNewChatTab();
                   }}
@@ -2517,6 +2531,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           isSharedTemplatePreviewTabActive ||
                           isDisabledPrivateTemplate ||
                           isActiveSessionTemplatePreview,
+                        journeyActiveVersionId: isDraftTab
+                          ? undefined
+                          : session?.journeyActiveVersionId,
+                        journeyActiveVersionLabel: isDraftTab
+                          ? undefined
+                          : session?.journeyActiveVersionLabel,
                       }}
                     />
                   </div>

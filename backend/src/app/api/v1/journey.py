@@ -19,8 +19,6 @@ from app.models.journey import (
     PromptTemplateSeedResponse,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
-    JourneyVersionCreateRequest,
-    JourneyVersionResponse,
     JourneyTemplateDraftRequest,
     JourneyStepExecutionRequest,
     JourneyReconnectStreamRequest,
@@ -55,14 +53,12 @@ from app.services.journey_service import (
     create_prompt_template_for_user,
     delete_template,
     get_journey_for_user,
+    get_active_version_draft_for_user,
     get_journey_draft_for_user,
     get_journey_template_for_user,
     get_journey_template_details,
     seed_prompt_templates_from_json_content,
     get_journey_draft_context_for_user,
-    create_journey_version_for_user,
-    list_journey_versions_for_user,
-    get_journey_version_for_user,
     backfill_pending_step_outputs_for_draft_response,
     create_template_journey_from_ih,
     publish_template_for_review,
@@ -821,28 +817,49 @@ async def api_get_journey(
 @router.get("/{journey_id}/draft", response_model=dict)
 async def api_get_journey_draft(
     journey_id: UUID,
+    version_id: UUID | None = Query(default=None),
+    view: bool = Query(default=False),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Get the active draft for a journey.
     
-    Returns the JourneyDraft entity.
+    Searches the requested version, or the active version when omitted, and
+    walks its parents when necessary. ``view=true`` excludes draft rows;
+    otherwise both draft and committed rows are eligible.
     """
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
-        
-        draft = get_journey_draft_for_user(
-            journey_id=str(journey_id),
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
 
-        draft = await backfill_pending_step_outputs_for_draft_response(
+        draft = get_active_version_draft_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
-            access_token=credentials.credentials,
-            draft=draft,
+            version_id=str(version_id) if version_id is not None else None,
+            is_draft=False if view else None,
         )
+        if draft is None:
+            if version_id is not None or view:
+                version_description = (
+                    str(version_id) if version_id is not None else "active version"
+                )
+                raise NotFoundError(
+                    message=f"Draft for {version_description} not found",
+                    resource="journey_draft",
+                )
+            draft = get_journey_draft_for_user(
+                journey_id=str(journey_id),
+                tenant_id=tenant_id,
+                user_id=user_id,
+            )
+
+        if not view:
+            draft = await backfill_pending_step_outputs_for_draft_response(
+                journey_id=str(journey_id),
+                tenant_id=tenant_id,
+                user_id=user_id,
+                access_token=credentials.credentials,
+                draft=draft,
+            )
 
         # Debug: log draft keys and step count to help frontend rendering issues
         try:
@@ -973,7 +990,7 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
-            draft_update_context={"requested_flow": request.flow_json},
+            draft_update_context={"requested_flow": request.flow_json, "journey_id": str(journey_id)},
             model=request.model if request.model is not None else None,
         )
 
@@ -1007,164 +1024,6 @@ async def api_update_journey_draft(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update journey draft",
-        ) from e
-
-
-@router.post("/{journey_id}/versions", response_model=JourneyVersionResponse)
-async def api_create_journey_version(
-    journey_id: UUID,
-    request: JourneyVersionCreateRequest | None = None,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Create a JourneyVersion from a draft snapshot."""
-    try:
-        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-        draft_id = request.draft_id if request else None
-
-        version = create_journey_version_for_user(
-            journey_id=str(journey_id),
-            tenant_id=tenant_id,
-            user_id=user_id,
-            draft_id=str(draft_id) if draft_id else None,
-        )
-
-        version_id = version.get("version_id") if isinstance(version, dict) else None
-        if version_id is not None:
-            emit_audit_event(
-                event_type="journey.version.published",
-                resource_type="journey",
-                resource_id=str(journey_id),
-                tenant_id=tenant_id,
-                user_id=str(user_id),
-                journey_id=journey_id,
-                event_data={
-                    "fields_audited": {
-                        "version_id": str(version_id),
-                        "draft_id": str(draft_id) if draft_id else None,
-                    },
-                    "message": f"{actor_name} published journey version",
-                },
-            )
-
-        return version
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
-
-    except DatabaseError as e:
-        logger.error("Database error creating journey version: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
-
-    except Exception as e:
-        logger.error("Unexpected error creating journey version: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create journey version",
-        ) from e
-
-
-@router.get("/{journey_id}/versions", response_model=list[JourneyVersionResponse])
-async def api_list_journey_versions(
-    journey_id: UUID,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """List JourneyVersions for a journey."""
-    try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        versions = list_journey_versions_for_user(
-            journey_id=str(journey_id),
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-
-        return versions
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
-
-    except DatabaseError as e:
-        logger.error("Database error listing journey versions: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
-
-    except Exception as e:
-        logger.error("Unexpected error listing journey versions: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list journey versions",
-        ) from e
-
-
-@router.get("/{journey_id}/versions/{version_id}", response_model=JourneyVersionResponse)
-async def api_get_journey_version(
-    journey_id: UUID,
-    version_id: UUID,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Get a JourneyVersion by ID."""
-    try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        version = get_journey_version_for_user(
-            journey_id=str(journey_id),
-            journey_version_id=str(version_id),
-            tenant_id=tenant_id,
-            user_id=user_id,
-        )
-
-        return version
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
-
-    except DatabaseError as e:
-        logger.error("Database error fetching journey version: %s", e.details, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e.message),
-        ) from e
-
-    except Exception as e:
-        logger.error("Unexpected error fetching journey version: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to get journey version",
         ) from e
 
 
