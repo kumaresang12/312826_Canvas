@@ -2955,6 +2955,9 @@ def handle_journey_source(event_data: Dict[str, Any], state: Dict, context: Dict
                         raw_message=payload_json,
                         role="system",
                         message_type="journey_source",
+                        version_id=_to_uuid(context.get("version_id")),
+                        is_draft=bool(context.get("is_draft", False)),
+                        version_tag=context.get("version_tag"),
                     )
             except Exception:
                 logger.exception("handle_journey_source: failed to persist row to conversation_history")
@@ -3069,6 +3072,9 @@ async def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: 
                             role="assistant",
                             message_type="hitl_request",
                             mcp_ui=mcp_ui_json,
+                            version_id=_to_uuid(context.get("version_id")),
+                            is_draft=bool(context.get("is_draft", False)),
+                            version_tag=context.get("version_tag"),
                         )
                 except Exception:
                     logger.exception("handle_hitl_request: failed to persist HITL MCP UI to conversation history")
@@ -3763,6 +3769,9 @@ async def process_ih_sse_lines(
                     role="assistant",
                     message_type="chat_message",
                     mcp_ui=_mcp_ui_payload,
+                    version_id=_to_uuid(stream_context.get("version_id")),
+                    is_draft=bool(stream_context.get("is_draft", False)),
+                    version_tag=stream_context.get("version_tag"),
                 )
                 try:
                     if callable(_log_fn):

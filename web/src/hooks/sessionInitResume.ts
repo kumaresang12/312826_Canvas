@@ -3,6 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type {
   ChatSessionHistoryMessage,
   ChatSessionResponse,
+  JourneyEntityResponse,
 } from "../api/session-api";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
@@ -48,6 +49,7 @@ export interface SessionInitResumeContext {
   getChatSessionHistory: (
     id: string,
   ) => Promise<{ messages: ChatSessionHistoryMessage[] }>;
+  getJourneyById: (journeyId: string) => Promise<JourneyEntityResponse>;
   lastLoadedSessionIdRef: MutableRefObject<string | null>;
   isFirstStreamRef: MutableRefObject<boolean>;
   firstStreamChunksRef: MutableRefObject<string[]>;
@@ -183,6 +185,7 @@ export async function runResumeSession(
     abortControllerRef,
     getChatSessionById,
     getChatSessionHistory,
+    getJourneyById,
     lastLoadedSessionIdRef,
     isFirstStreamRef,
     firstStreamChunksRef,
@@ -237,6 +240,50 @@ export async function runResumeSession(
       // If get-by-id fails, keep resolvedProjectId from state/params
     }
 
+    // Phase 11: Resolve journey ID from session response first (without needing full history),
+    // then fetch the journey entity to get active_version_id, then fetch history once
+    // with the correct version scope. This avoids the wasted OC history fetch + re-fetch.
+    const isFreshNewTabSession =
+      locationState?.chatInitiator === "new-tab" &&
+      locationState?.sessionId === sessionIdParam;
+    const locationJourneyId = journeyIdFromLocationState(locationState);
+    const isViewTaskIntent = locationState?.isViewTask === true;
+    const isTemplatePreviewSession =
+      sessionResponse?.type === "template-noedit" ||
+      (typeof sessionResponse?.template_id === "string" &&
+        sessionResponse.template_id.trim().length > 0);
+
+    // Speculatively resolve journey ID from session response before fetching history.
+    const speculativeJourneyId =
+      journeyId ??
+      locationJourneyId ??
+      (isViewTaskIntent || isTemplatePreviewSession
+        ? sessionResponse?.journey_ids?.[0]
+        : undefined) ??
+      (isFreshNewTabSession ? undefined : sessionResponse?.journey_ids?.[0]) ??
+      undefined;
+
+    // Fetch journey entity for active_version_id / label (UI seed). History is always
+    // the bare GET — the backend auto-scopes to the active version (including drafts)
+    // when one exists. Explicit ?version_id= is reserved for View (?view=true).
+    let journeyActiveVersionId: string | null = null;
+    let journeyActiveVersionLabel: string | null = null;
+    if (speculativeJourneyId) {
+      try {
+        const journeyEntity = await getJourneyById(speculativeJourneyId);
+        if (!controller.signal.aborted) {
+          journeyActiveVersionId = journeyEntity.active_version_id ?? null;
+          journeyActiveVersionLabel =
+            typeof journeyEntity.active_version_label === "string"
+              ? journeyEntity.active_version_label
+              : null;
+        }
+      } catch {
+        // Non-fatal: fall back to bare history without version seed
+      }
+    }
+    if (controller.signal.aborted) return;
+
     const historyResponse = await getChatSessionHistory(sessionIdParam);
     if (controller.signal.aborted) return;
 
@@ -266,19 +313,12 @@ export async function runResumeSession(
       mergeHistoryChainOfThought(rawMsgs, flatMessages),
     );
 
-    // Only bind a journey when this chat actually created one in history.
-    // Do not inherit sessionResponse.journey_ids[0] for brand-new "+" tabs —
-    // that caused the previous tab's journey to appear in a blank new tab.
-    const isFreshNewTabSession =
-      locationState?.chatInitiator === "new-tab" &&
-      locationState?.sessionId === sessionIdParam;
-    const hasJourneyCreatedInHistory = historyRawMessagesHaveJourneyCreated(rawMsgs);
-    const locationJourneyId = journeyIdFromLocationState(locationState);
-    const isViewTaskIntent = locationState?.isViewTask === true;
-    const isTemplatePreviewSession =
-      sessionResponse?.type === "template-noedit" ||
-      (typeof sessionResponse?.template_id === "string" &&
-        sessionResponse.template_id.trim().length > 0);
+    // Version-scoped history includes OC anchor messages (which contain the
+    // journey_created event), so hasJourneyCreatedInHistory works correctly
+    // regardless of whether rawMsgs is OC or version-scoped.
+    const hasJourneyCreatedInHistory =
+      historyRawMessagesHaveJourneyCreated(rawMsgs);
+
     const resolvedJourneyId =
       journeyId ??
       locationJourneyId ??
@@ -325,6 +365,8 @@ export async function runResumeSession(
               ...(historyModelValue ? { historyModelValue } : {}),
             }
           : undefined,
+      journeyActiveVersionId,
+      journeyActiveVersionLabel,
     };
 
     setSession(resumedSession);
