@@ -44,7 +44,8 @@ interface ApiProjectsResponse {
 export interface RiaiSidebarAdapterOptions {
   /**
    * Base URL for API calls.
-   * Dev: '' (uses Vite proxy). Prod: VITE_API_BASE_URL.
+   * Dev offline: '' (Vite proxy). Prod / bff-cookie: getApiBaseUrl() →
+   * `/riai/canvas-backend` from runtime `__CANVAS_CONFIG__`.
    */
   baseUrl?: string;
   /**
@@ -68,11 +69,11 @@ export interface RiaiSidebarAdapterOptions {
  * Implements SidebarDataAdapter against the RIAI backend.
  *
  * Auth modes:
- *   - BFF cookie (production): set baseUrl='', credentials:'include' carries the session cookie.
+ *   - BFF cookie (production): pass getApiBaseUrl() (`…/riai/canvas-backend`); credentials:'include'.
  *   - PKCE / Bearer token (dev): pass a `getToken` function; adapter adds Authorization header.
  *
- * In dev, leave baseUrl empty so Vite proxies /v1/* to the backend (set VITE_API_PROXY_TARGET).
- * In production, pass VITE_API_BASE_URL as baseUrl.
+ * In local offline/proxy mode, leave baseUrl empty so Vite proxies /v1/* (VITE_API_PROXY_TARGET).
+ * In production, pass the runtime BFF URL — not import.meta.env (empty in the built image).
  */
 export class RiaiSidebarAdapter implements SidebarDataAdapter {
   private readonly baseUrl: string;
