@@ -3,14 +3,11 @@ import { useCallback, useRef } from "react";
 import {
   useGetVersionHistory,
   useGetChatSessionHistory,
-  useGetJourneyDraft,
   useRestoreActiveVersion,
   type JourneyVersionItem,
 } from "../api/session-api";
 import { versionHistoryMsgToChatMessage } from "./sessionHelpers";
-import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
 import type { ChatMessage } from "./useSession";
-import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
 
 interface UseVersionRestoreOptions {
   chatSessionId: string | null;
@@ -20,7 +17,6 @@ interface UseVersionRestoreOptions {
   setActiveVersionId: (id: string | null) => void;
   setIsVersionViewMode: (isView: boolean) => void;
   messagesRef: React.RefObject<ChatMessage[]>;
-  setDocument: (doc: StrategyFlowDocument) => void;
   setVersionMessages: (msgs: ChatMessage[] | null) => void;
   setVersionHasDraftMessages: (has: boolean) => void;
   setHasLocalChatDirty?: (dirty: boolean) => void;
@@ -65,7 +61,6 @@ export function useVersionRestore({
   setActiveVersionId,
   setIsVersionViewMode,
   messagesRef,
-  setDocument,
   setVersionMessages,
   setVersionHasDraftMessages,
   setHasLocalChatDirty,
@@ -81,7 +76,6 @@ export function useVersionRestore({
 }: UseVersionRestoreOptions): UseVersionRestoreReturn {
   const getVersionHistory = useGetVersionHistory();
   const getChatSessionHistory = useGetChatSessionHistory();
-  const getJourneyDraft = useGetJourneyDraft();
   const restoreActiveVersion = useRestoreActiveVersion();
 
   /** Live context before entering View — restored on exit View. */
@@ -157,12 +151,7 @@ export function useVersionRestore({
       const fetchDraft = options?.fetchDraft ?? true;
       setRestoringVersionId(versionIdForContext ?? "live");
       try {
-        const [histRes, draftDoc] = await Promise.all([
-          getChatSessionHistory(chatSessionId),
-          fetchDraft
-            ? getJourneyDraft(journeyId).catch(() => null)
-            : Promise.resolve(null),
-        ]);
+        const histRes = await getChatSessionHistory(chatSessionId);
         applyHistoryToUi(
           histRes,
           setVersionMessages,
@@ -170,9 +159,6 @@ export function useVersionRestore({
           sessionSnapshotIdsRef,
           messagesRef,
         );
-        if (draftDoc) {
-          setDocument(normalizeStrategyFlowDocument(draftDoc));
-        }
         setActiveVersionId(versionIdForContext);
         setIsVersionViewMode(false);
         if (options?.versionLabel !== undefined) {
@@ -180,8 +166,12 @@ export function useVersionRestore({
         }
         setHasLocalChatDirty?.(false);
         setShowVersionHistory(false);
-        // Canvas uses hierarchicalDocument — force reload after restore/exit view.
-        window.dispatchEvent(new CustomEvent("journey-live-draft-refresh"));
+        // Live restore: one canvas GET /draft via refresh event.
+        // Exit-view (fetchDraft=false): hierarchical reload is triggered by
+        // draftScopeKey flipping view→live — do not dispatch a second fetch.
+        if (fetchDraft) {
+          window.dispatchEvent(new CustomEvent("journey-live-draft-refresh"));
+        }
       } catch (err) {
         console.warn("[useVersionRestore] loadLiveContext failed:", err);
         onRestoreError("Failed to refresh", "Could not refresh chat and canvas. Please try again.");
@@ -193,8 +183,6 @@ export function useVersionRestore({
       chatSessionId,
       journeyId,
       getChatSessionHistory,
-      getJourneyDraft,
-      setDocument,
       setRestoringVersionId,
       setShowVersionHistory,
       onRestoreError,

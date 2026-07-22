@@ -4,15 +4,10 @@ import {
   useCommitVersionDraft,
   useDiscardVersionChanges,
   useGetChatSessionHistory,
-  useGetJourneyDraft,
-  useGetJourneyVersions,
-  type JourneyVersionItem,
 } from "../api/session-api";
 import { versionHistoryMsgToChatMessage } from "./sessionHelpers";
-import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
 import { useJourneyDraftDirtyStore } from "../stores/useJourneyDraftDirtyStore";
 import type { ChatMessage } from "./useSession";
-import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
 
 interface UseVersionDraftOptions {
   chatSessionId: string | null;
@@ -23,8 +18,6 @@ interface UseVersionDraftOptions {
   setVersionMessages: (msgs: ChatMessage[] | null) => void;
   setVersionHasDraftMessages: (has: boolean) => void;
   setHasLocalChatDirty: (dirty: boolean) => void;
-  setVersions: (versions: JourneyVersionItem[]) => void;
-  setDocument: (doc: StrategyFlowDocument) => void;
   messagesRef: React.RefObject<ChatMessage[]>;
   sessionSnapshotIdsRef: React.MutableRefObject<Set<string>>;
   setActiveVersionLabel?: (label: string | null) => void;
@@ -52,8 +45,6 @@ export function useVersionDraft({
   setVersionMessages,
   setVersionHasDraftMessages,
   setHasLocalChatDirty,
-  setVersions,
-  setDocument,
   messagesRef,
   sessionSnapshotIdsRef,
   setActiveVersionLabel,
@@ -66,8 +57,6 @@ export function useVersionDraft({
   const commitVersionDraft = useCommitVersionDraft();
   const discardVersionChanges = useDiscardVersionChanges();
   const getChatSessionHistory = useGetChatSessionHistory();
-  const getJourneyDraft = useGetJourneyDraft();
-  const getJourneyVersions = useGetJourneyVersions();
 
   // Step 1: "Save" in UnsavedDraftModal → hide draft modal, show label dialog.
   const handleDraftModalCommit = useCallback(() => {
@@ -83,11 +72,10 @@ export function useVersionDraft({
     try {
       const newVersion = await commitVersionDraft(journeyId, activeVersionId, label);
       const newVersionId = newVersion.journey_version_id;
-      const [histRes, versionsResult, draftDoc] = await Promise.all([
-        getChatSessionHistory(chatSessionId),
-        getJourneyVersions(journeyId),
-        getJourneyDraft(journeyId).catch(() => null),
-      ]);
+      // History only here. Draft reload is owned by journey-live-draft-refresh
+      // (Canvas hierarchical). Versions fetch is owned by the resolution callback
+      // (openVersionList) so we do not triple-hit /draft and double-hit /versions.
+      const histRes = await getChatSessionHistory(chatSessionId);
       const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
       setVersionMessages(msgs);
       sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
@@ -96,16 +84,11 @@ export function useVersionDraft({
       useJourneyDraftDirtyStore.getState().setDirty(false);
       setActiveVersionId(newVersionId);
       setIsVersionViewMode(false);
-      setVersions(versionsResult.versions ?? []);
       setActiveVersionLabel?.(
         newVersion.label ??
           (label && label.trim().length > 0 ? label : null) ??
           `Version ${newVersion.version_seq}`,
       );
-      if (draftDoc) {
-        setDocument(normalizeStrategyFlowDocument(draftDoc));
-      }
-      // Canvas renders hierarchicalDocument, not the strategy store — force reload.
       window.dispatchEvent(new CustomEvent("journey-live-draft-refresh"));
     } catch (err) {
       console.warn("[useVersionDraft] commit failed:", err);
@@ -121,15 +104,11 @@ export function useVersionDraft({
     chatSessionId,
     commitVersionDraft,
     getChatSessionHistory,
-    getJourneyVersions,
-    getJourneyDraft,
     setVersionMessages,
     setVersionHasDraftMessages,
     setHasLocalChatDirty,
     setActiveVersionId,
     setIsVersionViewMode,
-    setVersions,
-    setDocument,
     setActiveVersionLabel,
     messagesRef,
     sessionSnapshotIdsRef,
@@ -148,17 +127,13 @@ export function useVersionDraft({
       setVersionHasDraftMessages(false);
       setHasLocalChatDirty(false);
       useJourneyDraftDirtyStore.getState().setDirty(false);
-      const [draftDoc, histRes] = await Promise.all([
-        getJourneyDraft(journeyId).catch(() => null),
-        getChatSessionHistory(chatSessionId),
-      ]);
-      if (draftDoc) {
-        setDocument(normalizeStrategyFlowDocument(draftDoc));
-      }
+      // Chat only here. Canvas reload is owned by journey-live-draft-refresh
+      // (avoids a second GET /draft). Versions fetch is owned by the resolution
+      // callback when opening the version list.
+      const histRes = await getChatSessionHistory(chatSessionId);
       const msgs = (histRes.messages ?? []).flatMap(versionHistoryMsgToChatMessage);
       setVersionMessages(msgs);
       sessionSnapshotIdsRef.current = new Set((messagesRef.current ?? []).map((m) => m.id));
-      // Canvas renders hierarchicalDocument, not the strategy store — force reload.
       window.dispatchEvent(new CustomEvent("journey-live-draft-refresh"));
     } catch (err) {
       console.warn("[useVersionDraft] discard failed:", err);
@@ -173,12 +148,10 @@ export function useVersionDraft({
     activeVersionId,
     chatSessionId,
     discardVersionChanges,
-    getJourneyDraft,
     getChatSessionHistory,
     setVersionMessages,
     setVersionHasDraftMessages,
     setHasLocalChatDirty,
-    setDocument,
     messagesRef,
     sessionSnapshotIdsRef,
   ]);
