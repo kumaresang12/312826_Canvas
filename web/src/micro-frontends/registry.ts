@@ -69,7 +69,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
   {
     id: 'controlplane-superadmin',
     remoteId: 'controlplane-superadmin',
-    remoteName: 'controlplane-superadmin',
+    remoteName: 'cpSuperadmin',
     remoteEntry:
       (import.meta.env.VITE_CP_REMOTE_URL as string | undefined)?.trim() ||
       'https://dev01.riai-le.accenture.com/riai/cp-superadmin-web/remoteEntry.js',
