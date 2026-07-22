@@ -2253,7 +2253,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&
     isJourneyTabActive &&
-    activeTemplateContext?.templateStatus !== "Published";
+    (activeTemplateContext?.templateStatus !== "Published" ||
+      activeTemplateContext?.isWorklistView === true);
 
   const isTaskViewTemplate =
     new URLSearchParams(location.search).get("viewTask") === "1";
