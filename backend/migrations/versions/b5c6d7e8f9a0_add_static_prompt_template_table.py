@@ -108,4 +108,3 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("static_prompt_template")
- 
