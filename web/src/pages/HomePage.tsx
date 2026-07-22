@@ -1,19 +1,13 @@
-import {
-  ChatTextArea,
-  Typography,
-  type DropdownOption,
-} from "@reinvention-ai/canvas-core";
+import { Typography } from "@reinvention-ai/canvas-core";
+import { ChatInput, type ChatInputOption } from "@riai/canvas-ui";
 import React, { useState } from "react";
 import {
   LuArrowRight,
-  LuArrowUp,
   LuFolderOpen,
-  LuPlus,
   LuX,
 } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 
-import BrainModelMenu from "../components/BrainModelMenu";
 import HomePlusMenu from "../components/HomePlusMenu";
 import { useCreateChatSession } from "../api/session-api";
 import { useTheme } from "../contexts/ThemeProvider";
@@ -94,10 +88,21 @@ const slides: Slide[] = [
   },
 ];
 
-const AGENT_OPTIONS: DropdownOption[] = [
-  { id: "Agent", label: "Agent", value: "Agent" },
-  { id: "Plan", label: "Plan", value: "Plan", disabled: true },
-  { id: "Ask", label: "Ask", value: "Ask" },
+const AGENT_OPTIONS: ChatInputOption[] = [
+  { id: "Agent", label: "Agent" },
+  { id: "Plan", label: "Plan" },
+  { id: "Ask", label: "Ask" },
+];
+
+const MODEL_OPTIONS: ChatInputOption[] = [
+  { id: "auto", label: "Auto" },
+  { id: "sonnet-4-6", label: "Claude Sonnet 4.6" },
+  { id: "gpt-4o", label: "GPT-4o" },
+  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+  { id: "bedrock-claude-haiku-4-5", label: "Claude Haiku 4.5" },
+  { id: "bedrock-claude-sonnet-4-5", label: "Claude Sonnet 4.5" },
+  { id: "gpt-4o-mini", label: "GPT-4o Mini" },
+  { id: "bedrock-claude-opus-4-7", label: "Claude Opus 4.7" },
 ];
 
 const HomePage: React.FC = () => {
@@ -108,15 +113,13 @@ const HomePage: React.FC = () => {
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState("Agent");
   const [selectedModel, setSelectedModel] = useState("auto");
-  const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
-  const [reinventionBrain, setReinventionBrain] = useState(true);
   const [selectedProject, setSelectedProject] = useState<{
     id: string;
     name: string;
   } | null>(null);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [homePlusMenuOpen, setHomePlusMenuOpen] = useState(false);
   const createChatSession = useCreateChatSession();
-  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { mode } = useTheme();
@@ -354,131 +357,111 @@ const HomePage: React.FC = () => {
               onChange={handleFileSelect}
               accept="*/*"
             />
-            <ChatTextArea
-              stackedLayout
-              value={inputValue}
-              onChange={(newValue) => setInputValue(newValue)}
-              onSubmit={handleSubmit}
-              textareaRef={textareaRef}
-              placeholder="Ask anything"
-              canSubmitWithFilesOnly
-              selectedFiles={homeSelectedFiles}
-              onRemoveFile={handleRemoveFile}
-              disableAuxiliaryControls={false}
-              containerClassName={`mx-auto ${
+
+            {/* File chips */}
+            {homeSelectedFiles.length > 0 && (
+              <div className="flex flex-wrap gap-spacing-xs mb-spacing-sm">
+                {homeSelectedFiles.map((file, i) => (
+                  <span key={i} className="home-file-chip">
+                    <span className="home-file-chip__name">{file.name}</span>
+                    <button
+                      type="button"
+                      className="home-file-chip__remove"
+                      aria-label={`Remove ${file.name}`}
+                      onClick={() => handleRemoveFile(i)}
+                    >
+                      <LuX className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Gradient border wrapper */}
+            <div
+              className={`mx-auto ${
                 hasHomeInputContent
-                  ? "!border-0 !bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] !p-px"
+                  ? "rounded-xl bg-[linear-gradient(135deg,var(--color-brand-teal),var(--color-brand-gold))] p-px"
                   : ""
               }`}
-              buttonSize="sm"
-              buttonVariant="outlined"
-              leftButtons={[]}
-              leftDropdowns={[
-                {
-                  label: "Agent",
-                  value: selectedAgent,
-                  options: AGENT_OPTIONS,
-                  onChange: (value) => setSelectedAgent(value),
-                },
-                {
-                  label: "Model",
-                  value: selectedModel,
-                  render: ({ disabled }) => (
-                    <BrainModelMenu
-                      value={selectedModel}
-                      onChange={setSelectedModel}
-                      intelligentDigitalBrain={intelligentDigitalBrain}
-                      onIntelligentDigitalBrainChange={
-                        setIntelligentDigitalBrain
-                      }
-                      reinventionBrain={reinventionBrain}
-                      onReinventionBrainChange={setReinventionBrain}
-                      disabled={disabled}
-                      className="w-auto"
-                      dropdownDirection="auto"
-                    />
-                  ),
-                },
-              ]}
-              rightButtons={[
-                ...(selectedProject
-                  ? [
-                      {
-                        icon: LuFolderOpen,
-                        ariaLabel: `Project: ${selectedProject.name}`,
-                        render: () => (
-                          <span className="home-project-chip">
-                            <span className="home-project-chip__name">
-                              {selectedProject.name}
-                            </span>
-                            <button
-                              type="button"
-                              className="home-project-chip__remove"
-                              aria-label={`Remove project ${selectedProject.name}`}
-                              onClick={() => setSelectedProject(null)}
-                            >
-                              <LuX className="h-3 w-3" />
-                            </button>
-                          </span>
-                        ),
+            >
+              <ChatInput
+                value={inputValue}
+                onChange={(val: string) => setInputValue(val)}
+                placeholder="Ask anything"
+                agentOptions={AGENT_OPTIONS}
+                agentValue={selectedAgent}
+                onAgentChange={(key: string | number) => setSelectedAgent(String(key))}
+                modelOptions={MODEL_OPTIONS}
+                modelValue={selectedModel}
+                onModelChange={(key: string | number) => setSelectedModel(String(key))}
+                onAttach={() => setHomePlusMenuOpen(true)}
+                onSend={handleSubmit}
+                className={hasHomeInputContent ? "!border-0 !rounded-xl" : ""}
+              />
+            </div>
+
+            {/* HomePlusMenu in controlled mode — anchored near the attach button */}
+            <div className="absolute bottom-4 right-16">
+              <HomePlusMenu
+                open={homePlusMenuOpen}
+                onOpenChange={setHomePlusMenuOpen}
+                onAddFiles={handleFileUploadClick}
+                onAddToProject={(projectId, projectName) => {
+                  setSelectedProject({ id: projectId, name: projectName });
+                }}
+                onStartNewProject={async () => {
+                  if (isCreatingProject) return;
+                  setIsCreatingProject(true);
+                  try {
+                    const created = await createChatSession();
+                    const chatId = created.chat_id;
+                    if (!chatId) throw new Error("Chat session id missing");
+                    navigate(ROUTE_PATHS.PLAYGROUND, {
+                      replace: true,
+                      state: {
+                        sessionId: chatId,
+                        chatInitiator: "home",
+                        openProjectConfiguration: true,
+                        projectConfigMode: "save",
+                        initialMessage: "Hello",
+                        projectCreationTriggeredBy: "home_create_project",
                       },
-                    ]
-                  : []),
-                {
-                  icon: LuPlus,
-                  ariaLabel: "Attach file",
-                  render: () => (
-                    <HomePlusMenu
-                      onAddFiles={handleFileUploadClick}
-                      onAddToProject={(projectId, projectName) => {
-                        setSelectedProject({
-                          id: projectId,
-                          name: projectName,
-                        });
-                      }}
-                      onStartNewProject={async () => {
-                        if (isCreatingProject) return;
-                        setIsCreatingProject(true);
-                        try {
-                          const created = await createChatSession();
-                          const chatId = created.chat_id;
-                          if (!chatId)
-                            throw new Error("Chat session id missing");
-                          navigate(ROUTE_PATHS.PLAYGROUND, {
-                            replace: true,
-                            state: {
-                              sessionId: chatId,
-                              chatInitiator: "home",
-                              openProjectConfiguration: true,
-                              projectConfigMode: "save",
-                              initialMessage: "Hello",
-                              projectCreationTriggeredBy: "home_create_project",
-                            },
-                          });
-                        } catch (error) {
-                          console.error(
-                            "[HomePage] Failed to start new project:",
-                            error,
-                          );
-                        } finally {
-                          setIsCreatingProject(false);
-                        }
-                      }}
-                      onCreateAgent={() => {
-                        navigate(ROUTE_PATHS.STRATEGY, { state: { openAgentCreation: true } });
-                      }}
-                    />
-                  ),
-                },
-              ]}
-              submitButton={{
-                icon: LuArrowUp,
-                ariaLabel: "Send",
-                className: "home-chat-send-btn",
-              }}
-              expandThreshold={60}
-              textareaMaxHeight={120}
-            />
+                    });
+                  } catch (error) {
+                    console.error(
+                      "[HomePage] Failed to start new project:",
+                      error,
+                    );
+                  } finally {
+                    setIsCreatingProject(false);
+                  }
+                }}
+                onCreateAgent={() => {
+                  navigate(ROUTE_PATHS.STRATEGY, { state: { openAgentCreation: true } });
+                }}
+              />
+            </div>
+
+            {/* Project chip */}
+            {selectedProject && (
+              <div className="flex items-center mt-spacing-xs">
+                <span className="home-project-chip">
+                  <LuFolderOpen className="h-3 w-3" />
+                  <span className="home-project-chip__name">
+                    {selectedProject.name}
+                  </span>
+                  <button
+                    type="button"
+                    className="home-project-chip__remove"
+                    aria-label={`Remove project ${selectedProject.name}`}
+                    onClick={() => setSelectedProject(null)}
+                  >
+                    <LuX className="h-3 w-3" />
+                  </button>
+                </span>
+              </div>
+            )}
           </div>
         </div>
 

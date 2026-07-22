@@ -197,6 +197,72 @@
   padding-bottom: var(--home-chat-input-bottom-gap);
 }
 
+.home-chat-input {
+  padding-bottom: var(--home-chat-input-bottom-gap);
+}
+
+/* ── ChatInput token fix ─────────────────────────────────────────────────────
+   In the web app, --color-primary resolves to the brand teal (via
+   --color-fg-brand-primary → --color-brand-600 = rgb(56 163 165)).
+   UUI uses bg-primary expecting it to be white/neutral. Override the variable
+   inside .home-chat-input so all in-DOM UUI elements (buttons, dropdowns) get
+   the correct neutral background.
+   ──────────────────────────────────────────────────────────────────────────── */
+.home-chat-input {
+  --color-primary: var(--color-bg-primary, #fff);
+  --color-primary-hover: var(--color-bg-hover, #f3f4f6);
+  --color-fg-brand-primary: var(--color-text-secondary);
+}
+
+/* ── ChatInput action button overrides ──────────────────────────────────────
+   Replace UUI's solid-secondary fill with the original outlined/ghost style
+   that ChatTextArea used (border-light token, transparent bg, teal on hover).
+   ──────────────────────────────────────────────────────────────────────────── */
+.home-chat-input .chat-input__action-btn {
+  background: transparent !important;
+  border: 1px solid var(--color-border-light) !important;
+  color: var(--color-text-secondary) !important;
+  box-shadow: none !important;
+
+  svg {
+    color: var(--color-text-secondary) !important;
+    stroke: var(--color-text-secondary);
+    stroke-width: 1.25px;
+  }
+
+  &:hover {
+    background: transparent !important;
+    border-color: var(--color-accent-teal, #46afb8) !important;
+    color: var(--color-accent-teal, #46afb8) !important;
+
+    svg {
+      color: var(--color-accent-teal, #46afb8) !important;
+      stroke: var(--color-accent-teal, #46afb8);
+    }
+  }
+}
+
+/* ── ChatDropdown portaled popover fix ───────────────────────────────────────
+   RAC Popover renders as a direct child of <body> (portal), so it cannot
+   inherit --color-primary from .home-chat-input. Fix the background and the
+   selected-item highlight globally via ARIA role selectors — safe to apply
+   broadly since these match only interactive listbox popovers.
+   ──────────────────────────────────────────────────────────────────────────── */
+[role="listbox"] {
+  background-color: var(--color-bg-primary, #fff) !important;
+}
+
+[role="option"][aria-selected="true"] > div,
+[role="option"][data-selected] > div {
+  background-color: var(--color-bg-hover, #f3f4f6) !important;
+  color: var(--color-text-primary) !important;
+}
+
+[role="option"]:hover > div,
+[role="option"][data-focused] > div {
+  background-color: var(--color-bg-hover, #f3f4f6) !important;
+}
+
 .home-chat-input .home-chat-send-btn {
   background: var(--color-bg-hover);
 }
@@ -617,6 +683,59 @@
     background: var(--color-bg-accordion, #e5e7eb);
     color: var(--color-text-primary, #1f2937);
   }
+}
+
+/* ── File chip (shown above ChatInput when files are attached) ── */
+
+.home-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  background: var(--color-bg-hover, #f3f4f6);
+  border-radius: 14px;
+  font-family: Inter, var(--font-family-primary, system-ui), sans-serif;
+  font-size: var(--font-size-body-sm, 13px);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--color-text-primary, #1f2937);
+  white-space: nowrap;
+  max-width: 180px;
+  cursor: default;
+}
+
+.home-file-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.home-file-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  border-radius: 50%;
+  color: var(--color-text-tertiary, #9ca3af);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+
+  &:hover {
+    background: var(--color-bg-accordion, #e5e7eb);
+    color: var(--color-text-primary, #1f2937);
+  }
+}
+
+.dark .home-file-chip {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
 }
 
 /* ── Home Plus Menu (attached-image style dropdown) ── */

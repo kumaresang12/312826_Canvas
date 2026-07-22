@@ -18,6 +18,13 @@ export interface HomePlusMenuProps {
   onStartNewProject?: () => void;
   /** Called when user picks "Create Agent" */
   onCreateAgent?: () => void;
+  /**
+   * Controlled open state. When provided the internal trigger button is hidden
+   * and the parent is responsible for opening/closing the menu (e.g. via
+   * ChatInput's onAttach callback).
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
@@ -25,8 +32,19 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
   onAddToProject,
   onStartNewProject,
   onCreateAgent,
+  open: controlledOpen,
+  onOpenChange,
 }) => {
-  const [open, setOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = isControlled ? controlledOpen : uncontrolledOpen;
+  const setOpen = (value: boolean) => {
+    if (isControlled) {
+      onOpenChange?.(value);
+    } else {
+      setUncontrolledOpen(value);
+    }
+  };
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const { projects } = useProjects();
@@ -65,19 +83,23 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
 
   return (
     <div ref={menuRef} className="home-plus-menu">
-      <button
-        type="button"
-        className="home-plus-menu__trigger"
-        aria-label="Attach file"
-        aria-haspopup="true"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen((prev) => !prev);
-          setSubmenuOpen(false);
-        }}
-      >
-        <LuPlus className="h-4 w-4" />
-      </button>
+      {!isControlled && (
+        <button
+          type="button"
+          className="home-plus-menu__trigger"
+          aria-label="Attach file"
+          aria-haspopup="true"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+            setSubmenuOpen(false);
+          }}
+        >
+          <LuPlus className="h-4 w-4" />
+        </button>
+      )}
+      {/* Invisible anchor keeps the absolute-positioned dropdown correctly sized when in controlled mode */}
+      {isControlled && <span className="inline-block w-8 h-8" aria-hidden="true" />}
 
       {open && (
         <div className="home-plus-menu__dropdown" role="menu">
