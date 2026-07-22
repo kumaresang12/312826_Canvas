@@ -187,19 +187,19 @@ def upgrade() -> None:
         "$body$BEGIN RETURN NULL; END;$body$"
     ))
     op.execute(sa.text(
-        "DROP TRIGGER IF EXISTS no_update_agent_audit_events ON public.agent_audit_events"
+        "DROP TRIGGER IF EXISTS no_update_agent_audit_events ON agent_audit_events"
     ))
     op.execute(sa.text(
         "CREATE TRIGGER no_update_agent_audit_events "
-        "BEFORE UPDATE ON public.agent_audit_events "
+        "BEFORE UPDATE ON agent_audit_events "
         "FOR EACH ROW EXECUTE FUNCTION public.deny_update_delete_agent_audit_events()"
     ))
     op.execute(sa.text(
-        "DROP TRIGGER IF EXISTS no_delete_agent_audit_events ON public.agent_audit_events"
+        "DROP TRIGGER IF EXISTS no_delete_agent_audit_events ON agent_audit_events"
     ))
     op.execute(sa.text(
         "CREATE TRIGGER no_delete_agent_audit_events "
-        "BEFORE DELETE ON public.agent_audit_events "
+        "BEFORE DELETE ON agent_audit_events "
         "FOR EACH ROW EXECUTE FUNCTION public.deny_update_delete_agent_audit_events()"
     ))
     # ### end Alembic commands ###
