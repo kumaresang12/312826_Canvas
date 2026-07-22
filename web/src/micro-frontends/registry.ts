@@ -4,7 +4,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { DashboardGalleryItem } from '../components/dashboard/DashboardGallery';
 
-export type MicroFrontendId = 'enterprise-memory-admin';
+export type MicroFrontendId = 'enterprise-memory-admin' | 'my-new-app';
 
 export type MicroFrontendOpenEvent = `open-${MicroFrontendId}`;
 
@@ -49,6 +49,17 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       group: 'recent',
     },
   },
+  {
+    id: 'my-new-app',
+    remoteId: 'my-new-app',
+    remoteEntry:
+      (import.meta.env.VITE_MY_NEW_APP_REMOTE_URL as string | undefined)?.trim() ||
+      'http://localhost:5175/remoteEntry.js',
+    packagePath: '../../my-new-app',
+    tabTitle: 'My New App',
+    openEvent: 'open-my-new-app',
+    route: '/home/my-new-app',
+  },
 ];
 
 const appsById = new Map(MICRO_FRONTEND_APPS.map((app) => [app.id, app]));
@@ -84,6 +95,11 @@ type MicroFrontendLoader = () => Promise<{ default: ComponentType }>;
 export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader> = {
   'enterprise-memory-admin': async () => {
     const app = getMicroFrontendApp('enterprise-memory-admin');
+    const component = await loadPlugin(app.remoteId, app.remoteEntry);
+    return { default: component };
+  },
+  'my-new-app': async () => {
+    const app = getMicroFrontendApp('my-new-app');
     const component = await loadPlugin(app.remoteId, app.remoteEntry);
     return { default: component };
   },

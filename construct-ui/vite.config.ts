@@ -183,7 +183,7 @@ export default defineConfig(({ mode }) => {
       // Vite to pre-bundle the whole old app's heavy deps (monaco, pdfjs, mermaid, …) at
       // startup, which blocks the dev server for minutes. Legacy deps are discovered
       // lazily as pages load instead (a first-load re-optimize may prompt one reload).
-      exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+      exclude: ['@reinvention-ai/canvas-core', 'y-monaco', '@module-federation/runtime', '@module-federation/runtime/helpers'],
     },
     server: {
       port: 3000,
@@ -202,6 +202,8 @@ export default defineConfig(({ mode }) => {
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
         '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
+        // Proxy my-new-app remote — same-origin avoids CSP issues entirely
+        '/__my_new_app_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__my_new_app_remote/, '') }),
       },
     },
     build: {

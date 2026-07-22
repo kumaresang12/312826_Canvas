@@ -87,6 +87,11 @@ const EnterpriseMemoryAdminPage = lazy(() =>
     default: module.EnterpriseMemoryAdminPage,
   })),
 );
+const MyNewAppPage = lazy(() =>
+  import('../micro-frontends/MicroFrontendHost').then((module) => ({
+    default: module.MyNewAppPage,
+  })),
+);
 const FavoritesPage = lazy(() => import('../pages/FavoritesPage'));
 const HelpSupportPage = lazy(() => import('../pages/HelpSupportPage'));
 const JourneyPage = lazy(() => import('../pages/JourneyPage'));
@@ -139,6 +144,7 @@ export const routes: RouteObject[] = [
       { path: 'agents/:agentId', element: <AgentDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'enterprise-memory-admin', element: <EnterpriseMemoryAdminPage /> },
+      { path: 'my-new-app', element: <MyNewAppPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },
     ],

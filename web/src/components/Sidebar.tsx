@@ -688,6 +688,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: "Projects", label: "Projects", iconSrc: projectsIcon },
     { id: "Agents", label: "Agents", iconSrc: agentNavIcon },
     { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
+    { id: "MyNewApp", label: "My New App", iconSrc: img("grid.svg") },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
@@ -1060,6 +1061,22 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/favorites`);
+      }
+    }
+
+    if (itemId === "MyNewApp") {
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent("open-my-new-app", {
+            detail: { tabId: `my-new-app-${Date.now()}` },
+          }),
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/my-new-app`);
       }
     }
   };

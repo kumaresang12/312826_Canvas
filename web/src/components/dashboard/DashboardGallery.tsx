@@ -18,7 +18,8 @@ export type DashboardOpenEvent =
   | 'open-ams-dashboard'
   | 'open-worklist'
   | 'open-legacy-dashboard'
-  | 'open-enterprise-memory-admin';
+  | 'open-enterprise-memory-admin'
+  | 'open-my-new-app';
 
 export type DashboardGalleryItem = {
   id: string;

@@ -5,13 +5,14 @@
 import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
-import { registerPlugins } from './plugins';
+import { registerPlugins, registerRemotePlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 
 registerPlugins(pluginRegistry);
+registerRemotePlugins(pluginRegistry);
 
 function handleAuthenticated() {
   void createOrUpdateCurrentUser().catch((err) =>

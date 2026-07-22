@@ -2,6 +2,14 @@ import type { pluginRegistry } from '@riai/canvas-shell';
 import type { PluginConfig, PluginModule } from '@riai/canvas-contracts';
 import landingPlugin from './landingPlugin';
 
+type RemotePluginEnvEntry = {
+  id: string;
+  entryPoint: string;
+  name?: string;
+  version?: string;
+  metadata?: Record<string, string>;
+};
+
 type PluginRegistry = typeof pluginRegistry;
 
 /**
@@ -67,5 +75,32 @@ export function registerPlugins(registry: PluginRegistry): void {
     if (disabled.has(config.id)) continue; // skipped via VITE_CANVAS_DISABLED_PLUGINS
 
     registry.registerStatic(config, plugin);
+  }
+}
+
+export function registerRemotePlugins(registry: PluginRegistry): void {
+  const raw = (import.meta.env.VITE_CANVAS_PLUGINS as string | undefined) ?? '[]';
+  let entries: RemotePluginEnvEntry[] = [];
+  try {
+    entries = JSON.parse(raw);
+  } catch {
+    console.warn('[Canvas] Failed to parse VITE_CANVAS_PLUGINS — check .env.local syntax');
+    return;
+  }
+
+  for (const entry of entries) {
+    if (!entry.id || !entry.entryPoint) continue;
+
+    const config: PluginConfig = {
+      id: entry.id,
+      name: entry.name ?? entry.id,
+      version: entry.version ?? '0.0.1',
+      entryPoint: entry.entryPoint,
+      metadata: { author: entry.metadata?.author ?? '', description: entry.metadata?.description ?? '' },
+    };
+
+    registry.registerRemote(config).catch((err) =>
+      console.error(`[Canvas] Failed to load remote plugin "${entry.id}":`, err),
+    );
   }
 }
