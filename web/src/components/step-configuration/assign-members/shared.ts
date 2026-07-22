@@ -26,6 +26,7 @@ export interface AssignMembersProps {
   taskMeta?: Record<string, unknown>;
   onSaveSuccess?: () => void;
   onRegisterSave?: (saveFn: () => Promise<void>) => void;
+  isTemplateReadOnly?: boolean;
 }
 
 export const ROLE_OPTIONS: DropdownOption[] = [

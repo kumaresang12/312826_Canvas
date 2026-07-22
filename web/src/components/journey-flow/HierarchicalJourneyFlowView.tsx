@@ -2096,7 +2096,7 @@ const StepItem: React.FC<StepItemProps> = ({
   const handleStepClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     setIsStepSelected(true);
-    if (!isTemplatePreview) onStepClick?.(step, subPhase, phase);
+    onStepClick?.(step, subPhase, phase);
   };
 
   // Local sub-steps added by the user in this session
@@ -2546,7 +2546,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 phaseStyles={phaseStyles}
                 onSelect={() => {
                   setSelectedSubStepId(subStep.id);
-                  if (!isTemplatePreview) onSubStepClick?.(subStep, step);
+                  onSubStepClick?.(subStep, step);
                 }}
                 onMenuAction={handleSubStepMenuAction}
                 menuTriggerRef={(el) => {
@@ -9071,8 +9071,8 @@ const HierarchicalJourneyFlowView: React.FC<
               document={currentDocument}
               journeyId={journeyId}
               journeyTiming={journeyTiming}
-              onStepClick={isJourneyReadOnly ? undefined : onStepClick}
-              onSubStepClick={isJourneyReadOnly ? undefined : onSubStepClick}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
               onAddStep={isJourneyReadOnly ? undefined : handleAddStep}
               onExitMode={() => {
                 setIsJourneyModeView(false);
@@ -9101,8 +9101,8 @@ const HierarchicalJourneyFlowView: React.FC<
               fitViewRequest={sectionFitViewRequest}
               phaseCardRefs={phaseCardRefs}
               onToggleExpand={togglePhaseExpand}
-              onStepClick={isJourneyReadOnly ? undefined : onStepClick}
-              onSubStepClick={isJourneyReadOnly ? undefined : onSubStepClick}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
               onDeleteStep={isJourneyReadOnly ? undefined : handleDeleteStep}
               onAddStep={isJourneyReadOnly ? undefined : handleAddStep}
               onRunStep={isJourneyReadOnly ? undefined : handleRunSingleStep}
