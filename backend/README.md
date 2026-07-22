@@ -1,101 +1,95 @@
 # Canvas BFF Backend
 
-A production-ready FastAPI backend (Backend for Frontend) with:
+A FastAPI Backend for Frontend (BFF) with:
 
-- Postgres database integration
-- Keycloak authentication (for testing)
+- PostgreSQL database integration
+- Keycloak OAuth2/OIDC authentication with server-side sessions
 - Structured logging
 - Health checks
-- Proper error handling
+- Centralized error handling
 
 ## Project Structure
 
 ```
 backend/
-├── app/
-│   ├── main.py                 # FastAPI app factory with lifespan
+├── src/app/
+│   ├── main.py                 # FastAPI application factory and lifespan
 │   ├── api/
 │   │   ├── exceptions.py       # Custom exception classes
-│   │   ├── router.py           # Central router
+│   │   ├── router.py           # Central v1 router
 │   │   └── v1/                 # API v1 endpoints
-│   ├── core/
-│   │   ├── config.py           # Settings management
-│   │   ├── keycloak_config.py  # Keycloak configuration
-│   │   ├── logging.py          # Logging setup
-│   │   ├── security.py         # Auth dependencies
-│   │   └── lifespan.py         # Startup/shutdown
-│   ├── models/                 # Pydantic request/response models
+│   ├── core/                   # Configuration, logging, and security
+│   ├── models/                 # Request, response, and database models
 │   ├── services/               # Business logic
 │   ├── repositories/           # Data access layer
-│   ├── db/                     # Database initialization
-│   └── utils/                  # Utilities (keycloak, ids, time)
+│   ├── db/                     # Database connections and initialization
+│   └── utils/                  # Shared utilities
+├── migrations/                 # Alembic database migrations
 ├── .env.example                # Example environment variables
-├── requirements.txt            # Python dependencies
+├── docker-compose.yml          # Local service definitions
+├── pyproject.toml              # Python dependencies and tooling
 └── README.md                   # This file
 ```
 
 ## Docker Deployment (Recommended)
 
-To run the backend and the database together using Docker Compose:
+To run the backend and its local dependencies with Docker Compose:
 
-1.  **Navigate to the backend directory:**
+1. **Navigate to the backend directory:**
 
-    ```bash
-    cd packages/canvas/backend
-    ```
+   ```bash
+   cd backend
+   ```
 
-2.  **Start the services:**
+2. **Create the environment file and start the services:**
 
-    ```bash
-    docker compose up -d --build
-    ```
+   ```bash
+   cp .env.example .env
+   docker compose up -d --build
+   ```
 
-    This command will:
-    - Build the backend image (`reinvention-ai/canvas-backend:latest`).
-    - Start a PostgreSQL 15 container.
-    - Start the backend container on port 8000.
-    - Automatically initialize the database tables.
+   Set the required values in `.env` before starting. This command will:
+   - Build the backend image (`reinvention-ai/canvas-backend:latest`).
+   - Start PostgreSQL 15, Redis, and MinIO containers.
+   - Start the backend container on port 8000.
+   - Apply Alembic database migrations before the application starts.
 
-3.  **Verify the deployment:**
-    - Check the logs: `docker compose logs -f`
-    - Check health endpoint: `curl http://localhost:8000/v1/health/`
+3. **Verify the deployment:**
+   - Check the logs: `docker compose logs -f`
+   - Check the health endpoint: `curl http://localhost:8000/v1/health/`
 
 ## Development Setup
 
 ### Prerequisites
 
-- Python 3.9+
-- pip or uv
-- Postgres running locally (optional, for testing). Ensure a database named
-  `canvas_db` exists, or change `DB_NAME` in `.env`.
-- Keycloak instance (optional, for auth testing)
+- Python 3.11+
+- Poetry 1.8+
+- PostgreSQL running locally with a database and credentials matching `.env`
+- Redis and Keycloak for session-based authentication
 
 ### Postgres (Local setup)
 
-If you don't have Postgres locally, you can quickly run one with Docker:
+If you do not have PostgreSQL locally, you can run it with Docker:
 
 ```bash
-# Start a postgres container (username/password: admin/admin)
+# Start a PostgreSQL container (username/password: admin/admin)
 docker run --name canvas-pg -e POSTGRES_DB=canvas_db -e POSTGRES_USER=admin -e POSTGRES_PASSWORD=admin -p 5432:5432 -d postgres:15
 ```
 
-Then ensure your `.env` has the Postgres credentials set as shown in the
-Configuration section.
+Then set the corresponding `DB_*` values in `.env`.
 
 ### Installation
 
-1. **Configure Poetry for project-scoped venv (one-time):**
+1. **Configure Poetry for a project-scoped virtual environment (one time):**
 
    ```bash
    poetry config virtualenvs.in-project true
    ```
 
-   This creates `.venv` in the project folder instead of globally.
-
-2. **Generate lock file (if not present):**
+2. **Install dependencies:**
 
    ```bash
-   poetry lock
+   poetry install
    ```
 
 3. **Activate the virtual environment:**
@@ -112,16 +106,17 @@ Configuration section.
    source .venv/bin/activate
    ```
 
-4. **Install dependencies:**
+4. **Set up the environment:**
 
-   ```bash
-   poetry install
-   ```
-
-5. **Set up environment:**
    ```bash
    cp .env.example .env
    # Edit .env with your settings
+   ```
+
+5. **Apply database migrations:**
+
+   ```bash
+   poetry run alembic upgrade head
    ```
 
 ### Running Locally
@@ -130,17 +125,19 @@ Configuration section.
 poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-OpenAPI and docs endpoints are protected with `X-API-Key`.
+OpenAPI and documentation endpoints are protected with `X-API-Key`.
 
 ```bash
 curl -H "X-API-Key: <your-docs-key>" http://localhost:8000/openapi.json
 ```
 
-Swagger UI endpoint: `http://localhost:8000/docs` (requires `X-API-Key`).
+Swagger UI is available at `http://localhost:8000/docs` and requires the same
+`X-API-Key` header.
 
 ## Configuration
 
-All settings are loaded from environment variables in `.env`:
+Copy `.env.example` to `.env` and provide values appropriate for your
+environment. Common settings include:
 
 ```env
 # App
@@ -152,7 +149,7 @@ LOG_LEVEL=INFO
 SERVER_HOST=0.0.0.0
 SERVER_PORT=8000
 
-# Postgres
+# PostgreSQL
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=canvas_db
@@ -160,16 +157,21 @@ DB_USER=admin
 DB_PASSWORD=admin
 DB_SSLMODE=disable
 
-# (Optional) AWS settings are left for compatibility with older DynamoDB setups
-AWS_ENDPOINT_URL=http://localhost:8001
-AWS_DEFAULT_REGION=us-east-1
+# Redis-backed BFF sessions
+REDIS_URL=redis://localhost:6379/0
+AUTH_SESSION_STORE_BACKEND=redis
 
-# Keycloak (optional, for auth testing)
+# Keycloak OAuth2/OIDC
 KEYCLOAK_URL=http://localhost:8080
+KEYCLOAK_REALM=<realm>
+KEYCLOAK_BFF_CLIENT_ID=<client-id>
+KEYCLOAK_BFF_CLIENT_SECRET=<client-secret>
 
 # Docs/OpenAPI protection
 VALID_API_KEYS=local-docs-key
 ```
+
+See `.env.example` for the complete list of supported settings.
 
 ## API Endpoints
 
@@ -177,23 +179,25 @@ VALID_API_KEYS=local-docs-key
 
 - `GET /v1/health/` - Basic health check
 - `GET /v1/health/db` - Database connectivity check
-- `GET /v1/health/ready` - Kubernetes readiness probe
+- `GET /v1/health/ready` - Readiness probe
 
 ### Auth (Testing Only)
 
-- `POST /v1/auth/login` - Login with username/password
-- `POST /v1/auth/validate-token` - Validate JWT token
-- `POST /v1/auth/chat` - Protected endpoint requiring Bearer token
+- `GET /login` - Start the Keycloak authorization-code flow
+- `GET /auth/callback` - Handle the Keycloak callback
+- `GET /logout` - End the BFF and Keycloak sessions
+- `GET /v1/auth/me` - Return the authenticated user
+- `GET /v1/auth/token` - Return a bearer token for local API testing only
 
 ### Chat
 
-- `POST /v1/chat/sessions` - Create chat session
+- `/v1/chat-sessions/*` - Chat-session and chat-summary operations
 
 ## Production Deployment
 
 ### Environment Settings
 
-Set these variables in production:
+Set production-safe values, including:
 
 ```bash
 ENVIRONMENT=prod
@@ -201,31 +205,37 @@ DEBUG=false
 LOG_LEVEL=INFO
 SERVER_HOST=0.0.0.0
 SERVER_PORT=8000
+AUTH_SESSION_COOKIE_SECURE=true
 ```
+
+Also configure production PostgreSQL, Redis, Keycloak, API keys, allowed
+origins, and external service credentials.
 
 ### Docker
 
-Build and run with Docker:
+From the repository root, build and run the image:
 
 ```bash
-docker build -t canvas-bff .
-docker run -p 8000:8000 --env-file .env canvas-bff
+docker build -f backend/Dockerfile -t canvas-bff .
+docker run -p 8000:8000 --env-file backend/.env canvas-bff
 ```
+
+The container applies Alembic migrations before starting the application.
 
 ### Docker Compose
 
-For local multi-service setup:
+For the local multi-service setup, run this from `backend/`:
 
 ```bash
-docker-compose up
+docker compose up
 ```
 
 ## Logging
 
-Structured logging is configured in `app/core/logging.py`. Logs are written to
-stdout for container-friendly output.
+Logging is configured in `src/app/core/logging.py`. Logs are written to stdout
+for container-friendly collection.
 
-Log levels (configurable via `LOG_LEVEL` env var):
+Log levels (configurable with the `LOG_LEVEL` environment variable):
 
 - `DEBUG` - Detailed development information
 - `INFO` - General informational messages
@@ -235,7 +245,8 @@ Log levels (configurable via `LOG_LEVEL` env var):
 
 ## Error Handling
 
-The application uses custom exception classes in `app/api/exceptions.py`:
+The application defines custom exception classes in
+`src/app/api/exceptions.py`:
 
 - `ValidationError` (400)
 - `UnauthorizedError` (401)
@@ -244,8 +255,9 @@ The application uses custom exception classes in `app/api/exceptions.py`:
 - `DatabaseError` (503)
 - `ExternalServiceError` (503)
 
-All errors return standardized JSON responses with error codes for programmatic
-handling.
+Unhandled `ValueError` exceptions return a JSON 400 response, and other
+unhandled exceptions return a JSON 500 response. Individual routes may also
+return FastAPI `HTTPException` responses.
 
 ## Testing
 
@@ -257,33 +269,31 @@ curl http://localhost:8000/v1/health/db
 curl http://localhost:8000/v1/health/ready
 ```
 
+These endpoints may require requests from an allowed internal source,
+depending on the network-security configuration.
+
 ### Test Auth Flow
 
-```bash
-# 1. Login
-curl -X POST http://localhost:8000/v1/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username": "testuser", "password": "testpass"}'
-
-# 2. Use the access_token in Authorization header
-curl -X POST http://localhost:8000/v1/auth/chat \
-  -H "Authorization: Bearer <access_token>" \
-  -H "Content-Type: application/json" \
-  -d '{"message": "Hello"}'
-```
+1. Open `http://localhost:8000/login` in a browser to complete the Keycloak
+   login flow.
+2. The backend stores tokens server-side and sets an opaque session cookie.
+3. With that cookie, call `GET /v1/auth/me` to inspect the authenticated user.
+4. For local API testing only, call `GET /v1/auth/token` with the session cookie
+   (or `X-Session-Id`) to retrieve a bearer token.
 
 ## Security Notes
 
-- Auth endpoints are marked **"🧪 Auth Testing (Dev)"** in Swagger
-- These should NOT be enabled in production
-- Use proper OAuth2/OIDC setup in production
-- Keep `.env` and secrets out of version control
-- Enable HTTPS in production
+- OAuth2/OIDC tokens are managed by the backend and are not exposed to the
+  frontend during the normal BFF flow.
+- `GET /v1/auth/token` is intended only for local API testing.
+- Keep `.env`, API keys, credentials, and tokens out of version control.
+- Use HTTPS and secure cookies in production.
+- Restrict CORS origins and internal health endpoints in production.
 
 ## Contributing
 
-- Follow PEP 8 style guide
-- Add docstrings to all functions
-- Use type hints
-- Add logging for important operations
-- Update README for new features
+- Follow PEP 8 and the repository's Ruff configuration.
+- Add tests for every change, colocated with the source when practical.
+- Use type hints and docstrings where they improve maintainability.
+- Add useful logging without recording secrets or tokens.
+- Update this README when behavior or setup changes.
