@@ -1,7 +1,7 @@
 """add journey versioning fields
 
 Revision ID: 0b997933d735
-Revises: a3b4c5d6e7f8
+Revises: b5c6d7e8f9a0
 Create Date: 2026-07-15 13:59:29.061716
 
 """
@@ -14,7 +14,7 @@ import sqlmodel.sql.sqltypes
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0b997933d735"
-down_revision: Union[str, Sequence[str], None] = "a3b4c5d6e7f8"
+down_revision: Union[str, Sequence[str], None] = "b5c6d7e8f9a0"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
