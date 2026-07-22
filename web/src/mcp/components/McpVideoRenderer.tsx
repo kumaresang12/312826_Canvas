@@ -177,17 +177,17 @@ export const McpVideoRenderer: React.FC<McpVideoRendererProps> = ({
                   {video.heading}
                 </p>
               )}
-              {source?.kind === "youtube" ? (
+              {source?.kind === "youtube" && isSafeHttpUrl(source.embedUrl) ? (
                 <iframe
                   title={video.heading ?? `YouTube Video ${index + 1}`}
-                  src={isSafeHttpUrl(source.embedUrl) ? source.embedUrl : ""}
+                  src={source.embedUrl}
                   className="mcp-video-renderer__iframe w-full rounded-md bg-black aspect-video border-0"
                   allow="autoplay; encrypted-media; picture-in-picture"
                   allowFullScreen
                 />
-              ) : source?.kind === "file" ? (
+              ) : source?.kind === "file" && isSafeHttpUrl(video.url) ? (
                 <video
-                  src={isSafeHttpUrl(video.url) ? video.url : ""}
+                  src={video.url}
                   controls
                   playsInline
                   preload="metadata"

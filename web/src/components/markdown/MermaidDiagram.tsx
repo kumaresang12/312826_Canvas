@@ -14,11 +14,7 @@ interface MermaidDiagramProps {
 const downloadData = (data: string, fileName: string, mimeType: string): void => {
   // Use Blob + createObjectURL to avoid setting a data: URL on anchor.href,
   // which could allow XSS if caller-supplied data contains HTML/script content.
-  const source =
-    data.startsWith('data:') || data.startsWith('blob:')
-      ? data
-      : data;
-  const blob = new Blob([source], { type: mimeType });
+  const blob = new Blob([data], { type: mimeType });
   const blobUrl = URL.createObjectURL(blob);
 
   const anchor = document.createElement('a');
@@ -28,7 +24,9 @@ const downloadData = (data: string, fileName: string, mimeType: string): void =>
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
-  URL.revokeObjectURL(blobUrl);
+  
+  // Revoke URL after a small delay to allow the download to complete before cleanup.
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 100);
 };
 
 export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ chart, theme = 'default' }) => {
@@ -71,7 +69,7 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({ chart, theme = '
       });
       containerRef.current.innerHTML = cleanSvg;
       bindFunctions?.(containerRef.current);
-      setSvgMarkup(svg);
+      setSvgMarkup(cleanSvg);
       setScale(1);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Invalid Mermaid syntax.';

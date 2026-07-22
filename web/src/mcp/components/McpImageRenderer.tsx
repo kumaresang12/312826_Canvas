@@ -42,7 +42,7 @@ export const McpImageRenderer: React.FC<McpImageRendererProps> = ({
               </p>
             )}
             <img
-              src={isSafeHttpUrl(image.url) ? image.url : ""}
+              src={isSafeHttpUrl(image.url) ? image.url : undefined}
               alt={image.alt ?? image.heading ?? `Image ${index + 1}`}
               className="mcp-image-renderer__img w-full rounded-md object-contain"
             />
