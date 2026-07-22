@@ -1622,7 +1622,7 @@ export default function WorklistView() {
           )}
 
           {activeSection === 'approvals' && isFilterOpen && (
-            <div className="absolute right-0 top-14 z-50 flex h-[min(740px,calc(100vh-140px))] w-full max-w-[360px] flex-col rounded-xl border border-border-default bg-bg-white p-4 shadow-dropdown">
+            <div className="absolute right-0 top-14 z-50 flex max-h-[min(740px,calc(100vh-140px))] w-full max-w-[360px] flex-col rounded-xl border border-border-default bg-bg-white p-4 shadow-dropdown">
               <p className="text-[12px] font-medium uppercase tracking-wide text-text-secondary">Select Filters</p>
 
               <label className="relative mt-3 block">
@@ -1784,7 +1784,7 @@ export default function WorklistView() {
                             </svg>
                           )}
                         </span>
-                        <span className="leading-6">{value}</span>
+                        <span className="leading-6">{getStatusDisplayLabel(value)}</span>
                       </label>
                     ))}
                   </div>
