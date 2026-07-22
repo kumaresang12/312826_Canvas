@@ -129,8 +129,9 @@ export function prepareDraftChatNav(): void {
  * Does NOT call createChat — session is created on first message (web parity).
  * Sidebar "New chat" NavLink should call prepareDraftChatNav() on click too.
  *
- * No pathname arg: draft has no target session id, so AMS leave-sync
- * (`syncCanvasDocTabWhenLeavingAms`) cannot run here the way openRegularChat does.
+ * PlaygroundTabNavigateProvider forces PUSH when leaving `/playground/:chatId`
+ * with draft intent active, so useTabManager opens a new shell tab instead of
+ * overriding the open chat (REPLACE + downgrade guard).
  */
 export function openDraftChat(navigate: NavigateLike): void {
   prepareDraftChatNav();

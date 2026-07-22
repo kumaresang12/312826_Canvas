@@ -12,9 +12,11 @@ import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
 import { RiaiSidebarAdapter } from './sidebar/RiaiSidebarAdapter';
 import { getApiBaseUrl } from './api/getApiBaseUrl';
+import { getAssetUrl } from './assets/publicAssets';
 import { useChatSyncStore } from './shared/stores/chatSyncStore';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 import { PlaygroundTabNavigateProvider } from '../packages/legacy/src/shims/navigation/PlaygroundTabNavigateProvider';
+import { PlaygroundSessionPathSync } from '../packages/legacy/src/shims/navigation/PlaygroundSessionPathSync';
 import { DraftChatIntentSync } from '../packages/legacy/src/shims/navigation/DraftChatIntentSync';
 
 registerPlugins(pluginRegistry);
@@ -52,6 +54,17 @@ const AUTH_CONFIG = {
   onAuthenticated: handleAuthenticated,
 } as const;
 
+// Explicit logo URLs with host BASE_URL — belt-and-suspenders with canvasUiAssetsShim
+// (published @riai/canvas-ui bakes BASE_URL to "/" which 404s under /riai/canvas-web/).
+const BRANDING_CONFIG = {
+  appName: 'Reinvention AI',
+  support: { href: '/home/support' },
+  logo: {
+    lightSrc: getAssetUrl('images/re-ai-full-logo.svg'),
+    darkSrc: getAssetUrl('images/re-ai-full-logo-dark.svg'),
+  },
+} as const;
+
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
 // Vite sets BASE_URL from the `base` config option (driven by VITE_BASE_PATH env var).
@@ -68,7 +81,7 @@ export function App() {
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
-        branding={{ appName: 'Reinvention AI', support: { href: '/home/support' } }}
+        branding={BRANDING_CONFIG}
         splash={<></>}
         auth={AUTH_CONFIG}
         sidebar={SIDEBAR_CONFIG}
@@ -79,6 +92,7 @@ export function App() {
           {/* Rewrites JourneyPage / legacy bare `/playground` + sessionId navigations
               so shell tabs and Canvas stay on the correct chat (esp. ServiceNow). */}
           <PlaygroundTabNavigateProvider>
+            <PlaygroundSessionPathSync />
             <DraftChatIntentSync />
             {/* The legacy plugin's catch-all `*` route currently owns the whole space
                 (bypassLayout — it brings its own chrome). As pages become real plugins,

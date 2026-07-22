@@ -57,6 +57,28 @@ describe('shouldReplacePlaygroundCommit', () => {
       }),
     ).toBe(false);
   });
+
+  it('forces PUSH when draft intent leaves an existing chat tab for bare /playground', () => {
+    expect(
+      shouldReplacePlaygroundCommit({
+        currentPathname: `/playground/${RECENT}`,
+        nextPathname: '/playground',
+        rewrittenPreferReplace: true,
+        draftIntentActive: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('still replaces when stripping state on bare /playground (same path)', () => {
+    expect(
+      shouldReplacePlaygroundCommit({
+        currentPathname: '/playground',
+        nextPathname: '/playground',
+        rewrittenPreferReplace: false,
+        draftIntentActive: true,
+      }),
+    ).toBe(true);
+  });
 });
 
 describe('rewritePlaygroundNavigate', () => {
