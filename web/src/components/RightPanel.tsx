@@ -48,6 +48,7 @@ interface RightPanelProps {
     isReadOnly?: boolean;
     initialBoundaryMessageId?: string | null;
     isTemplateNoEdit: boolean;
+    isTemplateReadOnly: boolean;
   };
 }
 
@@ -112,6 +113,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             journeyId={contentProps?.journeyId}
             step={contentProps?.step}
             onClose={contentProps?.onClose}
+            isTemplateReadOnly
           />
         );
 

@@ -4734,6 +4734,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                           (stepConfigForChat?.step as StrategyFlowPanelStep) ??
                                           null
                                         }
+                                        isTemplateReadOnly={isTemplateOpened === "template-noedit"}
                                       />
                                     </div>
                                   </div>

@@ -4,34 +4,40 @@ import {
   IconButton,
   Input,
   Typography,
-} from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MdClose } from 'react-icons/md';
-import { RiAttachment2 } from 'react-icons/ri';
-import clockStopwatchIcon from '../icons/clock-stopwatch.svg';
+} from "@reinvention-ai/canvas-core";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { MdClose } from "react-icons/md";
+import { RiAttachment2 } from "react-icons/ri";
+import clockStopwatchIcon from "../icons/clock-stopwatch.svg";
 
-import AppTooltip from './AppTooltip';
+import AppTooltip from "./AppTooltip";
 
 const STEP_TYPE_OPTIONS: DropdownOption[] = [
-  { id: 'task', label: 'Task', value: 'task' },
-  { id: 'checkpoint', label: 'Checkpoint', value: 'checkpoint' },
-  { id: 'action', label: 'Action', value: 'action' },
-  { id: 'independent', label: 'Independent', value: 'independent' },
-  { id: 'dependent', label: 'Dependent', value: 'dependent' },
-  { id: 'parallel', label: 'Parallel', value: 'parallel' },
-  { id: 'container', label: 'Container', value: 'container' },
-  { id: 'sub-journey', label: 'Sub-Journey', value: 'sub-journey' },
-  { id: 'prerequisite', label: 'Prerequisite', value: 'prerequisite' },
-  { id: 'decision', label: 'Decision', value: 'decision' },
-  { id: 'review', label: 'Review', value: 'review' },
+  { id: "task", label: "Task", value: "task" },
+  { id: "checkpoint", label: "Checkpoint", value: "checkpoint" },
+  { id: "action", label: "Action", value: "action" },
+  { id: "independent", label: "Independent", value: "independent" },
+  { id: "dependent", label: "Dependent", value: "dependent" },
+  { id: "parallel", label: "Parallel", value: "parallel" },
+  { id: "container", label: "Container", value: "container" },
+  { id: "sub-journey", label: "Sub-Journey", value: "sub-journey" },
+  { id: "prerequisite", label: "Prerequisite", value: "prerequisite" },
+  { id: "decision", label: "Decision", value: "decision" },
+  { id: "review", label: "Review", value: "review" },
 ];
 
-const fieldLabelClass = 'mt-2 mb-[0.1rem] text-helper font-medium text-text-secondary text-left';
+const fieldLabelClass =
+  "mt-2 mb-[0.1rem] text-helper font-medium text-text-secondary text-left";
 const inputLikeClass =
-  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-white text-body-sm text-text-primary tracking-[-0.01em] placeholder:text-text-secondary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
+  "w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-white text-body-sm text-text-primary tracking-[-0.01em] placeholder:text-text-secondary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed";
 
-const ACCEPT_PLACEHOLDER =
-  '.pdf,.doc,application/pdf,application/msword';
+const ACCEPT_PLACEHOLDER = ".pdf,.doc,application/pdf,application/msword";
 
 const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
   const files: File[] = [];
@@ -41,7 +47,7 @@ const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
   if (files.length === 0 && dataTransfer.items?.length) {
     for (let i = 0; i < dataTransfer.items.length; i++) {
       const item = dataTransfer.items[i];
-      if (item.kind === 'file') {
+      if (item.kind === "file") {
         const file = item.getAsFile();
         if (file) files.push(file);
       }
@@ -54,7 +60,7 @@ export interface StepOverviewFormData {
   stepName: string;
   description: string;
   stepType: string;
-  execution_mode?: 'agent' | 'human';
+  execution_mode?: "agent" | "human";
   mappedStepId?: string;
   selectedFile: File | null;
 }
@@ -77,16 +83,16 @@ export interface Step {
 const EMPTY_STEPS: Step[] = [];
 
 export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
-  stepName: '',
-  description: '',
-  stepType: '',
-  execution_mode: 'agent',
+  stepName: "",
+  description: "",
+  stepType: "",
+  execution_mode: "agent",
   mappedStepId: undefined,
   selectedFile: null,
 });
 
 export type StepOverviewFieldErrors = Partial<
-  Pick<Record<keyof StepOverviewFormData, string>, 'stepName' | 'description'>
+  Pick<Record<keyof StepOverviewFormData, string>, "stepName" | "description">
 >;
 
 export const getStepOverviewFormErrors = (
@@ -94,34 +100,36 @@ export const getStepOverviewFormErrors = (
 ): StepOverviewFieldErrors => {
   const errors: StepOverviewFieldErrors = {};
   if (formData.stepName.trim().length === 0) {
-    errors.stepName = 'Step Name is required';
+    errors.stepName = "Step Name is required";
   }
   if (formData.description.trim().length === 0) {
-    errors.description = 'Description is required';
+    errors.description = "Description is required";
   }
   return errors;
 };
 
-export const isStepOverviewFormValid = (formData: StepOverviewFormData): boolean => {
+export const isStepOverviewFormValid = (
+  formData: StepOverviewFormData,
+): boolean => {
   return Object.keys(getStepOverviewFormErrors(formData)).length === 0;
 };
 
 function formatExecutionDateTime(value?: string | null): string {
-  if (!value || typeof value !== 'string') {
-    return 'NA';
+  if (!value || typeof value !== "string") {
+    return "NA";
   }
 
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
-    return 'NA';
+    return "NA";
   }
 
   return parsed.toLocaleString(undefined, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
     hour12: true,
   });
 }
@@ -139,6 +147,7 @@ interface StepOverviewProps {
   } | null;
   stepExecutionStartedAt?: string | null;
   onRemoveDocument?: (docId: string) => void;
+  isTemplateReadOnly: boolean;
 }
 
 function StepOverview({
@@ -149,17 +158,18 @@ function StepOverview({
   step,
   stepExecutionStartedAt,
   onRemoveDocument,
+  isTemplateReadOnly,
 }: StepOverviewProps) {
   const { stepName, description, stepType, selectedFile } = formData;
-  const execution_mode = formData.execution_mode ?? 'agent';
-  const mappedStepId = formData.mappedStepId ?? '';
+  const execution_mode = formData.execution_mode ?? "agent";
+  const mappedStepId = formData.mappedStepId ?? "";
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const mapStepOptions: DropdownOption[] = useMemo(() => {
     const currentStepId = step?.id;
     return [
-      { id: 'map-step-none', label: 'None', value: '' },
+      { id: "map-step-none", label: "None", value: "" },
       ...steps
         .filter((candidate) => candidate.id !== currentStepId)
         .map((candidate) => ({
@@ -178,21 +188,21 @@ function StepOverview({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       onFormChange({ ...formData, stepName: e.target.value });
     },
-    [formData, onFormChange]
+    [formData, onFormChange],
   );
 
   const handleDescriptionChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       onFormChange({ ...formData, description: e.target.value });
     },
-    [formData, onFormChange]
+    [formData, onFormChange],
   );
 
   const handleStepTypeChange = useCallback(
     (value: string, _option: DropdownOption) => {
       onFormChange({ ...formData, stepType: value });
     },
-    [formData, onFormChange]
+    [formData, onFormChange],
   );
 
   const handleMappedStepChange = useCallback(
@@ -202,7 +212,7 @@ function StepOverview({
         mappedStepId: value.trim().length > 0 ? value : undefined,
       });
     },
-    [formData, onFormChange]
+    [formData, onFormChange],
   );
 
   const handleFileSelect = useCallback(
@@ -211,13 +221,16 @@ function StepOverview({
       if (files.length) {
         onFormChange({ ...formData, selectedFile: files[0] });
       }
-      e.target.value = '';
+      e.target.value = "";
     },
-    [formData, onFormChange]
+    [formData, onFormChange],
   );
 
   const handleDrop = useCallback(
     (e: React.DragEvent<HTMLDivElement>) => {
+      if (isTemplateReadOnly) {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       setIsDragOver(false);
@@ -226,14 +239,14 @@ function StepOverview({
         onFormChange({ ...formData, selectedFile: files[0] });
       }
     },
-    [formData, onFormChange]
+    [formData, onFormChange, isTemplateReadOnly],
   );
 
   const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    if (e.dataTransfer.types.includes('Files')) {
-      e.dataTransfer.dropEffect = 'copy';
+    if (e.dataTransfer.types.includes("Files")) {
+      e.dataTransfer.dropEffect = "copy";
     }
   }, []);
 
@@ -264,18 +277,26 @@ function StepOverview({
 
   useEffect(() => {
     const preventFileDropDefault = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes('Files')) {
+      if (e.dataTransfer?.types.includes("Files")) {
         e.preventDefault();
-        if (e.type === 'dragover') {
-          e.dataTransfer.dropEffect = 'copy';
+        if (e.type === "dragover") {
+          e.dataTransfer.dropEffect = "copy";
         }
       }
     };
-    document.addEventListener('dragover', preventFileDropDefault, { capture: true });
-    document.addEventListener('drop', preventFileDropDefault, { capture: true });
+    document.addEventListener("dragover", preventFileDropDefault, {
+      capture: true,
+    });
+    document.addEventListener("drop", preventFileDropDefault, {
+      capture: true,
+    });
     return () => {
-      document.removeEventListener('dragover', preventFileDropDefault, { capture: true });
-      document.removeEventListener('drop', preventFileDropDefault, { capture: true });
+      document.removeEventListener("dragover", preventFileDropDefault, {
+        capture: true,
+      });
+      document.removeEventListener("drop", preventFileDropDefault, {
+        capture: true,
+      });
     };
   }, []);
 
@@ -350,18 +371,23 @@ function StepOverview({
               aria-invalid={fieldErrors?.stepName ? true : undefined}
               className={`w-full h-10 rounded-md border bg-bg-white text-body-sm text-text-primary ${
                 fieldErrors?.stepName
-                  ? 'border-[var(--color-danger)]'
-                  : 'border-border-default'
+                  ? "border-[var(--color-danger)]"
+                  : "border-border-default"
               }`}
+              disabled={isTemplateReadOnly}
             />
             {fieldErrors?.stepName && (
-              <span className="mt-0.5 text-xs text-[var(--color-danger)]">{fieldErrors.stepName}</span>
+              <span className="mt-0.5 text-xs text-[var(--color-danger)]">
+                {fieldErrors.stepName}
+              </span>
             )}
           </div>
 
           <div className="flex-1 pl-4">
             <label className={fieldLabelClass}>
-              <span id="step-overview-execution-mode-label">Execution Mode</span>
+              <span id="step-overview-execution-mode-label">
+                Execution Mode
+              </span>
             </label>
             <div className="flex items-center gap-4 mt-1">
               <label className="flex items-center gap-2 text-sm text-text-primary">
@@ -369,8 +395,11 @@ function StepOverview({
                   type="radio"
                   name="execution-mode"
                   value="agent"
-                  checked={execution_mode === 'agent'}
-                  onChange={() => onFormChange({ ...formData, execution_mode: 'agent' })}
+                  checked={execution_mode === "agent"}
+                  onChange={() =>
+                    onFormChange({ ...formData, execution_mode: "agent" })
+                  }
+                  disabled={isTemplateReadOnly}
                 />
                 <span className="select-none">Agent</span>
               </label>
@@ -379,8 +408,11 @@ function StepOverview({
                   type="radio"
                   name="execution-mode"
                   value="human"
-                  checked={execution_mode === 'human'}
-                  onChange={() => onFormChange({ ...formData, execution_mode: 'human' })}
+                  checked={execution_mode === "human"}
+                  onChange={() =>
+                    onFormChange({ ...formData, execution_mode: "human" })
+                  }
+                  disabled={isTemplateReadOnly}
                 />
                 <span className="select-none">Human</span>
               </label>
@@ -404,16 +436,19 @@ function StepOverview({
         <textarea
           id="step-overview-description"
           className={`${inputLikeClass} min-h-[5rem] resize-y ${
-            fieldErrors?.description ? 'border-[var(--color-danger)]' : ''
+            fieldErrors?.description ? "border-[var(--color-danger)]" : ""
           }`}
           value={description}
           onChange={handleDescriptionChange}
           rows={3}
           aria-required
           aria-invalid={fieldErrors?.description ? true : undefined}
+          disabled={isTemplateReadOnly}
         />
         {fieldErrors?.description && (
-          <span className="mt-0.5 text-xs text-[var(--color-danger)]">{fieldErrors.description}</span>
+          <span className="mt-0.5 text-xs text-[var(--color-danger)]">
+            {fieldErrors.description}
+          </span>
         )}
       </div>
 
@@ -423,6 +458,7 @@ function StepOverview({
             <span id="step-overview-type-label">Step Type</span>
           </label>
           <Dropdown
+            disabled={isTemplateReadOnly}
             id="step-overview-type"
             options={STEP_TYPE_OPTIONS}
             value={stepType}
@@ -436,6 +472,7 @@ function StepOverview({
             <span id="step-overview-map-step-label">Map Step</span>
           </label>
           <Dropdown
+            disabled={isTemplateReadOnly}
             id="step-overview-map-step"
             options={mapStepOptions}
             value={mappedStepId}
@@ -448,15 +485,28 @@ function StepOverview({
 
       <div className="flex flex-row gap-4">
         <div className="flex flex-col flex-1">
-          <label htmlFor="step-overview-execution-date-time" className={fieldLabelClass}>
-            <span id="step-overview-execution-date-time-label">Execution Date & Time</span>
+          <label
+            htmlFor="step-overview-execution-date-time"
+            className={fieldLabelClass}
+          >
+            <span id="step-overview-execution-date-time-label">
+              Execution Date & Time
+            </span>
           </label>
           <div
             id="step-overview-execution-date-time"
             className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-white border border-border-default rounded-lg text-body-sm text-text-primary flex items-center gap-3"
           >
-            <img src={clockStopwatchIcon} alt="" width={20} height={20} aria-hidden="true" />
-            <span className="flex-1 truncate text-left">{executionStartDisplay}</span>
+            <img
+              src={clockStopwatchIcon}
+              alt=""
+              width={20}
+              height={20}
+              aria-hidden="true"
+            />
+            <span className="flex-1 truncate text-left">
+              {executionStartDisplay}
+            </span>
           </div>
         </div>
       </div>
@@ -479,13 +529,14 @@ function StepOverview({
           accept={ACCEPT_PLACEHOLDER}
           onChange={handleFileSelect}
           aria-label="Upload documents"
+          disabled={isTemplateReadOnly}
         />
         <div
           role="button"
           tabIndex={0}
           onClick={handleBrowseClick}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
               handleBrowseClick();
             }
@@ -493,14 +544,18 @@ function StepOverview({
           className={`
             flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-white px-4 py-6 min-h-[4.5rem]
             transition-colors duration-150 cursor-pointer
-            ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
+            ${isDragOver ? "border-border-focus bg-bg-hover-light" : ""}
             hover:bg-bg-hover-light
           `}
           aria-label="Drag and drop files or click to browse"
         >
           <span className="text-center text-text-secondary">
-            <Typography variant="body-sm" as="span" className="text-body-sm text-text-secondary">
-              Drag and Drop /{' '}
+            <Typography
+              variant="body-sm"
+              as="span"
+              className="text-body-sm text-text-secondary"
+            >
+              Drag and Drop /{" "}
             </Typography>
             <Typography
               variant="body-sm"
@@ -539,15 +594,25 @@ function StepOverview({
 
         {step?.documents && step.documents.length > 0 && (
           <div className="mt-3 flex flex-col gap-2">
-            <Typography variant="body-sm" className="text-text-secondary text-xs font-medium">
+            <Typography
+              variant="body-sm"
+              className="text-text-secondary text-xs font-medium"
+            >
               Saved Documents
             </Typography>
             <div className="flex flex-col gap-1">
               {step.documents.map((doc: StepDocument) => (
-                <div key={doc.id} className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/50 rounded-full border border-border-muted max-w-full">
+                <div
+                  key={doc.id}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/50 rounded-full border border-border-muted max-w-full"
+                >
                   <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
                   <AppTooltip content={doc.name} multiline>
-                    <Typography variant="body-sm" as="span" className="truncate">
+                    <Typography
+                      variant="body-sm"
+                      as="span"
+                      className="truncate"
+                    >
                       {doc.name}
                     </Typography>
                   </AppTooltip>
