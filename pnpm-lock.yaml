@@ -21,8 +21,8 @@ importers:
   construct-ui:
     dependencies:
       '@module-federation/runtime':
-        specifier: ^2.5.1
-        version: 2.6.0
+        specifier: 2.8.0
+        version: 2.8.0
       '@riai/canvas-contracts':
         specifier: 0.0.2-alpha.1
         version: 0.0.2-alpha.1(react@18.3.1)
@@ -1072,14 +1072,23 @@ packages:
   '@module-federation/error-codes@2.6.0':
     resolution: {integrity: sha512-J9opjWJJZ1JI/9EvNZF8Ps1VMHS9EsH/i0UjCkQQxFVYZxSDBX1CFunvc7awac4cY//LqJUfqBbfoQPhCfKKKw==}
 
+  '@module-federation/error-codes@2.8.0':
+    resolution: {integrity: sha512-Gaog9904EmxYOQV0hli3XQ7jXeFaADfh5bnBtTCtbZ37Qd/Sz9kQfd+gYQRyIj7RGmkv9DPiN/SsmrTMrTymKw==}
+
   '@module-federation/managers@2.6.0':
     resolution: {integrity: sha512-7Y4Ri6Lh10dCHoEJvNGFmK2Gg1JKy7oJ1TEZhuU3n3mgIpZ519fDNRvU4+tiO9C49p1xyK+mQ8ewxth83waKUA==}
 
   '@module-federation/runtime-core@2.6.0':
     resolution: {integrity: sha512-9sL7Yj3H3COZI9JpK/J4hmJUBkIJdmowkj6phHuFiy5Hm5bHiE5U+9WBbR9KqTdyNhAVSL9FeprBW5/Io6i59A==}
 
+  '@module-federation/runtime-core@2.8.0':
+    resolution: {integrity: sha512-Tf98+epGGiPSHqmQHuXa2uXZMMvjGf1IqJDR1/FpXfmobv5ECN0mGZCjUHGNSyxvoDyXKIkKwJu7IwEoh0ouQA==}
+
   '@module-federation/runtime@2.6.0':
     resolution: {integrity: sha512-Y8KgL70RDxD8cCtGWGlGkt+TSDleIjdGmS27gnllibQAIgG/vHhPD11r8kd92x44k4dqtMIntzreOphGICl92g==}
+
+  '@module-federation/runtime@2.8.0':
+    resolution: {integrity: sha512-cGtUBQ1/TVy7KrXy6xPgy3FEmOGyIYkBA2T4iGH3ZH5PNPPTmqN9jF2AfneTSOj0RtBr7Pxq3CUt81E/UCvK1A==}
 
   '@module-federation/sdk@2.6.0':
     resolution: {integrity: sha512-Z3HT1uDciMrvz2at3sw6TJbAK9Fl7RmoC/8iqO35HDtQMQJ1qSsMIAjnsiCpAC0D4nAm6PIqgSqPWRO/WYgo0Q==}
@@ -1088,6 +1097,9 @@ packages:
     peerDependenciesMeta:
       node-fetch:
         optional: true
+
+  '@module-federation/sdk@2.8.0':
+    resolution: {integrity: sha512-yBP+9+0Z8nlvKEXAZS3AsQVy7bFbZf8eMivGk4q4ZdwG3TsLMlsPjb1dQb2i7gcAG6ux9y2LWLkj/0LVk74cnQ==}
 
   '@module-federation/third-party-dts-extractor@2.6.0':
     resolution: {integrity: sha512-rEC1YRC3gTafoOcFm1Htz6cAwHRoWEMQNCm1LXR1HiuayJzUkViVpK/1Pp37UZfytOyQ0qIaP6Ag81PdGvDbmw==}
@@ -5280,6 +5292,8 @@ snapshots:
 
   '@module-federation/error-codes@2.6.0': {}
 
+  '@module-federation/error-codes@2.8.0': {}
+
   '@module-federation/managers@2.6.0':
     dependencies:
       '@module-federation/sdk': 2.6.0
@@ -5294,6 +5308,11 @@ snapshots:
     transitivePeerDependencies:
       - node-fetch
 
+  '@module-federation/runtime-core@2.8.0':
+    dependencies:
+      '@module-federation/error-codes': 2.8.0
+      '@module-federation/sdk': 2.8.0
+
   '@module-federation/runtime@2.6.0':
     dependencies:
       '@module-federation/error-codes': 2.6.0
@@ -5302,7 +5321,15 @@ snapshots:
     transitivePeerDependencies:
       - node-fetch
 
+  '@module-federation/runtime@2.8.0':
+    dependencies:
+      '@module-federation/error-codes': 2.8.0
+      '@module-federation/runtime-core': 2.8.0
+      '@module-federation/sdk': 2.8.0
+
   '@module-federation/sdk@2.6.0': {}
+
+  '@module-federation/sdk@2.8.0': {}
 
   '@module-federation/third-party-dts-extractor@2.6.0':
     dependencies:
@@ -5589,7 +5616,7 @@ snapshots:
 
   '@riai/canvas-federation@0.0.2-alpha.1(@vitejs/plugin-react@4.7.0(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0))':
     dependencies:
-      '@module-federation/runtime': 2.6.0
+      '@module-federation/runtime': 2.8.0
       '@module-federation/vite': 1.16.12(typescript@5.9.3)(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0))
       '@vitejs/plugin-react': 4.7.0(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0))
       react: 18.3.1
@@ -5604,7 +5631,7 @@ snapshots:
 
   '@riai/canvas-federation@0.0.2-alpha.1(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))':
     dependencies:
-      '@module-federation/runtime': 2.6.0
+      '@module-federation/runtime': 2.8.0
       '@module-federation/vite': 1.16.12(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
       '@vitejs/plugin-react': 4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
       react: 18.3.1
@@ -5619,7 +5646,7 @@ snapshots:
 
   '@riai/canvas-shell@0.0.2-alpha.1(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)':
     dependencies:
-      '@module-federation/runtime': 2.6.0
+      '@module-federation/runtime': 2.8.0
       '@riai/canvas-contracts': 0.0.2-alpha.1(react@18.3.1)
       '@riai/canvas-ui': 0.0.2-alpha.1(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
       react: 18.3.1
@@ -5627,7 +5654,6 @@ snapshots:
       react-router-dom: 6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
     transitivePeerDependencies:
       - '@types/react'
-      - node-fetch
       - react-is
       - redux
 
