@@ -133,6 +133,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
               model: resolveChatModel(model),
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
+              ...(options?.versionId != null && { version_id: options.versionId }),
             });
         const response = await fetch(streamUrl, {
           method: 'POST',
