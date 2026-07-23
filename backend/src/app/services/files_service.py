@@ -6,7 +6,7 @@ import io
 import logging
 import mimetypes
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urljoin, urlparse, urlsplit, urlunsplit
 import zipfile
 from collections import OrderedDict
 
@@ -63,9 +63,60 @@ class FilesService:
 
 	def _download_from_presigned_url(self, url: str) -> bytes:
 		"""Download content bytes from the provided presigned URL."""
-		response = requests.get(url, timeout=60)
-		response.raise_for_status()
-		return response.content
+		validated_url = self._validate_presigned_url(url)
+
+		# Follow only same-origin redirects. requests follows redirects by default,
+		# which could otherwise turn an allowed URL into an SSRF request.
+		for _ in range(4):
+			response = requests.get(validated_url, timeout=60, allow_redirects=False)
+			if response.is_redirect or response.is_permanent_redirect:
+				location = response.headers.get("Location")
+				if not location:
+					raise ValueError("Presigned URL returned a redirect without a location")
+				validated_url = self._validate_presigned_url(
+					urljoin(validated_url, location)
+				)
+				continue
+
+			response.raise_for_status()
+			return response.content
+
+		raise ValueError("Presigned URL exceeded the redirect limit")
+
+	def _validate_presigned_url(self, url: str) -> str:
+		"""Restrict downloads to the server-configured MinIO origin."""
+		if not isinstance(url, str) or not url.strip():
+			raise ValueError("Presigned URL is required")
+
+		supplied = urlsplit(url.strip())
+		trusted = urlsplit(self.minio_client.endpoint_url)
+
+		if supplied.scheme.lower() not in {"http", "https"}:
+			raise ValueError("Presigned URL must use HTTP or HTTPS")
+		if not supplied.hostname:
+			raise ValueError("Presigned URL must include a host")
+		if supplied.username is not None or supplied.password is not None:
+			raise ValueError("Presigned URL must not contain credentials")
+
+		try:
+			supplied_port = supplied.port or (443 if supplied.scheme.lower() == "https" else 80)
+			trusted_port = trusted.port or (443 if trusted.scheme.lower() == "https" else 80)
+		except ValueError as exc:
+			raise ValueError("Presigned URL contains an invalid port") from exc
+
+		if (
+			supplied.scheme.lower() != trusted.scheme.lower()
+			or supplied.hostname.rstrip(".").lower()
+			!= (trusted.hostname or "").rstrip(".").lower()
+			or supplied_port != trusted_port
+		):
+			raise ValueError("Presigned URL origin is not allowed")
+
+		# Rebuild the URL so its scheme and authority come only from trusted
+		# server configuration, while preserving the signed path and query.
+		return urlunsplit(
+			(trusted.scheme, trusted.netloc, supplied.path, supplied.query, "")
+		)
 
 	def _is_zip_content(self, content: bytes) -> bool:
 		"""Return True if bytes represent a ZIP archive."""
