@@ -9,9 +9,14 @@ import {
   openNewChat,
   openRegularChat,
   openServiceNowChat,
+  openSidebarCreateProject,
+  openArchivedProject,
+  clearPlaygroundReadOnlyAfterRestore,
+  afterSidebarProjectRestored,
   DRAFT_CHAT_NAV_STATE,
   type OpenableChat,
 } from '../openChatNavigation';
+import { useEntitySyncStore } from '@/stores/useEntitySyncStore';
 import {
   syncCanvasDocTabWhenLeavingAms,
 } from '../../../packages/legacy/src/shims/navigation/amsPlaygroundChat';
@@ -209,5 +214,129 @@ describe('openDraftChat', () => {
     expect(navigate.mock.calls[0][1].state.openDraftChatTab).toBe(true);
     expect(navigate.mock.calls[0][1].state.chatInitiator).toBe('journey-page');
     expect(sessionStorage.getItem('canvas-active-chat-tab')).toBeNull();
+  });
+
+  it('includes projectId when opening a project Create New Chat draft', () => {
+    const navigate = vi.fn();
+    openDraftChat(navigate, { projectId: 'proj-9' });
+    expect(navigate).toHaveBeenCalledWith('/playground', {
+      state: {
+        ...DRAFT_CHAT_NAV_STATE,
+        projectId: 'proj-9',
+        project_id: 'proj-9',
+      },
+    });
+  });
+
+  it('when already on playground, emits new-draft-chat-tab with projectId and REPLACE', () => {
+    const navigate = vi.fn();
+    const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
+    openDraftChat(navigate, { projectId: 'proj-9', isOnPlayground: true });
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'new-draft-chat-tab',
+        detail: { projectId: 'proj-9', project_id: 'proj-9' },
+      }),
+    );
+    expect(navigate).toHaveBeenCalledWith('/playground', {
+      replace: true,
+      state: expect.objectContaining({
+        openDraftChatTab: true,
+        projectId: 'proj-9',
+      }),
+    });
+    dispatchSpy.mockRestore();
+  });
+});
+
+describe('openSidebarCreateProject', () => {
+  it('creates a chat session then opens playground project configuration', async () => {
+    const navigate = vi.fn();
+    const createChat = vi.fn().mockResolvedValue({ chatId: 'new-proj-session' });
+
+    await openSidebarCreateProject(navigate, createChat);
+
+    expect(createChat).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/playground', {
+      replace: true,
+      state: expect.objectContaining({
+        sessionId: 'new-proj-session',
+        openProjectConfiguration: true,
+        projectConfigMode: 'save',
+        projectCreationTriggeredBy: 'sidebar_create_project',
+        chatInitiator: 'journey-page',
+        initialMessage: 'Hello',
+      }),
+    });
+  });
+});
+
+describe('openArchivedProject', () => {
+  it('navigates to archive detail with isReadOnly', () => {
+    const navigate = vi.fn();
+    openArchivedProject(navigate, 'proj-archived');
+    expect(navigate).toHaveBeenCalledWith('/home/archive/proj-archived', {
+      state: {
+        isReadOnly: true,
+        projectId: 'proj-archived',
+        project_id: 'proj-archived',
+      },
+    });
+  });
+});
+
+describe('clearPlaygroundReadOnlyAfterRestore', () => {
+  it('clears isReadOnly when playground is showing the restored project', () => {
+    const navigate = vi.fn();
+    clearPlaygroundReadOnlyAfterRestore(
+      navigate,
+      '/playground/abc',
+      { projectId: 'proj-1', isReadOnly: true },
+      'proj-1',
+    );
+    expect(navigate).toHaveBeenCalledWith('/playground/abc', {
+      replace: true,
+      state: { projectId: 'proj-1', isReadOnly: false },
+    });
+  });
+
+  it('does nothing when not on playground or project mismatch', () => {
+    const navigate = vi.fn();
+    clearPlaygroundReadOnlyAfterRestore(
+      navigate,
+      '/home/archive/proj-1',
+      { projectId: 'proj-1', isReadOnly: true },
+      'proj-1',
+    );
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('afterSidebarProjectRestored', () => {
+  it('marks entity sync and navigates off archive detail to projects list', () => {
+    const navigate = vi.fn();
+    const markSpy = vi.spyOn(useEntitySyncStore.getState(), 'markProjectUpdated');
+
+    afterSidebarProjectRestored(
+      navigate,
+      '/home/archive/proj-1',
+      { isReadOnly: true, projectId: 'proj-1' },
+      'proj-1',
+      'python learn',
+    );
+
+    expect(markSpy).toHaveBeenCalledWith({
+      projectId: 'proj-1',
+      project_name: 'python learn',
+      kind: 'updated',
+    });
+    expect(navigate).toHaveBeenCalledWith('/home/projects', {
+      state: expect.objectContaining({
+        restoreToast: expect.objectContaining({
+          title: 'python learn project restored successfully.',
+        }),
+      }),
+    });
+    markSpy.mockRestore();
   });
 });

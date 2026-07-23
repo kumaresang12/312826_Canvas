@@ -7,6 +7,7 @@ import {
   ProjectsSection,
   ArchivedSection,
   useSidebarData,
+  useSidebarActions,
   useAuth,
 } from '@riai/canvas-shell';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
@@ -14,8 +15,11 @@ import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
 import {
   DRAFT_CHAT_NAV_STATE,
+  afterSidebarProjectRestored,
+  openArchivedProject,
   openDraftChat,
   openRegularChat,
+  openSidebarCreateProject,
   prepareDraftChatNav,
 } from '../sidebar/openChatNavigation';
 import {
@@ -25,11 +29,25 @@ import {
 import { getRoleByEmail } from '@/utils/userRoles';
 
 /**
+ * Upcoming @riai/canvas-shell section props (projects/archive parity).
+ * Cast until construct-ui bumps canvas-shell past the published version.
+ */
+type ProjectsSectionParityProps = React.ComponentProps<typeof ProjectsSection> & {
+  onCreateProject?: () => void | Promise<void>;
+  onCreateProjectChat?: (projectId: string, projectName: string) => void | Promise<void>;
+};
+
+type ArchivedSectionParityProps = React.ComponentProps<typeof ArchivedSection> & {
+  onProjectClick?: (projectId: string, projectName: string) => void;
+  onProjectRestored?: (projectId: string, projectName: string) => void;
+};
+
+const ProjectsSectionWithParity = ProjectsSection as React.FC<ProjectsSectionParityProps>;
+const ArchivedSectionWithParity = ArchivedSection as React.FC<ArchivedSectionParityProps>;
+
+/**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
  * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
- *
- * Uses ProjectsSection.onChatClick and RecentChatsSection.onStartNewChat
- * (requires @riai/canvas-shell >= 0.3.0).
  */
 export const AppSidebar: React.FC = () => {
   // Seed before <Sidebar> mounts so its useState reads collapsed by default.
@@ -37,8 +55,9 @@ export const AppSidebar: React.FC = () => {
 
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state: locationState } = useLocation();
   const { allChats } = useSidebarData();
+  const { createChat } = useSidebarActions();
 
   const handleChatClick = useCallback(
     (id: string, title: string | null) => {
@@ -61,6 +80,39 @@ export const AppSidebar: React.FC = () => {
   const handleStartNewChat = useCallback(() => {
     openDraftChat(navigate);
   }, [navigate]);
+
+  const handleCreateProject = useCallback(async () => {
+    await openSidebarCreateProject(navigate, () => createChat());
+  }, [createChat, navigate]);
+
+  const handleCreateProjectChat = useCallback(
+    (projectId: string) => {
+      const onPlayground =
+        pathname === '/playground' || pathname.startsWith('/playground/');
+      openDraftChat(navigate, { projectId, isOnPlayground: onPlayground });
+    },
+    [navigate, pathname],
+  );
+
+  const handleArchivedProjectClick = useCallback(
+    (projectId: string) => {
+      openArchivedProject(navigate, projectId);
+    },
+    [navigate],
+  );
+
+  const handleProjectRestored = useCallback(
+    (projectId: string, projectName: string) => {
+      afterSidebarProjectRestored(
+        navigate,
+        pathname,
+        locationState,
+        projectId,
+        projectName,
+      );
+    },
+    [locationState, navigate, pathname],
+  );
 
   return (
     <Sidebar
@@ -87,7 +139,11 @@ export const AppSidebar: React.FC = () => {
       onProfileClick={() => navigate('/profile')}
       storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
     >
-      <ProjectsSection onChatClick={handleChatClick} />
+      <ProjectsSectionWithParity
+        onChatClick={handleChatClick}
+        onCreateProject={handleCreateProject}
+        onCreateProjectChat={handleCreateProjectChat}
+      />
       <RecentChatsSection
         filter={selectRiaiRecentChats}
         onChatClick={handleChatClick}
@@ -95,7 +151,10 @@ export const AppSidebar: React.FC = () => {
       />
       <ServiceNowChatsSection />
       <CollabChatsSection />
-      <ArchivedSection />
+      <ArchivedSectionWithParity
+        onProjectClick={handleArchivedProjectClick}
+        onProjectRestored={handleProjectRestored}
+      />
     </Sidebar>
   );
 };
