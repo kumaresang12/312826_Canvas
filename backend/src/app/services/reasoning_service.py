@@ -102,6 +102,7 @@ def append_chain_of_thought(
             stmt = select(ConversationHistory).where(
                 ConversationHistory.chat_id == chat_id,
                 ConversationHistory.tenant_id == tenant_id,
+                ConversationHistory.is_deleted == False,  # noqa: E712
             ).order_by(ConversationHistory.created_at.desc())
             result = session.exec(stmt).all()
 

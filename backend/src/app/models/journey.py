@@ -50,6 +50,8 @@ class JourneyDraftResponse(BaseModel):
     locked_by: str | None = None
     lock_expires_at: datetime | None = None
     updated_at: datetime
+    draft_number: int | None = None
+    is_latest: bool = False
 
 class JourneyUpdateDraftRequest(BaseModel):
     flow_json: dict[str, Any] | None = None
@@ -88,17 +90,24 @@ class JourneyUpdateDraftRequiredRequest(BaseModel):
 
 class JourneyVersionCreateRequest(BaseModel):
     draft_id: UUID | None = None
+    label: str | None = None
+    source_version_id: UUID | None = None
 
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
-    draft_id: UUID
-    version_number: int
+    draft_id: UUID | None = None
+    version_seq: int
     execution_payload: dict[str, Any]
     snapshot_json: dict[str, Any]
     parent_version_id: UUID | None = None
     created_by: str | None = None
+    tenant_id: str | None = None
     created_at: datetime
+    label: str | None = None
+    anchor_msg_seq: int | None = None
+    anchor_message_id: UUID | None = None
+    active_version_id: UUID | None = None
 
 class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str

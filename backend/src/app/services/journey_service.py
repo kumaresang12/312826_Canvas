@@ -10,7 +10,7 @@ from uuid import UUID
 
 import requests
 
-from sqlalchemy import desc, func, or_, update
+from sqlalchemy import and_, desc, func, or_, update
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
@@ -29,6 +29,8 @@ from app.db.models import (
     JourneyStepExecution,
     JourneyTemplate,
     JourneyVersion,
+    JourneyVersionBranch,
+    ConversationHistory,
     User,
 )
 from app.helpers.authorization_helpers import (
@@ -47,16 +49,40 @@ logger = logging.getLogger(__name__)
 
 def apply_my_templates_scope(
     query,
+    template_type: str | None,
     creator_id: str | None,
+    all_templates_filter,
     creator_filter,
     public_filter,
     published_filter,
+    private_filter,
+    journey_creator_status_filter,
 ):
-    """Apply creator/non-creator visibility rules for My Templates listing."""
+    """Apply listing scope rules by template type and my-templates context.
+
+    Rules:
+    - all (no template_type) + template library: prompts + public journeys + requester's private journeys
+    - all (no template_type) + my templates: creator-owned rows
+    - journey + template library: public + published
+    - journey + my templates: creator-owned rows
+    - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
+    """
+    if template_type is None:
+        if creator_id is not None:
+            return query.where(creator_filter)
+
+        return query.where(all_templates_filter)
+
+    if template_type == "journey":
+        if creator_id is not None:
+            return query.where(creator_filter)
+
+        return query.where(public_filter).where(published_filter)
+
     if creator_id is not None:
         return query.where(creator_filter)
 
-    return query.where(public_filter).where(published_filter)
+    return query
 
 
 def resolve_request_removal_status(
@@ -705,6 +731,102 @@ def validate_journey_access_for_user(
         ) from e
 
 
+def get_active_version_draft_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+    version_id: str | None = None,
+    is_draft: bool | None = None,
+) -> dict | None:
+    """Return the newest matching draft on a version's ancestry.
+
+    The explicitly requested version is used when supplied; otherwise the
+    journey's active version is used. Each ``parent_version_id`` is checked
+    until a matching row is found or the lineage ends. ``is_draft=None``
+    includes both draft and committed rows.
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            _, _, chat_title = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
+            )
+
+            journey = session.exec(
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            ).first()
+            current_version_id = (
+                UUID(version_id)
+                if version_id is not None
+                else (journey.active_version_id if journey else None)
+            )
+            visited: set[UUID] = set()
+
+            while current_version_id is not None:
+                if current_version_id in visited:
+                    logger.warning(
+                        "Cycle detected in journey version ancestry at %s",
+                        current_version_id,
+                    )
+                    return None
+                visited.add(current_version_id)
+
+                version = session.exec(
+                    select(JourneyVersion)
+                    .where(
+                        JourneyVersion.journey_version_id == current_version_id
+                    )
+                    .where(JourneyVersion.journey_id == journey_uuid)
+                ).first()
+                if version is None:
+                    return None
+
+                draft_statement = (
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .where(JourneyDraft.version_id == current_version_id)
+                    .order_by(
+                        desc(JourneyDraft.created_at).nulls_last(),
+                        desc(JourneyDraft.draft_id),
+                    )
+                )
+                if is_draft is not None:
+                    draft_statement = draft_statement.where(
+                        JourneyDraft.is_draft == is_draft
+                    )
+                draft = session.exec(draft_statement).first()
+                if draft is not None:
+                    result = draft.model_dump(mode="json")
+                    result["journey_title"] = chat_title
+                    return result
+
+                current_version_id = version.parent_version_id
+
+            return None
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error fetching active-version draft for journey %s "
+            "(tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch active-version journey draft",
+            details=str(e),
+        ) from e
+
+
 def get_journey_draft_for_user(
     journey_id: str,
     tenant_id: str,
@@ -741,6 +863,7 @@ def get_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1241,6 +1364,7 @@ def update_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1277,6 +1401,7 @@ def update_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1336,6 +1461,7 @@ def get_journey_draft_context_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1370,19 +1496,78 @@ def get_journey_draft_context_for_user(
         ) from e
 
 
+def _promote_baseline_messages_to_version(
+    session: Session,
+    *,
+    chat_id: UUID,
+    version_id: UUID,
+    version_tag: str,
+    anchor_msg_seq: int,
+) -> None:
+    """Attach OC baseline messages through the anchor to the first version."""
+    if anchor_msg_seq <= 0:
+        return
+
+    session.exec(
+        update(ConversationHistory)
+        .where(ConversationHistory.chat_id == chat_id)
+        .where(ConversationHistory.version_id == None)  # noqa: E711
+        .where(ConversationHistory.is_deleted == False)  # noqa: E712
+        .where(ConversationHistory.msg_seq <= anchor_msg_seq)
+        .values(
+            version_id=version_id,
+            is_draft=False,
+            version_tag=version_tag,
+        )
+    )
+
+
+def _resolve_version_parent(
+    session: Session,
+    *,
+    journey_id: UUID,
+    requested_source_version_id: str | None,
+    active_version_id: UUID | None,
+) -> tuple[UUID | None, JourneyVersion | None]:
+    """Resolve and validate an explicit or active parent journey version."""
+    source_version_id = (
+        UUID(requested_source_version_id)
+        if requested_source_version_id
+        else active_version_id
+    )
+    if source_version_id is None:
+        return None, None
+
+    source_version = session.get(JourneyVersion, source_version_id)
+    if source_version is None or source_version.journey_id != journey_id:
+        raise NotFoundError(
+            message=f"Source version {source_version_id} not found",
+            resource="journey_version",
+        )
+    return source_version_id, source_version
+
+
 def create_journey_version_for_user(
     journey_id: str,
     tenant_id: str,
     user_id: str,
     draft_id: str | None = None,
+    label: str | None = None,
+    source_version_id: str | None = None,
 ) -> dict:
-    """Create a JourneyVersion from a draft snapshot."""
+    """Create a JourneyVersion from a draft snapshot.
+
+    If ``source_version_id`` is provided, the version is branched from that
+    version. Otherwise the journey's active version is used; when no active
+    version exists, the new version is branched from OC.
+    """
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _get_journey_link_and_chat_session(
+            journey_link, chat_session = _get_journey_link_and_chat_session(
                 session, journey_uuid, tenant_id, user_id
             )
+            chat_id = chat_session.chat_id
 
             journey_statement = (
                 select(Journey)
@@ -1390,7 +1575,8 @@ def create_journey_version_for_user(
                 .with_for_update()
             )
             journey_result = session.exec(journey_statement)
-            if not journey_result.first():
+            journey_row = journey_result.first()
+            if not journey_row:
                 raise NotFoundError(
                     message=f"Journey {journey_id} not found",
                     resource="journey",
@@ -1407,6 +1593,7 @@ def create_journey_version_for_user(
                     select(JourneyDraft)
                     .where(JourneyDraft.journey_id == journey_uuid)
                     .order_by(
+                        desc(JourneyDraft.is_latest),
                         desc(getattr(JourneyDraft, "updated_at")),
                         desc(JourneyDraft.draft_id),
                     )
@@ -1424,17 +1611,22 @@ def create_journey_version_for_user(
             latest_version_statement = (
                 select(JourneyVersion)
                 .where(JourneyVersion.journey_id == journey_uuid)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             )
             latest_version_result = session.exec(latest_version_statement)
             latest_version = latest_version_result.first()
 
-            next_version_number = (
-                1 if not latest_version else latest_version.version_number + 1
+            next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
+
+            # Resolve parent: an explicit source takes precedence; otherwise
+            # branch from the journey's currently active version.
+            source_uuid, source_version = _resolve_version_parent(
+                session,
+                journey_id=journey_uuid,
+                requested_source_version_id=source_version_id,
+                active_version_id=journey_row.active_version_id,
             )
-            parent_version_id = (
-                latest_version.journey_version_id if latest_version else None
-            )
+            parent_version_id = source_uuid  # None means branched from OC
 
             created_by = None
             try:
@@ -1445,22 +1637,109 @@ def create_journey_version_for_user(
             except Exception:
                 created_by = None
 
+            # Resolve anchor: MAX(msg_seq) in the chat at publish time
+            anchor_row = session.exec(
+                select(ConversationHistory.message_id, ConversationHistory.msg_seq)
+                .where(ConversationHistory.chat_id == chat_id)
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .order_by(desc(ConversationHistory.msg_seq))
+                .limit(1)
+            ).first()
+            anchor_msg_seq = (anchor_row.msg_seq if anchor_row and anchor_row.msg_seq is not None else 0)
+            anchor_message_id = anchor_row.message_id if anchor_row else None
+
             journey_version = JourneyVersion(
                 journey_id=journey_uuid,
-                draft_id=UUID(draft_id),
-                version_number=next_version_number,
+                draft_id=UUID(draft_id) if draft_id else draft.draft_id,
+                version_seq=next_version_seq,
                 snapshot_json=draft.flow_json,
+                execution_payload=draft.execution_payload or {},
+                anchor_msg_seq=anchor_msg_seq,
+                anchor_message_id=anchor_message_id,
                 parent_version_id=parent_version_id,
                 created_by=created_by,
+                tenant_id=tenant_id,
+                label=label,
             )
 
             session.add(journey_version)
+            session.flush()  # ensure journey_version_id is available
+
+            # The selected OC/orphan draft is now the committed snapshot for this
+            # version. Subsequent edits create separate version-draft rows.
+            draft.version_id = journey_version.journey_version_id
+            draft.is_draft = False
+            draft.version_tag = f"v{next_version_seq}"
+            session.add(draft)
+
+            if latest_version is None:
+                _promote_baseline_messages_to_version(
+                    session,
+                    chat_id=chat_id,
+                    version_id=journey_version.journey_version_id,
+                    version_tag=f"v{next_version_seq}",
+                    anchor_msg_seq=anchor_msg_seq,
+                )
+            elif source_uuid is not None:
+                from app.services.journey_version_service import (
+                    _promote_version_draft_rows,
+                )
+
+                _promote_version_draft_rows(
+                    session,
+                    journey_id=journey_uuid,
+                    source_version_id=source_uuid,
+                    destination_version_id=journey_version.journey_version_id,
+                    destination_version_tag=f"v{next_version_seq}",
+                )
+
+            # Insert JourneyVersionBranch — always, even when source is OC (source fields = null)
+            branch = JourneyVersionBranch(
+                journey_id=journey_uuid,
+                chat_id=chat_id,
+                source_version_id=source_uuid,
+                source_version_seq=source_version.version_seq if source_version else None,
+                source_version_label=source_version.label if source_version else None,
+                destination_version_id=journey_version.journey_version_id,
+                destination_version_seq=next_version_seq,
+                destination_version_label=label,
+            )
+            session.add(branch)
+
+            # Set the newly created version as the journey's active version.
+            journey_row.active_version_id = journey_version.journey_version_id
+            journey_row.active_version_label = journey_version.label
+            session.add(journey_row)
+
             session.commit()
             session.refresh(journey_version)
 
+            try:
+                from app.services.journey_version_service import _bootstrap_version_summary
+                parent_tag = (
+                    f"v{source_version.version_seq}"
+                    if source_version is not None
+                    else None
+                )
+                _bootstrap_version_summary(
+                    chat_id=chat_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    new_version_id=journey_version.journey_version_id,
+                    new_version_tag=f"v{next_version_seq}",
+                    parent_version_id=source_uuid,
+                    parent_version_tag=parent_tag,
+                    anchor_msg_seq=anchor_msg_seq,
+                )
+            except Exception as _bs_exc:
+                logger.warning(
+                    "Bootstrap summary failed for new version (non-fatal): %s", _bs_exc
+                )
+
             return {
                 **journey_version.model_dump(mode="json"),
-                "execution_payload": draft.execution_payload or {},
+                "execution_payload": journey_version.execution_payload or {},
+                "chat_id": str(chat_id),
             }
 
     except NotFoundError:
@@ -1501,7 +1780,7 @@ def list_journey_versions_for_user(
                     isouter=True,
                 )
                 .where(JourneyVersion.journey_id == journey_uuid)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             )
             result = session.exec(statement)
             versions = result.all()
@@ -1509,9 +1788,11 @@ def list_journey_versions_for_user(
             return [
                 {
                     **version.model_dump(mode="json"),
-                    "execution_payload": execution_payload or {},
+                    "execution_payload": version.execution_payload
+                                         or execution_payload_from_draft
+                                         or {},
                 }
-                for version, execution_payload in versions
+                for version, execution_payload_from_draft in versions
             ]
 
     except NotFoundError:
@@ -1565,11 +1846,18 @@ def get_journey_version_for_user(
                     resource="journey_version",
                 )
 
-            version, execution_payload = version_row
+            version, execution_payload_from_draft = version_row
+
+            # Fetch journey's active_version_id so callers know which version is active
+            journey = session.get(Journey, journey_uuid)
+            active_version_id = journey.active_version_id if journey else None
 
             return {
                 **version.model_dump(mode="json"),
-                "execution_payload": execution_payload or {},
+                "execution_payload": version.execution_payload
+                                     or execution_payload_from_draft
+                                     or {},
+                "active_version_id": active_version_id,
             }
     except NotFoundError:
         raise
@@ -1679,6 +1967,7 @@ def _strip_runtime_fields_from_flow_json(
                     ]
 
     return cleaned
+
 
 
 def create_journey_template_for_user(
@@ -2641,8 +2930,9 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
                 journey_version = JourneyVersion(
                     journey_id=new_journey_id,
                     draft_id=draft.draft_id,
-                    version_number=1,
+                    version_seq=1,
                     snapshot_json=draft.flow_json or {},
+                    execution_payload=draft.execution_payload or {},
                     tenant_id=journey_tenant_id,
                     created_by=tmpl.creator_id,
                     created_at=now,
@@ -3281,12 +3571,28 @@ def get_journey_template_for_user(
                             f"%{description.strip()}%"
                         )
                     )
+                
                 return apply_my_templates_scope(
                     query,
+                    template_type,
                     creator_id,
+                    or_(
+                        JourneyTemplate.template_type == "prompt",
+                        and_(
+                            JourneyTemplate.template_type == "journey",
+                            JourneyTemplate.visibility == "public",
+                        ),
+                        and_(
+                            JourneyTemplate.template_type == "journey",
+                            JourneyTemplate.visibility == "private",
+                            JourneyTemplate.creator_id == requester_user_id,
+                        ),
+                    ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
                     JourneyTemplate.status == "published",
+                    JourneyTemplate.visibility == "private",
+                    JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
 
             # Count total matching records
@@ -3691,10 +3997,10 @@ def publish_template_for_review(
             latest_version = session.exec(
                 select(JourneyVersion)
                 .where(JourneyVersion.journey_id == backing_journey_id)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             ).first()
 
-            next_version_number = 1 if not latest_version else latest_version.version_number + 1
+            next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
             parent_version_id = (
                 latest_version.journey_version_id if latest_version else None
             )
@@ -3702,8 +4008,9 @@ def publish_template_for_review(
             journey_version = JourneyVersion(
                 journey_id=backing_journey_id,
                 draft_id=draft.draft_id,
-                version_number=next_version_number,
+                version_seq=next_version_seq,
                 snapshot_json=draft.flow_json,
+                execution_payload=draft.execution_payload or {},
                 parent_version_id=parent_version_id,
                 tenant_id=tenant_id,
                 created_by=caller_id,
