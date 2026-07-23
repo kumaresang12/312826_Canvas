@@ -836,7 +836,9 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   // Publish button is disabled while publishing or if agent isn't ready yet
   const canPublish = previewBuildStatus === "ready" && publishStatus === "idle";
-  // Header Test / Save stay locked until Publish is available
+  // Test only after /warmup returns ready: true (previewBuildStatus → "ready")
+  const canTest = previewBuildStatus === "ready" && !!previewAgentId;
+  // Publish stays locked until agent leaves the initial idle state (or when editing)
   const headerActionsDisabled = !isHydrated && previewBuildStatus === "idle";
 
   if (publishStatus === "published") {
@@ -891,7 +893,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             type="button"
             className="agent-creation-page__header-btn"
             onClick={() => setShowTestScreen(true)}
-            disabled={headerActionsDisabled}
+            disabled={!canTest}
           >
             <LuPlay size={14} /> Test
           </button>
@@ -899,7 +901,7 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
             type="button"
             className="agent-creation-page__header-btn"
             onClick={() => { void handleSave(); }}
-            disabled={headerActionsDisabled || saveStatus === "saving"}
+            disabled={saveStatus === "saving" || (!isHydrated && !agentState.agentName?.trim())}
           >
             <LuSave size={14} /> {saveStatus === "saving" ? "Saving…" : "Save"}
           </button>
