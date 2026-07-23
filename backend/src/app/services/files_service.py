@@ -20,6 +20,8 @@ from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
 
+_MAX_PRESIGNED_URL_REDIRECTS = 4
+
 
 class FilesService:
 	"""Service layer for file APIs."""
@@ -67,19 +69,24 @@ class FilesService:
 
 		# Follow only same-origin redirects. requests follows redirects by default,
 		# which could otherwise turn an allowed URL into an SSRF request.
-		for _ in range(4):
+		for redirect_count in range(_MAX_PRESIGNED_URL_REDIRECTS + 1):
 			response = requests.get(validated_url, timeout=60, allow_redirects=False)
-			if response.is_redirect or response.is_permanent_redirect:
-				location = response.headers.get("Location")
-				if not location:
-					raise ValueError("Presigned URL returned a redirect without a location")
-				validated_url = self._validate_presigned_url(
-					urljoin(validated_url, location)
-				)
-				continue
+			try:
+				if response.is_redirect or response.is_permanent_redirect:
+					if redirect_count == _MAX_PRESIGNED_URL_REDIRECTS:
+						raise ValueError("Presigned URL exceeded the redirect limit")
+					location = response.headers.get("Location")
+					if not location:
+						raise ValueError("Presigned URL returned a redirect without a location")
+					validated_url = self._validate_presigned_url(
+						urljoin(validated_url, location)
+					)
+					continue
 
-			response.raise_for_status()
-			return response.content
+				response.raise_for_status()
+				return response.content
+			finally:
+				response.close()
 
 		raise ValueError("Presigned URL exceeded the redirect limit")
 
