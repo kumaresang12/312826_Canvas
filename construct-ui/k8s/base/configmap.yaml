@@ -14,7 +14,7 @@ data:
     window.__CANVAS_CONFIG__ = {
       VITE_CANVAS_AUTH: "bff-cookie",
       VITE_CANVAS_API_URL: "${ENVIRONMENT_URL}/riai/canvas-backend",
-      VITE_CANVAS_PLUGINS: '[{"id":"enterprise-memory-admin","entryPoint":"${ENVIRONMENT_URL}/riai/canvas-em-web/remoteEntry.js","name":"Enterprise Memory Admin","version":"0.1.0","metadata":{"author":"EM Team","description":"Enterprise Memory Admin dashboard"}}]',
+      VITE_CANVAS_PLUGINS: '[{"id":"enterprise-memory-admin","entryPoint":"${ENVIRONMENT_URL}/riai/canvas-em-web/remoteEntry.js","name":"Enterprise Memory Admin","version":"0.1.0","metadata":{"author":"EM Team","description":"Enterprise Memory Admin dashboard"}},{"id":"talent-acquisition","entryPoint":"${ENVIRONMENT_URL}/riai/ta-ui/remoteEntry.js","name":"Talent Acquisition","version":"0.0.1","metadata":{"author":"TA Team","description":"Talent Acquisition"}}]',
     };
     window.__RIAI_CONFIG__ = {
       VITE_ENVIRONMENT_URL: "${ENVIRONMENT_URL}",

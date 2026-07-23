@@ -56,7 +56,11 @@ export function registerPlugins(registry: PluginRegistry): void {
 
   // ── Remote plugins from VITE_CANVAS_PLUGINS (Phase 2 — Module Federation) ──
   // Loaded at runtime; routes appear once the fetch resolves and registry fires onChange.
-  const pluginsEnv = (import.meta.env.VITE_CANVAS_PLUGINS as string | undefined)?.trim();
+  // Prefer window.__CANVAS_CONFIG__ (k8s ConfigMap runtime injection) over the build-time value.
+  const pluginsEnv = (
+    (window as unknown as { __CANVAS_CONFIG__?: Record<string, string> }).__CANVAS_CONFIG__?.VITE_CANVAS_PLUGINS ??
+    (import.meta.env.VITE_CANVAS_PLUGINS as string | undefined)
+  )?.trim();
   if (pluginsEnv) {
     try {
       const remoteConfigs = JSON.parse(pluginsEnv) as PluginConfig[];
