@@ -620,10 +620,12 @@ def create_batch_contexts_with_files(
 		if em_project_id:
 			form_data["source_id"] = em_project_id
 
-		# Log outbound request (with redacted token)
+		# Log outbound request (with all credential headers redacted)
 		redacted_headers = dict(headers)
 		if "Authorization" in redacted_headers:
 			redacted_headers["Authorization"] = "Bearer ***REDACTED***"
+		if "x-api-key" in redacted_headers:
+			redacted_headers["x-api-key"] = "***REDACTED***"
 		logger.info(
 			"EM ingestion request:\n%s",
 			_pretty_log(
