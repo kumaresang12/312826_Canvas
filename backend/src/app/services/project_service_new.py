@@ -453,10 +453,12 @@ def _initialize_em_project(
         "description": project_description or "",
     }
 
-    # Log outbound EM request details with Authorization token redacted.
+    # Log outbound EM request details with all credential headers redacted.
     redacted_headers = dict(headers)
     if "Authorization" in redacted_headers:
         redacted_headers["Authorization"] = "Bearer ***REDACTED***"
+    if "x-api-key" in redacted_headers:
+        redacted_headers["x-api-key"] = "***REDACTED***"
     logger.info(
         "EM init request | endpoint=%s | headers=%s | payload=%s",
         init_endpoint,
