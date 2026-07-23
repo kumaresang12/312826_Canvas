@@ -20,6 +20,7 @@ import {
   requestTemplateRemoval,
   getJourneyTemplateDetails,
 } from "../api/session-api";
+import { useAuth } from "../auth/hooks/useAuth";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from "../router/paths";
 import "../styles/home-page.scss";
@@ -934,6 +935,7 @@ const TemplateFilterSection = <T extends string>({
 const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const approveTemplate = useApproveJourneyTemplate();
   const [activeLibraryView, setActiveLibraryView] = React.useState<LibraryView>(
@@ -1479,13 +1481,15 @@ const PromptLibrary: React.FC = () => {
       return;
     }
 
-    // Public journey templates have no requester-owned chat session. Do not
-    // fall back to creating one: shared templates are view-only and must not
-    // start an editable/chat conversation for a non-creator.
+    // Template Library is a published-library surface. Only the creator may
+    // open their template chat here; approvers must use Worklist to review it.
+    // Everyone else, including the assigned approver, sees the same approved,
+    // read-only preview and never gets an editable/chat session from the
+    // library.
     if (
       activeLibraryView === "template" &&
       prompt.variant === "journey" &&
-      !prompt.chatId
+      prompt.creatorId !== user?.id
     ) {
       navigate(ROUTE_PATHS.PLAYGROUND, {
         state: { sharedTemplatePreview: { templateId: prompt.templateId } },
