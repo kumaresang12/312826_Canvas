@@ -1643,6 +1643,21 @@ def patch_draft_flow_metadata(journey_id: UUID, fields: dict) -> bool:
         return False
 
 
+def _resolve_version_scoped_base_flow(
+    draft_update_context: dict | None,
+    version_id: UUID | None,
+) -> tuple[bool, dict | None]:
+    """Return a server-resolved PUT baseline only for version-scoped updates."""
+    if version_id is None or not isinstance(draft_update_context, dict):
+        return False, None
+
+    base_flow = draft_update_context.get("base_flow")
+    if not isinstance(base_flow, dict):
+        return False, None
+
+    return True, copy.deepcopy(base_flow)
+
+
 def persist_flow_json_and_emit_event(
     chat_id: UUID,
     project_id: UUID | None,
@@ -1682,23 +1697,27 @@ def persist_flow_json_and_emit_event(
         # Update existing journey by creating a new draft
         if existing_journey_id:
             with Session(engine) as session:
-                existing_flow = None
-                try:
-                    latest_stmt = (
-                        select(JourneyDraft)
-                        .where(JourneyDraft.journey_id == UUID(str(existing_journey_id)))
-                        .order_by(desc(JourneyDraft.updated_at))
-                    )
-                    latest_draft = session.exec(latest_stmt).first()
-                    if latest_draft and latest_draft.flow_json:
-                        existing_flow = latest_draft.flow_json
-                        if isinstance(existing_flow, str):
-                            try:
-                                existing_flow = json.loads(existing_flow)
-                            except Exception:
-                                existing_flow = None
-                except Exception:
-                    logger.debug("Failed to load latest draft for merge on journey %s", existing_journey_id, exc_info=True)
+                has_version_base, existing_flow = _resolve_version_scoped_base_flow(
+                    draft_update_context,
+                    draft_version_id,
+                )
+                if not has_version_base:
+                    try:
+                        latest_stmt = (
+                            select(JourneyDraft)
+                            .where(JourneyDraft.journey_id == UUID(str(existing_journey_id)))
+                            .order_by(desc(JourneyDraft.updated_at))
+                        )
+                        latest_draft = session.exec(latest_stmt).first()
+                        if latest_draft and latest_draft.flow_json:
+                            existing_flow = latest_draft.flow_json
+                            if isinstance(existing_flow, str):
+                                try:
+                                    existing_flow = json.loads(existing_flow)
+                                except Exception:
+                                    existing_flow = None
+                    except Exception:
+                        logger.debug("Failed to load latest draft for merge on journey %s", existing_journey_id, exc_info=True)
 
                 try:
                     # convert incoming flow to workflow-definition shape before persisting

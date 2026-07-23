@@ -71,7 +71,12 @@ from app.services.journey_service import (
     has_unsubmitted_template_journey_changes,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
-from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
+from app.services.chat_service import (
+    get_version_draft_context,
+    stream_and_log_chat_completion,
+    update_journey_execution_status,
+    update_journey_step_status,
+)
 from app.services.artifact_service import ArtifactService
 from app.helpers.conversation_helpers import get_latest_summary_message
 from app.helpers.journey_helpers import format_flow_changes_plain_english
@@ -907,11 +912,21 @@ async def api_update_journey_draft(
     """Update the active draft for a journey using IH streaming."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-        chat_id, project_id, current_flow = get_journey_draft_context_for_user(
+        (
+            chat_id,
+            project_id,
+            current_flow,
+            active_version_id,
+        ) = get_journey_draft_context_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
         )
+
+        # PUT /draft follows the journey's server-side active version, matching
+        # the bare GET /draft and GET /history behavior. When no version is
+        # active, all version fields remain null/false as in the existing OC flow.
+        version_seq, _ = get_version_draft_context(active_version_id)
 
         current_json = json.dumps(current_flow, indent=2, sort_keys=True)
         incoming_json = json.dumps(request.flow_json, indent=2, sort_keys=True)
@@ -983,6 +998,15 @@ async def api_update_journey_draft(
             },
         )
 
+        draft_update_context = {
+            "requested_flow": request.flow_json,
+            "journey_id": str(journey_id),
+        }
+        if active_version_id is not None:
+            # This is server-resolved state, not client input. It ensures PUT
+            # reconciliation uses the same version baseline shown on the canvas.
+            draft_update_context["base_flow"] = current_flow
+
         stream = stream_and_log_chat_completion(
             message=message,
             access_token=credentials.credentials,
@@ -990,8 +1014,10 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
-            draft_update_context={"requested_flow": request.flow_json, "journey_id": str(journey_id)},
+            draft_update_context=draft_update_context,
             model=request.model if request.model is not None else None,
+            version_id=active_version_id,
+            version_seq=version_seq,
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")

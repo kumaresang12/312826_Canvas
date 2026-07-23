@@ -1445,8 +1445,8 @@ def get_journey_draft_context_for_user(
     journey_id: str,
     tenant_id: str,
     user_id: str,
-) -> tuple[UUID, UUID | None, dict]:
-    """Return (chat_id, project_id, current_flow_json) for a journey."""
+) -> tuple[UUID, UUID | None, dict, UUID | None]:
+    """Return chat/project/current-flow/active-version context for draft updates."""
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
@@ -1457,17 +1457,62 @@ def get_journey_draft_context_for_user(
                 user_id,
             )
 
-            statement = (
-                select(JourneyDraft)
-                .where(JourneyDraft.journey_id == journey_uuid)
-                .order_by(
-                    desc(JourneyDraft.is_latest),
-                    desc(getattr(JourneyDraft, "updated_at")),
-                    desc(JourneyDraft.draft_id),
-                )
-            )
-            result = session.exec(statement)
-            draft = result.first()
+            journey = session.exec(
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            ).first()
+            active_version_id = journey.active_version_id if journey else None
+
+            # Match GET /draft semantics: when a version is active, use the
+            # newest draft on that version's ancestry as the IH diff baseline.
+            draft = None
+            current_version_id = active_version_id
+            visited: set[UUID] = set()
+            while current_version_id is not None:
+                if current_version_id in visited:
+                    logger.warning(
+                        "Cycle detected in journey version ancestry at %s",
+                        current_version_id,
+                    )
+                    break
+                visited.add(current_version_id)
+
+                version = session.exec(
+                    select(JourneyVersion)
+                    .where(
+                        JourneyVersion.journey_version_id == current_version_id
+                    )
+                    .where(JourneyVersion.journey_id == journey_uuid)
+                ).first()
+                if version is None:
+                    break
+
+                draft = session.exec(
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .where(JourneyDraft.version_id == current_version_id)
+                    .order_by(
+                        desc(JourneyDraft.created_at).nulls_last(),
+                        desc(JourneyDraft.draft_id),
+                    )
+                ).first()
+                if draft is not None:
+                    break
+                current_version_id = version.parent_version_id
+
+            # Preserve the existing OC/general fallback when no active-version
+            # lineage draft is available.
+            if draft is None:
+                draft = session.exec(
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .order_by(
+                        desc(JourneyDraft.is_latest),
+                        desc(getattr(JourneyDraft, "updated_at")),
+                        desc(JourneyDraft.draft_id),
+                    )
+                ).first()
 
             current_flow = (
                 draft.flow_json if draft and draft.flow_json else {"steps": []}
@@ -1477,6 +1522,7 @@ def get_journey_draft_context_for_user(
                 chat_id,
                 project_id,
                 current_flow,
+                active_version_id,
             )
 
     except NotFoundError:
