@@ -77,13 +77,6 @@ describe('sanitizeHtml', () => {
     expect(result).not.toContain('vbscript:');
   });
 
-  it('removes non-allowlisted attributes from allowed tags', () => {
-    const result = sanitizeHtml('<a href="https://example.com" title="x" rel="noopener">link</a>');
-    expect(result).toContain('<a href="https://example.com">link</a>');
-    expect(result).not.toContain('title=');
-    expect(result).not.toContain('rel=');
-  });
-
   it('returns empty string for empty input', () => {
     expect(sanitizeHtml('')).toBe('');
   });

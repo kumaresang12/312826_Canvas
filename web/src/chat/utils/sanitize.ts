@@ -128,12 +128,8 @@ function basicSanitize(content: string): string {
   sanitized = replaceUntilStable(sanitized, /\s*on\w+\s*=\s*["'][^"']*["']/gi);
   sanitized = replaceUntilStable(sanitized, /\s*on\w+\s*=\s*[^\s>]*/gi);
 
-  // Remove executable URL schemes from HTML attribute values (quoted or unquoted).
-  sanitized = replaceUntilStable(
-    sanitized,
-    /(\b[\w:-]+\s*=\s*["']?)(?:javascript|data|vbscript):/gi,
-    '$1',
-  );
+  // Remove executable URL schemes from attributes.
+  sanitized = replaceUntilStable(sanitized, /javascript:|data:|vbscript:/gi);
 
   // Remove dangerous container and embed tags (opening and closing).
   sanitized = replaceUntilStable(sanitized, /<\/?(iframe|object|embed|form|input|button|div)\b[^>]*>/gi);
