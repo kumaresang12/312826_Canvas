@@ -954,7 +954,7 @@ routes = []
 routes.extend(create_agent_card_routes(agent_card))
 routes.extend(create_jsonrpc_routes(request_handler, "/", enable_v0_3_compat=True))
 
-_PUBLIC_PATHS = {"/ping", "/.well-known/agent-card.json"}
+_PUBLIC_PATHS = {"/.well-known/agent-card.json"}
 
 # Strip the ALB path prefix (e.g. /user/app) injected by ECS listener rules.
 # ROOT_PATH is set by the deployer; empty in Lambda so this middleware is a no-op there.
