@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AuthProvider } from '@/auth/context/AuthProvider';
 import { LegacyChromeProvider } from '@/contexts/LegacyChromeContext';
@@ -6,6 +6,10 @@ import { ProjectsProvider } from '@/contexts/ProjectsContext';
 import { ThemeProvider } from '@/theme';
 import JourneyPage from '@/pages/JourneyPage';
 import { LegacyCanvasEventBridge } from './LegacyCanvasEventBridge';
+import {
+  getDraftMountEpoch,
+  subscribeDraftMountEpoch,
+} from '../../legacy/src/shims/navigation/draftChatIntent';
 import './canvas-shell.css';
 
 /**
@@ -56,6 +60,18 @@ const PlaygroundSessionStateSync: React.FC = () => {
 };
 
 /**
+ * Remount JourneyPage when construct-ui marks draft New chat intent.
+ * Cancels in-flight JourneyPage initializePlayground() that would otherwise
+ * REPLACE the new draft tab back onto an already-open chat (shell PUSH alone
+ * cannot stop that async completion).
+ */
+const JourneyPageHost: React.FC = () => {
+  const [epoch, setEpoch] = useState(getDraftMountEpoch);
+  useEffect(() => subscribeDraftMountEpoch(() => setEpoch(getDraftMountEpoch())), []);
+  return <JourneyPage key={epoch} />;
+};
+
+/**
  * Mounts the legacy Chat+Canvas workspace inside the new shell.
  *
  * Provider tree mirrors LegacyApp — all the same providers are needed because
@@ -76,7 +92,7 @@ export const CanvasPage: React.FC = () => (
           <div data-canvas-shell-host="" style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
             <PlaygroundSessionStateSync />
             <LegacyCanvasEventBridge />
-            <JourneyPage />
+            <JourneyPageHost />
           </div>
         </ProjectsProvider>
       </AuthProvider>

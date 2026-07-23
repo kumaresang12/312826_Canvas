@@ -8,6 +8,7 @@ import {
   clearDraftChatIntent,
   markDraftChatIntent,
 } from '../../packages/legacy/src/shims/navigation/draftChatIntent';
+import { useCanvasSessionStore } from '@/stores/canvasSessionStore';
 
 export { isMarkedAmsChatId, markAmsChatId } from '../../packages/legacy/src/shims/navigation/amsPlaygroundChat';
 export {
@@ -122,6 +123,13 @@ export const DRAFT_CHAT_NAV_STATE = {
 export function prepareDraftChatNav(): void {
   markDraftChatIntent();
   clearPersistedActiveChatTab();
+  // Same effect as AppShell handleStartNewChatTab — clear prior journey ids so
+  // the draft tab does not briefly show the previous open chat's canvas.
+  try {
+    useCanvasSessionStore.getState().clearSession();
+  } catch {
+    // store may be unavailable in unit tests
+  }
 }
 
 /**

@@ -18,6 +18,10 @@ import {
   openRegularChat,
   prepareDraftChatNav,
 } from '../sidebar/openChatNavigation';
+import {
+  ensureDefaultSidebarCollapsed,
+  RIAI_SIDEBAR_COLLAPSED_KEY,
+} from '../sidebar/ensureDefaultSidebarCollapsed';
 import { getRoleByEmail } from '@/utils/userRoles';
 
 /**
@@ -28,6 +32,9 @@ import { getRoleByEmail } from '@/utils/userRoles';
  * (requires @riai/canvas-shell >= 0.3.0).
  */
 export const AppSidebar: React.FC = () => {
+  // Seed before <Sidebar> mounts so its useState reads collapsed by default.
+  ensureDefaultSidebarCollapsed(RIAI_SIDEBAR_COLLAPSED_KEY);
+
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -78,7 +85,7 @@ export const AppSidebar: React.FC = () => {
       user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}
       onSignOut={() => void logout()}
       onProfileClick={() => navigate('/profile')}
-      storageKey="riai-sidebar-collapsed"
+      storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
     >
       <ProjectsSection onChatClick={handleChatClick} />
       <RecentChatsSection
