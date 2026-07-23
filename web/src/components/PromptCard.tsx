@@ -31,7 +31,7 @@ interface PromptCardProps {
   onClick: () => void;
   disabled?: boolean;
   disabledReason?: string;
-  emVersionNo?: number | null;
+  version?: number | null;
 }
 
 const toText = (value: unknown, fallback = ""): string => {
@@ -56,7 +56,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
   onClick,
   disabled = false,
   disabledReason,
-  emVersionNo,
+  version,
 }) => {
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [isTemplateMenuOpen, setIsTemplateMenuOpen] = React.useState(false);
@@ -436,10 +436,10 @@ const PromptCard: React.FC<PromptCardProps> = ({
                 className="prompt-card-visibility-divider"
                 aria-hidden="true"
               />
-              {emVersionNo && (
-                <span className={`prompt-card-status`}>V{emVersionNo}</span>
-              )}
             </>
+          )}
+          {version !== null && version !== undefined && (
+            <span className="prompt-card-status">V{version}</span>
           )}
           <div
             ref={chipRowRef}

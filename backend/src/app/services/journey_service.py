@@ -6,7 +6,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urljoin
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import requests
 
@@ -63,7 +63,7 @@ def apply_my_templates_scope(
     Rules:
     - all (no template_type) + template library: prompts + public journeys + requester's private journeys
     - all (no template_type) + my templates: creator-owned rows
-    - journey + template library: public + published
+    - journey + template library: public + published or pending_removal
     - journey + my templates: creator-owned rows
     - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
     """
@@ -1918,6 +1918,12 @@ def _strip_runtime_fields_from_step(step: dict[str, Any]) -> dict[str, Any]:
     # otherwise default to "defined" so the template doesn't show "draft".
     if "definitionStatus" in cleaned:
         cleaned["definitionStatus"] = _STEP_RESET_DEFINITION_STATUS
+    if isinstance(cleaned.get("subSteps"), list):
+        cleaned["subSteps"] = [
+            _strip_runtime_fields_from_step(child)
+            for child in cleaned["subSteps"]
+            if isinstance(child, dict)
+        ]
     return cleaned
 
 
@@ -1956,9 +1962,11 @@ def _strip_runtime_fields_from_flow_json(
         for phase in cleaned["phases"]:
             if not isinstance(phase, dict):
                 continue
+            phase.pop("status", None)
             for sub_phase in phase.get("subPhases", []):
                 if not isinstance(sub_phase, dict):
                     continue
+                sub_phase.pop("status", None)
                 if isinstance(sub_phase.get("steps"), list):
                     sub_phase["steps"] = [
                         _strip_runtime_fields_from_step(s)
@@ -1966,7 +1974,99 @@ def _strip_runtime_fields_from_flow_json(
                         if isinstance(s, dict)
                     ]
 
-    return cleaned
+    return _remap_template_flow_ids(cleaned)
+
+
+def _remap_template_flow_ids(flow_json: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a template clone's IDs and repair all internal references.
+
+    Match the normal journey flow contract: phase and subphase identifiers are
+    deterministic (``phase-N`` / ``subphase-N-M``), while every step receives
+    a new UUID.  The fresh step UUIDs isolate template worklist/runtime data
+    from the source journey; the deterministic container IDs keep the cloned
+    document in the same format produced from an IH execution payload.
+    """
+    id_map: dict[str, str] = {}
+
+    def remapped_id(value: Any) -> str:
+        old_id = str(value)
+        return id_map.setdefault(old_id, str(uuid4()))
+
+    def register_step(step: dict[str, Any]) -> None:
+        if step.get("id") is not None:
+            remapped_id(step["id"])
+        for child in step.get("subSteps", []):
+            if isinstance(child, dict):
+                register_step(child)
+
+    # First pass: collect every node identity.  Normal journey creation uses
+    # deterministic phase/subphase identifiers, so do the same for templates.
+    # Flat ``steps`` and nested steps deliberately share a map so mirrored step
+    # representations stay aligned.
+    for phase_index, phase in enumerate(flow_json.get("phases", []), start=1):
+        if not isinstance(phase, dict):
+            continue
+        if phase.get("id") is not None:
+            id_map[str(phase["id"])] = f"phase-{phase_index}"
+        for sub_phase_index, sub_phase in enumerate(
+            phase.get("subPhases", []), start=1
+        ):
+            if not isinstance(sub_phase, dict):
+                continue
+            if sub_phase.get("id") is not None:
+                id_map[str(sub_phase["id"])] = (
+                    f"subphase-{phase_index}-{sub_phase_index}"
+                )
+            for step in sub_phase.get("steps", []):
+                if isinstance(step, dict):
+                    register_step(step)
+    for step in flow_json.get("steps", []):
+        if isinstance(step, dict):
+            register_step(step)
+
+    reference_keys = {
+        "phaseId", "subPhaseId", "parentPhaseId", "parentStepId", "mapStepId",
+    }
+
+    def replace_references(value: Any) -> None:
+        if isinstance(value, list):
+            for item in value:
+                replace_references(item)
+            return
+        if not isinstance(value, dict):
+            return
+
+        if value.get("id") is not None and str(value["id"]) in id_map:
+            value["id"] = id_map[str(value["id"])]
+        for key in reference_keys:
+            if value.get(key) is not None and str(value[key]) in id_map:
+                value[key] = id_map[str(value[key])]
+        if isinstance(value.get("dependsOn"), list):
+            value["dependsOn"] = [
+                id_map.get(str(dependency), dependency)
+                for dependency in value["dependsOn"]
+            ]
+        for nested in value.values():
+            replace_references(nested)
+
+    replace_references(flow_json)
+
+    # Edges are topology records, not workflow identities. Generate fresh edge
+    # IDs while keeping their already-remapped source/target references.
+    if isinstance(flow_json.get("edges"), list):
+        for edge in flow_json["edges"]:
+            if isinstance(edge, dict):
+                if edge.get("source") is not None:
+                    edge["source"] = id_map.get(
+                        str(edge["source"]), edge["source"]
+                    )
+                if edge.get("target") is not None:
+                    edge["target"] = id_map.get(
+                        str(edge["target"]), edge["target"]
+                    )
+                edge["id"] = f"e-{uuid4()}"
+
+    return flow_json
 
 
 
@@ -3590,7 +3690,7 @@ def get_journey_template_for_user(
                     ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
-                    JourneyTemplate.status == "published",
+                    JourneyTemplate.status.in_(["published", "pending_removal"]),
                     JourneyTemplate.visibility == "private",
                     JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
@@ -3616,6 +3716,10 @@ def get_journey_template_for_user(
             templates = template_result.all()
 
             # Resolve the linked preview chat for the authenticated requester.
+            # Template Library is a shared-view surface. Only the creator is
+            # given a linked chat here; approvers resolve review and removal
+            # tasks through Worklist, while their library view remains
+            # read-only like every other shared viewer.
             new_journey_ids = [
                 t.new_journey_id for t in templates if t.new_journey_id is not None
             ]
@@ -3631,18 +3735,13 @@ def get_journey_template_for_user(
             requested_role_user_ids: set[str] = set()
             selected_user_by_template_id: dict[str, str] = {}
             for template in templates:
-                approver_user = (
-                    str(template.approver_id).strip()
-                    if template.approver_id is not None
-                    else None
-                )
                 creator_user = (
                     str(template.creator_id).strip()
                     if template.creator_id is not None
                     else None
                 )
 
-                if requester_user and requester_user in {creator_user, approver_user}:
+                if requester_user and requester_user == creator_user:
                     selected_user_by_template_id[str(template.template_id)] = requester_user
                     requested_role_user_ids.add(requester_user)
 
@@ -4588,7 +4687,22 @@ def approve_template(
 
             if tmpl.status == "pending_approval":
                 if tmpl.pending_journey_version_id:
+                    pending_version = session.get(
+                        JourneyVersion, tmpl.pending_journey_version_id
+                    )
                     tmpl.approved_journey_version_id = tmpl.pending_journey_version_id
+                    # The template-card version is a separate, denormalized
+                    # display value. Keep it aligned with the JourneyVersion
+                    # that has just been approved, rather than advancing it
+                    # when a review is merely submitted.
+                    if pending_version is not None:
+                        tmpl.version = pending_version.version_seq
+                    else:
+                        logger.warning(
+                            "Pending JourneyVersion %s was not found while approving template %s",
+                            tmpl.pending_journey_version_id,
+                            template_id,
+                        )
                 tmpl.pending_journey_version_id = None
                 tmpl.status = "published"
             elif tmpl.status == "pending_removal":

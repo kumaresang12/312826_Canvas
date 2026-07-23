@@ -5716,6 +5716,7 @@ export interface JourneyTemplateItem {
   role: string[];
   visibility?: string;
   status?: string;
+  version?: number | null;
   buyer_persona: Array<{
     group: string;
     cxo_level: string[];

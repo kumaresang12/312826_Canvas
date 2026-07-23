@@ -37,6 +37,7 @@ interface StepConfigPanelProps {
   /** Optional close handler for the panel. */
   onClose?: () => void;
   onExploreMarketplace?: () => void;
+  isTemplateReadOnly: boolean;
 }
 
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
@@ -46,6 +47,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   step: stepProp,
   onClose,
   onExploreMarketplace: _onExploreMarketplace,
+  isTemplateReadOnly,
 }) => {
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
   const sessionJourneyId = useCanvasSessionStore((s) => s.journeyId);
@@ -235,6 +237,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
             fieldErrors={overviewFieldErrors}
             step={step}
             steps={availableSteps}
+            isTemplateReadOnly={isTemplateReadOnly}
           />
         );
       case 'agent':
@@ -274,6 +277,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
               step_id: step?.id ?? '',
               step_name: step ? getStepDisplayTitle(step) : '',
             }}
+            isTemplateReadOnly={isTemplateReadOnly}
           />
         );
       // case 'users':
@@ -326,7 +330,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           <button
             type="button"
             onClick={() => void handleSaveStep()}
-            disabled={isSaving || isStepLocked || !isOverviewFormValid}
+            disabled={isSaving || isStepLocked || !isOverviewFormValid || isTemplateReadOnly}
             aria-label={
               isStepLocked
                 ? 'Step is locked (completed or in-progress)'

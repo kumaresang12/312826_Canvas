@@ -17,6 +17,8 @@ export interface TabContentState {
   chatSessionId: string;
   projectId: string | null;
   journeyId: string | null;
+  /** Template owning this session, if this is a template chat. */
+  templateId: string | null;
   chatType: string | null;
   collab: CollabStepAccessFromApi[] | null;
   title: string | null;
@@ -49,6 +51,7 @@ export interface TabContentState {
 export interface TabSessionSnapshot {
   projectId?: string | null;
   journeyId?: string | null;
+  templateId?: string | null;
   chatType?: string | null;
   collab?: CollabStepAccessFromApi[] | null;
   title?: string | null;
@@ -114,6 +117,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   chatSessionId,
   projectId: null,
   journeyId: null,
+  templateId: null,
   chatType: null,
   collab: null,
   title: null,
@@ -215,6 +219,10 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
             ...existing,
             projectId: snapshot.projectId !== undefined ? snapshot.projectId : existing.projectId,
             journeyId: snapshot.journeyId !== undefined ? snapshot.journeyId : existing.journeyId,
+            templateId:
+              snapshot.templateId !== undefined
+                ? snapshot.templateId
+                : existing.templateId,
             chatType: snapshot.chatType !== undefined ? snapshot.chatType : existing.chatType,
             collab: snapshot.collab !== undefined ? snapshot.collab : existing.collab,
             title: snapshot.title !== undefined ? snapshot.title : existing.title,
@@ -259,6 +267,7 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
     return {
       projectId: existing.projectId,
       journeyId: existing.journeyId,
+      templateId: existing.templateId,
       chatType: existing.chatType,
       collab: existing.collab,
       title: existing.title,

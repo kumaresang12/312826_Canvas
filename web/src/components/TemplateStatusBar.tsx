@@ -142,7 +142,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     templateStatus === "Pending Approval" && approvedJourneyVersionId == null
       ? { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
-        ? { label: "Withdraw Removal", handler: onWithdrawRemoval }
+        ? { label: "Withdraw Request", handler: onWithdrawRemoval }
         : templateStatus === "Rejected" && !context.isWorklistView
           ? { label: "Edit Template", handler: onEditTemplateClick }
           : null;
