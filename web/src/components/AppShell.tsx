@@ -2634,6 +2634,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         templateName={activeTemplateContext?.templateName}
         mode={removalDialogMode}
         isSubmitting={isSubmittingRemoval}
+        reasonRequired={removalDialogMode === "reject"}
         onCancel={() => setRemovalDialogOpen(false)}
         onConfirm={handleRemovalDialogConfirm}
       />
