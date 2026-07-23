@@ -474,10 +474,15 @@ def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
     repo_url = source_obj.get("repoUrl") or parsed.get("repoUrl") or ""
     branch = source_obj.get("branch") or parsed.get("branch")
     pat_token = source_obj.get("patToken") or parsed.get("pat_token")
+    repo_host = (urlparse(repo_url).hostname or "").lower()
     source_type = (
         source_obj.get("type")
         or parsed.get("source_type")
-        or ("github" if "github.com" in repo_url else "gitlab")
+        or (
+            "github"
+            if repo_host == "github.com" or repo_host.endswith(".github.com")
+            else "gitlab"
+        )
     )
 
     metadata = {
@@ -648,7 +653,13 @@ def _extract_reverse_eng_sections(payload: dict) -> str:
     source_obj = payload.get("source") or {}
     repo_url = source_obj.get("repoUrl") or payload.get("repoUrl") or ""
     branch = source_obj.get("branch") or payload.get("branch") or "N/A"
-    source_type = source_obj.get("type") or payload.get("source_type") or ("github" if "github.com" in repo_url else "gitlab")
+    parsed_repo_host = (urlparse(repo_url).hostname or "").lower()
+    inferred_source_type = (
+        "github"
+        if parsed_repo_host == "github.com" or parsed_repo_host.endswith(".github.com")
+        else "gitlab"
+    )
+    source_type = source_obj.get("type") or payload.get("source_type") or inferred_source_type
     repo_name = repo_url.rstrip("/").split("/")[-1].replace(".git", "") or "Repository"
     lines.append(f"REPO_NAME: {repo_name}")
     lines.append(f"REPO_URL: {repo_url}")
@@ -1384,10 +1395,12 @@ async def save_visualization_for_step(
                             source_obj = _full_payload.get("source") or {}
                             _pat_token = source_obj.get("patToken") or _full_payload.get("pat_token")
                             _repo_url = source_obj.get("repoUrl") or _full_payload.get("repoUrl") or ""
+                            _parsed_host = (urlparse(_repo_url).hostname or "").lower()
+                            _is_github_host = _parsed_host == "github.com" or _parsed_host.endswith(".github.com")
                             _src_type = (
                                 source_obj.get("type")
                                 or _full_payload.get("source_type")
-                                or ("github" if "github.com" in _repo_url else "gitlab")
+                                or ("github" if _is_github_host else "gitlab")
                             )
                             _safe_payload = {k: v for k, v in _full_payload.items() if k != "pat_token"}
                             if isinstance(_safe_payload.get("source"), dict):
