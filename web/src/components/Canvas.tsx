@@ -4705,7 +4705,9 @@ const Canvas: React.FC<CanvasProps> = ({
                             );
                           },
                         )}
-                        {journeyDocument !== null && (
+                        {/* Shared-template previews intentionally have no chat-backed
+                            journeyDocument, but may still open read-only step details. */}
+                        {(journeyDocument !== null || isSharedTemplatePreviewTab) && (
                           <>
                             {/* Preview mode: only content panel (no step configuration) */}
                             {contentPanelOnly && !journeyRunStarted && (
@@ -4864,6 +4866,10 @@ const Canvas: React.FC<CanvasProps> = ({
                                       }
                                       isTemplateReadOnly
                                       isTemplateProjectRestricted
+                                      onClose={() => {
+                                        setSharedTemplateStepConfig(null);
+                                        setContentProps(undefined);
+                                      }}
                                     />
                                   </div>
                                 </div>
