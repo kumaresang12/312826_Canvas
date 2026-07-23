@@ -1652,10 +1652,16 @@ def _resolve_version_scoped_base_flow(
         return False, None
 
     base_flow = draft_update_context.get("base_flow")
-    if not isinstance(base_flow, dict):
-        return False, None
+    if isinstance(base_flow, str):
+        try:
+            base_flow = json.loads(base_flow)
+        except (TypeError, json.JSONDecodeError):
+            return False, None
 
-    return True, copy.deepcopy(base_flow)
+    if isinstance(base_flow, dict):
+        return True, copy.deepcopy(base_flow)
+
+    return False, None
 
 
 def persist_flow_json_and_emit_event(
