@@ -79,6 +79,16 @@ import TemplateRemovalDialog from "./TemplateRemovalDialog";
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
 
+/** Return a session id only for `/playground/:chatId`, never the route name itself. */
+const getChatIdFromPlaygroundPath = (pathname: string): string | null => {
+  const segments = pathname.split("/").filter(Boolean);
+  const playgroundIndex = segments.lastIndexOf("playground");
+  if (playgroundIndex < 0 || playgroundIndex >= segments.length - 1) {
+    return null;
+  }
+  return segments[playgroundIndex + 1] ?? null;
+};
+
 const extractSourceTypeFromTags = (tags: unknown): string | undefined => {
   if (!tags) return undefined;
 
@@ -557,7 +567,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         return fromState;
       }
 
-      const chatId = location.pathname.split("/").pop();
+      const chatId = getChatIdFromPlaygroundPath(location.pathname);
       if (!chatId) return null;
 
       try {
@@ -607,7 +617,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       (location.state as { templateContext?: TemplateContext } | null)
         ?.templateContext ?? null;
 
-    const urlChatId = location.pathname.split("/").pop() ?? "";
+    const urlChatId = getChatIdFromPlaygroundPath(location.pathname);
 
     if (fromState?.templateId && urlChatId) {
       // Fresh navigation from My Templates — persist and apply immediately
@@ -622,7 +632,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
     // Tab switch or back-navigation: resolve the active chat from
     // currentChatIDState (tab switch) or URL (page load / direct nav).
-    const activeChatId = currentChatIDState ?? urlChatId;
+    const activeChatId = urlChatId ?? currentChatIDState;
 
     // Draft tab should never display template status from persisted context.
     if (activeChatId === DRAFT_TAB_ID) {
@@ -651,7 +661,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     if (!activeTemplateContext?.templateId) return;
 
-    const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+    const chatId =
+      getChatIdFromPlaygroundPath(location.pathname) ?? currentChatIDState;
     if (!chatId) return;
     if (chatId === DRAFT_TAB_ID) return;
 
@@ -670,7 +681,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     try {
       const { sourceChatId } = activeTemplateContext;
       await discardTemplate(activeTemplateContext.templateId);
-      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      const chatId =
+        getChatIdFromPlaygroundPath(location.pathname) ?? currentChatIDState;
       if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
       setActiveTemplateContext(null);
       if (sourceChatId) {
@@ -690,7 +702,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const persistTemplateContextForActiveChat = useCallback(
     (nextContext: TemplateContext) => {
-      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      const chatId =
+        getChatIdFromPlaygroundPath(location.pathname) ?? currentChatIDState;
       if (!chatId) return;
       if (chatId === DRAFT_TAB_ID) return;
       sessionStorage.setItem(
@@ -1166,7 +1179,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       "templateId",
     );
     if (!templateIdFromUrl && !session?.chatType?.includes("template")) {
-      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      const chatId =
+        getChatIdFromPlaygroundPath(location.pathname) ?? currentChatIDState;
       if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
       setActiveTemplateContext(null);
     }
@@ -1664,6 +1678,72 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     location.search,
     activeTemplateContext?.templateId,
     persistTemplateContextForActiveChat,
+  ]);
+
+  // Browser storage is only a tab-restoration aid. Once a template session is
+  // loaded, its server-provided template id is authoritative and must replace
+  // any stale context left by a previously opened template.
+  useEffect(() => {
+    const sessionTemplateId = session?.templateId;
+    const urlChatId = getChatIdFromPlaygroundPath(location.pathname);
+    if (status !== "ready" || !sessionTemplateId) return;
+    if (!session?.chatType?.includes("template")) return;
+    if (urlChatId && session.sessionId !== urlChatId) return;
+    if (activeTemplateContext?.templateId === sessionTemplateId) return;
+
+    let cancelled = false;
+    getJourneyTemplateDetails(sessionTemplateId)
+      .then((detail) => {
+        if (cancelled) return;
+        const rawStatus = String(detail.template_status ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, "_");
+        const updated: TemplateContext = {
+          chatSessionType: detail.chat_session_type,
+          templateId: detail.template_id,
+          templateName: detail.template_name ?? "",
+          templateStatus: mappedStatus(rawStatus),
+          creatorId: detail.creator_id ?? null,
+          approverId: detail.approver_id ?? null,
+          approvedJourneyVersionId: detail.approved_journey_version_id,
+          creatorName: detail.creator_name ?? undefined,
+          createdAt: detail.created_at ?? undefined,
+          templateDescription: detail.template_description ?? undefined,
+          visibility: detail.visibility ?? undefined,
+          role: detail.role ?? undefined,
+          industry: detail.industry ?? undefined,
+          tags: detail.tags ?? undefined,
+          sourceType: detail.source_type ?? undefined,
+          ticket_type: detail.ticket_type ?? undefined,
+          tower: detail.tower ?? undefined,
+          sub_type: detail.sub_type ?? undefined,
+          tech_cluster: detail.tech_cluster ?? undefined,
+          compliance: detail.compliance ?? undefined,
+          environment: detail.environment ?? undefined,
+          support_tier: detail.support_tier ?? undefined,
+          criticality: detail.criticality ?? undefined,
+          geography: detail.geography ?? undefined,
+          autonomy_gate: detail.autonomy_gate ?? undefined,
+        };
+        setActiveTemplateContext(updated);
+        persistTemplateContextForActiveChat(updated);
+      })
+      .catch(() => {
+        // Keep the current context if the details request is temporarily unavailable.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTemplateContext?.templateId,
+    location.pathname,
+    persistTemplateContextForActiveChat,
+    session?.chatType,
+    session?.sessionId,
+    session?.templateId,
+    status,
   ]);
 
   useEffect(() => {

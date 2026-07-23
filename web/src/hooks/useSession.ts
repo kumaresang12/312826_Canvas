@@ -1007,6 +1007,7 @@ export const useSession = (
           // Keep cached tab project isolation; do not re-inject route projectId.
           projectId: cachedTab.projectId ?? undefined,
           chatType: cachedTab.chatType ?? undefined,
+          templateId: cachedTab.templateId ?? null,
           collab: cachedTab.collab ?? undefined,
           title: cachedTab.title,
           journeyStatus: cachedTab.journeyStatus ?? undefined,
@@ -1145,6 +1146,7 @@ export const useSession = (
       // repeated message-stream updates (session.messages dependency fires often).
       ...(session.projectId != null ? { projectId: session.projectId } : {}),
       ...(session.journeyId != null ? { journeyId: session.journeyId } : {}),
+      ...(session.templateId != null ? { templateId: session.templateId } : {}),
       chatType: session.chatType ?? null,
       collab: session.collab ?? null,
       title: session.title ?? null,

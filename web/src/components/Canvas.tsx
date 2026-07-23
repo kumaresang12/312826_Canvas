@@ -658,6 +658,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const [mountedStepConfigByChatId, setMountedStepConfigByChatId] = useState<
     Record<string, boolean>
   >({});
+  const [sharedTemplateStepConfig, setSharedTemplateStepConfig] = useState<
+    RightPanelContentProps | null
+  >(null);
 
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const [askModeCopied, setAskModeCopied] = useState(false);
@@ -2393,6 +2396,10 @@ const Canvas: React.FC<CanvasProps> = ({
         step: panelStep,
       };
       openStepConfig(nextStepConfig);
+      if (isSharedTemplatePreviewTab) {
+        setSharedTemplateStepConfig(nextStepConfig);
+        return;
+      }
       if (activeChatSessionId) {
         setStepConfig(activeChatSessionId, nextStepConfig);
       }
@@ -2404,6 +2411,7 @@ const Canvas: React.FC<CanvasProps> = ({
       openStepConfig,
       resolvedJourneyId,
       setStepConfig,
+      isSharedTemplatePreviewTab,
     ],
   );
 
@@ -2428,6 +2436,10 @@ const Canvas: React.FC<CanvasProps> = ({
         step: panelStep,
       };
       openStepConfig(nextStepConfig);
+      if (isSharedTemplatePreviewTab) {
+        setSharedTemplateStepConfig(nextStepConfig);
+        return;
+      }
       if (activeChatSessionId) {
         setStepConfig(activeChatSessionId, nextStepConfig);
       }
@@ -2439,6 +2451,7 @@ const Canvas: React.FC<CanvasProps> = ({
       openStepConfig,
       resolvedJourneyId,
       setStepConfig,
+      isSharedTemplatePreviewTab,
     ],
   );
 
@@ -4747,7 +4760,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               </div>
                             )}
                             {/* Journey mode: step configuration panels are mounted per chat and hidden when inactive */}
-                            {Object.keys(mountedStepConfigByChatId).map(
+                            {!isSharedTemplatePreviewTab && Object.keys(mountedStepConfigByChatId).map(
                               (chatId) => {
                                 const chatMetadata =
                                   tabMetadataByChatId[chatId];
@@ -4809,7 +4822,8 @@ const Canvas: React.FC<CanvasProps> = ({
                                             templateStatus !== "Published")
                                         }
                                         isTemplateProjectRestricted={
-                                          isTemplateOpened === "template-noedit"
+                                          Boolean(templateId) ||
+                                          Boolean(sharedTemplatePreview)
                                         }
                                       />
                                     </div>
@@ -4817,6 +4831,43 @@ const Canvas: React.FC<CanvasProps> = ({
                                 );
                               },
                             )}
+                            {isSharedTemplatePreviewTab &&
+                              !contentPanelOnly &&
+                              !showProjectConfiguration &&
+                              sharedTemplateStepConfig?.stepId && (
+                                <div
+                                  className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                                  style={{
+                                    height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                                    minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                                    maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                                  }}
+                                >
+                                  <div
+                                    role="separator"
+                                    aria-label="Resize step details panel"
+                                    tabIndex={0}
+                                    onPointerDown={handleBottomPanelDrag}
+                                    className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                  />
+                                  <div className="flex flex-col flex-1 min-h-0 pt-3">
+                                    <StepsList
+                                      key={`shared-template:${sharedTemplateStepConfig.stepId}:${sharedTemplateStepConfig.selectionToken ?? "no-token"}`}
+                                      collapsed={false}
+                                      selectedStepId={sharedTemplateStepConfig.stepId}
+                                      selectionToken={
+                                        sharedTemplateStepConfig.selectionToken ?? null
+                                      }
+                                      stepFallback={
+                                        (sharedTemplateStepConfig.step as StrategyFlowPanelStep) ??
+                                        null
+                                      }
+                                      isTemplateReadOnly
+                                      isTemplateProjectRestricted
+                                    />
+                                  </div>
+                                </div>
+                              )}
                           </>
                         )}
                       </div>
