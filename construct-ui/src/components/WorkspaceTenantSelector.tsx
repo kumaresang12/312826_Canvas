@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown } from '@untitledui/icons-react';
+import { ChevronDown } from '@untitledui/icons';
 import { fetchMyWorkspaces, type WorkspaceItem, type WorkspacesResponse } from '../api/workspaces';
 import { useWorkspace } from '../hooks/useWorkspace';
 
