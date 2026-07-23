@@ -83,6 +83,9 @@ export const toYouTubeEmbedUrl = (url: string): string | null => {
   }
 };
 
+/** Returns true only for http/https URLs, blocking javascript:, data:, and other schemes. */
+const isSafeHttpUrl = (url: string): boolean => /^https?:\/\//i.test(url);
+
 export const getRenderableVideoSource = (
   url: string,
 ): RenderableVideoSource | null => {
@@ -174,7 +177,7 @@ export const McpVideoRenderer: React.FC<McpVideoRendererProps> = ({
                   {video.heading}
                 </p>
               )}
-              {source?.kind === "youtube" ? (
+              {source?.kind === "youtube" && isSafeHttpUrl(source.embedUrl) ? (
                 <iframe
                   title={video.heading ?? `YouTube Video ${index + 1}`}
                   src={source.embedUrl}
@@ -182,7 +185,7 @@ export const McpVideoRenderer: React.FC<McpVideoRendererProps> = ({
                   allow="autoplay; encrypted-media; picture-in-picture"
                   allowFullScreen
                 />
-              ) : source?.kind === "file" ? (
+              ) : source?.kind === "file" && isSafeHttpUrl(video.url) ? (
                 <video
                   src={video.url}
                   controls
