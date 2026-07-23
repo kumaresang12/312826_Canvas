@@ -62,18 +62,44 @@ export const WorkspaceTenantSelector: React.FC<WorkspaceTenantSelectorProps> = (
   const workspaces = data.workspaces.filter(w => w.workspace_type === 'workspace');
   const hasWorkspaces = workspaces.length > 0;
 
-  if (loading || error || !selected) {
-    return null;
+  // Show loading state
+  if (loading) {
+    return (
+      <button
+        type="button"
+        disabled
+        className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-background)]/70 px-2.5 text-[13px] font-medium text-[var(--color-text-secondary)] opacity-60"
+        aria-label="Loading workspace..."
+      >
+        <span className="w-1.5 h-1.5 rounded-full animate-pulse bg-[var(--color-text-secondary)]" />
+        <span className="truncate max-w-[220px]">Loading...</span>
+      </button>
+    );
   }
 
-  const displayName = `${selected.name}${selected.workspace_type === 'tenant' ? ': Master Tenant' : ''}`;
+  // Fallback if no workspace selected and API returned empty
+  const workspace = selected || {
+    id: 'default',
+    name: 'Workspace',
+    description: 'Default Workspace',
+    workspace_type: 'workspace' as const,
+    status: 'active' as const,
+    owners: [],
+    created_at: new Date().toISOString(),
+  };
+
+  if (error) {
+    console.warn('[WorkspaceTenantSelector] Error:', error);
+  }
+
+  const displayName = workspace.name;
 
   return (
     <div className="relative">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-background)] hover:bg-[var(--color-background-hover)] px-2.5 text-[13px] font-medium text-[var(--color-text-default)] transition-colors duration-200"
+        className="inline-flex items-center gap-1.5 h-8 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-background)]/70 hover:bg-[var(--color-background-hover)]/60 px-2.5 text-[13px] font-medium text-[var(--color-text-default)] transition-colors duration-150"
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-label="Select workspace or tenant"
@@ -81,7 +107,7 @@ export const WorkspaceTenantSelector: React.FC<WorkspaceTenantSelectorProps> = (
         <span
           className="w-1.5 h-1.5 rounded-full flex-shrink-0"
           style={{
-            backgroundColor: selected.status === 'active' ? 'rgb(33, 196, 93)' : 'rgb(107, 114, 128)',
+            backgroundColor: workspace.status === 'active' ? 'rgb(33, 196, 93)' : 'rgb(107, 114, 128)',
           }}
           aria-hidden="true"
         />
@@ -114,7 +140,7 @@ export const WorkspaceTenantSelector: React.FC<WorkspaceTenantSelectorProps> = (
                   role="menuitem"
                   onClick={() => handleSelect(tenant)}
                   className={`w-full relative flex cursor-pointer select-none items-center rounded-lg px-3 py-2 outline-none transition-colors text-[13px] ${
-                    selected.id === tenant.id
+                    workspace.id === tenant.id
                       ? 'bg-[var(--color-background-hover)]'
                       : 'hover:bg-[var(--color-background-hover)]'
                   }`}
@@ -127,7 +153,7 @@ export const WorkspaceTenantSelector: React.FC<WorkspaceTenantSelectorProps> = (
                     aria-hidden="true"
                   />
                   <span className="flex-1 truncate text-left">{tenant.name}</span>
-                  {selected.id === tenant.id && (
+                  {workspace.id === tenant.id && (
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="24"
@@ -164,13 +190,13 @@ export const WorkspaceTenantSelector: React.FC<WorkspaceTenantSelectorProps> = (
               <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[var(--color-text-secondary)] font-medium">
                 Workspace
               </div>
-              {workspaces.map((workspace) => (
+              {workspaces.map((ws) => (
                 <button
-                  key={workspace.id}
+                  key={ws.id}
                   role="menuitem"
-                  onClick={() => handleSelect(workspace)}
+                  onClick={() => handleSelect(ws)}
                   className={`w-full relative flex cursor-pointer select-none items-center rounded-lg px-3 py-2 outline-none transition-colors text-[13px] ${
-                    selected.id === workspace.id
+                    workspace.id === ws.id
                       ? 'bg-[var(--color-background-hover)]'
                       : 'hover:bg-[var(--color-background-hover)]'
                   }`}
@@ -178,12 +204,12 @@ export const WorkspaceTenantSelector: React.FC<WorkspaceTenantSelectorProps> = (
                   <span
                     className="w-1.5 h-1.5 rounded-full mr-2 flex-shrink-0"
                     style={{
-                      backgroundColor: workspace.status === 'active' ? 'rgb(33, 196, 93)' : 'rgb(107, 114, 128)',
+                      backgroundColor: ws.status === 'active' ? 'rgb(33, 196, 93)' : 'rgb(107, 114, 128)',
                     }}
                     aria-hidden="true"
                   />
-                  <span className="flex-1 truncate text-left">{workspace.name}</span>
-                  {selected.id === workspace.id && (
+                  <span className="flex-1 truncate text-left">{ws.name}</span>
+                  {workspace.id === ws.id && (
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       width="24"
