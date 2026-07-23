@@ -5863,6 +5863,8 @@ const HierarchicalJourneyFlowView: React.FC<
     isPublishTemplateSuccessDialogOpen,
     setIsPublishTemplateSuccessDialogOpen,
   ] = useState(false);
+  const [isPrivatePublishSuccess, setIsPrivatePublishSuccess] =
+    useState(false);
   const [duplicateTemplateError, setDuplicateTemplateError] = useState<{
     id: string;
     name: string;
@@ -6239,6 +6241,7 @@ const HierarchicalJourneyFlowView: React.FC<
       const result = await saveJourneyTemplate(payload);
       const templateId = result.template_id;
       setIsPublishTemplateDialogOpen(false);
+      setIsPrivatePublishSuccess(publishTemplateForm.visibility === "private");
       setIsPublishTemplateSuccessDialogOpen(true);
 
       window.dispatchEvent(
@@ -6307,6 +6310,7 @@ const HierarchicalJourneyFlowView: React.FC<
     try {
       const result = await republishJourneyTemplate(currTemplateId);
       const templateId = result.template_id;
+      setIsPrivatePublishSuccess(false);
       setIsPublishTemplateSuccessDialogOpen(true);
 
       window.dispatchEvent(
@@ -9323,7 +9327,7 @@ const HierarchicalJourneyFlowView: React.FC<
           <PublishTemplateSuccessDialog
             isOpen={isPublishTemplateSuccessDialogOpen}
             onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
-            isPrivate={publishTemplateForm.visibility === "private"}
+            isPrivate={isPrivatePublishSuccess}
             templateName={
               publishTemplateForm.templateName.trim() || journeyTitle?.trim() || ""
             }
