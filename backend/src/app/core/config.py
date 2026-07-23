@@ -230,6 +230,12 @@ class Settings(BaseSettings):
         description="GitHub Personal Access Token for repository authentication",
     )
 
+    # Control Plane settings (for workspaces/tenants BFF proxy)
+    cp_api_base_url: str = Field(
+        default="",
+        description="Control Plane API base URL (e.g. https://dev01.riai-le.accenture.com/riai/cp-superadmin-backend). Used by the BFF to proxy /v1/workspaces/my requests.",
+    )
+
     # ECS deployment via GitHub Actions (used when agent_deployment_target == "ecs")
     agent_deployment_target: str = Field(
         default="ecs",
