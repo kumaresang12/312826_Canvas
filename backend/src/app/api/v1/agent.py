@@ -50,7 +50,7 @@ from app.services.agent_service import (
     create_agent_from_multipart,
     list_agents_for_tenant,
 )
-from app.services.artifact_service import ArtifactService
+from app.services.artifact_service import ArtifactService, check_document_guardrail
 from app.utils.file_validation import (
     validate_file_type_allowed,
     validate_file_count,
@@ -983,6 +983,47 @@ async def upload_knowledge_file(
                     content_type=content_type,
                 ),
             )
+
+            presigned_url = await loop.run_in_executor(
+                None,
+                partial(
+                    artifact_service.minio_client.generate_presigned_url,
+                    bucket_name=artifact_service.bucket_name,
+                    object_name=object_path,
+                ),
+            )
+
+            guardrails_response = await check_document_guardrail(presigned_url, filename)
+
+            if guardrails_response is None or not guardrails_response.get("request_allowed", True):
+                deny_message = (
+                    guardrails_response.get("message", "Document upload denied by policy.")
+                    if guardrails_response
+                    else "Document upload could not be verified. Please try again later."
+                )
+                logger.warning(
+                    "Document guardrail denied upload of '%s': %s", filename, deny_message
+                )
+                try:
+                    await loop.run_in_executor(
+                        None,
+                        partial(
+                            artifact_service.minio_client.delete_object,
+                            bucket=artifact_service.bucket_name,
+                            object_path=object_path,
+                        ),
+                    )
+                    logger.info("Deleted '%s' from MinIO after guardrail denial", object_path)
+                except Exception as del_exc:
+                    logger.error(
+                        "Failed to delete '%s' from MinIO after guardrail denial: %s",
+                        object_path,
+                        del_exc,
+                    )
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=deny_message,
+                )
 
             tmp_file.seek(0)
             em_response = await artifact_service._send_to_enterprise_memory(

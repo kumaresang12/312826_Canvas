@@ -375,7 +375,7 @@ export async function pingAgentWarmup(agentId: string): Promise<{ ready: boolean
 
 
 export type BuildStatusEvent =
-  | { type: "status"; status?: string; step?: string; message: string }
+  | { type: "status"; status?: string; step?: string; message?: string }
   | { type: "ready"; status: string; deploy_url?: string }
   | { type: "failed"; status: string; error: string }
   | { type: "heartbeat" };

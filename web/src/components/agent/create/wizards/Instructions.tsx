@@ -2,28 +2,13 @@ import React from "react";
 import { LuChevronDown } from "react-icons/lu";
 import type { InstructionsState } from "../wizard-types";
 import { API_BASE_URL, authFetch } from "@/api/auth-fetch";
+import instructionTemplates from "./instruction-templates.json";
 
 // ── Template data ────────────────────────────────────────────────────────────
 
-type TemplateType = "News Digest" | "Data Analyst" | "Support Agent" | "Researcher";
+type InstructionTemplate = { name: string; content: string };
 
-const TEMPLATE_CONTENT: Record<TemplateType, string> = {
-  "News Digest":
-    "You are a news digest agent. Each morning, summarize the top {{topic}} stories from the last 24 hours into a concise brief. Group by theme, cite sources inline, and surface notable shifts vs. yesterday.",
-  "Data Analyst":
-    "You are a data analyst. When given a dataset or question: 1. Restate the question. 2. Outline the analytical approach. 3. Produce the answer with charts/tables where helpful. 4. Flag assumptions and data-quality caveats.",
-  "Support Agent":
-    "You are a customer support agent for {{product}}. Be concise, empathetic, and accurate. If a request requires account changes, escalate via HITL. Always cite the relevant knowledge-base article.",
-  Researcher:
-    "You synthesise research findings into briefs. For every claim, cite the source document and page. Flag conflicting evidence and surface trade-offs explicitly.",
-};
-
-const TEMPLATE_OPTIONS: { name: TemplateType; description: string }[] = [
-  { name: "News Digest",   description: TEMPLATE_CONTENT["News Digest"] },
-  { name: "Data Analyst",  description: TEMPLATE_CONTENT["Data Analyst"] },
-  { name: "Support Agent", description: TEMPLATE_CONTENT["Support Agent"] },
-  { name: "Researcher",    description: TEMPLATE_CONTENT.Researcher },
-];
+const TEMPLATES = instructionTemplates as InstructionTemplate[];
 
 // ── Prompt health ────────────────────────────────────────────────────────────
 
@@ -56,8 +41,8 @@ export const InstructionsStep: React.FC<{
   const isFirstRun = React.useRef(true);
   const set = (patch: Partial<InstructionsState>) => onChange({ ...value, ...patch });
 
-  const applyTemplate = (template: TemplateType) => {
-    set({ systemPrompt: TEMPLATE_CONTENT[template] });
+  const applyTemplate = (template: InstructionTemplate) => {
+    set({ systemPrompt: template.content });
     setShowTemplates(false);
   };
 
@@ -121,41 +106,7 @@ export const InstructionsStep: React.FC<{
           onChange={(e) => set({ systemPrompt: e.target.value })}
         />
 
-        {/* Prompt health — shown once API returns a result */}
-        {hasPrompt && health && (
-          <div className="simple-step__prompt-health">
-            <div className="simple-step__prompt-health-row">
-              <span className="simple-step__prompt-health-label">
-                Prompt health:&nbsp;<strong>{health.score_label}</strong>
-              </span>
-              <span className="simple-step__prompt-health-strength">{health.rating}</span>
-            </div>
-            <div className="simple-step__prompt-health-bar-track">
-              <div
-                className="simple-step__prompt-health-bar-fill"
-                style={{ width: `${(health.score / 10) * 100}%` }}
-              />
-            </div>
-            <div className="simple-step__prompt-health-pills">
-              {PILL_LABELS.map((d) => (
-                <span
-                  key={d.key}
-                  className={[
-                    "simple-step__prompt-health-pill",
-                    health.flags[d.key]
-                      ? "simple-step__prompt-health-pill--active"
-                      : "simple-step__prompt-health-pill--inactive",
-                  ].join(" ")}
-                >
-                  <span className="simple-step__prompt-health-dot" aria-hidden="true" />
-                  {d.label}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Use template — right-aligned, below the health block */}
+        {/* Use template — right-aligned below system prompt */}
         <div className="simple-step__use-template-row">
           <button
             type="button"
@@ -170,16 +121,16 @@ export const InstructionsStep: React.FC<{
         {/* Template picker panel */}
         {showTemplates && (
           <div className="simple-step__templates" role="list" aria-label="Instruction templates">
-            {TEMPLATE_OPTIONS.map((t) => (
+            {TEMPLATES.map((t) => (
               <button
                 key={t.name}
                 type="button"
                 className="simple-step__template-item"
-                onClick={() => applyTemplate(t.name)}
+                onClick={() => applyTemplate(t)}
                 role="listitem"
               >
                 <span className="simple-step__template-title">{t.name}</span>
-                <span className="simple-step__template-desc">{t.description}</span>
+                <span className="simple-step__template-desc">{t.content}</span>
               </button>
             ))}
           </div>
@@ -223,6 +174,40 @@ export const InstructionsStep: React.FC<{
         </div>
       </div>
 
+      {/* Prompt health — after Style, above Examples */}
+      {hasPrompt && health && (
+        <div className="simple-step__prompt-health">
+          <div className="simple-step__prompt-health-row">
+            <span className="simple-step__prompt-health-label">
+              Prompt health:&nbsp;<strong>{health.score_label}</strong>
+            </span>
+            <span className="simple-step__prompt-health-strength">{health.rating}</span>
+          </div>
+          <div className="simple-step__prompt-health-bar-track">
+            <div
+              className="simple-step__prompt-health-bar-fill"
+              style={{ width: `${(health.score / 10) * 100}%` }}
+            />
+          </div>
+          <div className="simple-step__prompt-health-pills">
+            {PILL_LABELS.map((d) => (
+              <span
+                key={d.key}
+                className={[
+                  "simple-step__prompt-health-pill",
+                  health.flags[d.key]
+                    ? "simple-step__prompt-health-pill--active"
+                    : "simple-step__prompt-health-pill--inactive",
+                ].join(" ")}
+              >
+                <span className="simple-step__prompt-health-dot" aria-hidden="true" />
+                {d.label}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Examples */}
       <div className="simple-step__field">
         <label className="simple-step__label">Examples</label>
@@ -232,18 +217,6 @@ export const InstructionsStep: React.FC<{
           rows={4}
           value={value.examples}
           onChange={(e) => set({ examples: e.target.value })}
-        />
-      </div>
-
-      {/* In-prompt guardrails */}
-      <div className="simple-step__field">
-        <label className="simple-step__label">In-prompt guardrails</label>
-        <textarea
-          className="simple-step__textarea"
-          placeholder={"Never quote unverified prices.\nAlways link the source doc.\nIf unsure, escalate to a human."}
-          rows={4}
-          value={value.guardrails}
-          onChange={(e) => set({ guardrails: e.target.value })}
         />
       </div>
     </div>

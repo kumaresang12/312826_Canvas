@@ -10,7 +10,15 @@ export const SimpleSidebar: React.FC<{
   onStepClick: (step: SimpleStep) => void;
   stepOrder: SimpleStep[];
   modeTitle: string;
-}> = ({ currentStep, completedSteps, onStepClick, stepOrder, modeTitle }) => {
+  canNavigateTo?: (step: SimpleStep) => boolean;
+}> = ({
+  currentStep,
+  completedSteps,
+  onStepClick,
+  stepOrder,
+  modeTitle,
+  canNavigateTo,
+}) => {
   const pct = Math.round((completedSteps.size / stepOrder.length) * 100);
   return (
     <aside className="simple-sidebar">
@@ -22,16 +30,23 @@ export const SimpleSidebar: React.FC<{
         {stepOrder.map((step) => {
           const isActive = step === currentStep;
           const isDone   = completedSteps.has(step);
+          const isAllowed = canNavigateTo ? canNavigateTo(step) : true;
           return (
             <button
               key={step}
               type="button"
-              className={`simple-sidebar__step${isActive ? " simple-sidebar__step--active" : ""}${isDone ? " simple-sidebar__step--completed" : ""}`}
-              onClick={() => onStepClick(step)}
+              className={`simple-sidebar__step${isActive ? " simple-sidebar__step--active" : ""}${isDone ? " simple-sidebar__step--completed" : ""}${!isAllowed && !isActive ? " simple-sidebar__step--locked" : ""}`}
+              onClick={() => {
+                if (isAllowed) onStepClick(step);
+              }}
+              disabled={!isAllowed && !isActive}
+              aria-disabled={!isAllowed && !isActive}
             >
               <span className="simple-sidebar__step-dot" aria-hidden="true" />
               <span className="simple-sidebar__step-label">{STEP_LABELS[step]}</span>
-              {isDone && <LuCheck size={13} strokeWidth={2.5} className="simple-sidebar__step-check" />}
+              {isDone && (
+                <LuCheck size={13} strokeWidth={2.5} className="simple-sidebar__step-check" aria-label="Completed" />
+              )}
             </button>
           );
         })}

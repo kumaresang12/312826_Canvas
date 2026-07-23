@@ -3,12 +3,15 @@
 import asyncio
 import json
 import logging
+import os
 import tempfile
+import time
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 from functools import partial
 import io
 from typing import Any, cast
+from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 import httpx
@@ -27,6 +30,75 @@ from app.utils.keycloak import exchange_token_for_access
 from app.utils.em_poller import wait_for_ingestion_ready_async
 
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Document guardrail — client_credentials auth mirroring the generated agent
+# ---------------------------------------------------------------------------
+_GUARDRAIL_CLIENT_ID = os.environ.get("GUARDRAIL_CLIENT_ID") or os.environ.get("KEYCLOAK_CLIENT_ID", "")
+_GUARDRAIL_CLIENT_SECRET = os.environ.get("GUARDRAIL_CLIENT_SECRET") or os.environ.get("KEYCLOAK_CLIENT_SECRET", "")
+_KEYCLOAK_URL = os.environ.get("KEYCLOAK_URL", "").rstrip("/")
+_KEYCLOAK_REALM = os.environ.get("KEYCLOAK_REALM", "")
+_GUARDRAIL_TOKEN_URL = os.environ.get("GUARDRAIL_TOKEN_URL") or (
+    f"{_KEYCLOAK_URL}/realms/{_KEYCLOAK_REALM}/protocol/openid-connect/token"
+    if _KEYCLOAK_URL and _KEYCLOAK_REALM else ""
+)
+_parsed_kc = urlparse(_KEYCLOAK_URL)
+_GUARDRAIL_DOCUMENTS_URL = os.environ.get("GUARDRAIL_DOCUMENTS_URL") or (
+    f"{_parsed_kc.scheme}://{_parsed_kc.netloc}/riai/guardrails/v1/check/documents"
+    if _parsed_kc.netloc else ""
+)
+
+_guardrail_token_cache: dict = {"token": None, "expires_at": 0.0}
+_guardrail_token_lock = asyncio.Lock()
+
+
+async def _get_guardrail_token() -> str:
+    async with _guardrail_token_lock:
+        if _guardrail_token_cache["token"] and time.time() < _guardrail_token_cache["expires_at"] - 30:
+            return _guardrail_token_cache["token"]
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                _GUARDRAIL_TOKEN_URL,
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": _GUARDRAIL_CLIENT_ID,
+                    "client_secret": _GUARDRAIL_CLIENT_SECRET,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        _guardrail_token_cache["token"] = data["access_token"]
+        _guardrail_token_cache["expires_at"] = time.time() + float(data.get("expires_in", 300))
+        return _guardrail_token_cache["token"]  # type: ignore[return-value]
+
+
+async def check_document_guardrail(presigned_url: str, filename: str) -> dict | None:
+    """Check a document against the guardrail API before ingestion.
+
+    Returns the response dict when the API responds successfully.
+    Returns None when the API is unreachable — callers treat None as denied (fail closed).
+    """
+    if not _GUARDRAIL_DOCUMENTS_URL:
+        logger.warning("GUARDRAIL_DOCUMENTS_URL not configured — skipping document guardrail check")
+        return {"request_allowed": True}
+    try:
+        token = await _get_guardrail_token()
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                _GUARDRAIL_DOCUMENTS_URL,
+                json={"documents": [{"file_name": filename, "presigned_url": presigned_url}]},
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/json",
+                },
+            )
+            resp.raise_for_status()
+            return resp.json()
+    except Exception as exc:
+        logger.error("Document guardrail check failed for '%s': %s", filename, exc)
+        return None
+
 
 # Localized ingestion wait configuration (kept in-file intentionally)
 # Strategy: "sleep" = fixed asyncio.sleep delay; "poll" = poll EM status endpoint

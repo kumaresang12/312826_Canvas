@@ -77,12 +77,15 @@ interface TeamMembersManagerProps {
   initialMembers?: TeamMember[];
   onMembersChange?: (members: TeamMember[]) => void;
   variant?: 'default' | 'project';
+  /** When true with project variant: no Team Members / Project Owner section titles. */
+  hideHeaders?: boolean;
 }
 
 const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   initialMembers,
   onMembersChange,
   variant = 'default',
+  hideHeaders = false,
 }) => {
   const { user: currentUser } = useAuth();
   const getProjectRoles = useGetProjectRoles();
@@ -320,6 +323,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   }, [showAddUsers]);
 
   const isProjectVariant = variant === 'project';
+  const compactProject = isProjectVariant && hideHeaders;
   const visibleMembers = teamMembers;
   const ownerMembers = visibleMembers.filter(
     (m) => normalizeProjectRole(m.role) === OWNER_ROLE_VALUE
@@ -327,10 +331,73 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const nonOwnerMembers = visibleMembers.filter(
     (m) => normalizeProjectRole(m.role) !== OWNER_ROLE_VALUE
   );
+  // Compact agent layout: one list under search (matches ProjectTeamMembers screenshots)
+  const listedMembers = compactProject ? visibleMembers : nonOwnerMembers;
+
+  const renderProjectMemberRow = (member: TeamMember, isOwner: boolean) => (
+    <div
+      key={member.id}
+      className="flex items-center justify-between gap-4 rounded-lg border border-border-default bg-bg-default px-4 py-3"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <div
+          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full outline outline-1 outline-offset-[-1px] text-xs font-medium ${getAvatarClasses(member.id)}`}
+        >
+          <span className="text-[color:var(--color-text-primary)]">
+            {getFirstInitial(member.name)}
+          </span>
+        </div>
+        <div className="min-w-0 flex flex-col">
+          <span className="text-sm font-semibold text-text-primary truncate">
+            {member.name}
+          </span>
+          <span className="text-xs text-text-secondary truncate">
+            {member.email || member.name.toLowerCase().replace(/\s+/g, '.')}
+          </span>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-4">
+        <div className="min-w-[120px]">
+          <Dropdown
+            options={isOwner ? [ownerRoleOption] : nonOwnerRoleOptions}
+            size="sm"
+            value={
+              isOwner
+                ? normalizeProjectRole(member.role) || OWNER_ROLE_VALUE
+                : normalizeProjectRole(member.role) || ''
+            }
+            onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
+            className="w-full"
+            placeholder="Select role"
+            disabled={isOwner}
+          />
+        </div>
+        {!isOwner && (
+          <>
+            <button
+              type="button"
+              aria-label={`Calendar for ${member.name}`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#1b203c]"
+            >
+              <FiCalendar className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRemoveMember(member.id)}
+              aria-label={`Remove ${member.name}`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626]"
+            >
+              <FiTrash2 className="h-4 w-4" />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className={isProjectVariant ? 'flex flex-col gap-4' : 'flex flex-col gap-spacing-md'}>
-      {isProjectVariant && (
+      {isProjectVariant && !hideHeaders && (
         <div className="flex flex-col gap-0.5">
           <h3 className="text-sm font-semibold text-[color:var(--color-text-primary)]">
             Team Members ({visibleMembers.length})
@@ -341,44 +408,10 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
         </div>
       )}
 
-      {isProjectVariant && (
+      {isProjectVariant && !hideHeaders && (
         <div className="flex flex-col gap-2">
           <div className="text-xs font-semibold text-text-primary">Project Owner</div>
-          {ownerMembers.map((member) => (
-            <div
-              key={member.id}
-              className="flex items-center justify-between gap-4 rounded-lg border border-border-default bg-bg-default px-4 py-3"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full outline outline-1 outline-offset-[-1px] text-xs font-medium ${getAvatarClasses(member.id)}`}
-                >
-                  <span className="text-[color:var(--color-text-primary)]">
-                    {getFirstInitial(member.name)}
-                  </span>
-                </div>
-                <div className="min-w-0 flex flex-col">
-                  <span className="text-sm font-semibold text-text-primary truncate">
-                    {member.name}
-                  </span>
-                  <span className="text-xs text-text-secondary truncate">
-                    {member.email || member.name.toLowerCase().replace(/\s+/g, '.')}
-                  </span>
-                </div>
-              </div>
-              <div className="min-w-[120px] shrink-0">
-                <Dropdown
-                  options={[ownerRoleOption]}
-                  size="sm"
-                  value={normalizeProjectRole(member.role) || OWNER_ROLE_VALUE}
-                  onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
-                  className="w-full"
-                  placeholder="Select role"
-                  disabled={true}
-                />
-              </div>
-            </div>
-          ))}
+          {ownerMembers.map((member) => renderProjectMemberRow(member, true))}
         </div>
       )}
 
@@ -393,27 +426,23 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
       >
         {isProjectVariant ? (
           <>
-            <label htmlFor={inputId} className="text-xs text-[color:var(--color-text-primary)]">
-              Add Members
-            </label>
+            {!hideHeaders && (
+              <label htmlFor={inputId} className="text-xs text-[color:var(--color-text-primary)]">
+                Add Members
+              </label>
+            )}
             <div className="relative">
               <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--color-text-tertiary)]" />
               <input
-                id={inputId}
+                id={hideHeaders ? 'agent-studio-users-search' : inputId}
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);
-                  if (event.target.value.trim() !== '') {
-                    setShowAddUsers(true);
-                  }
+                  setShowAddUsers(true);
                 }}
-                onFocus={() => {
-                  if (query.trim() !== '' || (filteredAvailableUsers.length > 0 && !availableUsersLoading)) {
-                    setShowAddUsers(true);
-                  }
-                }}
+                onFocus={() => setShowAddUsers(true)}
                 placeholder="Search by name or email"
-                aria-label="Add email or names"
+                aria-label="Search by name or email"
                 className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
               />
             </div>
@@ -455,65 +484,15 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
           </div>
         )}
 
-        {/* Added Members (non-owners) shown below search */}
-        {nonOwnerMembers.length > 0 && (
+        {/* Members shown below search */}
+        {listedMembers.length > 0 && (
           <div
             className={isProjectVariant ? 'flex flex-col gap-2' : 'flex flex-col gap-spacing-xs'}
           >
-            {nonOwnerMembers.map((member) => {
+            {listedMembers.map((member) => {
               if (isProjectVariant) {
-                return (
-                  <div
-                    key={member.id}
-                    className="flex items-center justify-between gap-4 rounded-lg border border-border-default bg-bg-default px-4 py-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full outline outline-1 outline-offset-[-1px] text-sm font-medium ${getAvatarClasses(member.id)}`}
-                      >
-                        <span className="text-[color:var(--color-text-primary)]">
-                          {getFirstInitial(member.name)}
-                        </span>
-                      </div>
-                      <div className="min-w-0 flex flex-col">
-                        <span className="text-sm font-semibold text-[color:var(--color-text-primary)] truncate">
-                          {member.name}
-                        </span>
-                        <span className="text-xs text-[color:var(--color-text-secondary)] truncate">
-                          {member.email || member.name.toLowerCase().replace(/\s+/g, '.')}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-4">
-                      <div className="min-w-[120px]">
-                        <Dropdown
-                          options={nonOwnerRoleOptions}
-                          size="sm"
-                          value={normalizeProjectRole(member.role) || ''}
-                          onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
-                          className="w-full"
-                          placeholder="Select role"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Calendar for ${member.name}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#1b203c]"
-                      >
-                        <FiCalendar className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveMember(member.id)}
-                        aria-label={`Remove ${member.name}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626]"
-                      >
-                        <FiTrash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
+                const isOwner = normalizeProjectRole(member.role) === OWNER_ROLE_VALUE;
+                return renderProjectMemberRow(member, isOwner);
               }
 
               return (
