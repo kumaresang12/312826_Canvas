@@ -739,7 +739,7 @@ export const PHASE_COLORS = [
 ] as const;
 
 const ICON_FILTER_TRANSITION = "filter 0.2s ease-in-out";
-const DUPLICATE_BLOCK_THRESHOLD = 95;
+const DUPLICATE_BLOCK_THRESHOLD = 90;
 
 // Duplicate blocking should use top candidate similarity score, not response threshold.
 const getTopCandidateSimilarityScore = (

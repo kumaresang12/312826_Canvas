@@ -1251,7 +1251,10 @@ const PromptLibrary: React.FC = () => {
             });
           }
         });
-    } else if (debouncedActiveTab === "Prompts") {
+    } else if (
+      debouncedActiveTab === "ALL" ||
+      debouncedActiveTab === "Prompts"
+    ) {
       fetchPrompts(promptFetchParams)
         .then((response) => {
           if (!cancelled) {
@@ -1289,7 +1292,7 @@ const PromptLibrary: React.FC = () => {
           }
         });
     } else {
-      // ALL tab (no templateType filter) and Journey tab (templateType: "journey")
+      // Template Library Journey tab (templateType: "journey")
       fetchJourneyTemplates(journeyTemplateFetchParams)
         .then((response) => {
           if (!cancelled) {

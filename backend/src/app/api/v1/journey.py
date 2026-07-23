@@ -1040,8 +1040,8 @@ async def api_template_duplicate_check(
     """Check whether a similar template already exists in Enterprise Memory.
 
     Returns the EM duplicate-check response including a similarity score.
-    Score >= 0.95 means a near-identical template exists (FE should disable publish).
-    Score < 0.95 means a similar template exists (FE should warn but allow publish).
+    Score >= 0.90 means a near-identical template exists (FE should disable publish).
+    Score < 0.90 means a similar template exists (FE should warn but allow publish).
     EM must be available to complete this check. Configuration or upstream EM
     failures are surfaced as BFF errors, including the available upstream
     reason, rather than being represented as a successful ``available: false``
