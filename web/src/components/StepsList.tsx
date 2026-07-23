@@ -62,6 +62,9 @@ interface StepsListProps {
   chatSessionId?: string;
   /** Fallback step data for hierarchical V3 steps not in the flat store. */
   stepFallback?: StrategyFlowStep | null;
+  isTemplateReadOnly: boolean;
+  /** Keep templates detached from projects while allowing eligible creators to edit. */
+  isTemplateProjectRestricted?: boolean;
 }
 
 interface StepDraftState {
@@ -187,6 +190,8 @@ const StepsList: FC<StepsListProps> = ({
   collapsed = false,
   chatSessionId,
   stepFallback,
+  isTemplateReadOnly,
+  isTemplateProjectRestricted = false,
 }: StepsListProps) => {
   const {
     openStepConfig: _openStepConfig,
@@ -551,6 +556,7 @@ const StepsList: FC<StepsListProps> = ({
             steps={availableSteps}
             stepExecutionStartedAt={selectedStepExecution?.execution_started_at}
             onRemoveDocument={handleRemoveDocument}
+            isTemplateReadOnly={isTemplateReadOnly}
           />
         );
       case "agent":
@@ -608,6 +614,8 @@ const StepsList: FC<StepsListProps> = ({
                 };
               })()
             }
+            isTemplateReadOnly={isTemplateReadOnly}
+            isTemplateProjectRestricted={isTemplateProjectRestricted}
           />
         );
       case "history":
@@ -881,6 +889,7 @@ const StepsList: FC<StepsListProps> = ({
             <button
               type="button"
               onClick={() => setShowAgentMarketplace(true)}
+              disabled={isTemplateReadOnly}
               className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal mr-3"
             >
               Explore Agents
@@ -905,7 +914,7 @@ const StepsList: FC<StepsListProps> = ({
               <button
                 type="button"
                 onClick={() => void handleSave()}
-                disabled={isSaving || isStepLocked || !isOverviewFormValid}
+                disabled={isSaving || isStepLocked || !isOverviewFormValid || isTemplateReadOnly}
                 aria-label={
                   isStepLocked
                     ? "Step is locked (completed or in-progress)"

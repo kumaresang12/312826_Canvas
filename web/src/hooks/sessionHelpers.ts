@@ -1,4 +1,6 @@
-import type { ChatSessionHistoryMessage } from "../api/session-api";
+import type {
+  ChatSessionHistoryMessage,
+} from "../api/session-api";
 import { extractMetadataFromText } from "../llm-form-engine/formMetadataParser";
 import { isHydratedMcpAssistantPayload } from "../mcp/hooks/useMcpParser";
 
@@ -37,15 +39,20 @@ function isRemediateContextHistoryMessage(
 }
 
 /**
- * `workflow_id`, `execution_payload`, and `conversation_summary` rows are persisted
- * only so Integration Hub can replay/summarize them; they carry no user-facing
- * content. Hide from the chat transcript.
+ * `workflow_id`, `execution_payload`, `conversation_summary`, and `conversation_title`
+ * rows are persisted only so Integration Hub can replay/summarize them; they carry no
+ * user-facing content. Hide from the chat transcript.
  */
 function isInternalIhReplayHistoryMessage(
   apiMessage: ChatSessionHistoryMessage,
 ): boolean {
   const type = normalizeHistoryMessageType(apiMessage.type);
-  return type === "workflow-id" || type === "execution-payload" || type === "conversation-summary";
+  return (
+    type === "workflow-id" ||
+    type === "execution-payload" ||
+    type === "conversation-summary" ||
+    type === "conversation-title"
+  );
 }
 
 function getMcpUiExtraFromHistory(
@@ -345,8 +352,18 @@ function buildChatMessageFromHistoryContent(
  * Map one history API row to one or more ChatMessages (same ordering as live stream: prose, then MCP_UI).
  * - `mcp-ui` / `mcp_ui` beside `content` → assistant text bubble + separate MCP_UI message.
  * - `type: journey_json` → skip (not shown in chat).
+ * - Propagates `is_draft` onto ChatMessage.isDraft for unsaved-version gating.
  */
 export function historyApiMessageToChatMessages(
+  apiMessage: ChatSessionHistoryMessage,
+  hitlSubmissions?: Map<string, Record<string, unknown>>,
+): ChatMessage[] {
+  const mapped = mapHistoryApiMessageToChatMessages(apiMessage, hitlSubmissions);
+  if (!apiMessage.is_draft) return mapped;
+  return mapped.map((m) => ({ ...m, isDraft: true }));
+}
+
+function mapHistoryApiMessageToChatMessages(
   apiMessage: ChatSessionHistoryMessage,
   hitlSubmissions?: Map<string, Record<string, unknown>>,
 ): ChatMessage[] {
@@ -535,6 +552,17 @@ export function historyApiMessageToChatMessages(
   }
 
   return [buildChatMessageFromHistoryContent(apiMessage)];
+}
+
+export function versionHistoryMsgToChatMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): ChatMessage[] {
+  const base = historyApiMessageToChatMessages(apiMessage);
+  return base.map((m) => ({
+    ...m,
+    ...(apiMessage.is_draft ? { isDraft: true } : {}),
+    ...(apiMessage.version_tag ? { versionTag: apiMessage.version_tag } : {}),
+  }));
 }
 
 export function getLatestHistoryAgentValue(
