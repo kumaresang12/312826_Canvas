@@ -1036,7 +1036,7 @@ a2a-sdk>=1.0.0
 def _find_free_port() -> int:
     """Return an available TCP port on localhost."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("", 0))
+        s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
