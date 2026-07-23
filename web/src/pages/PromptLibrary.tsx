@@ -1236,9 +1236,22 @@ const PromptLibrary: React.FC = () => {
               total: response.total,
               total_pages: response.total_pages,
             });
-            setMyTemplates(
-              response.items.map(mapJourneyTemplateToMyTemplateCardItem),
+            const mappedItems = response.items.map(
+              mapJourneyTemplateToMyTemplateCardItem,
             );
+            setMyTemplates((previousItems) => {
+              if (response.page <= 1) {
+                return mappedItems;
+              }
+
+              const seenIds = new Set(
+                previousItems.map((item) => item.promptId),
+              );
+              return [
+                ...previousItems,
+                ...mappedItems.filter((item) => !seenIds.has(item.promptId)),
+              ];
+            });
             setIsLoading(false);
             setIsInitialLoad(false);
           }
@@ -1372,7 +1385,10 @@ const PromptLibrary: React.FC = () => {
     (activeLibraryView === "template" && activeTab !== "ALL");
   const shouldShowResultsCount =
     (hasActiveSearch || hasActiveFilters || apiResponse) &&
-    (!isLoading || allPrompts.length > 0);
+    (!isLoading ||
+      (activeLibraryView === "my"
+        ? myTemplates.length > 0
+        : allPrompts.length > 0));
 
   const hasNextPage = React.useMemo(() => {
     if (!apiResponse) {
@@ -1612,7 +1628,7 @@ const PromptLibrary: React.FC = () => {
   }, [discardDialogTemplate, navigate]);
 
   const handleLoadMore = (): void => {
-    if (activeLibraryView !== "template" || !hasNextPage || isLoading) {
+    if (!hasNextPage || isLoading) {
       return;
     }
 
@@ -2030,22 +2046,13 @@ const PromptLibrary: React.FC = () => {
               </label>
               {shouldShowResultsCount && apiResponse && (
                 <p className="prompt-library-results-count" aria-live="polite">
-                  Showing {allPrompts.length} of {apiResponse.total} result
+                  Showing {activeLibraryView === "my"
+                    ? filteredMyTemplates.length
+                    : allPrompts.length} of {apiResponse.total} result
                   {apiResponse.total !== 1 ? "s" : ""} (Page {apiResponse.page}{" "}
                   of {apiResponse.total_pages})
                 </p>
               )}
-              {activeLibraryView === "my" &&
-                (hasActiveSearch || hasActiveFilters) && (
-                  <p
-                    className="prompt-library-results-count"
-                    aria-live="polite"
-                  >
-                    Showing {filteredMyTemplates.length} of {myTemplates.length}{" "}
-                    template
-                    {myTemplates.length !== 1 ? "s" : ""}
-                  </p>
-                )}
             </div>
 
             <section className="prompt-library-grid" aria-label="Prompt cards">
@@ -2149,24 +2156,22 @@ const PromptLibrary: React.FC = () => {
                   />
                 ))}
 
-              {activeLibraryView === "template" &&
-                apiResponse &&
-                hasNextPage && (
-                  <div className="prompt-library-load-more-row">
-                    <button
-                      type="button"
-                      className="prompt-library-load-more"
-                      onClick={handleLoadMore}
-                      disabled={isLoading}
-                    >
-                      <span>{isLoading ? "Loading more..." : "Load more"}</span>
-                      <LuArrowDown
-                        className="prompt-library-load-more-icon"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
-                )}
+              {apiResponse && hasNextPage && (
+                <div className="prompt-library-load-more-row">
+                  <button
+                    type="button"
+                    className="prompt-library-load-more"
+                    onClick={handleLoadMore}
+                    disabled={isLoading}
+                  >
+                    <span>{isLoading ? "Loading more..." : "Load more"}</span>
+                    <LuArrowDown
+                      className="prompt-library-load-more-icon"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              )}
             </section>
           </div>
         </div>
