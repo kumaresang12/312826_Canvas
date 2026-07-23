@@ -14,6 +14,7 @@ import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
 import { openNewChat, openRegularChat } from '../sidebar/openChatNavigation';
 import { getRoleByEmail } from '@/utils/userRoles';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
@@ -69,6 +70,7 @@ export const AppSidebar: React.FC = () => {
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
+          <LanguageSwitcher />
         </>
       }
       user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}

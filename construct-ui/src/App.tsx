@@ -5,6 +5,7 @@
 import '@riai/canvas-ui/tokens';
 import { BrowserRouter } from 'react-router-dom';
 import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import { i18n } from './i18n';
 import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
@@ -52,6 +53,8 @@ const AUTH_CONFIG = {
   onAuthenticated: handleAuthenticated,
 } as const;
 
+const I18N_CONFIG = { instance: i18n } as const;
+
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
 // Vite sets BASE_URL from the `base` config option (driven by VITE_BASE_PATH env var).
@@ -72,6 +75,7 @@ export function App() {
         splash={<></>}
         auth={AUTH_CONFIG}
         sidebar={SIDEBAR_CONFIG}
+        i18nConfig={I18N_CONFIG}
       >
         <CanvasAuthBridge />
         <FloatingVideoPreview />
