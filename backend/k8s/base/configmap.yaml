@@ -121,8 +121,10 @@ data:
   # CODEBUILD_PROJECT_NAME: AWS CodeBuild project name for building agent Docker images
   # Values are substituted from SSM Parameter Store during deployment
   # ==========================================================================
-  S3_BUILD_BUCKET: "${S3_BUILD_BUCKET}"
-  CODEBUILD_PROJECT_NAME: "${CODEBUILD_PROJECT_NAME}"
+  # S3_BUILD_BUCKET: "${S3_BUILD_BUCKET}"
+  #CODEBUILD_PROJECT_NAME: "${CODEBUILD_PROJECT_NAME}"
+  S3_BUILD_BUCKET: "riai-${ENVIRONMENT_NAME}-builder-agent-artifacts"
+  CODEBUILD_PROJECT_NAME: "${ENVIRONMENT_NAME}-canvas-agent-builder"
 
   # ==========================================================================
   # Tools settings - Application-specific, no infrastructure provisioning
