@@ -214,6 +214,10 @@ export default defineConfig(({ mode }) => {
         // server (which serves at base '/') can serve remoteEntry.js and its chunks.
         '/riai/canvas-em-web/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/riai\/canvas-em-web/, '') }),
         '/riai/canvas-ta-web/': silenced({ target: 'http://localhost:5173', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/riai\/canvas-ta-web/, '') }),
+        // Proxy TA backend API calls made by the TA micro-frontend when embedded in Canvas.
+        // TA's apiClient uses relative URLs (baseURL=''), so calls to /riai/ta-backend hit
+        // the Canvas dev server and are forwarded here to the shared BFF on dev01.
+        '/riai/ta-backend': silenced({ target: 'https://dev01.riai-le.accenture.com', changeOrigin: true }),
       },
     },
     build: {
