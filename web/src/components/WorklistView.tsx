@@ -2695,7 +2695,7 @@ export default function WorklistView() {
                       : actionModalType === 'disable'
                         ? 'Reason'
                       : actionModalType === 'approve_removal'
-                        ? 'Reason'
+                        ? 'Reason (Optional)'
                       : `Comment ${(actionModalType === 'reject_removal') ? '(Required)' : '(Optional)'}`}
                   </label>
                   <textarea
@@ -2707,7 +2707,7 @@ export default function WorklistView() {
                         : actionModalType === 'disable'
                           ? 'Enter reason for disabling template'
                         : actionModalType === 'approve_removal'
-                          ? 'Enter reason for approval'
+                          ? 'Enter reason (optional)'
                           : 'Enter comments'
                     }
                     rows={4}
@@ -2770,6 +2770,7 @@ export default function WorklistView() {
         templateName={removalDialogItem?.templateName}
         mode={removalDialogMode}
         isSubmitting={isSubmittingRemovalDialog}
+        reasonRequired={removalDialogMode === 'reject'}
         onCancel={() => setRemovalDialogOpen(false)}
         onConfirm={handleRemovalDialogConfirm}
       />

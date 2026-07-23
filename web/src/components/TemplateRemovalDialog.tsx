@@ -56,7 +56,9 @@ const TemplateRemovalDialog: React.FC<TemplateRemovalDialogProps> = ({
   const isApproveMode = mode === "approve";
   const buttonLabel = isApproveMode ? "Proceed to Approval" : "Proceed to Rejection";
   const reasonPlaceholder = isApproveMode
-    ? "Enter reason for approval"
+    ? reasonRequired
+      ? "Enter reason for approval"
+      : "Enter reason (optional)"
     : "Enter reason for rejection";
 
   return createPortal(
