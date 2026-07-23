@@ -292,7 +292,7 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
-  emVersionNo?: number | null;
+  version?: number | null;
 };
 
 export type MyTemplateCardItem = PromptLibraryCardItem & {
@@ -381,7 +381,7 @@ export const buildMyTemplateMenuActions = (
   }
 
   const statusActionLabel =
-    prompt.status === "Pending Removal" ? "Withdraw removal" : "Disable";
+    prompt.status === "Pending Removal" ? "Withdraw Request" : "Disable";
 
   return [
     viewAction,
@@ -497,7 +497,7 @@ const mapJourneyTemplateToCardItem = (
         : [reinventionPartner],
     industry,
     reinventionPartner,
-    emVersionNo: item.em_version_no,
+    version: item.version ?? item.em_version_no ?? null,
     sellerRole,
     cxoPersonas: normalizedCxoPersonas,
     vpPersonas: normalizedVpPersonas,
@@ -1948,7 +1948,7 @@ const PromptLibrary: React.FC = () => {
                           ? "Journey is still being generated, please check back shortly."
                           : undefined
                       }
-                      emVersionNo={prompt.emVersionNo}
+                      version={prompt.version}
                     />
                   );
                 })}
@@ -1991,6 +1991,7 @@ const PromptLibrary: React.FC = () => {
                     chips={[]}
                     visibility={undefined}
                     status={undefined}
+                    version={prompt.version}
                     onClick={() => handlePromptClick(prompt)}
                   />
                 ))}
