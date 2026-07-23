@@ -63,7 +63,8 @@ def apply_my_templates_scope(
     Rules:
     - all (no template_type) + template library: prompts + public journeys + requester's private journeys
     - all (no template_type) + my templates: creator-owned rows
-    - journey + template library: public + published or pending_removal
+    - journey + template library: public + published, pending_removal, or a
+      republish that still has a previously approved version
     - journey + my templates: creator-owned rows
     - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
     """
@@ -1929,6 +1930,8 @@ def _strip_runtime_fields_from_step(step: dict[str, Any]) -> dict[str, Any]:
 
 def _strip_runtime_fields_from_flow_json(
     flow_json: dict[str, Any] | None,
+    *,
+    remap_ids: bool = True,
 ) -> dict[str, Any]:
     """Return a deep-cleaned copy of *flow_json* ready for template storage.
 
@@ -1937,6 +1940,9 @@ def _strip_runtime_fields_from_flow_json(
     - User assignments are removed from steps.
     - The top-level journey execution block is cleared.
     - Step status is reset to 'pending' so using the template starts fresh.
+    - IDs are regenerated only when creating a template copy.  State
+      comparisons must preserve IDs, otherwise two identical flows appear
+      different on every comparison.
     """
     if not isinstance(flow_json, dict):
         return {}
@@ -1974,7 +1980,7 @@ def _strip_runtime_fields_from_flow_json(
                         if isinstance(s, dict)
                     ]
 
-    return _remap_template_flow_ids(cleaned)
+    return _remap_template_flow_ids(cleaned) if remap_ids else cleaned
 
 
 def _remap_template_flow_ids(flow_json: dict[str, Any]) -> dict[str, Any]:
@@ -3690,7 +3696,13 @@ def get_journey_template_for_user(
                     ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
-                    JourneyTemplate.status.in_(["published", "pending_removal"]),
+                    or_(
+                        JourneyTemplate.status.in_(["published", "pending_removal"]),
+                        and_(
+                            JourneyTemplate.status == "pending_approval",
+                            JourneyTemplate.approved_journey_version_id.is_not(None),
+                        ),
+                    ),
                     JourneyTemplate.visibility == "private",
                     JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
@@ -3994,7 +4006,8 @@ def has_unsubmitted_template_journey_changes(
                 # Ignore execution/runtime-only flow changes when deciding
                 # whether the author changed the reviewable journey content.
                 "flow_json": _strip_runtime_fields_from_flow_json(
-                    flow_json if isinstance(flow_json, dict) else {}
+                    flow_json if isinstance(flow_json, dict) else {},
+                    remap_ids=False,
                 ),
                 "execution_payload": (
                     execution_payload if isinstance(execution_payload, dict) else {}
