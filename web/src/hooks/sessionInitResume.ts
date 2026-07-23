@@ -355,6 +355,7 @@ export async function runResumeSession(
         ? sessionResponse.collaboration
         : null,
       title: sessionResponse?.title ?? null,
+      templateId: sessionResponse?.template_id ?? null,
       journeyStatus: resolvedJourneyStatus,
       messages,
       canvasState: currentSession?.canvasState || null,
