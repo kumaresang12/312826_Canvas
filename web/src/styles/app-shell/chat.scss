@@ -1228,6 +1228,11 @@
   }
 }
 
+.app-chat--readonly .chatTextareaContainer,
+.app-chat--readonly .chatTextarea {
+  cursor: not-allowed;
+}
+
 .chatTextarea {
   width: 100%;
   min-width: 0;
