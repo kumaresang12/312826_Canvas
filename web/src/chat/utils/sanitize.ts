@@ -68,30 +68,6 @@ function enforceAllowList(html: string, allowedTags: string[], allowedAttrs: str
   return root.innerHTML;
 }
 
-function stripHtmlComments(html: string): string {
-  if (!html || typeof DOMParser === 'undefined') return html;
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(`<div>${html}</div>`, 'text/html');
-  const root = doc.body.firstElementChild;
-  if (!root) return '';
-
-  const commentNodes: Comment[] = [];
-  const walker = doc.createTreeWalker(root, 128);
-  let current = walker.nextNode();
-  while (current) {
-    commentNodes.push(current as Comment);
-    current = walker.nextNode();
-  }
-
-  for (const comment of commentNodes) {
-    const parent = comment.parentNode;
-    if (parent) parent.removeChild(comment);
-  }
-
-  return root.innerHTML;
-}
-
 /**
  * Basic HTML sanitization - strips all HTML tags and dangerous content
  * This is a temporary fallback until DOMPurify is installed
@@ -128,8 +104,12 @@ function basicSanitize(content: string): string {
   sanitized = replaceUntilStable(sanitized, /\s*on\w+\s*=\s*["'][^"']*["']/gi);
   sanitized = replaceUntilStable(sanitized, /\s*on\w+\s*=\s*[^\s>]*/gi);
 
-  // Remove executable URL schemes from attributes.
-  sanitized = replaceUntilStable(sanitized, /javascript:|data:|vbscript:/gi);
+  // Remove executable URL schemes from HTML attribute values (quoted or unquoted).
+  sanitized = replaceUntilStable(
+    sanitized,
+    /(\b[\w:-]+\s*=\s*["']?)(?:javascript|data|vbscript):/gi,
+    '$1',
+  );
 
   // Remove dangerous container and embed tags (opening and closing).
   sanitized = replaceUntilStable(sanitized, /<\/?(iframe|object|embed|form|input|button|div)\b[^>]*>/gi);
@@ -154,7 +134,18 @@ export function sanitizeHtml(content: string): string {
   if (!content) return '';
 
   // TODO: Replace with DOMPurify.sanitize once package is installed
-  return stripHtmlComments(enforceAllowList(basicSanitize(content), _ALLOWED_TAGS, _ALLOWED_ATTR));
+  let sanitized = enforceAllowList(basicSanitize(content), _ALLOWED_TAGS, _ALLOWED_ATTR);
+  let previous = '';
+
+  // DOM parsing can normalize malformed comment markers into comment nodes.
+  // Run a final stable cleanup pass to remove any remaining comment artifacts.
+  while (sanitized !== previous) {
+    previous = sanitized;
+    sanitized = sanitized.replace(/<!--[\s\S]*?-->/g, '');
+    sanitized = sanitized.replace(/<!--|--!?>/g, '');
+  }
+
+  return sanitized;
 }
 
 /**
