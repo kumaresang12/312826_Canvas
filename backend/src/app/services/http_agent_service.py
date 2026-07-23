@@ -812,8 +812,7 @@ _A2A_SERVER_PY_TEMPLATE = '''\
 
 Routes (served by a2a-sdk):
   POST /                            JSON-RPC 2.0 message/send
-  GET  /.well-known/agent-card.json Agent Card discovery
-  GET  /ping                        Health check
+  GET  /.well-known/agent-card.json Agent Card discovery / ECS health check
 """
 import warnings
 warnings.filterwarnings("ignore", message="Core Pydantic V1", category=UserWarning)
