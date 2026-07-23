@@ -1,12 +1,9 @@
 /**
- * Workspace/Tenant API client
+ * Workspace/Tenant API client via BFF
+ * 
+ * Calls the Canvas shell's BFF endpoint which proxies Control Plane.
+ * This keeps API credentials server-side and follows Canvas BFF cookie auth pattern.
  */
-
-function getControlPlaneApiUrl(): string {
-  const cfg = (globalThis as { __CANVAS_CONFIG__?: Record<string, string> }).__CANVAS_CONFIG__ ?? {};
-  const raw = cfg.VITE_CP_API_BASE_URL ?? import.meta.env.VITE_CP_API_BASE_URL ?? '';
-  return String(raw).replace(/\/$/, '');
-}
 
 export interface WorkspaceItem {
   id: string;
@@ -23,29 +20,34 @@ export interface WorkspacesResponse {
 }
 
 /**
- * Fetch user's workspaces and tenants from Control Plane
+ * Fetch user's workspaces and tenants from the Canvas shell BFF.
+ * The BFF endpoint proxies Control Plane API with proper server-side credentials.
  */
 export async function fetchMyWorkspaces(): Promise<WorkspacesResponse> {
-  const apiUrl = getControlPlaneApiUrl();
-  if (!apiUrl) {
-    console.warn('[Workspaces] VITE_CP_API_BASE_URL not configured; returning empty list');
+  try {
+    const response = await fetch('/riai/api/workspaces/my', {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        'Accept': 'application/json',
+      },
+    });
+
+    if (!response.ok) {
+      if (response.status === 404) {
+        console.warn('[Workspaces] BFF endpoint not available; returning empty list');
+        return { workspaces: [] };
+      }
+      console.error(
+        `[Workspaces] GET /riai/api/workspaces/my failed: ${response.status}`,
+      );
+      throw new Error(`Workspaces API failed: ${response.status}`);
+    }
+
+    return response.json();
+  } catch (error) {
+    console.error('[Workspaces] Failed to fetch workspaces:', error);
+    // Gracefully return empty array on any error
     return { workspaces: [] };
   }
-
-  const response = await fetch(`${apiUrl}/v1/workspaces/my`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
-      'X-Skip-Sso-Redirect': '1',
-    },
-  });
-
-  if (!response.ok) {
-    console.error(
-      `[Workspaces] GET /v1/workspaces/my failed: ${response.status}`,
-    );
-    throw new Error(`GET /v1/workspaces/my failed: ${response.status}`);
-  }
-
-  return response.json();
 }
