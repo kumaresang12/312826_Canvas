@@ -2930,8 +2930,9 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
                 journey_version = JourneyVersion(
                     journey_id=new_journey_id,
                     draft_id=draft.draft_id,
-                    version_number=1,
+                    version_seq=1,
                     snapshot_json=draft.flow_json or {},
+                    execution_payload=draft.execution_payload or {},
                     tenant_id=journey_tenant_id,
                     created_by=tmpl.creator_id,
                     created_at=now,
@@ -3996,10 +3997,10 @@ def publish_template_for_review(
             latest_version = session.exec(
                 select(JourneyVersion)
                 .where(JourneyVersion.journey_id == backing_journey_id)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             ).first()
 
-            next_version_number = 1 if not latest_version else latest_version.version_number + 1
+            next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
             parent_version_id = (
                 latest_version.journey_version_id if latest_version else None
             )
@@ -4007,8 +4008,9 @@ def publish_template_for_review(
             journey_version = JourneyVersion(
                 journey_id=backing_journey_id,
                 draft_id=draft.draft_id,
-                version_number=next_version_number,
+                version_seq=next_version_seq,
                 snapshot_json=draft.flow_json,
+                execution_payload=draft.execution_payload or {},
                 parent_version_id=parent_version_id,
                 tenant_id=tenant_id,
                 created_by=caller_id,
