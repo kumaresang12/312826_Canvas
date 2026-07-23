@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Optional
 from uuid import UUID
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 class JourneyStatus(str, Enum):
     DRAFT = "DRAFT"
@@ -195,14 +195,53 @@ class JourneyTemplateDraftRequest(BaseModel):
     model: str | None = None
 
 
-class PromptTemplateSeedResponse(BaseModel):
-    source_path: str
+# class PromptTemplateSeedResponse(BaseModel):
+#     source_path: str
+#     total: int
+#     inserted: int
+#     skipped: int
+#     skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
+#     dry_run: bool
+#     message: str
+
+
+SUPPORTED_PROMPT_LANGUAGES = {"en", "es", "fr", "de", "it", "pt", "ja", "zh"}
+
+
+class StaticPromptSeedItem(BaseModel):
+    prompt_key: str = Field(..., min_length=1)
+    template_title: str = Field(..., min_length=1)
+    template_description: Optional[str] = None
+    template_prompt: str = Field(..., min_length=1)
+    mode: TemplateMode = TemplateMode.ASK
+    role: list[str] = Field(default_factory=list)
+    buyer_persona: list[JourneyTemplateBuyerPersonaItem] = Field(default_factory=list)
+    industry: list[str] = Field(default_factory=list)
+    language: str = Field(..., min_length=1)
+
+    @field_validator("language")
+    @classmethod
+    def normalize_language(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in SUPPORTED_PROMPT_LANGUAGES:
+            raise ValueError(f"Unsupported language: {value}")
+        return normalized
+
+    @field_validator("prompt_key")
+    @classmethod
+    def normalize_prompt_key(cls, value: str) -> str:
+        return value.strip()
+
+
+class StaticPromptSeedResponse(BaseModel):
     total: int
     inserted: int
+    updated: int
     skipped: int
     skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
     dry_run: bool
     message: str
+
 
 class JourneyStepExecutionRequest(BaseModel):
     chat_id: UUID

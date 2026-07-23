@@ -31,6 +31,7 @@ from app.db.models import (
     JourneyVersion,
     JourneyVersionBranch,
     ConversationHistory,
+    StaticPromptTemplate,
     User,
 )
 from app.helpers.authorization_helpers import (
@@ -39,7 +40,7 @@ from app.helpers.authorization_helpers import (
 )
 from app.helpers.journey_helpers import append_or_create_draft
 from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
-from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
+from app.models.journey import JourneyTemplateRequest, JourneyStatus, StaticPromptSeedItem, TemplateType
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
 from app.services.visualization_service import VisualizationService
 from app.utils.keycloak import exchange_token_for_access
@@ -3411,138 +3412,422 @@ def _save_prompt_template(
     return template, True, False
 
 
-def seed_prompt_templates_from_json_content(
-    json_content: str,
-    source_name: str,
+# def seed_prompt_templates_from_json_content(
+#     json_content: str,
+#     source_name: str,
+#     dry_run: bool = False,
+# ) -> dict[str, Any]:
+#     """Insert prompt templates from uploaded JSON content."""
+
+#     try:
+#         payload = json.loads(json_content)
+#     except Exception as e:
+#         raise DatabaseError(
+#             message="Failed to load prompt template seed data",
+#             details=str(e),
+#         ) from e
+
+#     if not isinstance(payload, list):
+#         raise DatabaseError(
+#             message="Prompt template seed data must be a JSON array",
+#             details=f"source={source_name}",
+#         )
+
+#     inserted = 0
+#     skipped = 0
+#     skipped_objects: list[dict[str, Any]] = []
+#     valid_records: list[tuple[int, dict[str, Any], JourneyTemplateRequest]] = []
+
+#     try:
+#         for index, item in enumerate(payload):
+#             if not isinstance(item, dict):
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": "Record is not a JSON object",
+#                     }
+#                 )
+#                 continue
+
+#             try:
+#                 validated = JourneyTemplateRequest.model_validate(item)
+#             except Exception as e:
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": f"Schema validation failed: {e}",
+#                     }
+#                 )
+#                 continue
+
+#             if validated.template_type != TemplateType.PROMPT:
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": "template_type must be 'prompt'",
+#                     }
+#                 )
+#                 continue
+
+#             valid_records.append((index, item, validated))
+
+#         with Session(engine) as session:
+#             for index, item, validated in valid_records:
+#                 try:
+#                     template = JourneyTemplate(
+#                         template_name=validated.template_name,
+#                         template_description=validated.template_description,
+#                         mode=validated.mode.value,
+#                         role=validated.role,
+#                         buyer_persona=[
+#                             persona.model_dump() for persona in validated.buyer_persona
+#                         ],
+#                         industry=validated.industry,
+#                         template_type=validated.template_type.value,
+#                     )
+#                     session.add(template)
+#                     inserted += 1
+
+#                 except Exception as e:
+#                     skipped += 1
+#                     skipped_objects.append(
+#                         {
+#                             "index": index,
+#                             "object": item,
+#                             "reason": f"Insert failed: {e}",
+#                         }
+#                     )
+#                     continue
+
+#             if dry_run:
+#                 session.rollback()
+#             else:
+#                 session.commit()
+
+#     except NotFoundError:
+#         raise
+#     except DatabaseError:
+#         raise
+#     except Exception as e:
+#         logger.error(
+#             "Error seeding prompt templates from uploaded source %s: %s",
+#             source_name,
+#             e,
+#             exc_info=True,
+#         )
+#         raise DatabaseError(
+#             message="Failed to seed prompt templates",
+#             details=str(e),
+#         ) from e
+
+#     no_valid_records = inserted == 0 and skipped == len(payload)
+
+#     if dry_run:
+#         message = "Dry run completed. No records were inserted."
+#     elif no_valid_records:
+#         message = "No valid prompt templates to insert."
+#     else:
+#         message = "Prompt templates inserted successfully."
+
+#     return {
+#         "source_path": source_name,
+#         "total": len(payload),
+#         "inserted": inserted,
+#         "skipped": skipped,
+#         "skipped_objects": skipped_objects,
+#         "dry_run": dry_run,
+#         "message": message,
+#     }
+
+
+def seed_static_prompts(
+    records: list[dict[str, Any]],
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Insert prompt templates from uploaded JSON content."""
+    """Insert static prompt templates. Existing (prompt_key, language) rows are skipped."""
 
-    try:
-        payload = json.loads(json_content)
-    except Exception as e:
+    if not isinstance(records, list):
         raise DatabaseError(
-            message="Failed to load prompt template seed data",
-            details=str(e),
-        ) from e
-
-    if not isinstance(payload, list):
-        raise DatabaseError(
-            message="Prompt template seed data must be a JSON array",
-            details=f"source={source_name}",
+            message="Static prompt seed data must be a JSON array",
+            details="payload is not a list",
         )
 
     inserted = 0
     skipped = 0
     skipped_objects: list[dict[str, Any]] = []
-    valid_records: list[tuple[int, dict[str, Any], JourneyTemplateRequest]] = []
+    valid_records: list[tuple[int, StaticPromptSeedItem]] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    for index, item in enumerate(records):
+        if not isinstance(item, dict):
+            skipped += 1
+            skipped_objects.append({"index": index, "reason": "Record is not a JSON object"})
+            continue
+
+        try:
+            validated = StaticPromptSeedItem.model_validate(item)
+        except Exception as e:
+            skipped += 1
+            skipped_objects.append({"index": index, "reason": f"Schema validation failed: {e}"})
+            continue
+
+        key = (validated.prompt_key, validated.language)
+        if key in seen_keys:
+            skipped += 1
+            skipped_objects.append(
+                {
+                    "index": index,
+                    "reason": f"Duplicate prompt_key+language in payload: {key[0]}/{key[1]}",
+                }
+            )
+            continue
+        seen_keys.add(key)
+
+        valid_records.append((index, validated))
 
     try:
-        for index, item in enumerate(payload):
-            if not isinstance(item, dict):
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": "Record is not a JSON object",
-                    }
-                )
-                continue
-
-            try:
-                validated = JourneyTemplateRequest.model_validate(item)
-            except Exception as e:
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": f"Schema validation failed: {e}",
-                    }
-                )
-                continue
-
-            if validated.template_type != TemplateType.PROMPT:
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": "template_type must be 'prompt'",
-                    }
-                )
-                continue
-
-            valid_records.append((index, item, validated))
-
         with Session(engine) as session:
-            for index, item, validated in valid_records:
-                try:
-                    template = JourneyTemplate(
-                        template_name=validated.template_name,
-                        template_description=validated.template_description,
-                        mode=validated.mode.value,
-                        role=validated.role,
-                        buyer_persona=[
-                            persona.model_dump() for persona in validated.buyer_persona
-                        ],
-                        industry=validated.industry,
-                        template_type=validated.template_type.value,
+            for index, validated in valid_records:
+                existing = session.exec(
+                    select(StaticPromptTemplate).where(
+                        StaticPromptTemplate.prompt_key == validated.prompt_key,
+                        StaticPromptTemplate.language == validated.language,
                     )
-                    session.add(template)
-                    inserted += 1
+                ).first()
 
-                except Exception as e:
+                if existing is not None:
                     skipped += 1
                     skipped_objects.append(
                         {
                             "index": index,
-                            "object": item,
-                            "reason": f"Insert failed: {e}",
+                            "reason": (
+                                f"Prompt already exists for prompt_key="
+                                f"'{validated.prompt_key}' language='{validated.language}'"
+                            ),
                         }
                     )
                     continue
+
+                template = StaticPromptTemplate(
+                    prompt_key=validated.prompt_key,
+                    template_title=validated.template_title,
+                    template_description=validated.template_description,
+                    template_prompt=validated.template_prompt,
+                    mode=validated.mode.value,
+                    role=validated.role,
+                    buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
+                    industry=validated.industry,
+                    language=validated.language,
+                )
+                session.add(template)
+                inserted += 1
 
             if dry_run:
                 session.rollback()
             else:
                 session.commit()
 
-    except NotFoundError:
-        raise
-    except DatabaseError:
-        raise
     except Exception as e:
-        logger.error(
-            "Error seeding prompt templates from uploaded source %s: %s",
-            source_name,
-            e,
-            exc_info=True,
-        )
+        logger.error("Error seeding static prompt templates: %s", e, exc_info=True)
         raise DatabaseError(
-            message="Failed to seed prompt templates",
+            message="Failed to seed static prompt templates",
             details=str(e),
         ) from e
 
-    no_valid_records = inserted == 0 and skipped == len(payload)
-
     if dry_run:
         message = "Dry run completed. No records were inserted."
-    elif no_valid_records:
-        message = "No valid prompt templates to insert."
+    elif inserted == 0:
+        message = "No new static prompt templates were inserted."
     else:
-        message = "Prompt templates inserted successfully."
+        message = "Static prompt templates inserted successfully."
 
     return {
-        "source_path": source_name,
-        "total": len(payload),
+        "total": len(records),
         "inserted": inserted,
+        "updated": 0,
         "skipped": skipped,
         "skipped_objects": skipped_objects,
         "dry_run": dry_run,
         "message": message,
     }
+
+
+def get_static_prompts(
+    page: int = 1,
+    page_size: int = 20,
+    language: str | None = None,
+    mode: str | None = None,
+    role: list[str] | None = None,
+    industry: list[str] | None = None,
+    buyer_persona_group: list[str] | None = None,
+    cxo_level: list[str] | None = None,
+    vp_level: list[str] | None = None,
+    search: str | None = None,
+) -> dict[str, Any]:
+    """Retrieve paginated static prompt templates with optional filtering."""
+
+    try:
+        with Session(engine) as session:
+
+            def _normalize_values(values: list[str] | None) -> list[str]:
+                if not values:
+                    return []
+                normalized: list[str] = []
+                for value in values:
+                    trimmed = value.strip()
+                    if trimmed and trimmed not in normalized:
+                        normalized.append(trimmed)
+                return normalized
+
+            normalized_buyer_persona_groups = _normalize_values(buyer_persona_group)
+            normalized_cxo_levels = _normalize_values(cxo_level)
+            normalized_vp_levels = _normalize_values(vp_level)
+
+            def _apply_filters(query):
+                if language:
+                    query = query.where(StaticPromptTemplate.language == language)
+                if mode:
+                    query = query.where(StaticPromptTemplate.mode == mode)
+                if role:
+                    query = query.where(StaticPromptTemplate.role.contains(role))
+                if industry:
+                    query = query.where(StaticPromptTemplate.industry.contains(industry))
+
+                if (
+                    normalized_buyer_persona_groups
+                    or normalized_cxo_levels
+                    or normalized_vp_levels
+                ):
+                    persona_conditions = []
+
+                    if (
+                        normalized_buyer_persona_groups
+                        and not normalized_cxo_levels
+                        and not normalized_vp_levels
+                    ):
+                        for group_name in normalized_buyer_persona_groups:
+                            persona_conditions.append(
+                                StaticPromptTemplate.buyer_persona.contains(
+                                    [{"group": group_name}]
+                                )
+                            )
+
+                    if normalized_buyer_persona_groups and normalized_cxo_levels:
+                        for group_name in normalized_buyer_persona_groups:
+                            for cxo_value in normalized_cxo_levels:
+                                persona_conditions.append(
+                                    StaticPromptTemplate.buyer_persona.contains(
+                                        [{"group": group_name, "cxo_level": [cxo_value]}]
+                                    )
+                                )
+                    elif normalized_cxo_levels:
+                        for cxo_value in normalized_cxo_levels:
+                            persona_conditions.append(
+                                StaticPromptTemplate.buyer_persona.contains(
+                                    [{"cxo_level": [cxo_value]}]
+                                )
+                            )
+
+                    if normalized_buyer_persona_groups and normalized_vp_levels:
+                        for group_name in normalized_buyer_persona_groups:
+                            for vp_value in normalized_vp_levels:
+                                persona_conditions.append(
+                                    StaticPromptTemplate.buyer_persona.contains(
+                                        [{"group": group_name, "vp_level": [vp_value]}]
+                                    )
+                                )
+                    elif normalized_vp_levels:
+                        for vp_value in normalized_vp_levels:
+                            persona_conditions.append(
+                                StaticPromptTemplate.buyer_persona.contains(
+                                    [{"vp_level": [vp_value]}]
+                                )
+                            )
+
+                    if persona_conditions:
+                        query = query.where(or_(*persona_conditions))
+
+                if search and search.strip():
+                    trimmed_search = search.strip()
+                    query = query.where(
+                        or_(
+                            StaticPromptTemplate.template_title.ilike(f"%{trimmed_search}%"),
+                            StaticPromptTemplate.template_description.ilike(
+                                f"%{trimmed_search}%"
+                            ),
+                            StaticPromptTemplate.template_prompt.ilike(f"%{trimmed_search}%"),
+                        )
+                    )
+
+                return query
+
+            total_statement = select(func.count()).select_from(StaticPromptTemplate)
+            total_statement = _apply_filters(total_statement)
+            total = session.exec(total_statement).one()
+
+            offset = (page - 1) * page_size
+            prompt_statement = (
+                select(StaticPromptTemplate)
+                .order_by(
+                    desc(StaticPromptTemplate.updated_at),
+                    desc(StaticPromptTemplate.prompt_template_id),
+                )
+                .offset(offset)
+                .limit(page_size)
+            )
+            prompt_statement = _apply_filters(prompt_statement)
+            prompts = session.exec(prompt_statement).all()
+
+            items = [
+                {
+                    "prompt_template_id": prompt.prompt_template_id,
+                    "prompt_key": prompt.prompt_key,
+                    "template_title": prompt.template_title,
+                    "template_description": prompt.template_description,
+                    "template_prompt": prompt.template_prompt,
+                    "mode": prompt.mode,
+                    "role": prompt.role,
+                    "buyer_persona": prompt.buyer_persona,
+                    "industry": prompt.industry,
+                    "language": prompt.language,
+                    "created_at": prompt.created_at,
+                    "updated_at": prompt.updated_at,
+                }
+                for prompt in prompts
+            ]
+
+            total_pages = (total + page_size - 1) // page_size if total else 0
+
+            return {
+                "items": items,
+                "page": page,
+                "page_size": page_size,
+                "total": total,
+                "total_pages": total_pages,
+                "applied_filters": {
+                    "language": language,
+                    "mode": mode,
+                    "role": role,
+                    "industry": industry,
+                    "buyer_persona_group": normalized_buyer_persona_groups,
+                    "cxo_level": normalized_cxo_levels,
+                    "vp_level": normalized_vp_levels,
+                    "search": search,
+                },
+            }
+
+    except Exception as e:
+        logger.error("Error retrieving static prompt templates: %s", e, exc_info=True)
+        raise DatabaseError(
+            message="Failed to retrieve static prompt templates",
+            details=str(e),
+        ) from e
 
 
 def get_journey_template_for_user(
