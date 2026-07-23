@@ -5737,6 +5737,7 @@ export interface JourneyTemplateItem {
   chat_id?: string;
   new_journey_id?: string;
   source_journey_id?: string;
+  source_type?: string | null;
   source_chat_id?: string;
   creator_id?: string | null;
   creator_name?: string;

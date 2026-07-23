@@ -4061,6 +4061,22 @@ def get_journey_template_for_user(
                 set([str(j) for j in new_journey_ids] + [str(j) for j in source_journey_ids])
             )
 
+            # The template itself does not own provenance.  Its copied journey
+            # preserves the authored journey's source type, so use that for the
+            # card and fall back to the source journey for older copies.
+            journey_source_type_map: dict[str, str] = {}
+            if all_journey_ids:
+                journey_source_rows = session.exec(
+                    select(Journey.journey_id, Journey.source_type).where(
+                        Journey.journey_id.in_(all_journey_ids)
+                    )
+                ).all()
+                journey_source_type_map = {
+                    str(journey_id): str(source_type).strip()
+                    for journey_id, source_type in journey_source_rows
+                    if source_type is not None and str(source_type).strip()
+                }
+
             requester_user = str(requester_user_id) if requester_user_id else None
 
             requested_role_user_ids: set[str] = set()
@@ -4117,6 +4133,10 @@ def get_journey_template_for_user(
                     "approver_comments": template.approver_comments,
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
+                    "source_type": journey_source_type_map.get(
+                        str(template.new_journey_id or template.source_journey_id),
+                        "User-created",
+                    ),
                     "em_template_id": template.em_template_id,
                     "em_version_no": template.em_version_no,
                     "chat_id": (

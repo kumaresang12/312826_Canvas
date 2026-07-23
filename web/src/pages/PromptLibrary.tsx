@@ -296,6 +296,7 @@ type PromptLibraryCardItem = {
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
   version?: number | null;
+  sourceType?: string | null;
 };
 
 export type MyTemplateCardItem = PromptLibraryCardItem & {
@@ -483,6 +484,7 @@ const mapJourneyTemplateToCardItem = (
     chatId: item.chat_id,
     newJourneyId: item.new_journey_id,
     sourceChatId: item.source_chat_id,
+    sourceType: item.source_type,
     creatorName: item.creator_name,
     createdAt: item.created_at,
     approverName: item.approver_name,
@@ -2098,6 +2100,7 @@ const PromptLibrary: React.FC = () => {
                           : undefined
                       }
                       version={prompt.version}
+                      sourceType={prompt.sourceType}
                     />
                   );
                 })}
@@ -2141,6 +2144,7 @@ const PromptLibrary: React.FC = () => {
                     visibility={undefined}
                     status={undefined}
                     version={prompt.version}
+                    sourceType={prompt.sourceType}
                     onClick={() => handlePromptClick(prompt)}
                   />
                 ))}
