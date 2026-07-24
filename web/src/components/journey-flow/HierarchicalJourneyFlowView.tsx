@@ -302,6 +302,7 @@ interface PhaseCardProps {
 interface JourneyLocationState {
   isViewTask?: boolean;
   step_id?: string;
+  openPublishDialog?: boolean;
 }
 
 interface SubPhaseCardProps {
@@ -6310,7 +6311,6 @@ const HierarchicalJourneyFlowView: React.FC<
     try {
       const result = await republishJourneyTemplate(currTemplateId);
       const templateId = result.template_id;
-      setIsPrivatePublishSuccess(false);
       setIsPublishTemplateSuccessDialogOpen(true);
 
       window.dispatchEvent(
@@ -7068,6 +7068,13 @@ const HierarchicalJourneyFlowView: React.FC<
     typeof locationState?.step_id === "string"
       ? locationState.step_id
       : undefined;
+
+  useEffect(() => {
+    if (locationState?.openPublishDialog) {
+      openPublishTemplateDialog();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const focusedTaskLocation = useMemo(() => {
     if (!isViewTask || !targetStepId) {
@@ -9327,12 +9334,13 @@ const HierarchicalJourneyFlowView: React.FC<
           <PublishTemplateSuccessDialog
             isOpen={isPublishTemplateSuccessDialogOpen}
             onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
-            isPrivate={isPrivatePublishSuccess}
+            isPrivate={publishTemplateForm.visibility === "private"}
             templateName={
               publishTemplateForm.templateName.trim() || journeyTitle?.trim() || ""
             }
             onGoToMyTemplates={() => {
               setIsPublishTemplateSuccessDialogOpen(false);
+              setIsRepublishSuccess(false);
               navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?tab=journey&view=my`);
             }}
           />
