@@ -182,7 +182,7 @@ def upgrade() -> None:
     )
     # Append-only enforcement - triggers block UPDATE and DELETE on agent_audit_events
     op.execute(sa.text(
-        "CREATE OR REPLACE FUNCTION public.deny_update_delete_agent_audit_events() "
+        "CREATE OR REPLACE FUNCTION deny_update_delete_agent_audit_events() "
         "RETURNS trigger LANGUAGE plpgsql AS "
         "$body$BEGIN RETURN NULL; END;$body$"
     ))
@@ -192,7 +192,7 @@ def upgrade() -> None:
     op.execute(sa.text(
         "CREATE TRIGGER no_update_agent_audit_events "
         "BEFORE UPDATE ON agent_audit_events "
-        "FOR EACH ROW EXECUTE FUNCTION public.deny_update_delete_agent_audit_events()"
+        "FOR EACH ROW EXECUTE FUNCTION deny_update_delete_agent_audit_events()"
     ))
     op.execute(sa.text(
         "DROP TRIGGER IF EXISTS no_delete_agent_audit_events ON agent_audit_events"
@@ -200,7 +200,7 @@ def upgrade() -> None:
     op.execute(sa.text(
         "CREATE TRIGGER no_delete_agent_audit_events "
         "BEFORE DELETE ON agent_audit_events "
-        "FOR EACH ROW EXECUTE FUNCTION public.deny_update_delete_agent_audit_events()"
+        "FOR EACH ROW EXECUTE FUNCTION deny_update_delete_agent_audit_events()"
     ))
     # ### end Alembic commands ###
 
@@ -243,5 +243,5 @@ def downgrade() -> None:
     )
     op.drop_table("agent_audit_events")
     op.drop_table("agent")
-    op.execute(sa.text("DROP FUNCTION IF EXISTS public.deny_update_delete_agent_audit_events() CASCADE"))
+    op.execute(sa.text("DROP FUNCTION IF EXISTS deny_update_delete_agent_audit_events() CASCADE"))
     # ### end Alembic commands ###
