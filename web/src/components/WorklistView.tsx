@@ -890,7 +890,7 @@ export default function WorklistView() {
       setApprovalItems((prev) =>
         prev.map((item) =>
           item.taskId === rejectModalItem.taskId
-            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected' }
+            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected', approverComments: trimmedComment }
             : item
         )
       );
