@@ -24,11 +24,11 @@ importers:
         specifier: ^2.5.1
         version: 2.6.0
       '@riai/canvas-contracts':
-        specifier: 0.1.0
-        version: 0.1.0(react@18.3.1)
+        specifier: 0.4.0-alpha.1
+        version: 0.4.0-alpha.1(react@18.3.1)
       '@riai/canvas-federation':
-        specifier: 0.0.2
-        version: 0.0.2(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
+        specifier: 0.4.0-alpha.1
+        version: 0.4.0-alpha.1(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
       '@riai/canvas-shell':
         specifier: 0.5.1-alpha.0
         version: 0.5.1-alpha.0(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)(typescript@5.9.3)
@@ -1434,26 +1434,26 @@ packages:
     resolution: {integrity: sha512-Ic6m2U/rMjTkhERIa/0ZtXJP17QUi2CbWE7cqx4J58M8aA3QTfW+2UlQ4psvTX9IO1RfNVhK3pcpdjej7L+t2w==}
     engines: {node: '>=14.0.0'}
 
-  '@riai/canvas-contracts@0.1.0':
-    resolution: {integrity: sha512-hxJ0BYdOx8waVNVgjBXlU+ZTmVDQg2OJWWzWHZ6MTBBD2QG7DBUTBZG3Zb9SyhWqmYvret8YsHW21gSx3fFc7A==}
-    peerDependencies:
-      react: ^18.0.0
-
   '@riai/canvas-contracts@0.2.0':
     resolution: {integrity: sha512-LRgA4RLNpZy0ISjkTZt6Rk+m50Frz04nnR/ixgr2deUhcSDNOBFbIWA+kse23ffLpPygFFdXtprTm06VBgM9Lw==}
     peerDependencies:
       react: ^18.0.0
 
-  '@riai/canvas-federation@0.0.2':
-    resolution: {integrity: sha512-JyG/FAXpCANnwKynLaXDB232BI7ciBRSQRSEq/8HGXskbWWMUl2dlRa0UJqHG56vT+8J4p8EevjJOEx6Reh7dQ==}
+  '@riai/canvas-contracts@0.4.0-alpha.1':
+    resolution: {integrity: sha512-LI2DLfk8li+e1zLEsv7TIPYztzPc3alEK8Mt/bXNQ5VWNsCQctQ3Pt/XibjCe2ue7V9wy4q8+VMYbaUY0u8Lhw==}
+    peerDependencies:
+      react: ^18.0.0
+
+  '@riai/canvas-federation@0.0.2-alpha.1':
+    resolution: {integrity: sha512-/8HzxlJOgRVySeiLQQy1Y0ef22/hj+ao7l6e4RWEIamiRBMD4+GWUFc+uy61YrLtM0KDzSLoN47bgJfdCaPcPw==}
     peerDependencies:
       '@vitejs/plugin-react': '>=4.0.0'
       react: '>=18.0.0'
       react-dom: '>=18.0.0'
       vite: '>=5.0.0'
 
-  '@riai/canvas-federation@0.0.2-alpha.1':
-    resolution: {integrity: sha512-/8HzxlJOgRVySeiLQQy1Y0ef22/hj+ao7l6e4RWEIamiRBMD4+GWUFc+uy61YrLtM0KDzSLoN47bgJfdCaPcPw==}
+  '@riai/canvas-federation@0.4.0-alpha.1':
+    resolution: {integrity: sha512-zwhblZfcgr0sjxYXCfSjhs+nxmFC3jt7KS5JR1zxo4Yd55uxV4BO2I0ACKYpqNZ/iwTOD0Ia5CZJ6UyRDXIrwQ==}
     peerDependencies:
       '@vitejs/plugin-react': '>=4.0.0'
       react: '>=18.0.0'
@@ -3890,6 +3890,11 @@ packages:
     peerDependencies:
       postcss: ^8.2.14
 
+  postcss-prefixwrap@1.58.0:
+    resolution: {integrity: sha512-FNaM/pa8aYM5d2z3WLpc7zTiKThg3Cr4AprrdT+emO7fFSeydqGH5O7TnYhaLEWNQCNxsqnmt7RS/4zDib9iNQ==}
+    peerDependencies:
+      postcss: '*'
+
   postcss-selector-parser@6.0.10:
     resolution: {integrity: sha512-IQ7TZdoaqbT+LCpShg46jnZVlhWD2w6iQYAcYXfHARZ7X1t/UGhhceQDs5X0cGqKvYlHNOuv7Oa1xmb0oQuA3w==}
     engines: {node: '>=4'}
@@ -5936,28 +5941,13 @@ snapshots:
 
   '@remix-run/router@1.23.2': {}
 
-  '@riai/canvas-contracts@0.1.0(react@18.3.1)':
-    dependencies:
-      react: 18.3.1
-
   '@riai/canvas-contracts@0.2.0(react@18.3.1)':
     dependencies:
       react: 18.3.1
 
-  '@riai/canvas-federation@0.0.2(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))':
+  '@riai/canvas-contracts@0.4.0-alpha.1(react@18.3.1)':
     dependencies:
-      '@module-federation/runtime': 2.6.0
-      '@module-federation/vite': 1.16.12(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
-      '@vitejs/plugin-react': 4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
-      vite: 6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)
-    transitivePeerDependencies:
-      - bufferutil
-      - node-fetch
-      - typescript
-      - utf-8-validate
-      - vue-tsc
 
   '@riai/canvas-federation@0.0.2-alpha.1(@vitejs/plugin-react@4.7.0(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0))':
     dependencies:
@@ -5967,6 +5957,23 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
       vite: 5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0)
+    transitivePeerDependencies:
+      - bufferutil
+      - node-fetch
+      - typescript
+      - utf-8-validate
+      - vue-tsc
+
+  '@riai/canvas-federation@0.4.0-alpha.1(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))':
+    dependencies:
+      '@module-federation/runtime': 2.6.0
+      '@module-federation/vite': 1.16.12(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
+      '@vitejs/plugin-react': 4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
+      postcss: 8.5.15
+      postcss-prefixwrap: 1.58.0(postcss@8.5.15)
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+      vite: 6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)
     transitivePeerDependencies:
       - bufferutil
       - node-fetch
@@ -9006,6 +9013,10 @@ snapshots:
     dependencies:
       postcss: 8.5.8
       postcss-selector-parser: 6.1.2
+
+  postcss-prefixwrap@1.58.0(postcss@8.5.15):
+    dependencies:
+      postcss: 8.5.15
 
   postcss-selector-parser@6.0.10:
     dependencies:
