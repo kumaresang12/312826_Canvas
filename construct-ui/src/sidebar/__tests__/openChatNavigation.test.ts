@@ -17,6 +17,7 @@ import {
   type OpenableChat,
 } from '../openChatNavigation';
 import { useEntitySyncStore } from '@/stores/useEntitySyncStore';
+import { useChatSyncStore } from '../../shared/stores/chatSyncStore';
 import {
   syncCanvasDocTabWhenLeavingAms,
 } from '../../../packages/legacy/src/shims/navigation/amsPlaygroundChat';
@@ -31,6 +32,10 @@ const CHAT: OpenableChat = {
 
 const SN_ID = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
 const COLLAB_ID = 'aaaa-bbbb-cccc-dddd';
+
+beforeEach(() => {
+  useChatSyncStore.setState({ titleByChatId: {}, deletedChatIds: new Set(), version: 0 });
+});
 
 describe('openRegularChat', () => {
   let navigate: ReturnType<typeof vi.fn>;

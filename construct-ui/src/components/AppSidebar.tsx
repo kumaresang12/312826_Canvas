@@ -26,6 +26,7 @@ import {
   ensureDefaultSidebarCollapsed,
   RIAI_SIDEBAR_COLLAPSED_KEY,
 } from '../sidebar/ensureDefaultSidebarCollapsed';
+import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand';
 import { getRoleByEmail } from '@/utils/userRoles';
 
 /**
@@ -56,8 +57,11 @@ export const AppSidebar: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname, state: locationState } = useLocation();
-  const { allChats } = useSidebarData();
+  const { allChats, refresh } = useSidebarData();
   const { createChat } = useSidebarActions();
+
+  // Web parity: refetch list APIs only when the rail expands (not on collapse).
+  useRefreshSidebarOnExpand(refresh);
 
   const handleChatClick = useCallback(
     (id: string, title: string | null) => {

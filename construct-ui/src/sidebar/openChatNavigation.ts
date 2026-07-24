@@ -10,6 +10,7 @@ import {
 } from '../../packages/legacy/src/shims/navigation/draftChatIntent';
 import { useCanvasSessionStore } from '@/stores/canvasSessionStore';
 import { useEntitySyncStore } from '@/stores/useEntitySyncStore';
+import { useChatSyncStore } from '../shared/stores/chatSyncStore';
 
 export { isMarkedAmsChatId, markAmsChatId } from '../../packages/legacy/src/shims/navigation/amsPlaygroundChat';
 export {
@@ -40,13 +41,39 @@ export type OpenableChat = {
 
 export type NavigateLike = NavigateFunction;
 
-function normalizedTitle(chat: Pick<OpenableChat, 'title'> | { title?: string | null }): string | undefined {
-  const trimmed = typeof chat.title === 'string' ? chat.title.trim() : '';
-  return trimmed.length > 0 ? trimmed : undefined;
+/** Shell pathToLabel turns a UUID path segment into "6348f073 F26f 4d94 …". */
+function looksLikePathDerivedUuidLabel(label: string): boolean {
+  return /^[0-9a-f]{8}\s+[0-9a-f]{4}\b/i.test(label.trim());
 }
 
-function tabLabel(chat: Pick<OpenableChat, 'title'> | { title?: string | null }, fallback: string): string {
-  return normalizedTitle(chat) ?? fallback;
+function normalizedTitle(chat: Pick<OpenableChat, 'title'> | { title?: string | null }): string | undefined {
+  const trimmed = typeof chat.title === 'string' ? chat.title.trim() : '';
+  if (!trimmed || trimmed === 'Untitled' || trimmed === 'New chat') return undefined;
+  if (looksLikePathDerivedUuidLabel(trimmed)) return undefined;
+  return trimmed;
+}
+
+function resolveOpenTitle(chat: OpenableChat): string | undefined {
+  const fromChat = normalizedTitle(chat);
+  if (fromChat) return fromChat;
+  try {
+    const fromSync = useChatSyncStore.getState().titleByChatId[chat.chat_id]?.trim();
+    if (fromSync) return fromSync;
+  } catch {
+    // ignore
+  }
+  return undefined;
+}
+
+function tabLabel(chat: OpenableChat, fallback: string): string {
+  return resolveOpenTitle(chat) ?? fallback;
+}
+
+/** Keep shell tabs in sync when opening with a known title (existing tabs ignore state.tabLabel). */
+function rememberTitleForTab(chatId: string, title: string | undefined): void {
+  if (!title) return;
+  if (useChatSyncStore.getState().titleByChatId[chatId] === title) return;
+  useChatSyncStore.getState().setTitle(chatId, title);
 }
 
 /** API/list sometimes use "collab chat"; canvas checks for "collab-chat". */
@@ -77,8 +104,9 @@ export function openRegularChat(
   if (!chatId) return;
 
   clearDraftChatIntent();
-  const title = normalizedTitle(chat);
+  const title = resolveOpenTitle(chat);
   const label = tabLabel(chat, 'Untitled');
+  rememberTitleForTab(chatId, title);
 
   noteUserOpenedPlaygroundChat(chatId);
   // Switch Canvas off the AMS doc tab before URL/session update races with
@@ -252,8 +280,9 @@ export function openServiceNowChat(navigate: NavigateLike, chat: OpenableChat): 
   if (!chatId) return;
 
   clearDraftChatIntent();
-  const title = normalizedTitle(chat);
+  const title = resolveOpenTitle(chat);
   const label = tabLabel(chat, 'Untitled');
+  rememberTitleForTab(chatId, title);
 
   markAmsChatId(chatId);
   noteUserOpenedPlaygroundChat(chatId);

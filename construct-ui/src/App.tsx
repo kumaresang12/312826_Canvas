@@ -17,7 +17,9 @@ import { useChatSyncStore } from './shared/stores/chatSyncStore';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 import { PlaygroundTabNavigateProvider } from '../packages/legacy/src/shims/navigation/PlaygroundTabNavigateProvider';
 import { PlaygroundSessionPathSync } from '../packages/legacy/src/shims/navigation/PlaygroundSessionPathSync';
+import { PlaygroundSessionStateSync } from '../packages/legacy/src/shims/navigation/PlaygroundSessionStateSync';
 import { DraftChatIntentSync } from '../packages/legacy/src/shims/navigation/DraftChatIntentSync';
+import { ShellChatTitleSync } from './components/ShellChatTitleSync';
 
 registerPlugins(pluginRegistry);
 
@@ -93,7 +95,9 @@ export function App() {
               so shell tabs and Canvas stay on the correct chat (esp. ServiceNow). */}
           <PlaygroundTabNavigateProvider>
             <PlaygroundSessionPathSync />
+            <PlaygroundSessionStateSync />
             <DraftChatIntentSync />
+            <ShellChatTitleSync />
             {/* The legacy plugin's catch-all `*` route currently owns the whole space
                 (bypassLayout — it brings its own chrome). As pages become real plugins,
                 their specific paths win over `*` and start rendering inside this shell. */}
