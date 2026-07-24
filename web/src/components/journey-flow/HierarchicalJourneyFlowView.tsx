@@ -1742,8 +1742,6 @@ const StepStatusBadge: React.FC<{
   definitionStatus?: string;
   hasAgent?: boolean;
 }> = ({ status, definitionStatus }) => {
-  const isTemplatePreview = useContext(TemplatePreviewContext);
-  if (isTemplatePreview) return null;
   const ns = typeof status === "string" ? status.trim().toLowerCase() : "";
   const nds =
     typeof definitionStatus === "string"
