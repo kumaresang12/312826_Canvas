@@ -77,6 +77,7 @@ class ChatStreamRequest(BaseModel):
     share_project_context: bool = False
     model: str | None = None
     ask_mode: bool = False
+    preferred_language: str | None = None
 
 
 class ChatStreamEvent(BaseModel):

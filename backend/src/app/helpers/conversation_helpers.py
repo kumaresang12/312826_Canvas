@@ -114,6 +114,7 @@ def log_conversation_message(
     time_taken_ms: int | None = None,
     mode: str | None = None,
     ask_mode: bool | None = None,
+    preferred_language: str | None = None,
 ) -> str:
     # Ensure tenant exists
     if not tenant_exists(tenant_id):
@@ -150,6 +151,7 @@ def log_conversation_message(
                 time_taken_ms=time_taken_ms,
                 source=source,
                 mode=resolved_mode,
+                preferred_language=preferred_language,
                 created_at=datetime.now(timezone.utc),
             )
 

@@ -887,6 +887,7 @@ class ConversationHistory(SQLModel, table=True):
         default_factory=list,
     )
     time_taken_ms: Optional[int] = Field(default=None)
+    preferred_language: Optional[str] = Field(default=None, max_length=35)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
@@ -895,7 +896,7 @@ class ConversationHistory(SQLModel, table=True):
     deleted_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True))
-    )    
+    )
 
     chat: Optional["ChatSession"] = Relationship(back_populates="messages")
     visualizations: List["Visualization"] = Relationship(back_populates="message")
