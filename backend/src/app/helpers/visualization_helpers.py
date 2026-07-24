@@ -20,17 +20,39 @@ from app.helpers.conversation_helpers import log_conversation_message as _base_l
 logger = logging.getLogger(__name__)
 
 
-def _detect_source_type(repo_url: str) -> str:
-    """Return 'github' or 'gitlab' based on the parsed hostname of *repo_url*.
+# Matches SCP-style SSH URLs: [user@]host:path  (e.g. git@github.com:org/repo.git)
+# The host part is everything between an optional "user@" prefix and the first ":".
+# The negative-lookahead (?!//) prevents matching scheme separators like "https://".
+_SCP_HOST_RE = re.compile(r'^(?:[^@\s]+@)?([a-zA-Z0-9._-]+):(?!//)')
 
-    Uses urlparse so that the check is not fooled by 'github.com' appearing as
-    a path segment (e.g. https://evil.com/github.com/repo) or as a subdomain
-    prefix of an attacker-controlled domain (e.g. https://github.com.evil.com).
-    Any URL whose hostname is exactly 'github.com' or a subdomain of it is
-    classified as 'github'; everything else falls back to 'gitlab' (which
-    covers self-hosted GitLab instances as well as the default fallback).
+
+def _detect_source_type(repo_url: str) -> str:
+    """Return 'github' or 'gitlab' based on the correctly parsed hostname of *repo_url*.
+
+    Handles all common repository URL forms:
+    - HTTPS/HTTP/SSH/Git with scheme  e.g. https://github.com/org/repo
+    - Scheme-less                     e.g. github.com/org/repo
+    - SCP-style SSH                   e.g. git@github.com:org/repo.git
+
+    Uses urlparse (plus a scheme prefix for scheme-less URLs and a regex for
+    SCP-style SSH) so the check is not fooled by 'github.com' appearing as a
+    path segment or as a prefix of an attacker-controlled hostname.
     """
-    hostname = (urlparse(repo_url).hostname or "").lower().rstrip(".")
+    url = (repo_url or "").strip()
+    if not url:
+        return "gitlab"
+
+    if "://" not in url:
+        # SCP-style SSH: [user@]host:path  — extract host directly via regex.
+        m = _SCP_HOST_RE.match(url)
+        if m:
+            hostname = m.group(1).lower().rstrip(".")
+        else:
+            # Scheme-less HTTPS-style: prepend a scheme so urlparse works.
+            hostname = (urlparse("https://" + url).hostname or "").lower().rstrip(".")
+    else:
+        hostname = (urlparse(url).hostname or "").lower().rstrip(".")
+
     if hostname == "github.com" or hostname.endswith(".github.com"):
         return "github"
     return "gitlab"
@@ -490,15 +512,10 @@ def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
     repo_url = source_obj.get("repoUrl") or parsed.get("repoUrl") or ""
     branch = source_obj.get("branch") or parsed.get("branch")
     pat_token = source_obj.get("patToken") or parsed.get("pat_token")
-    repo_host = (urlparse(repo_url).hostname or "").lower()
     source_type = (
         source_obj.get("type")
         or parsed.get("source_type")
-        or (
-            "github"
-            if repo_host == "github.com" or repo_host.endswith(".github.com")
-            else "gitlab"
-        )
+        or _detect_source_type(repo_url)
     )
 
     metadata = {
@@ -669,13 +686,7 @@ def _extract_reverse_eng_sections(payload: dict) -> str:
     source_obj = payload.get("source") or {}
     repo_url = source_obj.get("repoUrl") or payload.get("repoUrl") or ""
     branch = source_obj.get("branch") or payload.get("branch") or "N/A"
-    parsed_repo_host = (urlparse(repo_url).hostname or "").lower()
-    inferred_source_type = (
-        "github"
-        if parsed_repo_host == "github.com" or parsed_repo_host.endswith(".github.com")
-        else "gitlab"
-    )
-    source_type = source_obj.get("type") or payload.get("source_type") or inferred_source_type
+    source_type = source_obj.get("type") or payload.get("source_type") or _detect_source_type(repo_url)
     repo_name = repo_url.rstrip("/").split("/")[-1].replace(".git", "") or "Repository"
     lines.append(f"REPO_NAME: {repo_name}")
     lines.append(f"REPO_URL: {repo_url}")
@@ -1411,12 +1422,10 @@ async def save_visualization_for_step(
                             source_obj = _full_payload.get("source") or {}
                             _pat_token = source_obj.get("patToken") or _full_payload.get("pat_token")
                             _repo_url = source_obj.get("repoUrl") or _full_payload.get("repoUrl") or ""
-                            _parsed_host = (urlparse(_repo_url).hostname or "").lower()
-                            _is_github_host = _parsed_host == "github.com" or _parsed_host.endswith(".github.com")
                             _src_type = (
                                 source_obj.get("type")
                                 or _full_payload.get("source_type")
-                                or ("github" if _is_github_host else "gitlab")
+                                or _detect_source_type(_repo_url)
                             )
                             _safe_payload = {k: v for k, v in _full_payload.items() if k != "pat_token"}
                             if isinstance(_safe_payload.get("source"), dict):
