@@ -5737,6 +5737,7 @@ export interface JourneyTemplateItem {
   chat_id?: string;
   new_journey_id?: string;
   source_journey_id?: string;
+  source_type?: string | null;
   source_chat_id?: string;
   creator_id?: string | null;
   creator_name?: string;
@@ -5802,6 +5803,8 @@ export interface JourneyTemplateDetailsResponse {
   source_type?: string | null;
   chat_id?: string | null;
   journey_id?: string | null;
+  /** Immutable flow snapshot for the currently approved template version. */
+  approved_flow_json?: Record<string, unknown> | null;
   flow_json?: Record<string, unknown>;
   execution_payload?: Record<string, unknown>;
   type?: string | null;

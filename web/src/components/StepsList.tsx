@@ -65,6 +65,8 @@ interface StepsListProps {
   isTemplateReadOnly: boolean;
   /** Keep templates detached from projects while allowing eligible creators to edit. */
   isTemplateProjectRestricted?: boolean;
+  /** Optional owner callback for panels that maintain their own selection state. */
+  onClose?: () => void;
 }
 
 interface StepDraftState {
@@ -192,6 +194,7 @@ const StepsList: FC<StepsListProps> = ({
   stepFallback,
   isTemplateReadOnly,
   isTemplateProjectRestricted = false,
+  onClose,
 }: StepsListProps) => {
   const {
     openStepConfig: _openStepConfig,
@@ -798,15 +801,23 @@ const StepsList: FC<StepsListProps> = ({
       setShowUnsavedPrompt(true);
       return;
     }
+    if (onClose) {
+      onClose();
+      return;
+    }
     setContentProps?.(undefined);
-  }, [hasUnsavedChanges, setContentProps]);
+  }, [hasUnsavedChanges, onClose, setContentProps]);
 
   // "Yes, Proceed" — discard the unsaved edits (no save) and close the panel.
   // The edits live only in local form state, so closing the panel drops them.
   const handleConfirmDiscardAndClose = useCallback(() => {
     setShowUnsavedPrompt(false);
+    if (onClose) {
+      onClose();
+      return;
+    }
     setContentProps?.(undefined);
-  }, [setContentProps]);
+  }, [onClose, setContentProps]);
 
   const handleMapAgentFromMarketplace = useCallback(
     (agent: StrategyFlowStep["agent"]) => {

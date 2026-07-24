@@ -47,7 +47,11 @@ const TemplatePreviewPage: React.FC<TemplatePreviewPageProps> = ({
     void getJourneyTemplateDetails(templateId)
       .then((details) => {
         if (cancelled) return;
-        if (!details.flow_json) {
+        // Shared-library preview must never render the editable backing journey
+        // draft. Prefer the version that was explicitly approved; the fallback
+        // keeps legacy published templates (without a version snapshot) viewable.
+        const previewFlow = details.approved_flow_json ?? details.flow_json;
+        if (!previewFlow) {
           setError("This template has no journey flow to preview.");
           return;
         }
@@ -84,7 +88,7 @@ const TemplatePreviewPage: React.FC<TemplatePreviewPageProps> = ({
         });
         setDocument(
           migrateToV3(
-            details.flow_json as Parameters<typeof migrateToV3>[0],
+            previewFlow as Parameters<typeof migrateToV3>[0],
           ),
         );
       })
