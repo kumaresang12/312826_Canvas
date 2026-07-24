@@ -9,6 +9,7 @@ import {
   markDraftChatIntent,
 } from '../../packages/legacy/src/shims/navigation/draftChatIntent';
 import { useCanvasSessionStore } from '@/stores/canvasSessionStore';
+import { useStrategyFlowStore } from '@/stores/strategyFlowStore';
 import { useEntitySyncStore } from '@/stores/useEntitySyncStore';
 import { useChatSyncStore } from '../shared/stores/chatSyncStore';
 
@@ -25,6 +26,24 @@ const CANVAS_ACTIVE_CHAT_TAB_KEY = 'canvas-active-chat-tab';
 function clearPersistedActiveChatTab(): void {
   try {
     sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Detach the shared on-screen journey when opening another chat so tab 1's
+ * canvas does not stay visible on tab 2. Per-tab caches are left alone so
+ * AppShell can restore a chat that already has its own journey.
+ */
+function clearSharedJourneySurface(): void {
+  try {
+    useStrategyFlowStore.getState().setDocument(null);
+  } catch {
+    // ignore
+  }
+  try {
+    useCanvasSessionStore.getState().setJourneyId(null);
   } catch {
     // ignore
   }
@@ -104,6 +123,7 @@ export function openRegularChat(
   if (!chatId) return;
 
   clearDraftChatIntent();
+  clearSharedJourneySurface();
   const title = resolveOpenTitle(chat);
   const label = tabLabel(chat, 'Untitled');
   rememberTitleForTab(chatId, title);

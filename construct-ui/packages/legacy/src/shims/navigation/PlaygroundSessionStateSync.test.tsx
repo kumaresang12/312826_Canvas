@@ -72,6 +72,36 @@ describe('PlaygroundSessionStateSync', () => {
     });
   });
 
+  it('clears stale journey_ids when path chat differs from state sessionId', () => {
+    const snaps: Array<{ pathname: string; state: unknown }> = [];
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: '/playground/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee',
+            state: {
+              sessionId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+              journey_ids: ['journey-from-previous-tab'],
+              tabLabel: 'Previous',
+            },
+          },
+        ]}
+      >
+        <PlaygroundSessionStateSync />
+        <LocationProbe onChange={(s) => snaps.push(s)} />
+        <Routes>
+          <Route path="/playground/:id" element={<div>chat</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const last = snaps[snaps.length - 1];
+    expect(last.state).toMatchObject({
+      sessionId: 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee',
+      journey_ids: [],
+    });
+  });
+
   it('does not rewrite draft New chat', () => {
     markDraftChatIntent();
     const snaps: Array<{ pathname: string; state: unknown }> = [];

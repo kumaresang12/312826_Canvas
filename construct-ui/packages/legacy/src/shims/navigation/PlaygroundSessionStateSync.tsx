@@ -57,6 +57,12 @@ export function PlaygroundSessionStateSync() {
       state: {
         ...(record ?? {}),
         sessionId: chatId,
+        // Path chat differs from state chat — do not keep the prior journey ids.
+        ...(stateId && stateId !== chatId
+          ? { journey_ids: [], journeyId: undefined }
+          : !stateId
+            ? { journey_ids: [], journeyId: undefined }
+            : {}),
       },
     });
   }, [location.pathname, location.state, navigate]);

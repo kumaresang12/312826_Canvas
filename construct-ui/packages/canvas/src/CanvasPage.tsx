@@ -51,6 +51,15 @@ const PlaygroundSessionStateSync: React.FC = () => {
         state: {
           ...state,
           sessionId: chatSessionId,
+          // Switching chats via path — drop the previous chat's journey from
+          // router state so session resume cannot inherit it (journey_ids: []
+          // chats must not load the prior tab's /draft).
+          ...(typeof state.sessionId === 'string' &&
+          state.sessionId !== chatSessionId
+            ? { journey_ids: [], journeyId: undefined }
+            : !state.sessionId
+              ? { journey_ids: [], journeyId: undefined }
+              : {}),
         },
       },
     );
