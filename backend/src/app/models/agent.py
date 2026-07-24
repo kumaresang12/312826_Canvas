@@ -29,6 +29,35 @@ class AgentKnowledgeFileMetadata(BaseModel):
     ingestion_id: str | None = None
 
 
+class AgentUserPermission(BaseModel):
+    user_id: str
+    permission: str             # "view" | "edit" | "admin"
+    email: str | None = None
+    name: str | None = None
+
+
+class PromptHealthFlags(BaseModel):
+    clarity: bool
+    boundaries: bool
+    escalation: bool
+    tone: bool
+    audience: bool
+
+
+class PromptHealthRequest(BaseModel):
+    instructions: str
+    tone: str | None = None
+    style: str | None = None
+
+
+class PromptHealthResponse(BaseModel):
+    score: float                # 0.0–10.0
+    score_label: str            # "8/10"
+    rating: str                 # "Strong" | "Moderate" | "Weak"
+    flags: PromptHealthFlags
+    effective_instructions: str
+
+
 class AgentCreateRequest(BaseModel):
     name: str
     description: str
@@ -69,6 +98,19 @@ class AgentBuildRequest(BaseModel):
     em_config: EnterpriseMemoryConfig | None = None
     knowledge_files_metadata: list[AgentKnowledgeFileMetadata] = Field(default_factory=list)
     catalog_config: dict | None = None
+    # Extended metadata
+    domain: str | None = None
+    environment: str | None = None
+    business_goal: str | None = None
+    target_audience: str | None = None
+    agent_pattern: str | None = None
+    agent_users: list[AgentUserPermission] = Field(default_factory=list)
+    success_metrics: list[str] = Field(default_factory=list)
+    # Prompt configuration
+    tone: str | None = None
+    style: str | None = None
+    effective_instructions: str | None = None
+    prompt_health: dict | None = None
 
 
 class AgentHttpAuth(BaseModel):
@@ -152,6 +194,19 @@ class AgentUpdateRequest(BaseModel):
     protocol: str | None = None
     catalog_config: dict | None = None
     knowledge_files: list[AgentKnowledgeFileMetadata] | None = None
+    # Extended metadata
+    domain: str | None = None
+    environment: str | None = None
+    business_goal: str | None = None
+    target_audience: str | None = None
+    agent_pattern: str | None = None
+    agent_users: list[AgentUserPermission] | None = None
+    success_metrics: list[str] | None = None
+    # Prompt configuration
+    tone: str | None = None
+    style: str | None = None
+    effective_instructions: str | None = None
+    prompt_health: dict | None = None
 
 
 class AgentResponse(BaseModel):
@@ -161,8 +216,23 @@ class AgentResponse(BaseModel):
     name: str
     icon: str | None = None
     description: str | None = None
+    # Extended metadata
+    domain: str | None = None
+    environment: str | None = None
+    business_goal: str | None = None
+    target_audience: str | None = None
+    agent_pattern: str | None = None
+    agent_users: list[AgentUserPermission] | None = None
+    success_metrics: list[str] | None = None
+    # Instructions
     instructions: str | None = None
     instruction_template: str | None = None
+    # Prompt configuration
+    tone: str | None = None
+    style: str | None = None
+    effective_instructions: str | None = None
+    prompt_health: dict | None = None
+    # Runtime
     protocol: str | None = None
     model: str | None = None
     knowledge_files: list[AgentKnowledgeFileMetadata] | None = None

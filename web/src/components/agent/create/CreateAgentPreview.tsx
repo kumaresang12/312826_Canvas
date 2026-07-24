@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { LuRefreshCw } from "react-icons/lu";
-import { MarkdownRenderer } from "../chat/MarkdownRenderer";
-import { maskSecrets } from "../../chat/utils/secretMasking";
-import { useSecureChatInput } from "../../chat/hooks/useSecureChatInput";
-import SecretMaskedNotification from "../chat/SecretMaskedNotification";
-import sendIcon from "../../icons/send.svg";
-import loaderIcon from "../../icons/loader.svg";
-import { img } from "../../utils/assets";
+import { MarkdownRenderer } from "../../chat/MarkdownRenderer";
+import { maskSecrets } from "@/chat/utils/secretMasking";
+import { useSecureChatInput } from "@/chat/hooks/useSecureChatInput";
+import SecretMaskedNotification from "../../chat/SecretMaskedNotification";
+import sendIcon from "@/icons/send.svg";
+import loaderIcon from "@/icons/loader.svg";
+import { img } from "@/utils/assets";
 
 const JOURNEY_LOADER_ICON = img("journey-loader-text.svg");
 import type { AgentCreationState } from "./types";
 import type { PreviewBuildStatus } from "./CreateAgentPage";
-import { streamAgentChat } from "../../api/agent-api";
+import { streamAgentChat } from "@/api/agent-api";
 
 interface PreviewMessage {
   id: string;

@@ -10,10 +10,10 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 
 from app.core.config import settings
-from app.db.engine import engine
+from app.db.audit_engine import audit_engine
 from app.db.models import Agent, Tenant, User
 from app.models.agent import AgentBuildRequest, AgentUpdateRequest
-from app.helpers.conversation_helpers import ensure_tenant_and_user
+from app.helpers.agent_canvas_helpers import ensure_tenant_and_user_in_canvas
 from app.services import sdk_agent_service, http_agent_service
 
 logger = logging.getLogger(__name__)
@@ -36,16 +36,31 @@ def create_agent_building(
     elif payload.em_config and payload.em_config.ingestion_ids:
         knowledge_files = [{"ingestion_id": iid} for iid in payload.em_config.ingestion_ids]
 
-    with Session(engine) as session:
-        ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
+    ensure_tenant_and_user_in_canvas(tenant_id=tenant_id, user_id=user_id)
+    with Session(audit_engine) as session:
         agent = Agent(
             tenant_id=tenant_id,
             user_id=user_id,
             name=name,
             icon=payload.icon,
             description=payload.description,
+            # Extended metadata
+            domain=payload.domain,
+            environment=payload.environment,
+            business_goal=payload.business_goal,
+            target_audience=payload.target_audience,
+            agent_pattern=payload.agent_pattern,
+            agent_users=[u.model_dump() for u in payload.agent_users] if payload.agent_users else None,
+            success_metrics=payload.success_metrics if payload.success_metrics else None,
+            # Instructions
             instructions=payload.instructions,
             instruction_template=payload.instruction_template,
+            # Prompt configuration
+            tone=payload.tone,
+            style=payload.style,
+            effective_instructions=payload.effective_instructions,
+            prompt_health=payload.prompt_health,
+            # Runtime
             protocol=payload.protocol,
             model=payload.model,
             tools=[t.model_dump() for t in payload.tools],
@@ -88,7 +103,7 @@ def set_build_progress(agent_id: str, step: str, message: str) -> None:
     writes the final runtime_config on success, or explicitly on reset/rebuild.
     """
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             agent = session.get(Agent, uuid.UUID(agent_id))
             if agent:
                 rc = dict(agent.runtime_config or {})
@@ -115,7 +130,7 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
     from uuid import UUID
     from app.api.exceptions import NotFoundError
 
-    with Session(engine) as session:
+    with Session(audit_engine) as session:
         agent = session.get(Agent, UUID(agent_id))
         if not agent or agent.tenant_id != tenant_id:
             raise NotFoundError(f"Agent {agent_id} not found")
@@ -170,12 +185,31 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
                 em_token_audience=settings.em_audience or "enterprise-memory-backend-core",
             )
 
+    from app.models.agent import AgentUserPermission
+    raw_agent_users = agent_dict.get("agent_users") or []
+    agent_users = [AgentUserPermission(**u) for u in raw_agent_users if isinstance(u, dict)]
+
     payload = AgentBuildRequest(
         name=agent_dict["name"],
         description=agent_dict.get("description"),
         icon=agent_dict.get("icon"),
+        # Extended metadata
+        domain=agent_dict.get("domain"),
+        environment=agent_dict.get("environment"),
+        business_goal=agent_dict.get("business_goal"),
+        target_audience=agent_dict.get("target_audience"),
+        agent_pattern=agent_dict.get("agent_pattern"),
+        agent_users=agent_users,
+        success_metrics=agent_dict.get("success_metrics") or [],
+        # Instructions
         instructions=agent_dict.get("instructions"),
         instruction_template=agent_dict.get("instruction_template"),
+        # Prompt configuration
+        tone=agent_dict.get("tone"),
+        style=agent_dict.get("style"),
+        effective_instructions=agent_dict.get("effective_instructions"),
+        prompt_health=agent_dict.get("prompt_health"),
+        # Runtime
         model=agent_dict.get("model") or "gpt-4",
         protocol=agent_dict.get("protocol") or "http",
         tools=tools,
@@ -256,7 +290,7 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
     Returns True if the record was found and deleted, False if not found.
     """
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             stmt = select(Agent).where(
                 Agent.agent_id == uuid.UUID(agent_id),
                 Agent.tenant_id == tenant_id,
@@ -353,7 +387,7 @@ def _merge_knowledge_files(existing: list[dict], incoming: list[dict]) -> list[d
 
 def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateRequest) -> dict | None:
     """Patch editable agent fields and return the updated record."""
-    with Session(engine) as session:
+    with Session(audit_engine) as session:
         agent = session.exec(
             select(Agent).where(
                 Agent.agent_id == uuid.UUID(agent_id),
@@ -370,10 +404,36 @@ def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateReque
             agent.description = payload.description
         if payload.icon is not None:
             agent.icon = payload.icon
+        # Extended metadata
+        if payload.domain is not None:
+            agent.domain = payload.domain
+        if payload.environment is not None:
+            agent.environment = payload.environment
+        if payload.business_goal is not None:
+            agent.business_goal = payload.business_goal
+        if payload.target_audience is not None:
+            agent.target_audience = payload.target_audience
+        if payload.agent_pattern is not None:
+            agent.agent_pattern = payload.agent_pattern
+        if payload.agent_users is not None:
+            agent.agent_users = [u.model_dump() for u in payload.agent_users]
+        if payload.success_metrics is not None:
+            agent.success_metrics = payload.success_metrics
+        # Instructions
         if payload.instructions is not None:
             agent.instructions = payload.instructions
         if payload.instruction_template is not None:
             agent.instruction_template = payload.instruction_template
+        # Prompt configuration
+        if payload.tone is not None:
+            agent.tone = payload.tone
+        if payload.style is not None:
+            agent.style = payload.style
+        if payload.effective_instructions is not None:
+            agent.effective_instructions = payload.effective_instructions
+        if payload.prompt_health is not None:
+            agent.prompt_health = payload.prompt_health
+        # Runtime
         if payload.model is not None:
             agent.model = payload.model
         if payload.catalog_config is not None:
@@ -404,7 +464,7 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
     manual intervention.
     """
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             stmt = select(Agent).where(
                 Agent.agent_id == uuid.UUID(agent_id),
                 Agent.tenant_id == tenant_id,
@@ -466,7 +526,7 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
 def _update_agent(agent_id: str, fields: dict) -> None:
     """Partial update to an Agent row; sets updated_at automatically."""
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             agent = session.get(Agent, uuid.UUID(agent_id))
             if agent:
                 for key, value in fields.items():

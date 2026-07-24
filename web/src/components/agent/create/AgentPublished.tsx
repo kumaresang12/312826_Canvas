@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import IconSvg from '../../icons/Icon.svg';
-import { ROUTE_PATHS } from '../../router/paths';
+import IconSvg from '@/icons/Icon.svg';
+import { ROUTE_PATHS } from '@/router/paths';
 
 interface AgentPublishedProps {
   onCreateAnother?: () => void;

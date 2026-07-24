@@ -11,9 +11,9 @@ from sqlmodel import Session, select, desc
 
 from app.api.exceptions import DatabaseError, ValidationError
 from app.core.config import settings
-from app.db.engine import engine
+from app.db.audit_engine import audit_engine
 from app.db.models import Agent, Tenant, User
-from app.helpers.conversation_helpers import ensure_tenant_and_user
+from app.helpers.agent_canvas_helpers import ensure_tenant_and_user_in_canvas
 from app.models.agent import AgentCreateRequest, AgentKnowledgeFileMetadata, AgentToolInput
 from app.utils.file_validation import (
     read_upload_file_bytes,
@@ -291,8 +291,8 @@ def create_agent_for_user(
         logger.info("   Model: %s", payload.model)
         logger.info("   Status: Saved to Database\n\n")
 
-        with Session(engine) as session:
-            ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
+        ensure_tenant_and_user_in_canvas(tenant_id=tenant_id, user_id=user_id)
+        with Session(audit_engine) as session:
             agent = Agent(
                 tenant_id=tenant_id,
                 user_id=user_id,
@@ -324,7 +324,7 @@ def create_agent_for_user(
 def list_agents_for_tenant(tenant_id: str, user_id: str | None = None) -> list[dict]:
     """Return all non-deleted agents for a given tenant and user, ordered by created_at desc."""
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             stmt = (
                 select(Agent)
                 .where(Agent.tenant_id == tenant_id)

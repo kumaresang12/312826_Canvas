@@ -489,6 +489,7 @@ const JourneyPage: React.FC = () => {
           askMode?: boolean | null;
           openProjectConfiguration?: boolean;
           openAgentCreation?: boolean;
+          editAgentId?: string;
           projectConfigMode?: "save" | "view";
           projectCreationTriggeredBy?:
             | "sidebar_create_project"
@@ -534,6 +535,7 @@ const JourneyPage: React.FC = () => {
             chatInitiator,
             openProjectConfiguration: latestState?.openProjectConfiguration,
             openAgentCreation: latestState?.openAgentCreation,
+            editAgentId: latestState?.editAgentId,
             projectConfigMode: latestState?.projectConfigMode,
             projectCreationTriggeredBy: latestState?.projectCreationTriggeredBy,
             projectId: (

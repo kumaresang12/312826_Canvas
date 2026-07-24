@@ -118,7 +118,9 @@ export default function AgentsPage() {
   };
 
   const handleCardClick = (agentId: string) => {
-    navigate(`${ROUTE_PATHS.HOME}/agents/${agentId}`);
+    navigate(ROUTE_PATHS.STRATEGY, {
+      state: { openAgentCreation: true, editAgentId: agentId },
+    });
   };
 
   return (
@@ -255,7 +257,9 @@ export default function AgentsPage() {
                             onClick={(e) => {
                               e.stopPropagation();
                               setOpenDropdownId(null);
-                              navigate(`${ROUTE_PATHS.HOME}/agents/${agent.agent_id}`);
+                              navigate(ROUTE_PATHS.STRATEGY, {
+                                state: { openAgentCreation: true, editAgentId: agent.agent_id },
+                              });
                             }}
                           >
                             Open

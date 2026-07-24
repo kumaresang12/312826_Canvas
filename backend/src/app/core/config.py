@@ -1,4 +1,4 @@
-"""Application configuration with environment-based settings."""
+﻿"""Application configuration with environment-based settings."""
 
 from enum import Enum
 from typing import Any
@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     db_user: str = Field(default="", description="Database user")
     db_password: str = Field(default="", description="Database password")
     db_sslmode: str = Field(default="", description="Database SSL mode")
+    audit_db_name: str = Field(default="agent_registry", description="Audit database name (agent_registry)")
+    audit_db_user: str = Field(default="", description="Dedicated user for the agent_registry DB")
+    audit_db_password: str = Field(default="", description="Password for the agent_registry DB user")
 
     # Keycloak settings
     keycloak_url: str = Field(default="", description="Keycloak server URL")
@@ -339,11 +342,17 @@ class Settings(BaseSettings):
     tavily_api_key: str = Field(default="", description="Tavily API key for agent web search (from SSM via the k8s ConfigMap)")
     parallel_api_key: str = Field(default="", description="Parallel.ai API key for agent web search (from SSM via the k8s ConfigMap)")
     agent_invoke_timeout: int = Field(default=300, description="Read timeout (s) when the backend invokes a deployed HTTP/A2A agent; also the floor applied to existing agents")
-    # Canvas LLM layer — LiteLLM proxy (mirrors IH MCPConnector pattern)
+    # Canvas LLM layer â€” LiteLLM proxy (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
     llm_model_name: str = Field(default="bedrock-claude-sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
+
+    guardrail_enabled: bool = Field(default=False, description="Enable guardrail content check for all generated agents")
+    guardrail_url: str = Field(default="", description="Override guardrail check URL (derived from KEYCLOAK_URL if blank)")
+    guardrail_token_url: str = Field(default="", description="Override guardrail token URL (derived from KEYCLOAK_URL+REALM if blank)")
+    guardrail_client_id: str = Field(default="", description="Override client ID for guardrail auth (uses KEYCLOAK_CLIENT_ID if blank)")
+    guardrail_client_secret: str = Field(default="", description="Override client secret for guardrail auth (uses KEYCLOAK_CLIENT_SECRET if blank)")
 
     keep_build_dir: bool = Field(default=False, description="Preserve agent build directory on disk after deploy (local dev only)")
 
@@ -436,3 +445,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+

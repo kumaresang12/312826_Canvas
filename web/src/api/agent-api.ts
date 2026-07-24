@@ -33,19 +33,35 @@ export interface AgentKnowledgeFileMetadata {
   bucket?: string;
 }
 
+export interface AgentUser {
+  name: string;
+  user_id: string;
+  permission: string;
+}
+
 export interface AgentBuildPayload {
   name: string;
   description?: string;
+  model: string;
+  protocol: string;
   icon?: string;
   instructions?: string;
   instruction_template?: string;
-  model: string;
-  protocol: string;
+  domain?: string;
+  environment?: string;
+  business_goal?: string;
+  target_audience?: string;
+  agent_pattern?: string;
+  agent_users?: AgentUser[];
+  success_metrics?: string[];
+  effective_instructions?: string;
+  tone?: string;
+  style?: string;
+  prompt_health?: Record<string, unknown>;
   tools: AgentTool[];
   test_query: string;
   em_config?: EnterpriseMemoryConfig;
   knowledge_files_metadata?: AgentKnowledgeFileMetadata[];
-  catalog_config?: Record<string, unknown>;
 }
 
 export interface AgentBuildResponse {
@@ -57,6 +73,8 @@ export interface AgentBuildResponse {
 
 export interface AgentStatusResponse {
   agent_id: string;
+  tenant_id?: string;
+  user_id?: string;
   status: "CREATING" | "PREPARING" | "PREPARED" | "NOT_PREPARED" | "FAILED" | "UPDATING" | "DELETING" | "PUBLISHED" | string;
   name: string;
   description?: string;
@@ -65,6 +83,17 @@ export interface AgentStatusResponse {
   protocol?: string;
   instructions?: string;
   instruction_template?: string;
+  domain?: string;
+  environment?: string;
+  business_goal?: string;
+  target_audience?: string;
+  agent_pattern?: string;
+  agent_users?: AgentUser[];
+  success_metrics?: string[];
+  tone?: string;
+  style?: string;
+  effective_instructions?: string;
+  prompt_health?: Record<string, unknown>;
   build_id?: string;
   deploy_url?: string;
   runtime_config?: Record<string, unknown>;
@@ -110,6 +139,15 @@ export interface AgentUpdatePayload {
   instruction_template?: string;
   model?: string;
   protocol?: string;
+  domain?: string;
+  environment?: string;
+  business_goal?: string;
+  target_audience?: string;
+  agent_pattern?: string;
+  agent_users?: AgentUser[];
+  success_metrics?: string[];
+  tone?: string;
+  style?: string;
   catalog_config?: Record<string, unknown>;
   knowledge_files?: AgentKnowledgeFileMetadata[];
 }
@@ -337,7 +375,7 @@ export async function pingAgentWarmup(agentId: string): Promise<{ ready: boolean
 
 
 export type BuildStatusEvent =
-  | { type: "status"; status?: string; step?: string; message: string }
+  | { type: "status"; status?: string; step?: string; message?: string }
   | { type: "ready"; status: string; deploy_url?: string }
   | { type: "failed"; status: string; error: string }
   | { type: "heartbeat" };

@@ -12,7 +12,7 @@ import botocore.exceptions
 from sqlmodel import Session
 
 from app.core.config import settings
-from app.db.engine import engine
+from app.db.audit_engine import audit_engine
 from app.db.models import Agent
 from app.models.agent import AgentBuildRequest
 
@@ -499,7 +499,7 @@ def delete_bedrock_agent(agent_id: str, bedrock_agent_id: str, region: str) -> b
 def _update_agent(agent_id: str, fields: dict) -> None:
     """Partial update to an Agent row; sets updated_at automatically."""
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             agent = session.get(Agent, uuid.UUID(agent_id))
             if agent:
                 for key, value in fields.items():

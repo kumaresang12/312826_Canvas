@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import { LuUpload, LuX, LuFileText, LuLoader } from "react-icons/lu";
-import { uploadKnowledgeFile } from "../../api/agent-api";
-import { validateFiles } from "../../utils/validation";
+import { uploadKnowledgeFile } from "../../../api/agent-api";
+import { validateFiles } from "../../../utils/validation";
 
 export interface KnowledgeFile {
   id: string;

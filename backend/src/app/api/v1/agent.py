@@ -30,7 +30,10 @@ from app.models.agent import (
     AgentRegisterHttpRequest,
     AgentResponse,
     AgentUpdateRequest,
+    PromptHealthRequest,
+    PromptHealthResponse,
 )
+from app.services.prompt_health_service import assess_prompt_health
 from app.services.agent_build_service import (
     create_agent_building,
     create_agent_http,
@@ -47,7 +50,7 @@ from app.services.agent_service import (
     create_agent_from_multipart,
     list_agents_for_tenant,
 )
-from app.services.artifact_service import ArtifactService
+from app.services.artifact_service import ArtifactService, check_document_guardrail
 from app.utils.file_validation import (
     validate_file_type_allowed,
     validate_file_count,
@@ -76,7 +79,7 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
     from datetime import datetime, timedelta, timezone
     from uuid import UUID
     from sqlmodel import Session
-    from app.db.engine import engine
+    from app.db.audit_engine import audit_engine
     from app.db.models import Agent as AgentModel
     from botocore.exceptions import ClientError
 
@@ -185,7 +188,7 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
             logger.warning("Stale build: Lambda check error for %s (%s) → FAILED", agent_id, exc)
 
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             row = session.get(AgentModel, UUID(agent_id))
             if row and row.status in ("CREATING", "PREPARING", "UPDATING"):
                 row.status = new_status
@@ -320,6 +323,46 @@ async def register_http_agent(
     except Exception as e:
         logger.error("Unexpected error registering HTTP agent: %s", e, exc_info=True)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to register agent")
+
+
+@router.post(
+    "/prompt-health",
+    response_model=PromptHealthResponse,
+    summary="Assess the health of an agent system prompt",
+)
+async def prompt_health(
+    body: PromptHealthRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """
+    Evaluate a system prompt and return a structured health assessment.
+
+    Optionally pass tone and/or style — they are injected into the instructions
+    (overriding any existing directives) before assessment. The modified text is
+    returned as effective_instructions so callers can persist it via POST /build
+    or PATCH /{agent_id}.
+
+    This endpoint is stateless — it does not write to the database.
+    """
+    try:
+        _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        return await assess_prompt_health(
+            instructions=body.instructions,
+            tone=body.tone,
+            style=body.style,
+        )
+    except AppException as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
+    except Exception as e:
+        logger.error("Unexpected error in prompt health assessment: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Prompt health assessment failed",
+        )
 
 
 @router.post(
@@ -940,6 +983,47 @@ async def upload_knowledge_file(
                     content_type=content_type,
                 ),
             )
+
+            presigned_url = await loop.run_in_executor(
+                None,
+                partial(
+                    artifact_service.minio_client.generate_presigned_url,
+                    bucket_name=artifact_service.bucket_name,
+                    object_name=object_path,
+                ),
+            )
+
+            guardrails_response = await check_document_guardrail(presigned_url, filename)
+
+            if guardrails_response is None or not guardrails_response.get("request_allowed", True):
+                deny_message = (
+                    guardrails_response.get("message", "Document upload denied by policy.")
+                    if guardrails_response
+                    else "Document upload could not be verified. Please try again later."
+                )
+                logger.warning(
+                    "Document guardrail denied upload of '%s': %s", filename, deny_message
+                )
+                try:
+                    await loop.run_in_executor(
+                        None,
+                        partial(
+                            artifact_service.minio_client.delete_object,
+                            bucket=artifact_service.bucket_name,
+                            object_path=object_path,
+                        ),
+                    )
+                    logger.info("Deleted '%s' from MinIO after guardrail denial", object_path)
+                except Exception as del_exc:
+                    logger.error(
+                        "Failed to delete '%s' from MinIO after guardrail denial: %s",
+                        object_path,
+                        del_exc,
+                    )
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=deny_message,
+                )
 
             tmp_file.seek(0)
             em_response = await artifact_service._send_to_enterprise_memory(

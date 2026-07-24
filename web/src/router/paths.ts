@@ -27,6 +27,7 @@ export const ROUTE_PATHS = {
   SUPPORT: '/support',
   CONTROL_PLANE: '/control-plane',
   REVIEW_AND_PUBLISH: '/review-and-publish',
+  PUBLISH_WIZARD: '/publish-wizard',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
