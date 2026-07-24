@@ -25,6 +25,7 @@ import {
 import { useAuth } from "../auth/hooks/useAuth";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from "../router/paths";
+import { useTabContentStore } from "../stores/useTabContentStore";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -325,6 +326,7 @@ export type MyTemplateMenuSource = {
 
 export type MyTemplateMenuHandlers = {
   onView: () => void;
+  onEdit: () => void;
   onComments: () => void;
   onDisable: () => void;
   onReEnable: () => void;
@@ -339,6 +341,10 @@ export const buildMyTemplateMenuActions = (
     label: "View",
     onClick: handlers.onView,
   };
+  const editAction = {
+    label: "Edit",
+    onClick: handlers.onEdit,
+  };
   const commentsAction = {
     label: "Comments",
     onClick: handlers.onComments,
@@ -346,11 +352,12 @@ export const buildMyTemplateMenuActions = (
   };
 
   if (prompt.status === "Pending Approval") {
+    const isRepublished = Boolean(prompt.approverComments);
     return [
       viewAction,
       commentsAction,
       {
-        label: "Discard",
+        label: isRepublished ? "Withdraw Request" : "Discard",
         onClick: handlers.onDiscard,
       },
     ];
@@ -373,6 +380,18 @@ export const buildMyTemplateMenuActions = (
   if (prompt.status === "Published") {
     return [
       viewAction,
+      {
+        label: "Disable",
+        onClick: handlers.onDisable,
+      },
+    ];
+  }
+
+  if (prompt.status === "Rejected") {
+    return [
+      viewAction,
+      editAction,
+      commentsAction,
       {
         label: "Disable",
         onClick: handlers.onDisable,
@@ -1734,6 +1753,17 @@ const PromptLibrary: React.FC = () => {
       buildMyTemplateMenuActions(prompt, {
         onView: () => {
           void handlePromptClick(prompt);
+        },
+        onEdit: () => {
+          if (prompt.chatId) {
+            useTabContentStore
+              .getState()
+              .setSessionSnapshot(prompt.chatId, { chatType: "template" });
+            sessionStorage.setItem("openPublishTemplateDialog", "1");
+            navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
+              state: { sessionId: prompt.chatId },
+            });
+          }
         },
         onComments: () => {
           if (prompt.approverComments) {
