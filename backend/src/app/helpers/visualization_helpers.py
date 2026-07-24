@@ -20,6 +20,44 @@ from app.helpers.conversation_helpers import log_conversation_message as _base_l
 logger = logging.getLogger(__name__)
 
 
+# Matches SCP-style SSH URLs: [user@]host:path  (e.g. git@github.com:org/repo.git)
+# The host part is everything between an optional "user@" prefix and the first ":".
+# The negative-lookahead (?!//) prevents matching scheme separators like "https://".
+_SCP_HOST_RE = re.compile(r'^(?:[^@\s]+@)?([a-zA-Z0-9._-]+):(?!//)')
+
+
+def _detect_source_type(repo_url: str) -> str:
+    """Return 'github' or 'gitlab' based on the correctly parsed hostname of *repo_url*.
+
+    Handles all common repository URL forms:
+    - HTTPS/HTTP/SSH/Git with scheme  e.g. https://github.com/org/repo
+    - Scheme-less                     e.g. github.com/org/repo
+    - SCP-style SSH                   e.g. git@github.com:org/repo.git
+
+    Uses urlparse (plus a scheme prefix for scheme-less URLs and a regex for
+    SCP-style SSH) so the check is not fooled by 'github.com' appearing as a
+    path segment or as a prefix of an attacker-controlled hostname.
+    """
+    url = (repo_url or "").strip()
+    if not url:
+        return "gitlab"
+
+    if "://" not in url:
+        # SCP-style SSH: [user@]host:path  — extract host directly via regex.
+        m = _SCP_HOST_RE.match(url)
+        if m:
+            hostname = m.group(1).lower().rstrip(".")
+        else:
+            # Scheme-less HTTPS-style: prepend a scheme so urlparse works.
+            hostname = (urlparse("https://" + url).hostname or "").lower().rstrip(".")
+    else:
+        hostname = (urlparse(url).hostname or "").lower().rstrip(".")
+
+    if hostname == "github.com" or hostname.endswith(".github.com"):
+        return "github"
+    return "gitlab"
+
+
 async def fetch_presigned_url_content(presigned_url: str, timeout_seconds: int = 30) -> dict | None:
     """Fetch and parse JSON from a presigned URL."""
     if not isinstance(presigned_url, str) or not presigned_url.strip():
@@ -74,7 +112,7 @@ def _normalize_reverse_payload_to_legacy_shape(payload: dict) -> dict:
     pat_token = stage_source.get("token")
 
     if repo_url:
-        source_type = "github" if "github.com" in repo_url else "gitlab"
+        source_type = _detect_source_type(repo_url)
         normalized["source"] = {
             "repoUrl": repo_url,
             "branch": branch,
@@ -474,15 +512,10 @@ def extract_reverse_engineering_visualization(parsed: dict) -> dict | None:
     repo_url = source_obj.get("repoUrl") or parsed.get("repoUrl") or ""
     branch = source_obj.get("branch") or parsed.get("branch")
     pat_token = source_obj.get("patToken") or parsed.get("pat_token")
-    repo_host = (urlparse(repo_url).hostname or "").lower()
     source_type = (
         source_obj.get("type")
         or parsed.get("source_type")
-        or (
-            "github"
-            if repo_host == "github.com" or repo_host.endswith(".github.com")
-            else "gitlab"
-        )
+        or _detect_source_type(repo_url)
     )
 
     metadata = {
@@ -561,7 +594,7 @@ def extract_reverse_source_code_visualization(parsed: dict) -> dict | None:
         source_type = (
             source_obj.get("type")
             or parsed.get("source_type")
-            or ("github" if "github.com" in repo_url else "gitlab")
+            or _detect_source_type(repo_url)
         )
         pat_token = source_obj.get("patToken") or parsed.get("pat_token")
         run_id = parsed.get("runId") or parsed.get("run_id")
@@ -653,13 +686,7 @@ def _extract_reverse_eng_sections(payload: dict) -> str:
     source_obj = payload.get("source") or {}
     repo_url = source_obj.get("repoUrl") or payload.get("repoUrl") or ""
     branch = source_obj.get("branch") or payload.get("branch") or "N/A"
-    parsed_repo_host = (urlparse(repo_url).hostname or "").lower()
-    inferred_source_type = (
-        "github"
-        if parsed_repo_host == "github.com" or parsed_repo_host.endswith(".github.com")
-        else "gitlab"
-    )
-    source_type = source_obj.get("type") or payload.get("source_type") or inferred_source_type
+    source_type = source_obj.get("type") or payload.get("source_type") or _detect_source_type(repo_url)
     repo_name = repo_url.rstrip("/").split("/")[-1].replace(".git", "") or "Repository"
     lines.append(f"REPO_NAME: {repo_name}")
     lines.append(f"REPO_URL: {repo_url}")
@@ -813,7 +840,7 @@ def _build_failure_markdown(full_payload: dict) -> str:
     source_type = (
         source_obj.get("type")
         or full_payload.get("source_type")
-        or ("github" if "github.com" in repo_url else "gitlab")
+        or _detect_source_type(repo_url)
     ).upper()
     run_id = full_payload.get("runId") or full_payload.get("run_id") or "N/A"
     started_at = full_payload.get("startedAt") or full_payload.get("started_at") or "N/A"
@@ -982,7 +1009,7 @@ async def _llm_enhance_reverse_viz(
         source_type = (
             source_obj.get("type")
             or payload.get("source_type")
-            or ("github" if "github.com" in repo_url else "gitlab")
+            or _detect_source_type(repo_url)
         )
         metadata = {
             "source_type": source_type,
@@ -1395,12 +1422,10 @@ async def save_visualization_for_step(
                             source_obj = _full_payload.get("source") or {}
                             _pat_token = source_obj.get("patToken") or _full_payload.get("pat_token")
                             _repo_url = source_obj.get("repoUrl") or _full_payload.get("repoUrl") or ""
-                            _parsed_host = (urlparse(_repo_url).hostname or "").lower()
-                            _is_github_host = _parsed_host == "github.com" or _parsed_host.endswith(".github.com")
                             _src_type = (
                                 source_obj.get("type")
                                 or _full_payload.get("source_type")
-                                or ("github" if _is_github_host else "gitlab")
+                                or _detect_source_type(_repo_url)
                             )
                             _safe_payload = {k: v for k, v in _full_payload.items() if k != "pat_token"}
                             if isinstance(_safe_payload.get("source"), dict):
