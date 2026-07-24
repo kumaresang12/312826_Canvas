@@ -3544,6 +3544,9 @@ interface PublishTemplateDialogProps {
 interface PublishTemplateSuccessDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  isPrivate: boolean;
+  templateName: string;
+  onGoToMyTemplates: () => void;
 }
 
 const PUBLISH_TEMPLATE_STEPS: PublishTemplateStep[] = [
@@ -4466,7 +4469,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
 const PublishTemplateSuccessDialog: React.FC<
   PublishTemplateSuccessDialogProps
-> = ({ isOpen, onClose }) => {
+> = ({ isOpen, onClose, isPrivate, templateName, onGoToMyTemplates }) => {
   useEffect(() => {
     if (!isOpen) return;
     const onEscape = (event: KeyboardEvent) => {
@@ -4484,7 +4487,7 @@ const PublishTemplateSuccessDialog: React.FC<
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Template submitting"
+      aria-label={isPrivate ? "Template published" : "Template submitting"}
     >
       <div
         className="relative w-full max-w-[540px] rounded-2xl bg-white px-10 py-12 text-center shadow-2xl"
@@ -4499,69 +4502,117 @@ const PublishTemplateSuccessDialog: React.FC<
           ×
         </button>
 
-        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center">
-          <div className="relative h-20 w-20">
-            {/* spinning arc */}
-            <svg
-              className="absolute inset-0 animate-spin"
-              style={{ animationDuration: "1.4s" }}
-              width="80"
-              height="80"
-              viewBox="0 0 80 80"
-              fill="none"
-            >
-              <circle cx="40" cy="40" r="36" stroke="#e0f4f5" strokeWidth="4" />
-              <circle
-                cx="40"
-                cy="40"
-                r="36"
-                stroke="#46AFB8"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray="160"
-                strokeDashoffset="60"
-              />
-            </svg>
-            {/* static hourglass in centre */}
-            <div className="absolute inset-0 flex items-center justify-center text-[#46AFB8]">
-              <svg
-                width="32"
-                height="32"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+        {isPrivate ? (
+          <>
+            <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center">
+              <div
+                className="flex h-20 w-20 items-center justify-center rounded-full"
+                style={{
+                  background: "linear-gradient(135deg, #46AFB8 0%, #DFA93C 100%)",
+                }}
               >
-                <path d="M5 22h14" />
-                <path d="M5 2h14" />
-                <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
-                <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
-              </svg>
+                <svg
+                  width="36"
+                  height="36"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="white"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <h3 className="text-2xl font-semibold text-[var(--color-text-default)]">
-          Submitting Template
-        </h3>
-        <p className="mx-auto mt-4 max-w-[420px] text-sm leading-6 text-[var(--color-text-muted)]">
-          Your template is being processed in the background. You can continue
-          working while we complete the submission. It will appear in{" "}
-          <strong className="text-[var(--color-text-default)]">
-            My Templates
-          </strong>{" "}
-          once it&apos;s ready.
-        </p>
+            <h3 className="text-2xl font-semibold text-[var(--color-text-default)]">
+              Template Published! 🎉
+            </h3>
+            <p className="mx-auto mt-4 max-w-[420px] text-sm leading-6 text-[var(--color-text-muted)]">
+              Your{" "}
+              <strong className="text-[var(--color-text-default)]">
+                {templateName}
+              </strong>{" "}
+              template has been published and saved to My Templates. The template
+              is currently private and available only to you.
+            </p>
 
-        <button
-          type="button"
-          className="mt-8 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
-          onClick={onClose}
-        >
-          Continue Working
-        </button>
+            <button
+              type="button"
+              className="mt-8 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
+              onClick={onGoToMyTemplates}
+            >
+              Go to My Templates
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center">
+              <div className="relative h-20 w-20">
+                {/* spinning arc */}
+                <svg
+                  className="absolute inset-0 animate-spin"
+                  style={{ animationDuration: "1.4s" }}
+                  width="80"
+                  height="80"
+                  viewBox="0 0 80 80"
+                  fill="none"
+                >
+                  <circle cx="40" cy="40" r="36" stroke="#e0f4f5" strokeWidth="4" />
+                  <circle
+                    cx="40"
+                    cy="40"
+                    r="36"
+                    stroke="#46AFB8"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    strokeDasharray="160"
+                    strokeDashoffset="60"
+                  />
+                </svg>
+                {/* static hourglass in centre */}
+                <div className="absolute inset-0 flex items-center justify-center text-[#46AFB8]">
+                  <svg
+                    width="32"
+                    height="32"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M5 22h14" />
+                    <path d="M5 2h14" />
+                    <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+                    <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <h3 className="text-2xl font-semibold text-[var(--color-text-default)]">
+              Submitting Template
+            </h3>
+            <p className="mx-auto mt-4 max-w-[420px] text-sm leading-6 text-[var(--color-text-muted)]">
+              Your template is being processed in the background. You can continue
+              working while we complete the submission. It will appear in{" "}
+              <strong className="text-[var(--color-text-default)]">
+                My Templates
+              </strong>{" "}
+              once it&apos;s ready.
+            </p>
+
+            <button
+              type="button"
+              className="mt-8 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
+              onClick={onClose}
+            >
+              Continue Working
+            </button>
+          </>
+        )}
       </div>
     </div>,
     document.body,
@@ -5812,6 +5863,8 @@ const HierarchicalJourneyFlowView: React.FC<
     isPublishTemplateSuccessDialogOpen,
     setIsPublishTemplateSuccessDialogOpen,
   ] = useState(false);
+  const [isPrivatePublishSuccess, setIsPrivatePublishSuccess] =
+    useState(false);
   const [duplicateTemplateError, setDuplicateTemplateError] = useState<{
     id: string;
     name: string;
@@ -5853,6 +5906,7 @@ const HierarchicalJourneyFlowView: React.FC<
   }>({ show: false, errorType: "none", errorMsg: "" });
 
   const location = useLocation();
+  const navigate = useNavigate();
   const { user: authUser } = useAuth();
 
   const refreshRepublishEligibility = useCallback(async () => {
@@ -6187,6 +6241,7 @@ const HierarchicalJourneyFlowView: React.FC<
       const result = await saveJourneyTemplate(payload);
       const templateId = result.template_id;
       setIsPublishTemplateDialogOpen(false);
+      setIsPrivatePublishSuccess(publishTemplateForm.visibility === "private");
       setIsPublishTemplateSuccessDialogOpen(true);
 
       window.dispatchEvent(
@@ -6255,7 +6310,11 @@ const HierarchicalJourneyFlowView: React.FC<
     try {
       const result = await republishJourneyTemplate(currTemplateId);
       const templateId = result.template_id;
-      setIsPublishTemplateSuccessDialogOpen(true);
+      onShowNotificationToast?.({
+        title: "Template submitted",
+        message: "Your template has been sent for approval successfully.",
+        variant: "success",
+      });
 
       window.dispatchEvent(
         new CustomEvent("canvas-template-published", {
@@ -9271,6 +9330,14 @@ const HierarchicalJourneyFlowView: React.FC<
           <PublishTemplateSuccessDialog
             isOpen={isPublishTemplateSuccessDialogOpen}
             onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
+            isPrivate={isPrivatePublishSuccess}
+            templateName={
+              publishTemplateForm.templateName.trim() || journeyTitle?.trim() || ""
+            }
+            onGoToMyTemplates={() => {
+              setIsPublishTemplateSuccessDialogOpen(false);
+              navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?tab=journey&view=my`);
+            }}
           />
 
           {/* Journey Elapsed Timer – hidden in template preview */}

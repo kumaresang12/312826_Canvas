@@ -1792,7 +1792,11 @@ async def api_get_template_details(
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
 
-        from app.db.models import Journey, JourneyTemplate as JourneyTemplateModel
+        from app.db.models import (
+            Journey,
+            JourneyTemplate as JourneyTemplateModel,
+            JourneyVersion,
+        )
         from sqlmodel import Session, select as sql_select
         from app.db.engine import engine
 
@@ -1814,6 +1818,13 @@ async def api_get_template_details(
                 if tmpl is not None and tmpl.source_journey_id is not None
                 else None
             )
+            approved_flow_json = None
+            if tmpl is not None and tmpl.approved_journey_version_id is not None:
+                approved_version = _s.get(
+                    JourneyVersion, tmpl.approved_journey_version_id
+                )
+                if isinstance(getattr(approved_version, "snapshot_json", None), dict):
+                    approved_flow_json = approved_version.snapshot_json
 
         if not tmpl:
             raise HTTPException(
@@ -1862,6 +1873,9 @@ async def api_get_template_details(
             or "User-created",
             "pending_journey_version_id": str(tmpl.pending_journey_version_id) if tmpl.pending_journey_version_id else None,
             "approved_journey_version_id": str(tmpl.approved_journey_version_id) if tmpl.approved_journey_version_id else None,
+            # Library viewers must render the approved snapshot, not the backing
+            # journey's working draft copied into ``flow_json`` during re-publish.
+            "approved_flow_json": approved_flow_json,
             "flow_json": tmpl.flow_json or {"steps": []},
             "execution_payload": tmpl.execution_payload or {},
             "has_unsubmitted_journey_changes": has_unsubmitted_changes,

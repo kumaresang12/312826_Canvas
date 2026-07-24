@@ -20,6 +20,7 @@ import {
   requestTemplateRemoval,
   getJourneyTemplateDetails,
 } from "../api/session-api";
+import { useAuth } from "../auth/hooks/useAuth";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from "../router/paths";
 import "../styles/home-page.scss";
@@ -293,6 +294,7 @@ type PromptLibraryCardItem = {
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
   version?: number | null;
+  sourceType?: string | null;
 };
 
 export type MyTemplateCardItem = PromptLibraryCardItem & {
@@ -480,6 +482,7 @@ const mapJourneyTemplateToCardItem = (
     chatId: item.chat_id,
     newJourneyId: item.new_journey_id,
     sourceChatId: item.source_chat_id,
+    sourceType: item.source_type,
     creatorName: item.creator_name,
     createdAt: item.created_at,
     approverName: item.approver_name,
@@ -934,6 +937,7 @@ const TemplateFilterSection = <T extends string>({
 const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const approveTemplate = useApproveJourneyTemplate();
   const [activeLibraryView, setActiveLibraryView] = React.useState<LibraryView>(
@@ -1153,9 +1157,22 @@ const PromptLibrary: React.FC = () => {
           setApiResponse(response);
 
           if (activeLibraryView === "my") {
-            setMyTemplates(
-              response.items.map(mapJourneyTemplateToMyTemplateCardItem),
+            const mappedItems = response.items.map(
+              mapJourneyTemplateToMyTemplateCardItem,
             );
+            setMyTemplates((previousItems) => {
+              if (response.page <= 1) {
+                return mappedItems;
+              }
+
+              const seenIds = new Set(
+                previousItems.map((item) => item.promptId),
+              );
+              return [
+                ...previousItems,
+                ...mappedItems.filter((item) => !seenIds.has(item.promptId)),
+              ];
+            });
           } else {
             const mappedItems = response.items
               .map(mapJourneyTemplateToCardItem);
@@ -1223,7 +1240,10 @@ const PromptLibrary: React.FC = () => {
     (activeLibraryView === "template" && activeTab !== "ALL");
   const shouldShowResultsCount =
     (hasActiveSearch || hasActiveFilters || apiResponse) &&
-    (!isLoading || allPrompts.length > 0);
+    (!isLoading ||
+      (activeLibraryView === "my"
+        ? myTemplates.length > 0
+        : allPrompts.length > 0));
 
   const hasNextPage = React.useMemo(() => {
     if (!apiResponse) {
@@ -1463,7 +1483,7 @@ const PromptLibrary: React.FC = () => {
   }, [discardDialogTemplate, navigate]);
 
   const handleLoadMore = (): void => {
-    if (activeLibraryView !== "template" || !hasNextPage || isLoading) {
+    if (!hasNextPage || isLoading) {
       return;
     }
 
@@ -1479,13 +1499,15 @@ const PromptLibrary: React.FC = () => {
       return;
     }
 
-    // Public journey templates have no requester-owned chat session. Do not
-    // fall back to creating one: shared templates are view-only and must not
-    // start an editable/chat conversation for a non-creator.
+    // Template Library is a published-library surface. Only the creator may
+    // open their template chat here; approvers must use Worklist to review it.
+    // Everyone else, including the assigned approver, sees the same approved,
+    // read-only preview and never gets an editable/chat session from the
+    // library.
     if (
       activeLibraryView === "template" &&
       prompt.variant === "journey" &&
-      !prompt.chatId
+      prompt.creatorId !== user?.id
     ) {
       navigate(ROUTE_PATHS.PLAYGROUND, {
         state: { sharedTemplatePreview: { templateId: prompt.templateId } },
@@ -1879,7 +1901,9 @@ const PromptLibrary: React.FC = () => {
               </label>
               {shouldShowResultsCount && apiResponse && (
                 <p className="prompt-library-results-count" aria-live="polite">
-                  Showing {allPrompts.length} of {apiResponse.total} result
+                  Showing {activeLibraryView === "my"
+                    ? filteredMyTemplates.length
+                    : allPrompts.length} of {apiResponse.total} result
                   {apiResponse.total !== 1 ? "s" : ""} (Page {apiResponse.page}{" "}
                   of {apiResponse.total_pages})
                 </p>
@@ -1949,6 +1973,7 @@ const PromptLibrary: React.FC = () => {
                           : undefined
                       }
                       version={prompt.version}
+                      sourceType={prompt.sourceType}
                     />
                   );
                 })}
@@ -1992,13 +2017,12 @@ const PromptLibrary: React.FC = () => {
                     visibility={undefined}
                     status={undefined}
                     version={prompt.version}
+                    sourceType={prompt.sourceType}
                     onClick={() => handlePromptClick(prompt)}
                   />
                 ))}
 
-              {activeLibraryView === "template" &&
-                apiResponse &&
-                hasNextPage && (
+              {apiResponse && hasNextPage && (
                   <div className="prompt-library-load-more-row">
                     <button
                       type="button"

@@ -63,7 +63,8 @@ def apply_my_templates_scope(
     Rules:
     - all (no template_type) + template library: prompts + public journeys + requester's private journeys
     - all (no template_type) + my templates: creator-owned rows
-    - journey + template library: public + published or pending_removal
+    - journey + template library: public + published, pending_removal, or a
+      republish that still has a previously approved version
     - journey + my templates: creator-owned rows
     - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
     """
@@ -1929,6 +1930,8 @@ def _strip_runtime_fields_from_step(step: dict[str, Any]) -> dict[str, Any]:
 
 def _strip_runtime_fields_from_flow_json(
     flow_json: dict[str, Any] | None,
+    *,
+    remap_ids: bool = True,
 ) -> dict[str, Any]:
     """Return a deep-cleaned copy of *flow_json* ready for template storage.
 
@@ -1937,6 +1940,9 @@ def _strip_runtime_fields_from_flow_json(
     - User assignments are removed from steps.
     - The top-level journey execution block is cleared.
     - Step status is reset to 'pending' so using the template starts fresh.
+    - IDs are regenerated only when creating a template copy.  State
+      comparisons must preserve IDs, otherwise two identical flows appear
+      different on every comparison.
     """
     if not isinstance(flow_json, dict):
         return {}
@@ -1974,7 +1980,7 @@ def _strip_runtime_fields_from_flow_json(
                         if isinstance(s, dict)
                     ]
 
-    return _remap_template_flow_ids(cleaned)
+    return _remap_template_flow_ids(cleaned) if remap_ids else cleaned
 
 
 def _remap_template_flow_ids(flow_json: dict[str, Any]) -> dict[str, Any]:
@@ -3690,7 +3696,13 @@ def get_journey_template_for_user(
                     ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
-                    JourneyTemplate.status.in_(["published", "pending_removal"]),
+                    or_(
+                        JourneyTemplate.status.in_(["published", "pending_removal"]),
+                        and_(
+                            JourneyTemplate.status == "pending_approval",
+                            JourneyTemplate.approved_journey_version_id.is_not(None),
+                        ),
+                    ),
                     JourneyTemplate.visibility == "private",
                     JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
@@ -3729,6 +3741,22 @@ def get_journey_template_for_user(
             all_journey_ids = list(
                 set([str(j) for j in new_journey_ids] + [str(j) for j in source_journey_ids])
             )
+
+            # The template itself does not own provenance.  Its copied journey
+            # preserves the authored journey's source type, so use that for the
+            # card and fall back to the source journey for older copies.
+            journey_source_type_map: dict[str, str] = {}
+            if all_journey_ids:
+                journey_source_rows = session.exec(
+                    select(Journey.journey_id, Journey.source_type).where(
+                        Journey.journey_id.in_(all_journey_ids)
+                    )
+                ).all()
+                journey_source_type_map = {
+                    str(journey_id): str(source_type).strip()
+                    for journey_id, source_type in journey_source_rows
+                    if source_type is not None and str(source_type).strip()
+                }
 
             requester_user = str(requester_user_id) if requester_user_id else None
 
@@ -3786,6 +3814,10 @@ def get_journey_template_for_user(
                     "approver_comments": template.approver_comments,
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
+                    "source_type": journey_source_type_map.get(
+                        str(template.new_journey_id or template.source_journey_id),
+                        "User-created",
+                    ),
                     "em_template_id": template.em_template_id,
                     "em_version_no": template.em_version_no,
                     "chat_id": (
@@ -3974,7 +4006,8 @@ def has_unsubmitted_template_journey_changes(
                 # Ignore execution/runtime-only flow changes when deciding
                 # whether the author changed the reviewable journey content.
                 "flow_json": _strip_runtime_fields_from_flow_json(
-                    flow_json if isinstance(flow_json, dict) else {}
+                    flow_json if isinstance(flow_json, dict) else {},
+                    remap_ids=False,
                 ),
                 "execution_payload": (
                     execution_payload if isinstance(execution_payload, dict) else {}
