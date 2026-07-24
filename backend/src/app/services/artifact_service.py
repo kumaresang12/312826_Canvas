@@ -1,15 +1,17 @@
 """Service for handling artifact-related operations."""
 
 import asyncio
+import io
 import json
 import logging
 import os
+import re
 import tempfile
 import time
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 from functools import partial
-import io
+from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
@@ -98,6 +100,88 @@ async def check_document_guardrail(presigned_url: str, filename: str) -> dict | 
     except Exception as exc:
         logger.error("Document guardrail check failed for '%s': %s", filename, exc)
         return None
+
+
+# ---------------------------------------------------------------------------
+# EM Collections API helpers
+# ---------------------------------------------------------------------------
+
+def _em_collections_base_url() -> str:
+    parsed = urlparse(settings.em_api_url or "")
+    return f"{parsed.scheme}://{parsed.netloc}/riai/canvas-em-backend"
+
+
+def build_collection_name(agent_name: str | None, filename: str) -> str:
+    """Derive a collection name from the agent name or filename.
+
+    - agent_name provided  → "<hyphenated-agent-name>-collection"
+    - agent_name absent    → "<hyphenated-file-stem>-collection-<8-char-uuid>"
+    """
+    if agent_name and agent_name.strip():
+        return re.sub(r"\s+", "-", agent_name.strip()) + "-collection"
+    stem = Path(filename).stem or "kb"
+    safe_stem = re.sub(r"\s+", "-", stem.strip()) or "kb"
+    return f"{safe_stem}-collection-{uuid4().hex[:8]}"
+
+
+async def create_em_collection(
+    access_token: str,
+    agent_name: str | None,
+    filename: str,
+    content_type: str,
+) -> str:
+    """Create an EM collection and return its id."""
+    base_url = _em_collections_base_url()
+    doc_type = Path(filename).suffix.lstrip(".").lower() or "txt"
+    name = build_collection_name(agent_name, filename)
+    body = {
+        "name": name,
+        "description": f"Knowledge base collection for {agent_name or filename}",
+        "visibility": "private",
+        "document_types": [doc_type],
+    }
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.post(
+            f"{base_url}/v1/collections",
+            json=body,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {access_token}",
+            },
+        )
+    resp.raise_for_status()
+    collection_id = resp.json().get("id")
+    if not collection_id:
+        raise ValueError("EM collections API returned no id")
+    logger.info("EM collection created: id=%s name=%s", collection_id, name)
+    return collection_id
+
+
+async def upload_file_to_em_collection(
+    access_token: str,
+    collection_id: str,
+    file_obj: io.IOBase,
+    filename: str,
+    content_type: str,
+) -> None:
+    """Upload a file to an existing EM collection.
+
+    Raises ValueError if the response does not indicate upload_status='processing'.
+    """
+    base_url = _em_collections_base_url()
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        resp = await client.post(
+            f"{base_url}/v1/collections/{collection_id}/files",
+            files={"files": (filename, file_obj, content_type)},
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+    resp.raise_for_status()
+    data = resp.json()
+    if data.get("upload_status") != "processing":
+        raise ValueError(
+            f"Unexpected upload_status from EM collections API: {data.get('upload_status')!r}"
+        )
+    logger.info("File uploaded to EM collection %s: upload_status=processing", collection_id)
 
 
 # Localized ingestion wait configuration (kept in-file intentionally)

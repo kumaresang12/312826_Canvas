@@ -4,10 +4,16 @@ import asyncio
 import json
 import logging
 import queue
+import re
 import tempfile
 import threading
 import time
 from functools import partial
+from pathlib import Path
+from urllib.parse import urlparse
+from uuid import uuid4
+
+import httpx
 
 # Strong references to background build tasks — prevents asyncio GC mid-build.
 # Tasks remove themselves on completion via the done callback.
@@ -50,7 +56,11 @@ from app.services.agent_service import (
     create_agent_from_multipart,
     list_agents_for_tenant,
 )
-from app.services.artifact_service import ArtifactService, check_document_guardrail
+from app.services.artifact_service import (
+    ArtifactService,
+    create_em_collection,
+    upload_file_to_em_collection,
+)
 from app.utils.file_validation import (
     validate_file_type_allowed,
     validate_file_count,
@@ -921,16 +931,17 @@ def list_agents(
 
 @router.post(
     "/upload-knowledge-file",
-    summary="Upload a knowledge base file for an agent and get ingestion ID",
+    summary="Upload a knowledge base file for an agent and get collection ID",
 )
 async def upload_knowledge_file(
     file: UploadFile = File(..., description="The knowledge file to upload"),
+    agent_name: str | None = Form(None, description="Agent name used to derive the EM collection name"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Upload a knowledge file for an agent without needing a chat context.
 
-    Returns the ingestion_id and file metadata for use in agent configuration.
-    The file is uploaded to MinIO and Enterprise Memory for processing.
+    Returns the ingestion_id (EM collection id) and file metadata for use in agent configuration.
+    The file is uploaded to MinIO and then ingested into Enterprise Memory via the collections API.
     """
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
@@ -993,64 +1004,31 @@ async def upload_knowledge_file(
                 ),
             )
 
-            guardrails_response = await check_document_guardrail(presigned_url, filename)
-
-            if guardrails_response is None or not guardrails_response.get("request_allowed", True):
-                deny_message = (
-                    guardrails_response.get("message", "Document upload denied by policy.")
-                    if guardrails_response
-                    else "Document upload could not be verified. Please try again later."
-                )
-                logger.warning(
-                    "Document guardrail denied upload of '%s': %s", filename, deny_message
-                )
-                try:
-                    await loop.run_in_executor(
-                        None,
-                        partial(
-                            artifact_service.minio_client.delete_object,
-                            bucket=artifact_service.bucket_name,
-                            object_path=object_path,
-                        ),
-                    )
-                    logger.info("Deleted '%s' from MinIO after guardrail denial", object_path)
-                except Exception as del_exc:
-                    logger.error(
-                        "Failed to delete '%s' from MinIO after guardrail denial: %s",
-                        object_path,
-                        del_exc,
-                    )
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=deny_message,
-                )
-
-            tmp_file.seek(0)
-            em_response = await artifact_service._send_to_enterprise_memory(
+            collection_id = await create_em_collection(
                 access_token=credentials.credentials,
-                tenant_id=settings.em_tenant_id,
-                files=[(tmp_file, filename, content_type)],
+                agent_name=agent_name,
+                filename=filename,
+                content_type=content_type,
             )
 
-            ingestion_id = artifact_service._extract_ingestion_id(em_response) if em_response else None
+            tmp_file.seek(0)
+            await upload_file_to_em_collection(
+                access_token=credentials.credentials,
+                collection_id=collection_id,
+                file_obj=tmp_file,
+                filename=filename,
+                content_type=content_type,
+            )
 
-            if not ingestion_id:
-                logger.warning("No ingestion_id returned from Enterprise Memory for %s", filename)
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Failed to get ingestion ID from Enterprise Memory",
-                )
-
-            logger.info("Knowledge file uploaded successfully: %s -> ingestion_id=%s", filename, ingestion_id)
+            logger.info("Knowledge file uploaded successfully: %s -> collection_id=%s", filename, collection_id)
 
             return {
                 "file_name": filename,
-                "ingestion_id": ingestion_id,
+                "ingestion_id": collection_id,
                 "object_path": object_path,
                 "bucket": artifact_service.bucket_name,
                 "size": len(file_content),
                 "content_type": content_type,
-                "em_response": em_response,
             }
 
         finally:
