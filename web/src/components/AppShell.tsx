@@ -893,7 +893,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           prev
             ? {
                 ...prev,
-                templateStatus: "Published",
+                templateStatus: prev.approverComments ? "Rejected" : "Published",
               }
             : prev,
         );
@@ -2585,7 +2585,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         : handleEnableTemplate
                     }
                     onWithdrawRemoval={
-                      activeTemplateContext.templateStatus === "Pending Removal"
+                      activeTemplateContext.templateStatus === "Pending Removal" ||
+                      (activeTemplateContext.templateStatus === "Pending Approval" &&
+                        Boolean(activeTemplateContext.approverComments))
                         ? () => setWithdrawDialogTemplate(true)
                         : undefined
                     }

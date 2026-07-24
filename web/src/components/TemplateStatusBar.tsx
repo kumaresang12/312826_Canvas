@@ -42,6 +42,7 @@ export interface TemplateContext {
   sourceChatId?: string;
   chatSessionType?: string | null;
   sourceType?: string | null;
+  approverComments?: string;
   /** True when the template is opened from the worklist approval section (always read-only). */
   isWorklistView?: boolean;
 }
@@ -140,7 +141,9 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
 
   const withdrawAction =
     templateStatus === "Pending Approval" && approvedJourneyVersionId == null
-      ? { label: "Discard Template", handler: onDiscard }
+      ? context.approverComments
+        ? { label: "Withdraw Request", handler: onWithdrawRemoval }
+        : { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
         ? { label: "Withdraw Request", handler: onWithdrawRemoval }
         : templateStatus === "Rejected" && !context.isWorklistView

@@ -1609,7 +1609,7 @@ const PromptLibrary: React.FC = () => {
       .then(() => {
         handleMyTemplateStatusChange(
           withdrawDialogTemplate.promptId,
-          "Published",
+          withdrawDialogTemplate.approverComments ? "Rejected" : "Published",
         );
         setWithdrawDialogTemplate(null);
         setIsWithdrawing(false);
@@ -1715,6 +1715,7 @@ const PromptLibrary: React.FC = () => {
               sourceChatId: prompt.sourceChatId,
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
               chatSessionType: tempDetails.type,
+              approverComments: asMyTemplate.approverComments,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
@@ -1776,7 +1777,11 @@ const PromptLibrary: React.FC = () => {
         },
         onDiscard: () => {
           if (prompt.status === "Pending Approval") {
-            setDiscardDialogTemplate(prompt);
+            if (prompt.approverComments) {
+              openWithdrawDialog(prompt);
+            } else {
+              setDiscardDialogTemplate(prompt);
+            }
             return;
           }
 
