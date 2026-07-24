@@ -25,6 +25,7 @@ from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory, Project, ProjectContext
 from app.utils.minio_client import MinioClient
+from app.utils import redact_headers
 
 logger = logging.getLogger(__name__)
 
@@ -621,17 +622,12 @@ def create_batch_contexts_with_files(
 			form_data["source_id"] = em_project_id
 
 		# Log outbound request (with all credential headers redacted)
-		redacted_headers = dict(headers)
-		if "Authorization" in redacted_headers:
-			redacted_headers["Authorization"] = "Bearer ***REDACTED***"
-		if "x-api-key" in redacted_headers:
-			redacted_headers["x-api-key"] = "***REDACTED***"
 		logger.info(
 			"EM ingestion request:\n%s",
 			_pretty_log(
 				{
 					"endpoint": ingestions_endpoint,
-					"headers": redacted_headers,
+					"headers": redact_headers(headers),
 					"files": [f[1][0] for f in files_form],
 					"contexts_count": len(contexts_data),
 					"source_id": em_project_id,
