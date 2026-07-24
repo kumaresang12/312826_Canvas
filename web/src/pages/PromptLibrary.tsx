@@ -1042,6 +1042,10 @@ const PromptLibrary: React.FC = () => {
     title: string;
     message: string;
   } | null>(null);
+  const [successToast, setSuccessToast] = React.useState<{
+    title: string;
+    message: string;
+  } | null>(null);
   const [apiResponse, setApiResponse] = React.useState<{
     page: number;
     total: number;
@@ -1609,14 +1613,22 @@ const PromptLibrary: React.FC = () => {
       .then(() => {
         handleMyTemplateStatusChange(
           withdrawDialogTemplate.promptId,
-          "Published",
+          withdrawDialogTemplate.approverComments ? "Rejected" : "Published",
         );
         setWithdrawDialogTemplate(null);
         setIsWithdrawing(false);
+        setSuccessToast({
+          title: "Your template removal request has been withdrawn successfully.",
+          message: "",
+        });
       })
       .catch((err: unknown) => {
         console.error("Failed to withdraw removal request:", err);
         setIsWithdrawing(false);
+        setErrorToast({
+          title: "Withdrawal Failed",
+          message: "Unable to withdraw the request. Please try again.",
+        });
       });
   }, [withdrawDialogTemplate, handleMyTemplateStatusChange]);
 
@@ -2212,6 +2224,16 @@ const PromptLibrary: React.FC = () => {
             message={errorToast.message}
             variant="error"
             onClose={() => setErrorToast(null)}
+          />
+        )}
+
+        {successToast && (
+          <Toast
+            title={successToast.title}
+            message={successToast.message}
+            variant="success"
+            position="bottom-left"
+            onClose={() => setSuccessToast(null)}
           />
         )}
 
