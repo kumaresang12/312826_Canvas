@@ -23,13 +23,17 @@ logger = logging.getLogger(__name__)
 
 
 def _mask_headers_for_log(headers: Dict[str, Any]) -> Dict[str, Any]:
+    """Return the header *key* names only — no values are ever logged.
+
+    Logging credential values (even redacted via copy-and-overwrite) is not
+    safe because CodeQL's taint analysis does not recognise that pattern as a
+    sanitiser.  Logging only the key names retains enough diagnostic value
+    while guaranteeing no credential leakage.
+    """
     try:
         if not isinstance(headers, dict):
             return {}
-        masked = dict(headers)
-        if "Authorization" in masked:
-            masked["Authorization"] = "REDACTED"
-        return masked
+        return {k: "***REDACTED***" for k in headers}
     except Exception:
         return {"error": "failed to mask headers"}
 
@@ -431,16 +435,16 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                 ih_journey_body["comment"] = comment
             try:
                 logger.info(
-                    "HITL exec-forward: POST %s headers=%s payload=%s",
+                    "HITL exec-forward: POST %s header_names=%s payload=%s",
                     url,
-                    json.dumps(_mask_headers_for_log(headers), ensure_ascii=False),
+                    sorted(headers.keys()),
                     json.dumps(ih_journey_body, ensure_ascii=False),
                 )
             except Exception:
                 logger.debug("Failed to serialize exec-forward log fields", exc_info=True)
 
             resp = await client.post(url, json=ih_journey_body, headers=headers)
-            logger.debug("Exec-forward response status=%s headers=%s", resp.status_code, resp.headers)
+            logger.debug("Exec-forward response status=%s", resp.status_code)
             try:
                 resp.raise_for_status()
             except httpx.HTTPStatusError as e:
