@@ -814,7 +814,7 @@ export default function WorklistView() {
         setApprovalItems((prev) =>
           prev.map((item) =>
             item.taskId === removalDialogItem.taskId
-              ? { ...item, status: "published" }
+              ? { ...item, status: "published", approverComments: reason }
               : item
           )
         );
@@ -890,7 +890,7 @@ export default function WorklistView() {
       setApprovalItems((prev) =>
         prev.map((item) =>
           item.taskId === rejectModalItem.taskId
-            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected' }
+            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected', approverComments: trimmedComment }
             : item
         )
       );
@@ -921,8 +921,7 @@ export default function WorklistView() {
     const trimmedComment = actionComment.trim();
     const requiresComment =
       actionModalType === 'disable' ||
-      actionModalType === 'reject_removal' ||
-      actionModalType === 'approve_removal';
+      actionModalType === 'reject_removal';
     const requiresReason = actionModalType === 'reject_removal';
 
     if (requiresReason && actionReasons.length === 0) {
@@ -964,7 +963,7 @@ export default function WorklistView() {
         await denyTemplate(actionModalItem.templateId, { comment: trimmedComment });
         setApprovalItems((prev) =>
           prev.map((item) =>
-            item.taskId === actionModalItem.taskId ? { ...item, status: 'published' } : item
+            item.taskId === actionModalItem.taskId ? { ...item, status: 'published', approverComments: trimmedComment } : item
           )
         );
         setToastMessage({ title: `${actionModalItem.templateName} removal rejected.`, visible: true });
@@ -1622,7 +1621,7 @@ export default function WorklistView() {
           )}
 
           {activeSection === 'approvals' && isFilterOpen && (
-            <div className="absolute right-0 top-14 z-50 flex h-[min(740px,calc(100vh-140px))] w-full max-w-[360px] flex-col rounded-xl border border-border-default bg-bg-white p-4 shadow-dropdown">
+            <div className="absolute right-0 top-14 z-50 flex max-h-[min(740px,calc(100vh-140px))] w-full max-w-[360px] flex-col rounded-xl border border-border-default bg-bg-white p-4 shadow-dropdown">
               <p className="text-[12px] font-medium uppercase tracking-wide text-text-secondary">Select Filters</p>
 
               <label className="relative mt-3 block">
@@ -1784,7 +1783,7 @@ export default function WorklistView() {
                             </svg>
                           )}
                         </span>
-                        <span className="leading-6">{value}</span>
+                        <span className="leading-6">{getStatusDisplayLabel(value)}</span>
                       </label>
                     ))}
                   </div>
@@ -1815,10 +1814,10 @@ export default function WorklistView() {
           <button
             type="button"
             onClick={() => setActiveSection('project_tasks')}
-            className={`relative pb-3 text-sm font-medium transition-colors ${
+            className={`relative pb-3 text-sm transition-colors ${
               activeSection === 'project_tasks'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
+                ? 'font-bold text-text-primary'
+                : 'font-normal text-text-secondary hover:text-text-primary'
             }`}
           >
             Project Tasks
@@ -1833,10 +1832,10 @@ export default function WorklistView() {
           <button
             type="button"
             onClick={() => setActiveSection('approvals')}
-            className={`relative pb-3 text-sm font-medium transition-colors ${
+            className={`relative pb-3 text-sm transition-colors ${
               activeSection === 'approvals'
-                ? 'text-text-primary'
-                : 'text-text-secondary hover:text-text-primary'
+                ? 'font-bold text-text-primary'
+                : 'font-normal text-text-secondary hover:text-text-primary'
             }`}
           >
             Approvals
@@ -1880,7 +1879,7 @@ export default function WorklistView() {
                   </colgroup>
                   <thead>
                     <tr className="border-b border-border-default bg-bg-white text-left">
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleSort('client')}
@@ -1898,7 +1897,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleSort('projectTitle')}
@@ -1916,7 +1915,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleSort('stepTask')}
@@ -1934,7 +1933,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleSort('taskType')}
@@ -1952,7 +1951,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         Status
                       </th>
                       <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
@@ -1962,19 +1961,19 @@ export default function WorklistView() {
                   </thead>
                 </table>
               ) : (
-                <table className="w-full table-auto border-collapse">
+                <table className="w-full table-fixed border-collapse">
                   <colgroup>
-                    <col className="min-w-[240px]" />
-                    <col className="min-w-[140px]" />
-                    <col className="min-w-[160px]" />
-                    <col className="min-w-[160px]" />
-                    <col className="min-w-[130px]" />
-                    <col className="min-w-[150px]" />
-                    <col className="min-w-[90px]" />
+                    <col className="w-[240px]" />
+                    <col className="w-[140px]" />
+                    <col className="w-[160px]" />
+                    <col className="w-[160px]" />
+                    <col className="w-[130px]" />
+                    <col className="w-[150px]" />
+                    <col className="w-[90px]" />
                   </colgroup>
                   <thead>
                     <tr className="border-b border-border-default bg-bg-white text-left">
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('templateName')}
@@ -1988,7 +1987,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('sourceType')}
@@ -2002,13 +2001,13 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('type')}
                           className="inline-flex items-center gap-1 transition hover:text-text-primary"
                         >
-                          Type
+                          Request Type
                           {approvalSortField === 'type' ? (
                             approvalSortDirection === 'asc' ? <LuArrowUp size={13} /> : <LuArrowDown size={13} />
                           ) : (
@@ -2016,7 +2015,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('createdBy')}
@@ -2030,7 +2029,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('createdOn')}
@@ -2044,7 +2043,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">
                         <button
                           type="button"
                           onClick={() => handleApprovalSort('status')}
@@ -2058,7 +2057,7 @@ export default function WorklistView() {
                           )}
                         </button>
                       </th>
-                      <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">Action</th>
+                      <th className="px-4 py-3 text-xs font-bold tracking-wide text-text-secondary">Action</th>
                     </tr>
                   </thead>
                 </table>
@@ -2281,23 +2280,23 @@ export default function WorklistView() {
               !loadError &&
               activeSection === 'approvals' &&
               filteredApprovalItems.length > 0 && (
-              <table className="w-full table-auto border-collapse">
+              <table className="w-full table-fixed border-collapse">
                 <colgroup>
-                  <col className="min-w-[240px]" />
-                  <col className="min-w-[140px]" />
-                  <col className="min-w-[160px]" />
-                  <col className="min-w-[160px]" />
-                  <col className="min-w-[130px]" />
-                  <col className="min-w-[150px]" />
-                  <col className="min-w-[90px]" />
+                  <col className="w-[240px]" />
+                  <col className="w-[140px]" />
+                  <col className="w-[160px]" />
+                  <col className="w-[160px]" />
+                  <col className="w-[130px]" />
+                  <col className="w-[150px]" />
+                  <col className="w-[90px]" />
                 </colgroup>
                 <tbody className="bg-bg-white">
                   {filteredApprovalItems.map((item) => (
                     <tr key={item.taskId} className="group border-b border-border-default last:border-b-0">
-                      <td className="px-4 py-3 text-sm font-normal text-text-primary">{item.templateName}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.sourceType}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.type}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{item.createdBy}</td>
+                      <td className="px-4 py-3 text-sm font-normal text-text-primary truncate" title={item.templateName}>{item.templateName}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary truncate">{item.sourceType}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary truncate">{item.type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary truncate" title={item.createdBy}>{item.createdBy}</td>
                       <td className="px-4 py-3 text-sm text-text-secondary">{formatApprovalDate(item.createdOn)}</td>
                       <td className="relative z-20 px-4 py-3">
                         <span
@@ -2412,8 +2411,8 @@ export default function WorklistView() {
           </div>
         </div>
 
-        {approvalModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
+        {approvalModalItem && createPortal(
+          <div className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
                 <h3 className="text-base font-semibold text-text-primary">Template Approval</h3>
@@ -2471,11 +2470,12 @@ export default function WorklistView() {
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
-        {rejectModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
+        {rejectModalItem && createPortal(
+          <div className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
                 <h3 className="text-base font-semibold text-text-primary">Template Removal</h3>
@@ -2532,11 +2532,12 @@ export default function WorklistView() {
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
-        {commentsModalItem && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
+        {commentsModalItem && createPortal(
+          <div className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
                 <h3 className="text-base font-semibold text-text-primary">View Comments</h3>
@@ -2549,7 +2550,7 @@ export default function WorklistView() {
                 </button>
               </div>
 
-              <div className="space-y-4 px-5 py-4">
+              <div className="space-y-4 px-5 pb-6 pt-4">
                 {commentsModalItem.creatorComments && (
                   <div>
                     <div className="flex items-start gap-3">
@@ -2568,8 +2569,12 @@ export default function WorklistView() {
                         </p>
                       </div>
                     </div>
-                    <p className="mt-2 text-sm text-text-secondary">
-                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
+                    <p className="ml-9 mt-4 flex items-center gap-2 text-sm text-text-secondary">
+                      <span>{getStatusDisplayLabel(commentsModalItem.status)}</span>
+                      <span>•</span>
+                      <span>Public</span>
+                      <span>•</span>
+                      <span>{formatApprovalDateTime(commentsModalItem.createdOn)}</span>
                     </p>
                   </div>
                 )}
@@ -2592,8 +2597,12 @@ export default function WorklistView() {
                         </p>
                       </div>
                     </div>
-                    <p className="mt-2 text-sm text-text-secondary">
-                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
+                    <p className="ml-9 mt-4 flex items-center gap-2 text-sm text-text-secondary">
+                      <span>{getStatusDisplayLabel(commentsModalItem.status)}</span>
+                      <span>•</span>
+                      <span>Public</span>
+                      <span>•</span>
+                      <span>{formatApprovalDateTime(commentsModalItem.createdOn)}</span>
                     </p>
                   </div>
                 )}
@@ -2615,18 +2624,23 @@ export default function WorklistView() {
                         </p>
                       </div>
                     </div>
-                    <p className="mt-2 text-sm text-text-secondary">
-                      {getStatusDisplayLabel(commentsModalItem.status)} • Public • {formatApprovalDateTime(commentsModalItem.createdOn)}
+                    <p className="ml-9 mt-4 flex items-center gap-2 text-sm text-text-secondary">
+                      <span>{getStatusDisplayLabel(commentsModalItem.status)}</span>
+                      <span>•</span>
+                      <span>Public</span>
+                      <span>•</span>
+                      <span>{formatApprovalDateTime(commentsModalItem.createdOn)}</span>
                     </p>
                   </div>
                 )}
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
-        {actionModalItem && actionModalType && (
-          <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
+        {actionModalItem && actionModalType && createPortal(
+          <div className="fixed inset-0 z-modal-backdrop flex items-center justify-center bg-black/40 px-4">
             <div className="w-full max-w-[560px] rounded-xl border border-border-default bg-bg-white shadow-dropdown">
               <div className="flex items-center justify-between border-b border-border-default px-5 py-4">
                 <h3 className="text-base font-semibold text-text-primary">
@@ -2681,7 +2695,7 @@ export default function WorklistView() {
                       : actionModalType === 'disable'
                         ? 'Reason'
                       : actionModalType === 'approve_removal'
-                        ? 'Reason'
+                        ? 'Reason (Optional)'
                       : `Comment ${(actionModalType === 'reject_removal') ? '(Required)' : '(Optional)'}`}
                   </label>
                   <textarea
@@ -2693,7 +2707,7 @@ export default function WorklistView() {
                         : actionModalType === 'disable'
                           ? 'Enter reason for disabling template'
                         : actionModalType === 'approve_removal'
-                          ? 'Enter reason for approval'
+                          ? 'Enter reason (optional)'
                           : 'Enter comments'
                     }
                     rows={4}
@@ -2729,7 +2743,8 @@ export default function WorklistView() {
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-4 py-2 text-body-md text-text-secondary">
@@ -2755,6 +2770,7 @@ export default function WorklistView() {
         templateName={removalDialogItem?.templateName}
         mode={removalDialogMode}
         isSubmitting={isSubmittingRemovalDialog}
+        reasonRequired={removalDialogMode === 'reject'}
         onCancel={() => setRemovalDialogOpen(false)}
         onConfirm={handleRemovalDialogConfirm}
       />

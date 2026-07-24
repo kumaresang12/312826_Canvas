@@ -20,6 +20,7 @@ data:
       VITE_ENVIRONMENT_URL: "${ENVIRONMENT_URL}",
       VITE_API_BASE_URL: "${ENVIRONMENT_URL}/riai/canvas-backend",
       VITE_EM_API_BASE_URL: "${ENVIRONMENT_URL}/riai/canvas-em-backend",
+      VITE_CP_API_BASE_URL: "${ENVIRONMENT_URL}/riai/cp-superadmin-backend",
       VITE_CANVAS_AMS_DASHBOARD: "${VITE_CANVAS_AMS_DASHBOARD}",
       VITE_CANVAS_EM_DASHBOARD: "${VITE_CANVAS_EM_DASHBOARD}",
       VITE_OPA_URL: "${ENVIRONMENT_URL}/api/security-api",
