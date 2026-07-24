@@ -6311,7 +6311,11 @@ const HierarchicalJourneyFlowView: React.FC<
     try {
       const result = await republishJourneyTemplate(currTemplateId);
       const templateId = result.template_id;
-      setIsPublishTemplateSuccessDialogOpen(true);
+      onShowNotificationToast?.({
+        title: "Template submitted",
+        message: "Your template has been sent for approval successfully.",
+        variant: "success",
+      });
 
       window.dispatchEvent(
         new CustomEvent("canvas-template-published", {
@@ -9334,7 +9338,7 @@ const HierarchicalJourneyFlowView: React.FC<
           <PublishTemplateSuccessDialog
             isOpen={isPublishTemplateSuccessDialogOpen}
             onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
-            isPrivate={publishTemplateForm.visibility === "private"}
+            isPrivate={isPrivatePublishSuccess}
             templateName={
               publishTemplateForm.templateName.trim() || journeyTitle?.trim() || ""
             }
