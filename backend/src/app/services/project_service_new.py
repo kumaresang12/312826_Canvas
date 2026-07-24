@@ -16,7 +16,6 @@ from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
 from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
-from app.utils import redact_headers
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
 from app.db.models import (
@@ -454,11 +453,11 @@ def _initialize_em_project(
         "description": project_description or "",
     }
 
-    # Log outbound EM request details with all credential headers redacted.
+    # Log outbound EM request details — headers are intentionally omitted to
+    # avoid any risk of credential values appearing in log output.
     logger.info(
-        "EM init request | endpoint=%s | headers=%s | payload=%s",
+        "EM init request | endpoint=%s | payload=%s",
         init_endpoint,
-        redact_headers(headers),
         payload,
     )
 
