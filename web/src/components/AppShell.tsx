@@ -2610,7 +2610,20 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         : undefined
                     }
                     commentsDisabled={false}
-                    onViewComments={() => setCommentsDialogTemplate(true)}
+                    onViewComments={() => {
+                      const templateIdToFetch = activeTemplateContext?.templateId;
+                      if (templateIdToFetch) {
+                        getJourneyTemplateDetails(templateIdToFetch)
+                          .then((details) => {
+                            setCommentsState(details);
+                            setCommentsDialogTemplate(true);
+                          })
+                          .catch((err) => {
+                            console.error("[AppShell] Failed to fetch template details for comments:", err);
+                            setCommentsDialogTemplate(true);
+                          });
+                      }
+                    }}
                   />
                 )}
                 {isSharedTemplatePreviewTabActive && sharedTemplatePreview && (
