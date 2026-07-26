@@ -888,17 +888,30 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     }
     setIsWithdrawing(true);
     cancelTemplateReview(activeTemplateContext?.templateId ?? "")
-      .then(() => {
-        setActiveTemplateContext((prev) =>
-          prev
-            ? {
-                ...prev,
-                templateStatus: prev.approverComments ? "Rejected" : "Published",
-              }
-            : prev,
-        );
+      .then((result) => {
+        setActiveTemplateContext((prev) => {
+          if (!prev) return prev;
+          const updated: TemplateContext = {
+            ...prev,
+            templateStatus:
+              result.status === "rejected" ? "Rejected" : "Published",
+            // Withdrawing a re-submission returns the creator to the
+            // editable rejected-template flow.
+            ...(result.status === "rejected"
+              ? { chatSessionType: "template" }
+              : {}),
+          };
+          persistTemplateContextForActiveChat(updated);
+          return updated;
+        });
         setWithdrawDialogTemplate(false);
-        ``;
+        setTemplateActionToast({
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
+          variant: "success",
+        });
         setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
@@ -2464,6 +2477,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   templateId={activeTemplateContext?.templateId ?? ""}
                   isTemplateOpened={
                     activeTemplateContext?.chatSessionType || ""
+                  }
+                  worklistTemplateFlow={
+                    activeTemplateContext?.isWorklistView
+                      ? activeTemplateContext.reviewFlowJson
+                      : null
                   }
                   sharedTemplatePreview={sharedTemplatePreview}
                   onSharedTemplatePreviewTabActiveChange={

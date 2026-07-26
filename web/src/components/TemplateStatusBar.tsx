@@ -16,6 +16,8 @@ export interface TemplateContext {
   creatorId?: string | null;
   approverId?: string | null;
   approvedJourneyVersionId?: string | null;
+  /** Immutable template snapshot to render in a worklist review tab. */
+  reviewFlowJson?: Record<string, unknown> | null;
   creatorName?: string;
   createdAt?: string;
   templateDescription?: string;
@@ -104,11 +106,10 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     templateStatus,
     creatorName,
     createdAt,
-    creatorId,
-    approverId,
-    sourceType,
-    approvedJourneyVersionId
-  } = context;
+      creatorId,
+      approverId,
+      sourceType,
+    } = context;
   const chipStyle =
     STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
   const formattedDate = formatDate(createdAt);
@@ -140,7 +141,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
       ));
 
   const withdrawAction =
-    templateStatus === "Pending Approval" && approvedJourneyVersionId == null
+    templateStatus === "Pending Approval"
       ? context.approverComments
         ? { label: "Withdraw Request", handler: onWithdrawRemoval }
         : { label: "Discard Template", handler: onDiscard }

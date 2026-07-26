@@ -392,10 +392,6 @@ export const buildMyTemplateMenuActions = (
       viewAction,
       editAction,
       commentsAction,
-      {
-        label: "Disable",
-        onClick: handlers.onDisable,
-      },
     ];
   }
 
@@ -1042,6 +1038,7 @@ const PromptLibrary: React.FC = () => {
     title: string;
     message: string;
   } | null>(null);
+  const [successToast, setSuccessToast] = React.useState<string | null>(null);
   const [apiResponse, setApiResponse] = React.useState<{
     page: number;
     total: number;
@@ -1606,12 +1603,17 @@ const PromptLibrary: React.FC = () => {
 
     setIsWithdrawing(true);
     cancelTemplateReview(withdrawDialogTemplate.promptId)
-      .then(() => {
+      .then((result) => {
         handleMyTemplateStatusChange(
           withdrawDialogTemplate.promptId,
-          withdrawDialogTemplate.approverComments ? "Rejected" : "Published",
+          result.status === "rejected" ? "Rejected" : "Published",
         );
         setWithdrawDialogTemplate(null);
+        setSuccessToast(
+          result.status === "published"
+            ? "Your template removal request has been withdrawn successfully."
+            : "Your template review request has been withdrawn successfully.",
+        );
         setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
@@ -2217,6 +2219,14 @@ const PromptLibrary: React.FC = () => {
             message={errorToast.message}
             variant="error"
             onClose={() => setErrorToast(null)}
+          />
+        )}
+        {successToast && (
+          <Toast
+            title={successToast}
+            variant="success"
+            position="bottom-left"
+            onClose={() => setSuccessToast(null)}
           />
         )}
 
