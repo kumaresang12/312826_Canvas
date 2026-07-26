@@ -942,6 +942,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         tags?: string[];
         sourceType?: string;
         chatSessionType?: string;
+        isResubmission?: boolean;
       };
       setActiveTemplateContext((prev) => {
         if (!prev) return prev;
@@ -958,6 +959,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           tags: detail.tags ?? prev.tags,
           sourceType: detail.sourceType ?? prev.sourceType,
           chatSessionType: detail.chatSessionType ?? prev.chatSessionType,
+          isResubmission: detail.isResubmission ?? prev.isResubmission,
         };
         const chatId = detail.chatSessionId ?? currentChatIdRef.current;
         if (chatId)
@@ -1627,6 +1629,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus(rawStatus),
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
+          approverComments: detail.approver_comments ?? undefined,
           approvedJourneyVersionId: detail.approved_journey_version_id,
           creatorName: detail.creator_name ?? undefined,
           createdAt: detail.created_at ?? undefined,
@@ -1719,6 +1722,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus(rawStatus),
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
+          approverComments: detail.approver_comments ?? undefined,
           approvedJourneyVersionId: detail.approved_journey_version_id,
           creatorName: detail.creator_name ?? undefined,
           createdAt: detail.created_at ?? undefined,
