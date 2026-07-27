@@ -125,7 +125,7 @@ def build_collection_name(agent_name: str | None, filename: str) -> str:
 
 
 async def create_em_collection(
-    access_token: str,
+    cookie: str,
     agent_name: str | None,
     filename: str,
     content_type: str,
@@ -146,7 +146,7 @@ async def create_em_collection(
             json=body,
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {access_token}",
+                "Cookie": cookie,
             },
         )
     resp.raise_for_status()
@@ -158,7 +158,7 @@ async def create_em_collection(
 
 
 async def upload_file_to_em_collection(
-    access_token: str,
+    cookie: str,
     collection_id: str,
     file_obj: io.IOBase,
     filename: str,
@@ -173,7 +173,7 @@ async def upload_file_to_em_collection(
         resp = await client.post(
             f"{base_url}/v1/collections/{collection_id}/files",
             files={"files": (filename, file_obj, content_type)},
-            headers={"Authorization": f"Bearer {access_token}"},
+            headers={"Cookie": cookie},
         )
     resp.raise_for_status()
     data = resp.json()

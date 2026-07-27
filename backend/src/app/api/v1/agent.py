@@ -19,7 +19,7 @@ import httpx
 # Tasks remove themselves on completion via the done callback.
 _background_tasks: set[asyncio.Task] = set()
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -934,6 +934,7 @@ def list_agents(
     summary="Upload a knowledge base file for an agent and get collection ID",
 )
 async def upload_knowledge_file(
+    request: Request,
     file: UploadFile = File(..., description="The knowledge file to upload"),
     agent_name: str | None = Form(None, description="Agent name used to derive the EM collection name"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -1004,8 +1005,10 @@ async def upload_knowledge_file(
                 ),
             )
 
+            cookie = request.headers.get("cookie", "")
+
             collection_id = await create_em_collection(
-                access_token=credentials.credentials,
+                cookie=cookie,
                 agent_name=agent_name,
                 filename=filename,
                 content_type=content_type,
@@ -1013,7 +1016,7 @@ async def upload_knowledge_file(
 
             tmp_file.seek(0)
             await upload_file_to_em_collection(
-                access_token=credentials.credentials,
+                cookie=cookie,
                 collection_id=collection_id,
                 file_obj=tmp_file,
                 filename=filename,
