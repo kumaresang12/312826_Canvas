@@ -4,7 +4,7 @@ import json
 import logging
 import threading
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urljoin
 from uuid import UUID, uuid4
 
@@ -1603,12 +1603,15 @@ def create_journey_version_for_user(
     draft_id: str | None = None,
     label: str | None = None,
     source_version_id: str | None = None,
+    before_commit: Callable[[Session, JourneyVersion], None] | None = None,
 ) -> dict:
     """Create a JourneyVersion from a draft snapshot.
 
     If ``source_version_id`` is provided, the version is branched from that
     version. Otherwise the journey's active version is used; when no active
-    version exists, the new version is branched from OC.
+    version exists, the new version is branched from OC. ``before_commit`` is
+    an optional caller hook for changes that must commit atomically with the
+    new version.
     """
     try:
         with Session(engine) as session:
@@ -1759,6 +1762,9 @@ def create_journey_version_for_user(
             journey_row.active_version_id = journey_version.journey_version_id
             journey_row.active_version_label = journey_version.label
             session.add(journey_row)
+
+            if before_commit is not None:
+                before_commit(session, journey_version)
 
             session.commit()
             session.refresh(journey_version)
@@ -4479,35 +4485,36 @@ def publish_template_for_review(
                     details={"template_id": template_id},
                 )
 
-        # Phase 2: create JourneyVersion via the service (not manually)
+        # Phase 2: create the version and update its template pointer in the
+        # same transaction.  A failed template update must not leave an orphan
+        # version as the backing journey's active version.
+        def _attach_pending_template_version(
+            version_session: Session,
+            journey_version: JourneyVersion,
+        ) -> None:
+            template_row = _get_template_for_admin_action(version_session, template_id)
+            template_row.flow_json = journey_version.snapshot_json or {"steps": []}
+            template_row.execution_payload = journey_version.execution_payload or {}
+            template_row.pending_journey_version_id = journey_version.journey_version_id
+            template_row.status = "pending_approval"
+            if approver_id:
+                template_row.approver_id = approver_id
+            if approver_name:
+                template_row.approver_name = approver_name
+            version_session.add(template_row)
+
         version_result = create_journey_version_for_user(
             journey_id=str(backing_journey_id),
             tenant_id=tenant_id,
             user_id=caller_id,
+            before_commit=_attach_pending_template_version,
         )
         version_id = UUID(str(version_result["journey_version_id"]))
 
-        # Phase 3: update the template with the new pending version
+        # Phase 3: read committed template metadata for the worklist and
+        # notification.  The template mutation was committed with the version.
         with Session(engine) as session:
             tmpl = _get_template_for_admin_action(session, template_id)
-
-            # Sync flow_json + execution_payload from the committed version snapshot
-            snapshot = version_result.get("snapshot_json")
-            exec_payload = version_result.get("execution_payload")
-            if isinstance(snapshot, dict):
-                tmpl.flow_json = snapshot
-            if isinstance(exec_payload, dict):
-                tmpl.execution_payload = exec_payload
-
-            tmpl.pending_journey_version_id = version_id
-            tmpl.status = "pending_approval"
-            if approver_id:
-                tmpl.approver_id = approver_id
-            if approver_name:
-                tmpl.approver_name = approver_name
-            session.add(tmpl)
-            session.commit()
-            session.refresh(tmpl)
             tmpl_template_name = tmpl.template_name
             tmpl_creator_name = tmpl.creator_name
 
@@ -5208,6 +5215,21 @@ def approve_template(
                     # when a review is merely submitted.
                     if pending_version is not None:
                         tmpl.version = pending_version.version_seq
+                        # Keep the denormalized template fields aligned with
+                        # the version that has just become public.
+                        tmpl.flow_json = pending_version.snapshot_json or {"steps": []}
+                        tmpl.execution_payload = pending_version.execution_payload or {}
+                        # Keep the backing journey's editable active version
+                        # aligned with the version that has just been approved.
+                        if (
+                            tmpl.new_journey_id is not None
+                            and pending_version.journey_id == tmpl.new_journey_id
+                        ):
+                            backing_journey = session.get(Journey, tmpl.new_journey_id)
+                            if backing_journey is not None:
+                                backing_journey.active_version_id = pending_version.journey_version_id
+                                backing_journey.active_version_label = pending_version.label
+                                session.add(backing_journey)
                     else:
                         logger.warning(
                             "Pending JourneyVersion %s was not found while approving template %s",

@@ -8572,12 +8572,16 @@ const HierarchicalJourneyFlowView: React.FC<
 
                   <AppTooltip
                     content={
-                      isCollabChat ? "Not available in collab chat" : "Save"
+                      isCollabChat
+                        ? "Not available in collab chat"
+                        : currTemplateId
+                          ? "Your changes are auto-saved"
+                          : "Save"
                     }
                   >
                     <button
-                      className={`p-2.5 transition-colors ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
-                      disabled={isCollabChat}
+                      className={`p-2.5 transition-colors ${isCollabChat || currTemplateId ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                      disabled={isCollabChat || Boolean(currTemplateId)}
                       onClick={() => onSaveJourney?.()}
                     >
                       <img

@@ -38,6 +38,8 @@ interface VersionListPanelProps {
   /** True when peeking a version (View) — distinct from live active version. */
   isVersionViewMode: boolean;
   restoringVersionId: string | null;
+  /** Templates expose historical versions for viewing only. */
+  showRestoreAction?: boolean;
   onViewVersion: (v: JourneyVersionItem) => void;
   onRestoreVersion: (v: JourneyVersionItem) => void;
 }
@@ -69,6 +71,7 @@ export default function VersionListPanel({
   activeVersionId,
   isVersionViewMode,
   restoringVersionId,
+  showRestoreAction = true,
   onViewVersion,
   onRestoreVersion,
 }: VersionListPanelProps) {
@@ -158,25 +161,27 @@ export default function VersionListPanel({
                     <LuEye className="h-4 w-4" />
                   </button>
 
-                  <button
-                    type="button"
-                    aria-label={`Restore Version ${v.version_seq}`}
-                    title={
-                      restoreDisabled
-                        ? isLiveActive
-                          ? "Already the active version"
-                          : "Already viewing"
-                        : "Restore"
-                    }
-                    disabled={restoreDisabled}
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!restoreDisabled) onRestoreVersion(v);
-                    }}
-                  >
-                    <LuChevronRight className="h-4 w-4" />
-                  </button>
+                  {showRestoreAction && (
+                    <button
+                      type="button"
+                      aria-label={`Restore Version ${v.version_seq}`}
+                      title={
+                        restoreDisabled
+                          ? isLiveActive
+                            ? "Already the active version"
+                            : "Already viewing"
+                          : "Restore"
+                      }
+                      disabled={restoreDisabled}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!restoreDisabled) onRestoreVersion(v);
+                      }}
+                    >
+                      <LuChevronRight className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               )}
             </div>

@@ -602,6 +602,8 @@ interface ChatPanelProps {
   /** Boundary message DB UUID from history load — restores the context-added icon without a second API call. */
   initialBoundaryMessageId?: string | null;
   isTemplateNoEdit: boolean;
+  /** Template history is view-only; restoring versions is not supported yet. */
+  isTemplateChat?: boolean;
   /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
   journeyActiveVersionId?: string | null;
   /** Server-side active_version_label from the journey entity (chat header on resume). */
@@ -645,6 +647,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isReadOnly = false,
   initialBoundaryMessageId,
   isTemplateNoEdit,
+  isTemplateChat = false,
   journeyActiveVersionId,
   journeyActiveVersionLabel,
 }) => {
@@ -3397,6 +3400,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             activeVersionId={activeVersionId}
             isVersionViewMode={isVersionViewMode}
             restoringVersionId={restoringVersionId}
+            showRestoreAction={!isTemplateChat}
             onViewVersion={(v) => { void handleViewVersion(v); }}
             onRestoreVersion={(v) => { void handleRestoreVersion(v); }}
           />

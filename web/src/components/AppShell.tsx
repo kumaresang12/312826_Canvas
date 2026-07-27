@@ -2712,6 +2712,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         isTemplateReadOnly:
                           activeTemplateContext?.chatSessionType ===
                             "template-noedit" || false,
+                        isTemplateChat: Boolean(activeTemplateContext?.templateId),
                         journeyActiveVersionId: isDraftTab
                           ? undefined
                           : session?.journeyActiveVersionId,

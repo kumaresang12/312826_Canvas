@@ -1211,13 +1211,46 @@ async def api_save_promptlibrary_template(
                         )
 
                 if selected_version is not None:
-                    selected_source_flow_json = selected_version.snapshot_json or {}
-                    selected_source_execution_payload = (
-                        selected_version.execution_payload or {}
-                    )
-                    selected_draft_id = str(
-                        selected_version.draft_id or source_draft.draft_id
-                    )
+                    # A creator can publish a template from an active version's
+                    # in-progress edits without committing a new JourneyVersion.
+                    # Resolve only the editable draft attached to the selected
+                    # version (for example V2-draft), never the journey's
+                    # globally latest draft, which may belong to V3 or another
+                    # branch.
+                    selected_version_draft = db_session.exec(
+                        select(JourneyDraft)
+                        .where(
+                            JourneyDraft.journey_id == source_draft.journey_id
+                        )
+                        .where(
+                            JourneyDraft.version_id
+                            == selected_version.journey_version_id
+                        )
+                        .where(JourneyDraft.is_draft == True)  # noqa: E712
+                        .order_by(
+                            desc(JourneyDraft.updated_at),
+                            desc(JourneyDraft.draft_id),
+                        )
+                    ).first()
+
+                    if selected_version_draft is not None:
+                        selected_source_flow_json = (
+                            selected_version_draft.flow_json or {}
+                        )
+                        selected_source_execution_payload = (
+                            selected_version_draft.execution_payload or {}
+                        )
+                        selected_draft_id = str(selected_version_draft.draft_id)
+                    else:
+                        # No edits are pending for this version, so use its
+                        # immutable snapshot and committed draft as before.
+                        selected_source_flow_json = selected_version.snapshot_json or {}
+                        selected_source_execution_payload = (
+                            selected_version.execution_payload or {}
+                        )
+                        selected_draft_id = str(
+                            selected_version.draft_id or source_draft.draft_id
+                        )
                 else:
                     # Legacy journeys without a version retain the old draft
                     # behavior. Versioned journeys never use this fallback.
