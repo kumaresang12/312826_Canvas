@@ -49,6 +49,25 @@ from app.utils.keycloak import exchange_token_for_access
 logger = logging.getLogger(__name__)
 
 
+def _reuse_creator_chat_for_local_template_approval(
+    *,
+    creator_id: str,
+    approver_id: str | None,
+) -> bool:
+    """Allow one local account to exercise both template review roles.
+
+    This is deliberately limited to a debug server served to localhost.  In
+    deployed environments, creator and approver always retain separate chat
+    sessions, even if their identifiers were incorrectly configured alike.
+    """
+    return bool(
+        approver_id
+        and str(approver_id) == str(creator_id)
+        and settings.debug
+        and "localhost" in (settings.frontend_app_url or "").lower()
+    )
+
+
 def apply_my_templates_scope(
     query,
     template_type: str | None,
@@ -66,7 +85,7 @@ def apply_my_templates_scope(
     - all (no template_type) + template library: prompts + public journeys + requester's private journeys
     - all (no template_type) + my templates: creator-owned rows
     - journey + template library: public + published, pending_removal, or a
-      republish that still has a previously approved version
+      pending/rejected republish that still has a previously approved version
     - journey + my templates: creator-owned rows
     - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
     """
@@ -768,6 +787,11 @@ def get_active_version_draft_for_user(
                 if version_id is not None
                 else (journey.active_version_id if journey else None)
             )
+            is_template_backing_journey = session.exec(
+                select(JourneyTemplate.template_id)
+                .where(JourneyTemplate.new_journey_id == journey_uuid)
+                .limit(1)
+            ).first() is not None
             visited: set[UUID] = set()
 
             while current_version_id is not None:
@@ -789,14 +813,26 @@ def get_active_version_draft_for_user(
                 if version is None:
                     return None
 
+                draft_order = [
+                    desc(JourneyDraft.created_at).nulls_last(),
+                    desc(JourneyDraft.draft_id),
+                ]
+                if is_template_backing_journey and is_draft is None:
+                    # Template creators keep editing the approved version while
+                    # a re-publish is under review. Prefer that version's
+                    # editable draft over its committed snapshot on the live
+                    # canvas only; normal journeys retain their existing order.
+                    draft_order = [
+                        desc(JourneyDraft.is_draft),
+                        desc(JourneyDraft.is_latest),
+                        *draft_order,
+                    ]
+
                 draft_statement = (
                     select(JourneyDraft)
                     .where(JourneyDraft.journey_id == journey_uuid)
                     .where(JourneyDraft.version_id == current_version_id)
-                    .order_by(
-                        desc(JourneyDraft.created_at).nulls_last(),
-                        desc(JourneyDraft.draft_id),
-                    )
+                    .order_by(*draft_order)
                 )
                 if is_draft is not None:
                     draft_statement = draft_statement.where(
@@ -1466,6 +1502,11 @@ def get_journey_draft_context_for_user(
                 .where(Journey.tenant_id == tenant_id)
             ).first()
             active_version_id = journey.active_version_id if journey else None
+            is_template_backing_journey = session.exec(
+                select(JourneyTemplate.template_id)
+                .where(JourneyTemplate.new_journey_id == journey_uuid)
+                .limit(1)
+            ).first() is not None
 
             # Match GET /draft semantics: when a version is active, use the
             # newest draft on that version's ancestry as the IH diff baseline.
@@ -1491,14 +1532,25 @@ def get_journey_draft_context_for_user(
                 if version is None:
                     break
 
+                draft_order = [
+                    desc(JourneyDraft.created_at).nulls_last(),
+                    desc(JourneyDraft.draft_id),
+                ]
+                if is_template_backing_journey:
+                    # Keep template PUT reconciliation on the same editable
+                    # draft selected by the live template canvas. Do not alter
+                    # the established normal-journey ordering.
+                    draft_order = [
+                        desc(JourneyDraft.is_draft),
+                        desc(JourneyDraft.is_latest),
+                        *draft_order,
+                    ]
+
                 draft = session.exec(
                     select(JourneyDraft)
                     .where(JourneyDraft.journey_id == journey_uuid)
                     .where(JourneyDraft.version_id == current_version_id)
-                    .order_by(
-                        desc(JourneyDraft.created_at).nulls_last(),
-                        desc(JourneyDraft.draft_id),
-                    )
+                    .order_by(*draft_order)
                 ).first()
                 if draft is not None:
                     break
@@ -1604,6 +1656,9 @@ def create_journey_version_for_user(
     label: str | None = None,
     source_version_id: str | None = None,
     before_commit: Callable[[Session, JourneyVersion], None] | None = None,
+    activate_version: bool = True,
+    promote_draft_and_history: bool = True,
+    bootstrap_summary: bool = True,
 ) -> dict:
     """Create a JourneyVersion from a draft snapshot.
 
@@ -1612,6 +1667,10 @@ def create_journey_version_for_user(
     version exists, the new version is branched from OC. ``before_commit`` is
     an optional caller hook for changes that must commit atomically with the
     new version.
+
+    Normal journeys use the default activation and promotion behavior. Template
+    review requests pass ``False`` for these flags so their snapshot remains
+    pending until an approver promotes it.
     """
     try:
         with Session(engine) as session:
@@ -1717,33 +1776,34 @@ def create_journey_version_for_user(
             session.add(journey_version)
             session.flush()  # ensure journey_version_id is available
 
-            # The selected OC/orphan draft is now the committed snapshot for this
-            # version. Subsequent edits create separate version-draft rows.
-            draft.version_id = journey_version.journey_version_id
-            draft.is_draft = False
-            draft.version_tag = f"v{next_version_seq}"
-            session.add(draft)
+            if promote_draft_and_history:
+                # The selected OC/orphan draft is now the committed snapshot for
+                # this version. Subsequent edits create separate version-draft rows.
+                draft.version_id = journey_version.journey_version_id
+                draft.is_draft = False
+                draft.version_tag = f"v{next_version_seq}"
+                session.add(draft)
 
-            if latest_version is None:
-                _promote_baseline_messages_to_version(
-                    session,
-                    chat_id=chat_id,
-                    version_id=journey_version.journey_version_id,
-                    version_tag=f"v{next_version_seq}",
-                    anchor_msg_seq=anchor_msg_seq,
-                )
-            elif source_uuid is not None:
-                from app.services.journey_version_service import (
-                    _promote_version_draft_rows,
-                )
+                if latest_version is None:
+                    _promote_baseline_messages_to_version(
+                        session,
+                        chat_id=chat_id,
+                        version_id=journey_version.journey_version_id,
+                        version_tag=f"v{next_version_seq}",
+                        anchor_msg_seq=anchor_msg_seq,
+                    )
+                elif source_uuid is not None:
+                    from app.services.journey_version_service import (
+                        _promote_version_draft_rows,
+                    )
 
-                _promote_version_draft_rows(
-                    session,
-                    journey_id=journey_uuid,
-                    source_version_id=source_uuid,
-                    destination_version_id=journey_version.journey_version_id,
-                    destination_version_tag=f"v{next_version_seq}",
-                )
+                    _promote_version_draft_rows(
+                        session,
+                        journey_id=journey_uuid,
+                        source_version_id=source_uuid,
+                        destination_version_id=journey_version.journey_version_id,
+                        destination_version_tag=f"v{next_version_seq}",
+                    )
 
             # Insert JourneyVersionBranch — always, even when source is OC (source fields = null)
             branch = JourneyVersionBranch(
@@ -1758,10 +1818,11 @@ def create_journey_version_for_user(
             )
             session.add(branch)
 
-            # Set the newly created version as the journey's active version.
-            journey_row.active_version_id = journey_version.journey_version_id
-            journey_row.active_version_label = journey_version.label
-            session.add(journey_row)
+            if activate_version:
+                # Set the newly created version as the journey's active version.
+                journey_row.active_version_id = journey_version.journey_version_id
+                journey_row.active_version_label = journey_version.label
+                session.add(journey_row)
 
             if before_commit is not None:
                 before_commit(session, journey_version)
@@ -1769,27 +1830,28 @@ def create_journey_version_for_user(
             session.commit()
             session.refresh(journey_version)
 
-            try:
-                from app.services.journey_version_service import _bootstrap_version_summary
-                parent_tag = (
-                    f"v{source_version.version_seq}"
-                    if source_version is not None
-                    else None
-                )
-                _bootstrap_version_summary(
-                    chat_id=chat_id,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                    new_version_id=journey_version.journey_version_id,
-                    new_version_tag=f"v{next_version_seq}",
-                    parent_version_id=source_uuid,
-                    parent_version_tag=parent_tag,
-                    anchor_msg_seq=anchor_msg_seq,
-                )
-            except Exception as _bs_exc:
-                logger.warning(
-                    "Bootstrap summary failed for new version (non-fatal): %s", _bs_exc
-                )
+            if bootstrap_summary:
+                try:
+                    from app.services.journey_version_service import _bootstrap_version_summary
+                    parent_tag = (
+                        f"v{source_version.version_seq}"
+                        if source_version is not None
+                        else None
+                    )
+                    _bootstrap_version_summary(
+                        chat_id=chat_id,
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        new_version_id=journey_version.journey_version_id,
+                        new_version_tag=f"v{next_version_seq}",
+                        parent_version_id=source_uuid,
+                        parent_version_tag=parent_tag,
+                        anchor_msg_seq=anchor_msg_seq,
+                    )
+                except Exception as _bs_exc:
+                    logger.warning(
+                        "Bootstrap summary failed for new version (non-fatal): %s", _bs_exc
+                    )
 
             return {
                 **journey_version.model_dump(mode="json"),
@@ -1837,6 +1899,19 @@ def list_journey_versions_for_user(
                 .where(JourneyVersion.journey_id == journey_uuid)
                 .order_by(desc(JourneyVersion.version_seq))
             )
+            template = session.exec(
+                select(JourneyTemplate).where(
+                    JourneyTemplate.new_journey_id == journey_uuid,
+                    JourneyTemplate.is_archived == False,  # noqa: E712
+                )
+            ).first()
+            if template is not None and template.pending_journey_version_id is not None:
+                # A pending template-review snapshot is intentionally not a
+                # user-visible template version until approval promotes it.
+                statement = statement.where(
+                    JourneyVersion.journey_version_id
+                    != template.pending_journey_version_id
+                )
             result = session.exec(statement)
             versions = result.all()
 
@@ -2642,29 +2717,40 @@ def prepare_template_journey(
     # Approver session — type="template-noedit" so the FE renders read-only view.
     approver_chat_id: UUID | None = None
     if approver_id:
-        try:
-            approver_session = create_chat_session(
-                tenant_id=tenant_id,
-                user_id=approver_id,
-                project_id=resolved_project_id,
-                created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
-                session_type="template-noedit",
+        if _reuse_creator_chat_for_local_template_approval(
+            creator_id=user_id,
+            approver_id=approver_id,
+        ):
+            approver_chat_id = chat_id
+            logger.info(
+                "Local template test: reusing creator chat=%s for approver role on template=%s",
+                chat_id,
+                template_id,
             )
-            approver_chat_id = approver_session["chat_id"]
+        else:
             try:
-                update_chat_session_title(str(approver_chat_id), chat_title)
+                approver_session = create_chat_session(
+                    tenant_id=tenant_id,
+                    user_id=approver_id,
+                    project_id=resolved_project_id,
+                    created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+                    session_type="template-noedit",
+                )
+                approver_chat_id = approver_session["chat_id"]
+                try:
+                    update_chat_session_title(str(approver_chat_id), chat_title)
+                except Exception:
+                    logger.exception(
+                        "Failed to set chat title for approver template chat=%s template=%s",
+                        approver_chat_id,
+                        template_id,
+                    )
             except Exception:
                 logger.exception(
-                    "Failed to set chat title for approver template chat=%s template=%s",
-                    approver_chat_id,
+                    "Failed to create approver chat session for template=%s approver=%s",
                     template_id,
+                    approver_id,
                 )
-        except Exception:
-            logger.exception(
-                "Failed to create approver chat session for template=%s approver=%s",
-                template_id,
-                approver_id,
-            )
 
     project_context: dict | None = None
     if resolved_project_id:
@@ -2764,29 +2850,40 @@ def create_template_journey_from_ih(
     # Approver session (public templates) — also read-only preview.
     approver_chat_id: UUID | None = None
     if approver_id:
-        try:
-            approver_session = create_chat_session(
-                tenant_id=tenant_id,
-                user_id=approver_id,
-                project_id=resolved_project_id,
-                created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
-                session_type="template-noedit",
+        if _reuse_creator_chat_for_local_template_approval(
+            creator_id=user_id,
+            approver_id=approver_id,
+        ):
+            approver_chat_id = chat_id
+            logger.info(
+                "Local template test: reusing creator chat=%s for approver role on template=%s",
+                chat_id,
+                template_id,
             )
-            approver_chat_id = approver_session["chat_id"]
+        else:
             try:
-                update_chat_session_title(str(approver_chat_id), chat_title)
+                approver_session = create_chat_session(
+                    tenant_id=tenant_id,
+                    user_id=approver_id,
+                    project_id=resolved_project_id,
+                    created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+                    session_type="template-noedit",
+                )
+                approver_chat_id = approver_session["chat_id"]
+                try:
+                    update_chat_session_title(str(approver_chat_id), chat_title)
+                except Exception:
+                    logger.exception(
+                        "Failed to set chat title for approver template chat=%s template=%s",
+                        approver_chat_id,
+                        template_id,
+                    )
             except Exception:
                 logger.exception(
-                    "Failed to set chat title for approver template chat=%s template=%s",
-                    approver_chat_id,
+                    "Failed to create approver chat session for template=%s approver=%s",
                     template_id,
+                    approver_id,
                 )
-        except Exception:
-            logger.exception(
-                "Failed to create approver chat session for template=%s approver=%s",
-                template_id,
-                approver_id,
-            )
 
     external_ref = {
         "source": EXTERNAL_REF_SOURCE_TEMPLATE,
@@ -2833,7 +2930,7 @@ def create_template_journey_from_ih(
         )
 
     # The approver gets the same initial preview history in their own chat.
-    if approver_chat_id is not None and approver_id:
+    if approver_chat_id is not None and approver_chat_id != chat_id and approver_id:
         try:
             _log_template_journey_history(
                 chat_id=approver_chat_id,
@@ -2880,7 +2977,7 @@ def create_template_journey_from_ih(
         logger.exception("Failed to set no_execute on journey=%s", new_journey_id)
 
     # Link the approver chat to the new journey and update the worklist task.
-    if approver_chat_id is not None:
+    if approver_chat_id is not None and approver_chat_id != chat_id:
         try:
             _link_chat_to_journey(approver_chat_id, new_journey_id)
         except Exception:
@@ -2889,17 +2986,17 @@ def create_template_journey_from_ih(
                 approver_chat_id,
                 new_journey_id,
             )
-        if worklist_task_id:
-            try:
-                _update_worklist_task_template_journey(
-                    worklist_task_id,
-                    new_journey_id,
-                    str(approver_chat_id),
-                )
-            except Exception:
-                logger.exception(
-                    "Failed to update worklist task=%s chat_id", worklist_task_id
-                )
+    if worklist_task_id and approver_chat_id is not None:
+        try:
+            _update_worklist_task_template_journey(
+                worklist_task_id,
+                new_journey_id,
+                str(approver_chat_id),
+            )
+        except Exception:
+            logger.exception(
+                "Failed to update worklist task=%s chat_id", worklist_task_id
+            )
 
     # Notify creator (submission) and approver (approval request).
     if creator_id:
@@ -3104,42 +3201,57 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
             tmpl.new_journey_id = new_journey_id
             creator_id = tmpl.creator_id
             tenant_id = journey.tenant_id
+            template_visibility = str(tmpl.visibility or "").strip().lower()
+            publish_immediately = (
+                template_visibility == "private"
+                and str(tmpl.status or "").strip().lower() == "published"
+            )
             session.add(tmpl)
             session.commit()
 
+        def _attach_initial_template_version(
+            version_session: Session,
+            journey_version: JourneyVersion,
+        ) -> None:
+            template_row = version_session.get(JourneyTemplate, template_uuid)
+            if template_row is None:
+                raise NotFoundError(
+                    message=f"Journey template {template_id} not found",
+                    resource="journey_template",
+                )
+
+            if publish_immediately:
+                template_row.approved_journey_version_id = journey_version.journey_version_id
+                template_row.pending_journey_version_id = None
+                template_row.version = journey_version.version_seq
+            else:
+                # V1 is the creator's temporary editing baseline until the
+                # first approval. It is not public because the approved pointer
+                # remains null and the version list filters pending snapshots.
+                draft_row = version_session.get(JourneyDraft, journey_version.draft_id)
+                if draft_row is not None:
+                    draft_row.version_id = journey_version.journey_version_id
+                    draft_row.is_draft = True
+                    draft_row.version_tag = f"v{journey_version.version_seq}-draft"
+                    version_session.add(draft_row)
+                template_row.pending_journey_version_id = journey_version.journey_version_id
+            version_session.add(template_row)
+
         # The history rows are already seeded before this helper is called.
-        # This promotes them and the initial JourneyDraft into V1, writes the
-        # branch row, and updates Journey.active_version_id.
+        # Private templates promote V1 immediately. Public templates keep V1
+        # as a pending review snapshot while using it as the creator's editing
+        # baseline until the first approval.
         version = create_journey_version_for_user(
             journey_id=str(new_journey_id),
             tenant_id=tenant_id,
             user_id=creator_id,
             label="V1",
+            before_commit=_attach_initial_template_version,
+            activate_version=True,
+            promote_draft_and_history=publish_immediately,
+            bootstrap_summary=publish_immediately,
         )
         version_id = UUID(str(version["journey_version_id"]))
-
-        with Session(engine) as session:
-            tmpl = session.get(JourneyTemplate, template_uuid)
-            if tmpl is None:
-                raise NotFoundError(
-                    message=f"Journey template {template_id} not found",
-                    resource="journey_template",
-                )
-            template_visibility = str(tmpl.visibility or "").strip().lower()
-            # Private templates publish immediately; their initial backing
-            # version is therefore already approved. Public templates remain
-            # pending until the assigned approver accepts the submission.
-            if (
-                template_visibility == "private"
-                and str(tmpl.status or "").strip().lower() == "published"
-            ):
-                tmpl.approved_journey_version_id = version_id
-                tmpl.pending_journey_version_id = None
-                tmpl.version = int(version.get("version_seq") or 1)
-            else:
-                tmpl.pending_journey_version_id = version_id
-            session.add(tmpl)
-            session.commit()
 
         logger.info(
             "Initialized template backing journey V1 template=%s journey=%s version=%s visibility=%s",
@@ -4070,7 +4182,7 @@ def get_journey_template_for_user(
                     or_(
                         JourneyTemplate.status.in_(["published", "pending_removal"]),
                         and_(
-                            JourneyTemplate.status == "pending_approval",
+                            JourneyTemplate.status.in_(["pending_approval", "rejected"]),
                             JourneyTemplate.approved_journey_version_id.is_not(None),
                         ),
                     ),
@@ -4363,11 +4475,31 @@ def has_unsubmitted_template_journey_changes(
     if not template.new_journey_id:
         return False
 
-    latest_draft = session.exec(
-        select(JourneyDraft)
-        .where(JourneyDraft.journey_id == template.new_journey_id)
-        .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
-    ).first()
+    backing_journey = session.get(Journey, template.new_journey_id)
+    active_version_id = (
+        backing_journey.active_version_id if backing_journey is not None else None
+    )
+
+    # A template being re-published must be compared from the creator's live
+    # version draft.  A backing journey can also retain a committed snapshot
+    # for that version, so a generic "latest draft" query can accidentally
+    # select the old committed V1 row after a refresh.
+    latest_draft = None
+    if active_version_id is not None:
+        latest_draft = session.exec(
+            select(JourneyDraft)
+            .where(JourneyDraft.journey_id == template.new_journey_id)
+            .where(JourneyDraft.version_id == active_version_id)
+            .where(JourneyDraft.is_draft == True)  # noqa: E712
+            .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
+        ).first()
+
+    if latest_draft is None:
+        latest_draft = session.exec(
+            select(JourneyDraft)
+            .where(JourneyDraft.journey_id == template.new_journey_id)
+            .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
+        ).first()
     if latest_draft is None:
         return False
 
@@ -4485,6 +4617,36 @@ def publish_template_for_review(
                     details={"template_id": template_id},
                 )
 
+            backing_journey = session.get(Journey, backing_journey_id)
+            active_version_id = (
+                backing_journey.active_version_id
+                if backing_journey is not None
+                else None
+            )
+            submitted_draft = None
+            if active_version_id is not None:
+                submitted_draft = session.exec(
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == backing_journey_id)
+                    .where(JourneyDraft.version_id == active_version_id)
+                    .where(JourneyDraft.is_draft == True)  # noqa: E712
+                    .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
+                ).first()
+
+            if submitted_draft is None:
+                submitted_draft = session.exec(
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == backing_journey_id)
+                    .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
+                ).first()
+
+            if submitted_draft is None:
+                raise NotFoundError(
+                    message=f"Draft for journey {backing_journey_id} not found",
+                    resource="journey_draft",
+                )
+            submitted_draft_id = str(submitted_draft.draft_id)
+
         # Phase 2: create the version and update its template pointer in the
         # same transaction.  A failed template update must not leave an orphan
         # version as the backing journey's active version.
@@ -4507,7 +4669,11 @@ def publish_template_for_review(
             journey_id=str(backing_journey_id),
             tenant_id=tenant_id,
             user_id=caller_id,
+            draft_id=submitted_draft_id,
             before_commit=_attach_pending_template_version,
+            activate_version=False,
+            promote_draft_and_history=False,
+            bootstrap_summary=False,
         )
         version_id = UUID(str(version_result["journey_version_id"]))
 
@@ -4669,13 +4835,7 @@ def cancel_template_review(
                 # published versions that were later rejected, while still
                 # distinguishing an initial pending submission (which uses
                 # /discard) because a rejection reason is required.
-                if tmpl.pending_journey_version_id is not None:
-                    pending_version = session.get(
-                        JourneyVersion, tmpl.pending_journey_version_id
-                    )
-                    if pending_version is not None:
-                        session.delete(pending_version)
-                tmpl.pending_journey_version_id = None
+                _delete_pending_template_version(session, tmpl)
                 tmpl.status = "rejected"
                 task_category = "template_approval"
                 restored_status = "rejected"
@@ -5162,6 +5322,154 @@ def _publish_private_template_to_em_nonfatal(
         )
 
 
+def _delete_pending_template_version(
+    session: Session,
+    template: JourneyTemplate,
+) -> None:
+    """Remove a temporary review snapshot without touching the active draft.
+
+    Pending template versions are review artifacts only. They deliberately do
+    not promote conversation rows or advance the backing journey, so rejecting
+    or withdrawing one is safe: remove its branch/version and retain the
+    creator's draft on the previously approved version.
+    """
+    pending_version_id = template.pending_journey_version_id
+    if pending_version_id is None:
+        return
+
+    branches = list(
+        session.exec(
+            select(JourneyVersionBranch).where(
+                JourneyVersionBranch.destination_version_id == pending_version_id
+            )
+        ).all()
+    )
+    for branch in branches:
+        session.delete(branch)
+    session.flush()
+
+    pending_version = session.get(JourneyVersion, pending_version_id)
+    if pending_version is not None:
+        # First-time public submission has no approved version to fall back to.
+        # Its temporary V1 is used only as the creator's editing baseline. On
+        # rejection/withdrawal, restore the backing journey and draft/history
+        # rows to their pre-version state before deleting that V1 snapshot.
+        if template.approved_journey_version_id is None:
+            backing_journey = session.get(Journey, pending_version.journey_id)
+            if (
+                backing_journey is not None
+                and backing_journey.active_version_id == pending_version_id
+            ):
+                backing_journey.active_version_id = None
+                backing_journey.active_version_label = None
+                session.add(backing_journey)
+
+            session.exec(
+                update(JourneyDraft)
+                .where(JourneyDraft.journey_id == pending_version.journey_id)
+                .where(JourneyDraft.version_id == pending_version_id)
+                .values(version_id=None, is_draft=False, version_tag=None)
+            )
+            session.exec(
+                update(ConversationHistory)
+                .where(ConversationHistory.version_id == pending_version_id)
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .values(version_id=None, is_draft=False, version_tag=None)
+            )
+        session.delete(pending_version)
+    template.pending_journey_version_id = None
+
+
+def _promote_pending_template_version(
+    session: Session,
+    template: JourneyTemplate,
+) -> JourneyVersion | None:
+    """Promote the submitted review snapshot after approval.
+
+    The version was created on submit only to freeze the approver's review
+    content. This is the single place where it becomes official: draft and
+    chat rows are promoted and the backing journey starts pointing at it.
+    """
+    pending_version_id = template.pending_journey_version_id
+    if pending_version_id is None:
+        return None
+
+    pending_version = session.get(JourneyVersion, pending_version_id)
+    if pending_version is None:
+        raise NotFoundError(
+            message=f"Pending version {pending_version_id} not found",
+            resource="journey_version",
+        )
+
+    backing_journey = session.exec(
+        select(Journey)
+        .where(Journey.journey_id == pending_version.journey_id)
+        .with_for_update()
+    ).first()
+    if backing_journey is None:
+        raise NotFoundError(
+            message=f"Backing journey {pending_version.journey_id} not found",
+            resource="journey",
+        )
+
+    draft = (
+        session.get(JourneyDraft, pending_version.draft_id)
+        if pending_version.draft_id is not None
+        else None
+    )
+    if draft is None:
+        raise NotFoundError(
+            message=f"Draft for pending version {pending_version_id} not found",
+            resource="journey_draft",
+        )
+
+    branch = session.exec(
+        select(JourneyVersionBranch).where(
+            JourneyVersionBranch.destination_version_id == pending_version_id
+        )
+    ).first()
+    if branch is None:
+        raise NotFoundError(
+            message=f"Branch for pending version {pending_version_id} not found",
+            resource="journey_version_branch",
+        )
+
+    version_tag = f"v{pending_version.version_seq}"
+    pending_version.label = f"V{pending_version.version_seq}"
+    draft.version_id = pending_version.journey_version_id
+    draft.is_draft = False
+    draft.version_tag = version_tag
+    session.add(draft)
+
+    if pending_version.parent_version_id is None:
+        _promote_baseline_messages_to_version(
+            session,
+            chat_id=branch.chat_id,
+            version_id=pending_version.journey_version_id,
+            version_tag=version_tag,
+            anchor_msg_seq=pending_version.anchor_msg_seq or 0,
+        )
+    else:
+        from app.services.journey_version_service import _promote_version_draft_rows
+
+        _promote_version_draft_rows(
+            session,
+            journey_id=pending_version.journey_id,
+            source_version_id=pending_version.parent_version_id,
+            destination_version_id=pending_version.journey_version_id,
+            destination_version_tag=version_tag,
+        )
+
+    branch.destination_version_label = pending_version.label
+    session.add(branch)
+
+    backing_journey.active_version_id = pending_version.journey_version_id
+    backing_journey.active_version_label = pending_version.label
+    session.add(backing_journey)
+    session.add(pending_version)
+    return pending_version
+
+
 def approve_template(
     *,
     template_id: str,
@@ -5205,37 +5513,17 @@ def approve_template(
 
             if tmpl.status == "pending_approval":
                 if tmpl.pending_journey_version_id:
-                    pending_version = session.get(
-                        JourneyVersion, tmpl.pending_journey_version_id
-                    )
-                    tmpl.approved_journey_version_id = tmpl.pending_journey_version_id
+                    pending_version = _promote_pending_template_version(session, tmpl)
+                    tmpl.approved_journey_version_id = pending_version.journey_version_id
                     # The template-card version is a separate, denormalized
                     # display value. Keep it aligned with the JourneyVersion
                     # that has just been approved, rather than advancing it
                     # when a review is merely submitted.
-                    if pending_version is not None:
-                        tmpl.version = pending_version.version_seq
-                        # Keep the denormalized template fields aligned with
-                        # the version that has just become public.
-                        tmpl.flow_json = pending_version.snapshot_json or {"steps": []}
-                        tmpl.execution_payload = pending_version.execution_payload or {}
-                        # Keep the backing journey's editable active version
-                        # aligned with the version that has just been approved.
-                        if (
-                            tmpl.new_journey_id is not None
-                            and pending_version.journey_id == tmpl.new_journey_id
-                        ):
-                            backing_journey = session.get(Journey, tmpl.new_journey_id)
-                            if backing_journey is not None:
-                                backing_journey.active_version_id = pending_version.journey_version_id
-                                backing_journey.active_version_label = pending_version.label
-                                session.add(backing_journey)
-                    else:
-                        logger.warning(
-                            "Pending JourneyVersion %s was not found while approving template %s",
-                            tmpl.pending_journey_version_id,
-                            template_id,
-                        )
+                    tmpl.version = pending_version.version_seq
+                    # Keep the denormalized template fields aligned with the
+                    # version that has just become public.
+                    tmpl.flow_json = pending_version.snapshot_json or {"steps": []}
+                    tmpl.execution_payload = pending_version.execution_payload or {}
                 tmpl.pending_journey_version_id = None
                 tmpl.status = "published"
             elif tmpl.status == "pending_removal":
@@ -5728,7 +6016,7 @@ def deny_template(
             prev_status = tmpl.status
 
             if tmpl.status == "pending_approval":
-                tmpl.pending_journey_version_id = None
+                _delete_pending_template_version(session, tmpl)
                 tmpl.status = "rejected"
             elif tmpl.status == "pending_removal":
                 tmpl.status = "published"
