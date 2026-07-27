@@ -131,7 +131,7 @@ export const AppSidebar: React.FC = () => {
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
-          {/* Connected apps (federated remotes, e.g. UMP) declared in
+          {/* Connected apps (federated remotes, e.g. UMP / Control Plane) declared in
               VITE_CANVAS_PLUGINS. In the nav rail so they persist as icons when
               collapsed and highlight across their routes. The shell handles the
               lazy load-then-navigate (renders from config, no eager load, no
