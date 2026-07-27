@@ -2149,8 +2149,17 @@ def create_journey_template_for_user(
     creator_name: str | None = None,
     approver_id: str | None = None,
     approver_name: str | None = None,
+    source_journey_version_id: str | UUID | None = None,
+    source_flow_json: dict | None = None,
+    source_execution_payload: dict | None = None,
 ) -> dict:
-    """Create a JourneyTemplate from a draft."""
+    """Create a JourneyTemplate from a selected source version or draft.
+
+    ``draft_id`` establishes the source journey and maintains compatibility
+    with existing callers.  When a version snapshot is supplied, its flow and
+    execution payload are authoritative; the mutable latest source draft must
+    not leak into a template created from an older selected version.
+    """
     try:
         with Session(engine) as session:
             draft_uuid = UUID(draft_id)
@@ -2166,6 +2175,21 @@ def create_journey_template_for_user(
                 )
 
             source_journey_id = draft.journey_id
+            resolved_source_version_id = (
+                UUID(str(source_journey_version_id))
+                if source_journey_version_id is not None
+                else None
+            )
+            resolved_flow_json = (
+                source_flow_json
+                if isinstance(source_flow_json, dict)
+                else (draft.flow_json or {})
+            )
+            resolved_execution_payload = (
+                source_execution_payload
+                if isinstance(source_execution_payload, dict)
+                else (draft.execution_payload or {})
+            )
 
             # Fetch the journey record unconditionally so it is always available
             # for the return value (project_id) regardless of visibility.
@@ -2216,11 +2240,7 @@ def create_journey_template_for_user(
                     # Fallback: per-step status check for journeys that have not yet
                     # received a journey-level approval (e.g. manually-built flows).
                     # AC5: every activity must be in Approved for Execution or Completed.
-                    steps = (
-                        draft.flow_json.get("steps", [])
-                        if isinstance(draft.flow_json, dict)
-                        else []
-                    )
+                    steps = resolved_flow_json.get("steps", [])
                     allowed_statuses = {"approved_for_execution", "completed"}
                     non_compliant: list[dict] = []
                     for step in steps:
@@ -2257,8 +2277,8 @@ def create_journey_template_for_user(
                 template_name=template_name,
                 template_description=template_description,
                 mode=mode,
-                flow_json=_strip_runtime_fields_from_flow_json(draft.flow_json),
-                execution_payload=draft.execution_payload,
+                flow_json=_strip_runtime_fields_from_flow_json(resolved_flow_json),
+                execution_payload=resolved_execution_payload,
                 role=[],
                 buyer_persona=[],
                 industry=[],
@@ -2277,6 +2297,7 @@ def create_journey_template_for_user(
                 visibility=visibility,
                 status=status,
                 source_journey_id=source_journey_id,
+                source_journey_version_id=resolved_source_version_id,
                 creator_id=creator_id,
                 creator_name=creator_name,
                 approver_id=approver_id,
@@ -2296,6 +2317,9 @@ def create_journey_template_for_user(
                 "source_type": (
                     journey_record.source_type if journey_record else "User-created"
                 ) or "User-created",
+                "source_journey_version_id": str(resolved_source_version_id)
+                if resolved_source_version_id
+                else None,
                 "execution_payload": template.execution_payload or {},
                 "flow_json": template.flow_json or {},
             }
@@ -3038,8 +3062,10 @@ def _get_journey_id_for_chat(chat_id: UUID) -> UUID | None:
 def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> None:
     """Persist *new_journey_id* onto the JourneyTemplate row identified by *template_id*.
 
-    Also creates a JourneyVersion snapshot and sets pending_journey_version_id
-    on the template so the approver can see exactly what was submitted.
+    The backing journey's initial V1 is created through the normal journey
+    versioning service.  That keeps its JourneyDraft, ConversationHistory,
+    JourneyVersionBranch, and Journey.active_version_id synchronized instead
+    of manually inserting only a JourneyVersion row.
     """
     try:
         template_uuid = UUID(template_id)
@@ -3051,11 +3077,7 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
 
     try:
         with Session(engine) as session:
-            tmpl = session.exec(
-                select(JourneyTemplate).where(
-                    JourneyTemplate.template_id == template_uuid
-                )
-            ).first()
+            tmpl = session.get(JourneyTemplate, template_uuid)
             if tmpl is None:
                 logger.warning(
                     "JourneyTemplate %s not found; cannot update new_journey_id",
@@ -3063,51 +3085,62 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
                 )
                 return
 
-            tmpl.new_journey_id = new_journey_id
-            session.add(tmpl)
-            session.flush()
-
-            # Fetch the draft created for the new journey
-            draft = session.exec(
-                select(JourneyDraft)
-                .where(JourneyDraft.journey_id == new_journey_id)
-                .order_by(JourneyDraft.updated_at.desc())
-                .limit(1)
-            ).first()
-
-            if draft is not None:
-                now = datetime.now(timezone.utc)
-                journey_tenant_id = session.exec(
-                    select(Journey.tenant_id).where(Journey.journey_id == new_journey_id)
-                ).first()
-                journey_version = JourneyVersion(
-                    journey_id=new_journey_id,
-                    draft_id=draft.draft_id,
-                    version_seq=1,
-                    snapshot_json=draft.flow_json or {},
-                    execution_payload=draft.execution_payload or {},
-                    tenant_id=journey_tenant_id,
-                    created_by=tmpl.creator_id,
-                    created_at=now,
-                )
-                session.add(journey_version)
-                session.flush()
-
-                tmpl.pending_journey_version_id = journey_version.journey_version_id
-                session.add(tmpl)
-            else:
+            journey = session.get(Journey, new_journey_id)
+            if journey is None or not tmpl.creator_id:
                 logger.warning(
-                    "No draft found for new_journey_id=%s; skipping journey_version creation",
+                    "Cannot initialize template journey version template=%s journey=%s",
+                    template_id,
                     new_journey_id,
                 )
+                return
 
+            tmpl.new_journey_id = new_journey_id
+            creator_id = tmpl.creator_id
+            tenant_id = journey.tenant_id
+            session.add(tmpl)
             session.commit()
-            logger.info(
-                "Updated JourneyTemplate %s new_journey_id=%s pending_journey_version_id=%s",
-                template_id,
-                new_journey_id,
-                tmpl.pending_journey_version_id,
-            )
+
+        # The history rows are already seeded before this helper is called.
+        # This promotes them and the initial JourneyDraft into V1, writes the
+        # branch row, and updates Journey.active_version_id.
+        version = create_journey_version_for_user(
+            journey_id=str(new_journey_id),
+            tenant_id=tenant_id,
+            user_id=creator_id,
+            label="V1",
+        )
+        version_id = UUID(str(version["journey_version_id"]))
+
+        with Session(engine) as session:
+            tmpl = session.get(JourneyTemplate, template_uuid)
+            if tmpl is None:
+                raise NotFoundError(
+                    message=f"Journey template {template_id} not found",
+                    resource="journey_template",
+                )
+            template_visibility = str(tmpl.visibility or "").strip().lower()
+            # Private templates publish immediately; their initial backing
+            # version is therefore already approved. Public templates remain
+            # pending until the assigned approver accepts the submission.
+            if (
+                template_visibility == "private"
+                and str(tmpl.status or "").strip().lower() == "published"
+            ):
+                tmpl.approved_journey_version_id = version_id
+                tmpl.pending_journey_version_id = None
+                tmpl.version = int(version.get("version_seq") or 1)
+            else:
+                tmpl.pending_journey_version_id = version_id
+            session.add(tmpl)
+            session.commit()
+
+        logger.info(
+            "Initialized template backing journey V1 template=%s journey=%s version=%s visibility=%s",
+            template_id,
+            new_journey_id,
+            version_id,
+            template_visibility,
+        )
     except Exception:
         logger.exception(
             "Error updating new_journey_id on JourneyTemplate %s", template_id

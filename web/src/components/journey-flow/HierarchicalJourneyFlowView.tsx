@@ -57,6 +57,7 @@ import {
 } from "../../stores/stepProgressStore";
 import { useHitlStore } from "../../stores/useHitlStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
+import { useTabMetadataStore } from "../../stores/useTabMetadataStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
@@ -5667,6 +5668,9 @@ const HierarchicalJourneyFlowView: React.FC<
   const isJourneyReadOnly = _isReadOnly || isTemplatePreview;
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
+  const activeSourceJourneyVersionId = useTabMetadataStore((s) =>
+    chatSessionId ? (s.tabs[chatSessionId]?.activeVersionId ?? null) : null,
+  );
   const rawJourneyId = journeyIdProp ?? storeJourneyId;
   const journeyId: string | undefined =
     typeof rawJourneyId === "string" && rawJourneyId.trim().length > 0
@@ -6192,6 +6196,9 @@ const HierarchicalJourneyFlowView: React.FC<
 
     const payload: SaveJourneyTemplateRequest = {
       draft_id: publishDraftId,
+      ...(activeSourceJourneyVersionId && {
+        source_journey_version_id: activeSourceJourneyVersionId,
+      }),
       template_name: templateName,
       template_description: templateDescription,
       tags: publishTemplateForm.tags,
@@ -6281,6 +6288,7 @@ const HierarchicalJourneyFlowView: React.FC<
     }
   }, [
     draftId,
+    activeSourceJourneyVersionId,
     currentDocument,
     getJourneyDraft,
     isDraftPutInFlight,
