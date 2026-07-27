@@ -31,6 +31,7 @@ from app.db.models import (
     JourneyVersion,
     JourneyVersionBranch,
     ConversationHistory,
+    Visualization,
     StaticPromptTemplate,
     User,
 )
@@ -4744,8 +4745,12 @@ def discard_template(
 ) -> None:
     """Discard a pending_approval template (PV-discard).
 
-    Cancels the in-flight review, soft-deletes the worklist task, and
-    hard-deletes the template row so it disappears from My Templates.
+    Cancels the in-flight review and removes an unapproved template together
+    with its isolated backing journey.  The backing journey owns the template
+    V1 snapshot, template-only chats, and version branches, so deleting just
+    its JourneyVersion would leave dangling/invalid active-version references.
+    The source journey (and its versions) is never touched.
+
     Only the template creator can discard.
     """
     try:
@@ -4764,17 +4769,116 @@ def discard_template(
                     details={"current_status": tmpl.status},
                 )
 
-            # Hard-delete the pending journey version snapshot if one exists
-            if tmpl.pending_journey_version_id is not None:
-                version = session.exec(
-                    select(JourneyVersion).where(
-                        JourneyVersion.journey_version_id == tmpl.pending_journey_version_id
-                    )
-                ).first()
-                if version is not None:
-                    session.delete(version)
+            # A template with an approved snapshot is a re-publish request;
+            # that lifecycle retains its backing journey and is handled by
+            # cancel_template_review instead.  Discard is only for a template
+            # that has never been approved.
+            if tmpl.approved_journey_version_id is not None:
+                raise ValidationError(
+                    message=(
+                        "An already-approved template cannot be discarded; "
+                        "withdraw its pending review instead."
+                    ),
+                    details={"template_id": str(tmpl.template_id)},
+                )
 
-            session.delete(tmpl)
+            backing_journey = None
+            if tmpl.new_journey_id is not None:
+                backing_journey = session.get(Journey, tmpl.new_journey_id)
+
+            if backing_journey is not None:
+                backing_journey_id = backing_journey.journey_id
+                template_chat_ids = list(
+                    session.exec(
+                        select(JourneyChatSession.chat_id).where(
+                            JourneyChatSession.journey_id == backing_journey_id
+                        )
+                    ).all()
+                )
+
+                # Hide the template-only conversations and their messages.
+                # They are retained as soft-deleted audit data, while their
+                # journey links are removed before deleting the backing journey.
+                if template_chat_ids:
+                    now = datetime.now(timezone.utc)
+                    session.exec(
+                        update(ConversationHistory)
+                        .where(ConversationHistory.chat_id.in_(template_chat_ids))
+                        .values(is_deleted=True)
+                    )
+                    session.exec(
+                        update(ChatSession)
+                        .where(ChatSession.chat_id.in_(template_chat_ids))
+                        .values(is_deleted=True, deleted_at=now)
+                    )
+
+                journey_links = list(
+                    session.exec(
+                        select(JourneyChatSession).where(
+                            JourneyChatSession.journey_id == backing_journey_id
+                        )
+                    ).all()
+                )
+                version_branches = list(
+                    session.exec(
+                        select(JourneyVersionBranch).where(
+                            JourneyVersionBranch.journey_id == backing_journey_id
+                        )
+                    ).all()
+                )
+                versions = list(
+                    session.exec(
+                        select(JourneyVersion)
+                        .where(JourneyVersion.journey_id == backing_journey_id)
+                        .order_by(desc(JourneyVersion.version_seq))
+                    ).all()
+                )
+                drafts = list(
+                    session.exec(
+                        select(JourneyDraft).where(
+                            JourneyDraft.journey_id == backing_journey_id
+                        )
+                    ).all()
+                )
+                visualizations = list(
+                    session.exec(
+                        select(Visualization).where(
+                            Visualization.journey_id == backing_journey_id
+                        )
+                    ).all()
+                )
+
+                # Remove the template first: it holds the pending-version FK.
+                session.delete(tmpl)
+                session.flush()
+
+                for branch in version_branches:
+                    session.delete(branch)
+                for link in journey_links:
+                    session.delete(link)
+                for visualization in visualizations:
+                    session.delete(visualization)
+
+                # JourneyVersion.draft_id is RESTRICT, so remove versions
+                # before their drafts.  Clear the active pointer explicitly
+                # for ORM/database compatibility before removing V1.
+                backing_journey.active_version_id = None
+                backing_journey.active_version_label = None
+                session.add(backing_journey)
+                session.flush()
+                for version in versions:
+                    session.delete(version)
+                    # Versions can reference their predecessor via
+                    # parent_version_id, so remove newest-to-oldest.
+                    session.flush()
+                for draft in drafts:
+                    session.delete(draft)
+                session.delete(backing_journey)
+            else:
+                # Defensive fallback for legacy rows created before backing
+                # journeys existed.
+                session.delete(tmpl)
+
             session.commit()
 
     except (NotFoundError, ValidationError):
