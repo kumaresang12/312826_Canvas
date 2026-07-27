@@ -78,6 +78,7 @@ class ChatStreamRequest(BaseModel):
     model: str | None = None
     ask_mode: bool = False
     version_id: UUID | None = None
+    preferred_language: str | None = None
 
 
 class ChatStreamEvent(BaseModel):

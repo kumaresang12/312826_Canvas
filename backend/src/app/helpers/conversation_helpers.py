@@ -117,6 +117,7 @@ def log_conversation_message(
     version_id: UUID | None = None,
     is_draft: bool = False,
     version_tag: str | None = None,
+    preferred_language: str | None = None,
 ) -> str:
     # Ensure tenant exists
     if not tenant_exists(tenant_id):
@@ -165,6 +166,7 @@ def log_conversation_message(
                 is_draft=is_draft,
                 version_tag=version_tag,
                 msg_seq=next_msg_seq,
+                preferred_language=preferred_language,
                 created_at=datetime.now(timezone.utc),
             )
 

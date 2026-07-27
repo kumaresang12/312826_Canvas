@@ -4,7 +4,7 @@ import json
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -57,6 +57,7 @@ from app.services.project_authorization_service import (
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
+from app.helpers.translation_helpers import parse_accept_language, resolve_language
 
 logger = logging.getLogger(__name__)
 
@@ -746,6 +747,7 @@ async def get_chat_session_by_id_handler(
 async def stream_chat_handler(
     chat_id: UUID,
     payload: ChatStreamRequest,
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Stream chat completions from Integration Hub.
@@ -863,6 +865,11 @@ async def stream_chat_handler(
 
         version_seq, version_tag = get_version_draft_context(payload.version_id)
 
+        # Resolve language: payload field → Accept-Language header → English fallback.
+        preferred_language = resolve_language(
+            payload.preferred_language or parse_accept_language(request.headers.get("Accept-Language"))
+        )
+
         # Log user message to conversation history
         user_message_id = log_conversation_message(
             chat_id=chat_id,
@@ -878,6 +885,7 @@ async def stream_chat_handler(
             version_id=payload.version_id,
             is_draft=payload.version_id is not None,
             version_tag=version_tag,
+            preferred_language=preferred_language,
         )
 
         # Stream from Integration Hub and log assistant response
@@ -898,6 +906,7 @@ async def stream_chat_handler(
                 documents=chat_documents or None,
                 generate_title=generate_title,
                 draft_update_context=_draft_update_context,
+                preferred_language=preferred_language,
             ),
             media_type="text/event-stream",
         )

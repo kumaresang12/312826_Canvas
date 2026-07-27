@@ -36,6 +36,7 @@ from app.helpers.conversation_helpers import (
     update_conversation_system_event,
 )
 from app.helpers.ih_debug_logger import IHDebugLogger
+from app.helpers.translation_helpers import is_english_language, translate_execution_payload_descriptions
 from app.helpers.journey_helpers import (
     append_or_create_draft,
     patch_draft_top_level_fields,
@@ -1888,6 +1889,7 @@ async def stream_and_log_chat_completion(
     external_ref: dict | None = None,
     itsm_mode: bool = False,
     generate_title: bool = False,
+    preferred_language: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -2185,6 +2187,7 @@ async def stream_and_log_chat_completion(
                     version_id=version_id,
                     is_draft=version_id is not None,
                     version_tag=_version_tag_draft,
+                    preferred_language=preferred_language,
                 )
             except Exception:
                 logger.exception("Failed to persist project-init canned response to DB")
@@ -2489,6 +2492,7 @@ async def stream_and_log_chat_completion(
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                                                 external_ref=_stream_context.get("external_ref"),
+                                                preferred_language=preferred_language,
                                             )
 
                                             if journey_id:
@@ -2729,6 +2733,7 @@ async def stream_and_log_chat_completion(
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
                         external_ref=_stream_context.get("external_ref"),
+                        preferred_language=preferred_language,
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -3090,6 +3095,7 @@ async def handleIHResponse(
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
     external_ref: dict | None = None,
+    preferred_language: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -3137,6 +3143,7 @@ async def handleIHResponse(
                 version_id=version_id,
                 is_draft=is_draft,
                 version_tag=version_tag,
+                preferred_language=preferred_language,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -3227,6 +3234,7 @@ async def handleIHResponse(
                     version_id=version_id,
                     is_draft=is_draft,
                     version_tag=version_tag,
+                    preferred_language=preferred_language,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
@@ -3264,6 +3272,11 @@ async def handleIHResponse(
                 try:
                     _ep_dict = _parse_ih_execution_payload_from_raw(rawChatResponse)
                     if _ep_dict:
+                        if not is_english_language(preferred_language):
+                            try:
+                                _ep_dict = await translate_execution_payload_descriptions(_ep_dict, preferred_language)
+                            except Exception:
+                                logger.warning("translate_execution_payload_descriptions failed for chat %s — using original", chat_id)
                         _ep_blocks = _extract_execution_payload_blocks(rawChatResponse)
                         _ep_raw = (
                             rawChatResponse[_ep_blocks[0][0]:_ep_blocks[0][1]]
@@ -3289,6 +3302,7 @@ async def handleIHResponse(
                             version_id=version_id,
                             is_draft=is_draft,
                             version_tag=version_tag,
+                            preferred_language=preferred_language,
                         )
                         logger.debug("Saved execution_payload row for chat %s", chat_id)
                 except Exception:
@@ -3349,6 +3363,7 @@ async def handleIHResponse(
                     version_id=version_id,
                     is_draft=is_draft,
                     version_tag=version_tag,
+                    preferred_language=preferred_language,
                 )
 
                 # attach workflow event to journey message if available

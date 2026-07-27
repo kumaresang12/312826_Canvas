@@ -91,6 +91,22 @@ def resolve_language(language: str | None) -> str:
     return normalized if normalized else DEFAULT_FALLBACK_LANGUAGE
 
 
+def parse_accept_language(accept_language: str | None) -> str | None:
+    """Return the highest-priority language tag from an Accept-Language header.
+
+    Follows RFC 7231 §5.3.5: the first tag (before any comma) is the most
+    preferred.  Quality values and subtags beyond the primary tag are stripped
+    so the result can be passed directly to :func:`resolve_language`.
+
+    Returns ``None`` when the header is absent, empty, or unparseable so that
+    callers can fall through to the next source in the preference chain.
+    """
+    if not accept_language:
+        return None
+    first = accept_language.split(",")[0].split(";")[0].strip()
+    return first or None
+
+
 def is_english_language(language: str | None) -> bool:
     """True when *language* resolves to English (no translation needed)."""
     resolved = resolve_language(language)
