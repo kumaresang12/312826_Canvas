@@ -4400,7 +4400,7 @@ def publish_template_for_review(
 ) -> dict:
     """Publish an existing template for admin review (PV-04 / PV-05).
 
-    Creates a JourneyVersion snapshot from the backing journey's latest draft,
+    Delegates JourneyVersion creation to create_journey_version_for_user,
     sets pending_journey_version_id, transitions status to pending_approval,
     creates a template-noedit chat session for the approver, and raises a
     worklist task + notification.
@@ -4414,6 +4414,7 @@ def publish_template_for_review(
     from app.services.chat_service import create_chat_session
 
     try:
+        # Phase 1: validate guards and resolve context
         with Session(engine) as session:
             tmpl = _get_template_for_admin_action(session, template_id)
 
@@ -4469,19 +4470,6 @@ def publish_template_for_review(
                     details={},
                 )
 
-            # --- Create JourneyVersion snapshot from backing journey's latest draft ---
-            draft = session.exec(
-                select(JourneyDraft)
-                .where(JourneyDraft.journey_id == backing_journey_id)
-                .order_by(desc(JourneyDraft.updated_at), desc(JourneyDraft.draft_id))
-            ).first()
-
-            if not draft:
-                raise NotFoundError(
-                    message="No draft found for the template backing journey",
-                    resource="journey_draft",
-                )
-
             if not has_unsubmitted_template_journey_changes(session, tmpl):
                 raise ValidationError(
                     message=(
@@ -4491,37 +4479,27 @@ def publish_template_for_review(
                     details={"template_id": template_id},
                 )
 
-            latest_version = session.exec(
-                select(JourneyVersion)
-                .where(JourneyVersion.journey_id == backing_journey_id)
-                .order_by(desc(JourneyVersion.version_seq))
-            ).first()
+        # Phase 2: create JourneyVersion via the service (not manually)
+        version_result = create_journey_version_for_user(
+            journey_id=str(backing_journey_id),
+            tenant_id=tenant_id,
+            user_id=caller_id,
+        )
+        version_id = UUID(str(version_result["journey_version_id"]))
 
-            next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
-            parent_version_id = (
-                latest_version.journey_version_id if latest_version else None
-            )
+        # Phase 3: update the template with the new pending version
+        with Session(engine) as session:
+            tmpl = _get_template_for_admin_action(session, template_id)
 
-            journey_version = JourneyVersion(
-                journey_id=backing_journey_id,
-                draft_id=draft.draft_id,
-                version_seq=next_version_seq,
-                snapshot_json=draft.flow_json,
-                execution_payload=draft.execution_payload or {},
-                parent_version_id=parent_version_id,
-                tenant_id=tenant_id,
-                created_by=caller_id,
-            )
-            session.add(journey_version)
-            session.flush()  # get journey_version_id before commit
+            # Sync flow_json + execution_payload from the committed version snapshot
+            snapshot = version_result.get("snapshot_json")
+            exec_payload = version_result.get("execution_payload")
+            if isinstance(snapshot, dict):
+                tmpl.flow_json = snapshot
+            if isinstance(exec_payload, dict):
+                tmpl.execution_payload = exec_payload
 
-            # --- Gap 1: sync flow_json + execution_payload into journey_template ---
-            tmpl.flow_json = draft.flow_json
-            if hasattr(draft, "execution_payload") and draft.execution_payload is not None:
-                tmpl.execution_payload = draft.execution_payload
-
-            # --- Update template ---
-            tmpl.pending_journey_version_id = journey_version.journey_version_id
+            tmpl.pending_journey_version_id = version_id
             tmpl.status = "pending_approval"
             if approver_id:
                 tmpl.approver_id = approver_id
@@ -4530,7 +4508,8 @@ def publish_template_for_review(
             session.add(tmpl)
             session.commit()
             session.refresh(tmpl)
-            version_id = journey_version.journey_version_id
+            tmpl_template_name = tmpl.template_name
+            tmpl_creator_name = tmpl.creator_name
 
         # --- Gap 2: reuse existing approver chat session; only create if none exists ---
         _admin_chat_id: str | None = None
@@ -4592,13 +4571,13 @@ def publish_template_for_review(
             worklist_task = create_template_approval_worklist_task(
                 tenant_id=tenant_id,
                 template_id=template_id,
-                template_name=tmpl.template_name,
+                template_name=tmpl_template_name,
                 approver_id=resolved_approver_id,
                 journey_id=journey_id_for_task,
                 project_id="",
-                project_name=tmpl.template_name,
+                project_name=tmpl_template_name,
                 message=(
-                    f"{tmpl.creator_name or caller_id} submitted this template for public "
+                    f"{tmpl_creator_name or caller_id} submitted this template for public "
                     "visibility approval."
                 ),
             )
@@ -4606,12 +4585,12 @@ def publish_template_for_review(
             fire_template_approval_requested(
                 tenant_id=tenant_id,
                 template_id=template_id,
-                template_name=tmpl.template_name,
+                template_name=tmpl_template_name,
                 approver_id=resolved_approver_id,
                 creator_id=caller_id,
-                creator_name=tmpl.creator_name or caller_id,
+                creator_name=tmpl_creator_name or caller_id,
                 project_id="",
-                project_name=tmpl.template_name,
+                project_name=tmpl_template_name,
                 task_id=worklist_task_id,
                 access_token=access_token,
             )
@@ -4622,8 +4601,8 @@ def publish_template_for_review(
             )
 
         return {
-            "template_id": str(tmpl.template_id),
-            "status": tmpl.status,
+            "template_id": template_id,
+            "status": "pending_approval",
             "pending_journey_version_id": str(version_id),
             "worklist_task_id": worklist_task_id,
         }
