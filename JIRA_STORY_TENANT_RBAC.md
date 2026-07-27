@@ -145,13 +145,13 @@ Response:
 **So that** UI components can dynamically enable/disable based on Control Plane scopes
 
 #### Acceptance Criteria
-- [ ] Centralized scope-to-action mapping exists in web/src/workspace/
-- [ ] Mapping is scope-driven (not role-driven)
-- [ ] Maps scope keys (e.g., `project.metadata.view`) to UI action names (e.g., `can_view_project`)
-- [ ] Supports dynamic updates when CP changes scopes
-- [ ] Maintains backward compatibility with legacy scope aliases
-- [ ] Easily extensible for new modules (SESSION, JOURNEY, WORKLIST, etc.)
-- [ ] Components import ACTION_NAMES constants and use allowedActions Set
+- [x] Centralized scope-to-action mapping exists in web/src/workspace/
+- [x] Mapping is scope-driven (not role-driven)
+- [x] Maps scope keys (e.g., `project.metadata.view`) to UI action names (e.g., `can_view_project`)
+- [x] Supports dynamic updates when CP changes scopes
+- [x] Maintains backward compatibility with legacy scope aliases
+- [x] Easily extensible for new modules (SESSION, JOURNEY, WORKLIST, etc.)
+- [x] Components import ACTION_NAMES constants and use allowedActions Set
 
 #### Example
 ```typescript
@@ -168,9 +168,9 @@ if (allowedActions.has(action)) {
 ```
 
 **Definition of Done:**
-- [ ] Verified: `actionScopeMapping.ts` has PROJECT module complete
-- [ ] Test: mapScopesToActions(['project.metadata.view']) returns Set with correct actions
-- [ ] Documentation: How to add new modules to the mapping
+- [x] Verified: `actionScopeMapping.ts` has PROJECT module complete
+- [x] Test: mapScopesToActions(['project.metadata.view']) returns Set with correct actions
+- [x] Documentation: How to add new modules to the mapping
 
 ---
 
