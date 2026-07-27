@@ -30,6 +30,8 @@ import { useAuth } from "../auth/hooks/useAuth";
 import { useProjects } from "../contexts/ProjectsContext";
 import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
 import { useProjectRestore } from "../hooks/useProjectRestore";
+import { useWorkspaceAllowedActions } from "../hooks/useWorkspaceAllowedActions";
+import { ACTION_NAMES } from "../workspace/actionScopeMapping";
 import chatIcon from "../icons/chat.svg";
 import folderCheckIcon from "../icons/folder-check.svg";
 import folderPlusIcon from "../icons/folder-plus.svg";
@@ -258,9 +260,11 @@ const Sidebar: React.FC<SidebarProps> = ({
     refreshProjects,
     removeProject,
     updateProjectName,
-    createdByMeProjectIds,
     editableProjectIds,
+    archivableProjectIds,
+    sessionCreatableProjectIds,
   } = useProjects();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const getArchiveProjects = useGetArchiveProjects();
@@ -1288,18 +1292,24 @@ const Sidebar: React.FC<SidebarProps> = ({
       ? favoritedProjectIds.has(sidebarContextMenu.projectId)
       : favoritedChatSessionIds.has(sidebarContextMenu.chatId));
 
-  // Archive is owner-only: disable for projects the current user did not create.
-  const isContextMenuProjectOwner =
+  const isContextMenuProjectArchivable =
     sidebarContextMenu?.kind !== "project" ||
-    createdByMeProjectIds.has(sidebarContextMenu.projectId);
+    (archivableProjectIds.has(sidebarContextMenu.projectId) &&
+      workspaceAllowedActions.has(ACTION_NAMES.CAN_ARCHIVE_PROJECT));
 
-  // Rename requires `project.metadata.edit` (owner OR editor). Members must
-  // see the row disabled. Mirrors OPA `role_permissions` in
-  // 312826_OPA/opa/policies/authz/v1/access/canvas_project.rego — keeping the UI
-  // in sync avoids a 403 round-trip after the user clicks through.
   const isContextMenuProjectEditable =
     sidebarContextMenu?.kind !== "project" ||
-    editableProjectIds.has(sidebarContextMenu.projectId);
+    (editableProjectIds.has(sidebarContextMenu.projectId) &&
+      workspaceAllowedActions.has(ACTION_NAMES.CAN_EDIT_PROJECT));
+
+  const isContextMenuProjectSessionCreatable =
+    sidebarContextMenu?.kind !== "project" ||
+    (sessionCreatableProjectIds.has(sidebarContextMenu.projectId) &&
+      workspaceAllowedActions.has(ACTION_NAMES.CAN_CREATE_SESSION));
+
+  const canCreateProject = workspaceAllowedActions.has(
+    ACTION_NAMES.CAN_CREATE_PROJECT,
+  );
 
   const isContextMenuCollabChat =
     sidebarContextMenu?.kind === "chat" &&
@@ -1307,20 +1317,15 @@ const Sidebar: React.FC<SidebarProps> = ({
       (chat) => chat.chat_id === sidebarContextMenu.chatId,
     );
 
-  // Restore is owner-only: check team_members role for archived projects.
-  const isArchivedContextMenuProjectOwner = (() => {
+  const isArchivedContextMenuProjectRestorable = (() => {
     if (!archivedProjectContextMenu) return true;
     const project = archivedProjects.find(
       (p) => p.project_id === archivedProjectContextMenu.projectId,
     );
-    return (
-      project?.team_members?.some(
-        (m) =>
-          m.id === user?.id &&
-          typeof m.role === 'string' &&
-          m.role.trim().toLowerCase() === 'owner',
-      ) ?? false
-    );
+    // Check both project-level capability and workspace-level action
+    const hasProjectPermission = Boolean(project?.permissions?.capabilities?.can_restore);
+    const hasWorkspacePermission = workspaceAllowedActions.has(ACTION_NAMES.CAN_RESTORE_PROJECT);
+    return hasProjectPermission && hasWorkspacePermission;
   })();
 
   useEffect(() => {
@@ -1868,7 +1873,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       onClick={() => {
                         void handleOpenProjectPanel();
                       }}
-                      disabled={isCreatingProjectSession}
+                      disabled={isCreatingProjectSession || !canCreateProject}
                     >
                       <img src={folderPlusIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
                       <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/create-project:text-[var(--color-text-primary)] truncate`}>
@@ -2865,7 +2870,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                 type="button"
                 className="sidebar-context-menu__item"
                 onClick={handleCreateNewProjectChat}
-                disabled={isCreatingProjectSession}
+                disabled={
+                  isCreatingProjectSession || !isContextMenuProjectSessionCreatable
+                }
               >
                 {isCreatingProjectSession ? 'Creating...' : 'Create New Chat'}
               </button>
@@ -2900,8 +2907,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                   : []),
                 {
                   label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
-                  disabled: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
-                  muted: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
+                  disabled: sidebarContextMenu.kind === "project" && !isContextMenuProjectArchivable,
+                  muted: sidebarContextMenu.kind === "project" && !isContextMenuProjectArchivable,
                 },
               ] as {
                 label: string;
@@ -3008,7 +3015,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   archivedProjectContextMenu.projectName,
                 )
               }
-              disabled={isRestoringArchivedProject || !isArchivedContextMenuProjectOwner}
+              disabled={isRestoringArchivedProject || !isArchivedContextMenuProjectRestorable}
             >
               {isRestoringArchivedProject ? "Restoring..." : "Restore"}
             </button>

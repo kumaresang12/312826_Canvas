@@ -17,9 +17,11 @@ import BrainModelMenu from "../components/BrainModelMenu";
 import HomePlusMenu from "../components/HomePlusMenu";
 import { useCreateChatSession } from "../api/session-api";
 import { useTheme } from "../contexts/ThemeProvider";
+import { useWorkspaceAllowedActions } from "../hooks/useWorkspaceAllowedActions";
 import { ROUTE_PATHS } from "../router/paths";
 import "../styles/home-page.scss";
 import { img } from "../utils/assets";
+import { ACTION_NAMES } from "../workspace/actionScopeMapping";
 import Stars from "/images/stars.svg";
 
 // Tailwind 'md' breakpoint
@@ -116,6 +118,10 @@ const HomePage: React.FC = () => {
   } | null>(null);
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const createChatSession = useCreateChatSession();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canCreateProject = workspaceAllowedActions.has(
+    ACTION_NAMES.CAN_CREATE_PROJECT,
+  );
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -436,34 +442,38 @@ const HomePage: React.FC = () => {
                           name: projectName,
                         });
                       }}
-                      onStartNewProject={async () => {
-                        if (isCreatingProject) return;
-                        setIsCreatingProject(true);
-                        try {
-                          const created = await createChatSession();
-                          const chatId = created.chat_id;
-                          if (!chatId)
-                            throw new Error("Chat session id missing");
-                          navigate(ROUTE_PATHS.PLAYGROUND, {
-                            replace: true,
-                            state: {
-                              sessionId: chatId,
-                              chatInitiator: "home",
-                              openProjectConfiguration: true,
-                              projectConfigMode: "save",
-                              initialMessage: "Hello",
-                              projectCreationTriggeredBy: "home_create_project",
-                            },
-                          });
-                        } catch (error) {
-                          console.error(
-                            "[HomePage] Failed to start new project:",
-                            error,
-                          );
-                        } finally {
-                          setIsCreatingProject(false);
-                        }
-                      }}
+                      onStartNewProject={
+                        canCreateProject
+                          ? async () => {
+                              if (isCreatingProject) return;
+                              setIsCreatingProject(true);
+                              try {
+                                const created = await createChatSession();
+                                const chatId = created.chat_id;
+                                if (!chatId)
+                                  throw new Error("Chat session id missing");
+                                navigate(ROUTE_PATHS.PLAYGROUND, {
+                                  replace: true,
+                                  state: {
+                                    sessionId: chatId,
+                                    chatInitiator: "home",
+                                    openProjectConfiguration: true,
+                                    projectConfigMode: "save",
+                                    initialMessage: "Hello",
+                                    projectCreationTriggeredBy: "home_create_project",
+                                  },
+                                });
+                              } catch (error) {
+                                console.error(
+                                  "[HomePage] Failed to start new project:",
+                                  error,
+                                );
+                              } finally {
+                                setIsCreatingProject(false);
+                              }
+                            }
+                          : undefined
+                      }
                       onCreateAgent={() => {
                         navigate(ROUTE_PATHS.STRATEGY, { state: { openAgentCreation: true } });
                       }}

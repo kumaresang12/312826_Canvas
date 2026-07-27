@@ -19,13 +19,12 @@ export interface ProjectsContextValue {
   hasCreatedProject: boolean;
   /** Set of project IDs created by the current user (from created_by_me in API response). */
   createdByMeProjectIds: Set<string>;
-  /**
-   * Set of project IDs the current user can edit (owner OR editor on
-   * `team_members`). Mirrors OPA's `project.metadata.edit` permission and
-   * is used by the sidebar to gate the Rename context-menu item — Members
-   * can't rename projects.
-   */
+  /** Set of project IDs the current user can rename/edit. */
   editableProjectIds: Set<string>;
+  /** Set of project IDs the current user can archive. */
+  archivableProjectIds: Set<string>;
+  /** Set of project IDs the current user can start a chat session from. */
+  sessionCreatableProjectIds: Set<string>;
   addProject: (name: string, projectId?: string) => void;
   /** Remove a project locally (e.g. after delete); avoids merge keeping stale server-backed rows. */
   removeProject: (projectId: string) => void;
@@ -47,6 +46,8 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [hasCreatedProject, setHasCreatedProject] = useState(false);
   const [createdByMeProjectIds, setCreatedByMeProjectIds] = useState<Set<string>>(new Set());
   const [editableProjectIds, setEditableProjectIds] = useState<Set<string>>(new Set());
+  const [archivableProjectIds, setArchivableProjectIds] = useState<Set<string>>(new Set());
+  const [sessionCreatableProjectIds, setSessionCreatableProjectIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [hasInitialized, setHasInitialized] = useState(false);
   const listProjects = useListProjects();
@@ -60,28 +61,24 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
         const createdByMeIds = new Set(result.created_by_me.map((p) => p.project_id));
         setCreatedByMeProjectIds(createdByMeIds);
 
-        // editableProjectIds = owner OR editor. Mirrors OPA's
-        // `project.metadata.edit` permission so Sidebar can disable the
-        // Rename row for Members. Owner derived from `createdByMe` (the
-        // backend creator is always the owner today); editor derived from
-        // the team_members.role string. Anything else (member, missing) is
-        // excluded.
         const editableIds = new Set<string>();
+        const archivableIds = new Set<string>();
+        const sessionCreatableIds = new Set<string>();
         for (const project of result.all) {
-          if (createdByMeIds.has(project.project_id)) {
+          const caps = project.permissions?.capabilities;
+          if (caps?.can_edit) {
             editableIds.add(project.project_id);
-            continue;
           }
-          if (!currentUserId) continue;
-          const myRole = project.team_members?.find(
-            (m) => m.id === currentUserId,
-          )?.role;
-          const normalized = (myRole || '').trim().toLowerCase();
-          if (normalized === 'owner' || normalized === 'editor') {
-            editableIds.add(project.project_id);
+          if (caps?.can_archive) {
+            archivableIds.add(project.project_id);
+          }
+          if (caps?.can_create_session) {
+            sessionCreatableIds.add(project.project_id);
           }
         }
         setEditableProjectIds(editableIds);
+        setArchivableProjectIds(archivableIds);
+        setSessionCreatableProjectIds(sessionCreatableIds);
 
         const serviceProjects = result.all.map(toProject);
         setProjects((prev) => {
@@ -129,6 +126,8 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
       setProjects([]);
       setCreatedByMeProjectIds(new Set());
       setEditableProjectIds(new Set());
+      setArchivableProjectIds(new Set());
+      setSessionCreatableProjectIds(new Set());
     }
   }, [authStatus, hasInitialized, fetchProjects]);
 
@@ -139,6 +138,8 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
         hasCreatedProject,
         createdByMeProjectIds,
         editableProjectIds,
+        archivableProjectIds,
+        sessionCreatableProjectIds,
         addProject,
         removeProject,
         updateProjectName,
