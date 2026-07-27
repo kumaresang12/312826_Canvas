@@ -128,7 +128,6 @@ async def create_em_collection(
     cookie: str,
     agent_name: str | None,
     filename: str,
-    content_type: str,
 ) -> str:
     """Create an EM collection and return its id."""
     base_url = _em_collections_base_url()
@@ -157,22 +156,25 @@ async def create_em_collection(
     return collection_id
 
 
-async def upload_file_to_em_collection(
+async def upload_files_to_em_collection(
     cookie: str,
     collection_id: str,
-    file_obj: io.IOBase,
-    filename: str,
-    content_type: str,
+    files: list[tuple[io.IOBase, str, str]],
 ) -> None:
-    """Upload a file to an existing EM collection.
+    """Upload one or more files to an existing EM collection in a single request.
 
+    ``files`` is a list of ``(file_obj, filename, content_type)`` tuples.
     Raises ValueError if the response does not indicate upload_status='processing'.
     """
     base_url = _em_collections_base_url()
+    files_param = [
+        ("files", (filename, file_obj, content_type))
+        for file_obj, filename, content_type in files
+    ]
     async with httpx.AsyncClient(timeout=60.0) as client:
         resp = await client.post(
             f"{base_url}/v1/collections/{collection_id}/files",
-            files={"files": (filename, file_obj, content_type)},
+            files=files_param,
             headers={"Cookie": cookie},
         )
     resp.raise_for_status()
@@ -181,7 +183,10 @@ async def upload_file_to_em_collection(
         raise ValueError(
             f"Unexpected upload_status from EM collections API: {data.get('upload_status')!r}"
         )
-    logger.info("File uploaded to EM collection %s: upload_status=processing", collection_id)
+    logger.info(
+        "Files uploaded to EM collection %s: count=%d upload_status=processing",
+        collection_id, len(files),
+    )
 
 
 # Localized ingestion wait configuration (kept in-file intentionally)

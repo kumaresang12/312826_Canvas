@@ -59,7 +59,7 @@ from app.services.agent_service import (
 from app.services.artifact_service import (
     ArtifactService,
     create_em_collection,
-    upload_file_to_em_collection,
+    upload_files_to_em_collection,
 )
 from app.utils.file_validation import (
     validate_file_type_allowed,
@@ -931,18 +931,18 @@ def list_agents(
 
 @router.post(
     "/upload-knowledge-file",
-    summary="Upload a knowledge base file for an agent and get collection ID",
+    summary="Upload one or more knowledge base files for an agent and get collection ID",
 )
 async def upload_knowledge_file(
     request: Request,
-    file: UploadFile = File(..., description="The knowledge file to upload"),
+    file: list[UploadFile] = File(..., description="One or more knowledge files to upload"),
     agent_name: str | None = Form(None, description="Agent name used to derive the EM collection name"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Upload a knowledge file for an agent without needing a chat context.
+    """Upload one or more knowledge files for an agent without needing a chat context.
 
-    Returns the ingestion_id (EM collection id) and file metadata for use in agent configuration.
-    The file is uploaded to MinIO and then ingested into Enterprise Memory via the collections API.
+    All files are ingested into a single EM collection. Returns the collection id as
+    ingestion_id along with per-file MinIO metadata.
     """
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
@@ -951,58 +951,69 @@ async def upload_knowledge_file(
 
     try:
         artifact_service = ArtifactService()
-
-        content_type = file.content_type or "application/octet-stream"
-        validation_content_type = resolve_content_type_for_validation(
-            file.filename,
-            content_type,
-        )
-        validate_file_count(1)
-        validate_file_type_allowed(file.filename, content_type)
-
-        file_content = await read_upload_file_bytes(file)
-        validate_file_content(file_content, validation_content_type)
-
-        filename = file.filename or "unnamed"
-        object_path = build_object_path(
-            tenant_id,
-            None,
-            f"agent-knowledge-base/{user_id}",
-            filename,
-        )
-
-        logger.info(
-            "Uploading knowledge file: bucket=%s, path=%s, size=%d",
-            artifact_service.bucket_name,
-            object_path,
-            len(file_content),
-        )
-
         loop = asyncio.get_running_loop()
-        tmp_file = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)
-        tmp_file.write(file_content)
-        tmp_file.seek(0)
+
+        validate_file_count(len(file))
+
+        # Validate, read, and upload each file to MinIO; keep tmp files open for EM upload.
+        file_metas: list[dict] = []
+        tmp_files: list[tempfile.SpooledTemporaryFile] = []
 
         try:
-            await loop.run_in_executor(
-                None,
-                partial(
-                    artifact_service.minio_client.upload_file_object,
-                    bucket_name=artifact_service.bucket_name,
-                    object_name=object_path,
-                    file_obj=tmp_file,
-                    length=len(file_content),
-                    content_type=content_type,
-                ),
-            )
+            for upload in file:
+                content_type = upload.content_type or "application/octet-stream"
+                validation_content_type = resolve_content_type_for_validation(upload.filename, content_type)
+                validate_file_type_allowed(upload.filename, content_type)
 
-            presigned_url = await loop.run_in_executor(
-                None,
-                partial(
-                    artifact_service.minio_client.generate_presigned_url,
-                    bucket_name=artifact_service.bucket_name,
-                    object_name=object_path,
-                ),
+                file_content = await read_upload_file_bytes(upload)
+                validate_file_content(file_content, validation_content_type)
+
+                filename = upload.filename or "unnamed"
+                object_path = build_object_path(
+                    tenant_id,
+                    None,
+                    f"agent-knowledge-base/{user_id}",
+                    filename,
+                )
+
+                tmp = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)
+                tmp.write(file_content)
+                tmp.seek(0)
+                tmp_files.append(tmp)
+
+                await loop.run_in_executor(
+                    None,
+                    partial(
+                        artifact_service.minio_client.upload_file_object,
+                        bucket_name=artifact_service.bucket_name,
+                        object_name=object_path,
+                        file_obj=tmp,
+                        length=len(file_content),
+                        content_type=content_type,
+                    ),
+                )
+
+                presigned_url = await loop.run_in_executor(
+                    None,
+                    partial(
+                        artifact_service.minio_client.generate_presigned_url,
+                        bucket_name=artifact_service.bucket_name,
+                        object_name=object_path,
+                    ),
+                )
+
+                file_metas.append({
+                    "file_name": filename,
+                    "object_path": object_path,
+                    "size": len(file_content),
+                    "content_type": content_type,
+                    "presigned_url": presigned_url,
+                })
+                tmp.seek(0)
+
+            logger.info(
+                "Uploading %d knowledge file(s) to MinIO: bucket=%s",
+                len(file), artifact_service.bucket_name,
             )
 
             cookie = request.headers.get("cookie", "")
@@ -1010,32 +1021,36 @@ async def upload_knowledge_file(
             collection_id = await create_em_collection(
                 cookie=cookie,
                 agent_name=agent_name,
-                filename=filename,
-                content_type=content_type,
+                filename=file_metas[0]["file_name"],
             )
 
-            tmp_file.seek(0)
-            await upload_file_to_em_collection(
+            em_files = [
+                (tmp_files[i], file_metas[i]["file_name"], file_metas[i]["content_type"])
+                for i in range(len(file_metas))
+            ]
+            await upload_files_to_em_collection(
                 cookie=cookie,
                 collection_id=collection_id,
-                file_obj=tmp_file,
-                filename=filename,
-                content_type=content_type,
+                files=em_files,
             )
 
-            logger.info("Knowledge file uploaded successfully: %s -> collection_id=%s", filename, collection_id)
+            logger.info(
+                "Knowledge files uploaded successfully: %s -> collection_id=%s",
+                [m["file_name"] for m in file_metas], collection_id,
+            )
 
             return {
-                "file_name": filename,
                 "ingestion_id": collection_id,
-                "object_path": object_path,
                 "bucket": artifact_service.bucket_name,
-                "size": len(file_content),
-                "content_type": content_type,
+                "files": [
+                    {k: v for k, v in m.items() if k != "presigned_url"}
+                    for m in file_metas
+                ],
             }
 
         finally:
-            tmp_file.close()
+            for tmp in tmp_files:
+                tmp.close()
 
     except ValueError as e:
         logger.warning("Knowledge file upload validation failed: %s", e)
