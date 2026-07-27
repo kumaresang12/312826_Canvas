@@ -16,6 +16,8 @@ export interface TemplateContext {
   creatorId?: string | null;
   approverId?: string | null;
   approvedJourneyVersionId?: string | null;
+  /** Immutable template snapshot to render in a worklist review tab. */
+  reviewFlowJson?: Record<string, unknown> | null;
   creatorName?: string;
   createdAt?: string;
   templateDescription?: string;
@@ -42,6 +44,9 @@ export interface TemplateContext {
   sourceChatId?: string;
   chatSessionType?: string | null;
   sourceType?: string | null;
+  approverComments?: string;
+  /** True only when a previously rejected template is re-submitted for review. */
+  isResubmission?: boolean;
   /** True when the template is opened from the worklist approval section (always read-only). */
   isWorklistView?: boolean;
 }
@@ -103,11 +108,10 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     templateStatus,
     creatorName,
     createdAt,
-    creatorId,
-    approverId,
-    sourceType,
-    approvedJourneyVersionId
-  } = context;
+      creatorId,
+      approverId,
+      sourceType,
+    } = context;
   const chipStyle =
     STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
   const formattedDate = formatDate(createdAt);
@@ -139,8 +143,10 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
       ));
 
   const withdrawAction =
-    templateStatus === "Pending Approval" && approvedJourneyVersionId == null
-      ? { label: "Discard Template", handler: onDiscard }
+    templateStatus === "Pending Approval"
+      ? context.isResubmission || context.approverComments
+        ? { label: "Withdraw Request", handler: onWithdrawRemoval }
+        : { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
         ? { label: "Withdraw Request", handler: onWithdrawRemoval }
         : templateStatus === "Rejected" && !context.isWorklistView

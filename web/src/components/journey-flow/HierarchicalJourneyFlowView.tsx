@@ -6325,6 +6325,14 @@ const HierarchicalJourneyFlowView: React.FC<
             templateDescription: publishTemplateForm.templateDescription.trim(),
             visibility: publishTemplateForm.visibility,
             tags: publishTemplateForm.tags,
+            // A re-submitted template is back in the review workflow. Mark
+            // the existing creator chat as non-editable so AppShell renders
+            // the Pending Approval status bar and withdrawal action.
+            chatSessionType: "template-noedit",
+            // Re-submitting after rejection can be identified immediately,
+            // without waiting for the template-details refresh that restores
+            // the prior rejection comment.
+            isResubmission: templateStatus === "Rejected",
           },
         }),
       );
@@ -8292,10 +8300,22 @@ const HierarchicalJourneyFlowView: React.FC<
       const previousDoc = currentDocument;
 
       try {
-        const flatDraft =
-          storeDocument && (storeDocument.phases?.length ?? 0) > 0
-            ? (storeDocument as StrategyFlowDocument)
-            : ((await getJourneyDraft(journeyId)) as StrategyFlowDocument);
+        // Delete the activity from the document currently rendered on the
+        // canvas. The strategy-flow store can still hold an older template
+        // snapshot after a rejection/re-submit, which means it may not
+        // contain the clicked activity and `removeStep` fails before the PUT.
+        // `buildDraftAfterStepDelete` also mirrors nested steps into its flat
+        // index, so this includes activities authored in the displayed flow.
+        const flatDraft = {
+          phases:
+            currentDocument.phases as unknown as StrategyFlowDocument["phases"],
+          steps:
+            currentDocument.steps as unknown as StrategyFlowDocument["steps"],
+          edges: currentDocument.edges ?? [],
+          workflow: currentDocument.workflow ?? { id: "", title: "" },
+          execution: currentDocument.execution,
+          journey_description: currentDocument.journey_description,
+        } as StrategyFlowDocument;
         const nextDraft = buildDraftAfterStepDelete(flatDraft, step.id);
         const nextDoc = migrateToV3({
           phases: nextDraft.phases?.map((draftPhase) => ({ ...draftPhase })),
@@ -8331,9 +8351,7 @@ const HierarchicalJourneyFlowView: React.FC<
       journeyId,
       isJourneyReadOnly,
       currentDocument,
-      storeDocument,
       endDraftPutTracking,
-      getJourneyDraft,
       updateJourneyDraft,
       draftStreamHandlers,
       onDraftUpdated,
