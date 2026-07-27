@@ -296,6 +296,7 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
+  pendingJourneyVersionId?: string | null;
   version?: number | null;
   sourceType?: string | null;
 };
@@ -322,6 +323,8 @@ export type MyTemplateMenuSource = {
     | "Rejected"
     | "Disabled";
   approverComments?: string;
+  approvedJourneyVersionId?: string | null;
+  pendingJourneyVersionId?: string | null;
 };
 
 export type MyTemplateMenuHandlers = {
@@ -352,7 +355,11 @@ export const buildMyTemplateMenuActions = (
   };
 
   if (prompt.status === "Pending Approval") {
-    const isRepublished = Boolean(prompt.approverComments);
+    // pendingJourneyVersionId is only set by publish_template_for_review,
+    // which requires prior status to be "published" or "rejected" — making
+    // it the reliable indicator that this is a re-submission, not a
+    // first-time submission that should be hard-deleted on cancel.
+    const isRepublished = Boolean(prompt.pendingJourneyVersionId);
     return [
       viewAction,
       commentsAction,
@@ -504,6 +511,8 @@ const mapJourneyTemplateToCardItem = (
     createdAt: item.created_at,
     approverName: item.approver_name,
     approverComments: item.approver_comments,
+    approvedJourneyVersionId: item.approved_journey_version_id ?? null,
+    pendingJourneyVersionId: item.pending_journey_version_id ?? null,
     promptName,
     prompt,
     mode,
@@ -1725,6 +1734,7 @@ const PromptLibrary: React.FC = () => {
               })),
               sourceChatId: prompt.sourceChatId,
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
+              pendingJourneyVersionId: tempDetails.pending_journey_version_id,
               chatSessionType: tempDetails.type,
               approverComments: asMyTemplate.approverComments,
             }
@@ -1788,7 +1798,7 @@ const PromptLibrary: React.FC = () => {
         },
         onDiscard: () => {
           if (prompt.status === "Pending Approval") {
-            if (prompt.approverComments) {
+            if (prompt.pendingJourneyVersionId) {
               openWithdrawDialog(prompt);
             } else {
               setDiscardDialogTemplate(prompt);

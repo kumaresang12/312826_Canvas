@@ -4143,6 +4143,8 @@ def get_journey_template_for_user(
                     "approver_name": template.approver_name,
                     "created_at": template.created_at,
                     "approver_comments": template.approver_comments,
+                    "approved_journey_version_id": str(template.approved_journey_version_id) if template.approved_journey_version_id else None,
+                    "pending_journey_version_id": str(template.pending_journey_version_id) if template.pending_journey_version_id else None,
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
                     "source_type": journey_source_type_map.get(
@@ -4659,6 +4661,25 @@ def cancel_template_review(
                 tmpl.status = "rejected"
                 task_category = "template_approval"
                 restored_status = "rejected"
+            elif (
+                previous_status == "pending_approval"
+                and tmpl.pending_journey_version_id is not None
+                and not bool((tmpl.approver_comments or "").strip())
+            ):
+                # A previously published template re-submitted for review.
+                # pending_journey_version_id is only set by publish_template_for_review,
+                # which requires the prior status to be "published" or "rejected".
+                # Since approver_comments is empty, the prior status was "published".
+                # Restore to published rather than hard-deleting.
+                pending_version = session.get(
+                    JourneyVersion, tmpl.pending_journey_version_id
+                )
+                if pending_version is not None:
+                    session.delete(pending_version)
+                tmpl.pending_journey_version_id = None
+                tmpl.status = "published"
+                task_category = "template_approval"
+                restored_status = "published"
             else:
                 raise ValidationError(
                     message=(
