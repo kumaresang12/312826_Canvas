@@ -19,6 +19,7 @@ from app.core.logging import init_logging
 from app.core.network_security import enforce_internal_request
 from app.db.init_db import init_db
 from app.middleware.auth_api_key import APIKeyMiddleware
+from app.middleware.opa_authorization import OPAAuthorizationMiddleware
 from app.services.bff_auth import BFFSessionRefreshMiddleware
 
 init_logging()  # Reads log level from settings
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
         )
 
     app.add_middleware(APIKeyMiddleware, valid_keys=auth_api_keys)
+    app.add_middleware(OPAAuthorizationMiddleware)
     app.add_middleware(BFFSessionRefreshMiddleware)
 
     @app.middleware("http")
