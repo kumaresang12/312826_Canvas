@@ -1007,6 +1007,15 @@ async def deploy_http_agent_to_ecs(
         "WEB_SEARCH_NUM_RESULTS": "5",
         "TAVILY_API_KEY": settings.tavily_api_key or "",
         "PARALLEL_API_KEY": settings.parallel_api_key or "",
+        # Audit logging
+        "CANVAS_AGENT_ID": agent_id,
+        "CANVAS_TENANT_ID": tenant_id or "",
+        "AGENT_ENVIRONMENT": "production",
+        "DB_HOST": settings.db_host or "",
+        "DB_PORT": str(settings.db_port or 5432),
+        "AUDIT_DB_NAME": settings.audit_db_name or "agent_registry",
+        "AUDIT_DB_USER": settings.audit_db_user or "",
+        "AUDIT_DB_PASSWORD": settings.audit_db_password or "",
     }
 
     if em_config:
