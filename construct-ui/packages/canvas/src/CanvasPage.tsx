@@ -13,15 +13,17 @@ import {
 import './canvas-shell.css';
 
 /**
- * JourneyPage boots from `location.state.sessionId` (and AMS flags), not from the
- * URL path. Shell tabs key on `/playground/:chatSessionId`. When state is missing
- * (refresh, tab activate race, rewritten nav), inject sessionId from the route
- * param so AppShell/useSession actually start loading.
+ * Canvas-page session/journey cleanup when `/playground/:chatSessionId` changes.
+ *
+ * Distinct from the app-level shim `PlaygroundSessionStateSync` (legacy navigation
+ * shim), which fills missing `sessionId` from the path on refresh/history. This
+ * component focuses on inject-from-param + clearing stale journey_ids on chat
+ * switches inside the canvas host.
  *
  * Depends on `chatSessionId` only — `location.state` is read via a ref so we do
  * not re-run on every state-only navigation (state identity changes often).
  */
-const PlaygroundSessionStateSync: React.FC = () => {
+const CanvasSessionStateCleanup: React.FC = () => {
   const { chatSessionId } = useParams<{ chatSessionId?: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -99,7 +101,7 @@ export const CanvasPage: React.FC = () => (
       <AuthProvider>
         <ProjectsProvider>
           <div data-canvas-shell-host="" style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
-            <PlaygroundSessionStateSync />
+            <CanvasSessionStateCleanup />
             <LegacyCanvasEventBridge />
             <JourneyPageHost />
           </div>

@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@riai/canvas-ui';
 import {
@@ -32,29 +32,18 @@ import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand'
 import { getRoleByEmail } from '@/utils/userRoles';
 
 /**
- * Upcoming @riai/canvas-shell section props (projects/archive parity).
- * Cast until construct-ui bumps canvas-shell past the published version.
- */
-type ProjectsSectionParityProps = React.ComponentProps<typeof ProjectsSection> & {
-  onCreateProject?: () => void | Promise<void>;
-  onCreateProjectChat?: (projectId: string, projectName: string) => void | Promise<void>;
-};
-
-type ArchivedSectionParityProps = React.ComponentProps<typeof ArchivedSection> & {
-  onProjectClick?: (projectId: string, projectName: string) => void;
-  onProjectRestored?: (projectId: string, projectName: string) => void;
-};
-
-const ProjectsSectionWithParity = ProjectsSection as React.FC<ProjectsSectionParityProps>;
-const ArchivedSectionWithParity = ArchivedSection as React.FC<ArchivedSectionParityProps>;
-
-/**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
  * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
  */
 export const AppSidebar: React.FC = () => {
   // Seed before <Sidebar> mounts so its useState reads collapsed by default.
-  ensureDefaultSidebarCollapsed(RIAI_SIDEBAR_COLLAPSED_KEY);
+  // Cannot use useEffect (too late for Sidebar's useState initializer); guard so
+  // we only touch localStorage once per mount instead of every render.
+  const seededCollapsedRef = useRef(false);
+  if (!seededCollapsedRef.current) {
+    ensureDefaultSidebarCollapsed(RIAI_SIDEBAR_COLLAPSED_KEY);
+    seededCollapsedRef.current = true;
+  }
 
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -156,7 +145,7 @@ export const AppSidebar: React.FC = () => {
       storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
       forceCollapsed={forceCollapsed}
     >
-      <ProjectsSectionWithParity
+      <ProjectsSection
         onChatClick={handleChatClick}
         onCreateProject={handleCreateProject}
         onCreateProjectChat={handleCreateProjectChat}
@@ -168,7 +157,7 @@ export const AppSidebar: React.FC = () => {
       />
       <ServiceNowChatsSection />
       <CollabChatsSection />
-      <ArchivedSectionWithParity
+      <ArchivedSection
         onProjectClick={handleArchivedProjectClick}
         onProjectRestored={handleProjectRestored}
       />

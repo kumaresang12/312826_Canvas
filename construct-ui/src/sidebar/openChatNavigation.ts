@@ -249,6 +249,9 @@ export async function openSidebarCreateProject(
       chatInitiator: 'journey-page',
       openProjectConfiguration: true,
       projectConfigMode: 'save',
+      // Web parity with web/src/components/Sidebar.tsx create-project flow:
+      // seeds the first user turn so JourneyPage opens the project config panel
+      // with an initial message (not a blank draft).
       initialMessage: 'Hello',
       projectCreationTriggeredBy: 'sidebar_create_project',
       openAmsRemediateChat: false,
