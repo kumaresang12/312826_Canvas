@@ -1899,10 +1899,7 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         from app.services import build_events
         build_events.emit(agent_id, {"type": "status", "status": "PREPARING", "message": "Setting up your agent…"})
 
-        if settings.local_build_only:
-            logger.info("LOCAL_BUILD_ONLY set — skipping deployment for agent %s, build dir: %s", agent_id, build_dir)
-            function_url = ""
-        elif settings.agent_deployment_target == "ecs":
+        if settings.agent_deployment_target == "ecs":
             logger.info("Deploying agent %s to ECS via GitHub Actions", agent_id)
             function_url, source_meta = await deploy_http_agent_to_ecs(
                 agent_id, build_dir, payload.name, tenant_id,
@@ -2210,10 +2207,7 @@ async def run_a2a_build_pipeline(
         from app.services import build_events
         build_events.emit(agent_id, {"type": "status", "status": "PREPARING", "message": "Setting up your A2A agent…"})
 
-        if settings.local_build_only:
-            logger.info("LOCAL_BUILD_ONLY set — skipping deployment for A2A agent %s, build dir: %s", agent_id, build_dir)
-            function_url = ""
-        elif settings.agent_deployment_target == "ecs":
+        if settings.agent_deployment_target == "ecs":
             logger.info("Deploying A2A agent %s to ECS via GitHub Actions", agent_id)
             function_url, source_meta = await deploy_http_agent_to_ecs(
                 agent_id, build_dir, payload.name, tenant_id,

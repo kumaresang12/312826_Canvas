@@ -357,8 +357,7 @@ class Settings(BaseSettings):
     guardrail_client_id: str = Field(default="", description="Override client ID for guardrail auth (uses KEYCLOAK_CLIENT_ID if blank)")
     guardrail_client_secret: str = Field(default="", description="Override client secret for guardrail auth (uses KEYCLOAK_CLIENT_SECRET if blank)")
 
-    keep_build_dir: bool = Field(default=True, description="Preserve agent build directory on disk after deploy (local dev only)")
-    local_build_only: bool = Field(default=True, description="Skip deployment entirely — generate build files on disk only (local dev only)")
+    keep_build_dir: bool = Field(default=False, description="Preserve agent build directory on disk after deploy (local dev only)")
 
     # AWS Bedrock agent creation settings
     aws_region: str = Field(default="us-east-1", description="AWS region for Bedrock agent operations")
