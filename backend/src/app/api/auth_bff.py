@@ -278,6 +278,22 @@ async def logout(request: Request, return_to: str | None = None) -> RedirectResp
 
 @router.get("/v1/auth/me", response_model=AuthMeResponse)
 async def auth_me(request: Request, response: Response) -> AuthMeResponse:
+    if settings.bypass_auth:
+        return AuthMeResponse(
+            authenticated=True,
+            user={
+                "id": "local-dev-user",
+                "sub": "local-dev-user",
+                "email": "local@dev.local",
+                "name": "Local Dev User",
+                "preferred_username": "local-dev-user",
+                "tenant": "local",
+                "roles": ["admin"],
+            },
+            access_token_expires_at=None,
+            refresh_token_expires_at=None,
+        )
+
     # Prefer the session already refreshed by BFFSessionRefreshMiddleware to avoid
     # a second Keycloak token-refresh call on the same request.
     session = getattr(request.state, "auth_session", None)

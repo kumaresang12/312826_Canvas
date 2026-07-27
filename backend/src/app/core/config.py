@@ -374,6 +374,10 @@ class Settings(BaseSettings):
         default="http://notification-service:8001",
         description="Notification service base URL used by the notification publisher",
     )
+    bypass_auth: bool = Field(
+        default=False,
+        description="Skip Keycloak authentication — local development only",
+    )
 
     class Config:
         env_file = ".env"

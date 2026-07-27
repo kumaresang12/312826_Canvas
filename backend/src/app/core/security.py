@@ -13,7 +13,13 @@ from fastapi import HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 from app.utils.keycloak import validate_access_token
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
+
+_BYPASS_TENANT = "local"
+_BYPASS_USER = "local-dev-user"
+_BYPASS_NAME = "Local Dev User"
 
 # Maps Keycloak built-in/system role names to the application role names
 # used in require_any_role() calls.  Add entries here whenever a Keycloak
@@ -90,6 +96,9 @@ def extract_tenant_and_user(
     Raises HTTPException with appropriate status code/message on failure.
     Returns a tuple (tenant_id, user_id) on success.
     """
+    if settings.bypass_auth:
+        return _BYPASS_TENANT, _BYPASS_USER
+
     if not credentials or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -144,6 +153,9 @@ async def extract_tenant_and_user_from_cookie_or_bearer(
     2) session cookie via BFF session store lookup
     3) optional Authorization: Bearer fallback for compatibility
     """
+    if settings.bypass_auth:
+        return _BYPASS_TENANT, _BYPASS_USER
+
     session = getattr(request.state, "auth_session", None)
 
     if session and getattr(session, "user", None):
@@ -181,6 +193,9 @@ def extract_tenant_user_and_info(
     credentials: HTTPAuthorizationCredentials | None,
 ) -> tuple[str, str, str]:
     """Extract tenant_id, user_id, and actor display name from bearer credentials."""
+    if settings.bypass_auth:
+        return _BYPASS_TENANT, _BYPASS_USER, _BYPASS_NAME
+
     if not credentials or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -239,6 +254,9 @@ def require_any_role(
     credentials: HTTPAuthorizationCredentials | None,
     allowed_roles: set[str],
 ) -> tuple[str, str | None]:
+    if settings.bypass_auth:
+        return _BYPASS_TENANT, _BYPASS_USER
+
     if not credentials or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -323,6 +341,9 @@ async def require_any_role_from_cookie_or_bearer(
     allowed_roles: set[str],
 ) -> tuple[str, str]:
     """Authorize a request using BFF session cookie or bearer token roles."""
+    if settings.bypass_auth:
+        return _BYPASS_TENANT, _BYPASS_USER
+
     normalized_allowed_roles = {
         role.strip().lower() for role in allowed_roles if role and role.strip()
     }
@@ -407,6 +428,9 @@ def exchange_token_for_audience(
         ValueError: If audience_key is not 'EM' or 'IH'
         HTTPException: If token exchange fails
     """
+    if settings.bypass_auth:
+        return access_token
+
     # Validate audience key
     if audience_key not in ("EM", "IH"):
         raise ValueError(f"Invalid audience_key: {audience_key}. Must be 'EM' or 'IH'")

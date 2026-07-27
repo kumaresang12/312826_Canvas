@@ -571,6 +571,14 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next):
+        if settings.bypass_auth:
+            headers = list(request.scope.get("headers", []))
+            has_authorization = any(name.lower() == b"authorization" for name, _ in headers)
+            if not has_authorization:
+                headers.append((b"authorization", b"Bearer bypass-token"))
+                request.scope["headers"] = headers
+            return await call_next(request)
+
         path = request.url.path
         is_api_path = path.startswith("/api/")
         is_v1_path = path.startswith("/v1/")
