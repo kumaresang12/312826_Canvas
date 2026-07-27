@@ -97,6 +97,7 @@ data:
   # Authorization decisions are routed via security-api (POST /v1/policies/decide).
   # ==========================================================================
   OPA_URL: "${ENVIRONMENT_URL}/api/security-api"
+  CONTROL_PLANE_API_URL: "${ENVIRONMENT_URL}/riai/cp-superadmin-backend"
 
   # ==========================================================================
   # Notifications

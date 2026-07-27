@@ -1,0 +1,654 @@
+{
+  "version": "1.0.0",
+  "lastUpdated": "2026-07-27",
+  "description": "Canvas Web - Scope definitions for Control Plane",
+  "modules": {
+    "project": {
+      "description": "Project management and administration",
+      "scopes": [
+        {
+          "key": "project.create",
+          "name": "Create Project",
+          "description": "Create new project",
+          "category": "lifecycle",
+          "risk_level": "medium"
+        },
+        {
+          "key": "project.metadata.view",
+          "name": "View Project",
+          "description": "View project details, metadata, and properties",
+          "category": "metadata",
+          "risk_level": "low"
+        },
+        {
+          "key": "project.metadata.edit",
+          "name": "Edit Project",
+          "description": "Edit project name, description, and other metadata",
+          "category": "metadata",
+          "risk_level": "medium",
+          "dependencies": ["project.metadata.view"]
+        },
+        {
+          "key": "project.archive",
+          "name": "Archive Project",
+          "description": "Archive or restore project",
+          "category": "lifecycle",
+          "risk_level": "high",
+          "dependencies": ["project.metadata.view"]
+        },
+        {
+          "key": "project.delete",
+          "name": "Delete Project",
+          "description": "Permanently delete project and all its data",
+          "category": "lifecycle",
+          "risk_level": "critical",
+          "dependencies": ["project.metadata.view", "project.archive"]
+        },
+        {
+          "key": "project.session.create",
+          "name": "Create Session",
+          "description": "Create new session canvas within project",
+          "category": "session",
+          "risk_level": "medium",
+          "dependencies": ["project.metadata.view"]
+        },
+        {
+          "key": "project.session.view_all",
+          "name": "View All Sessions",
+          "description": "View all sessions in project",
+          "category": "session",
+          "risk_level": "low",
+          "dependencies": ["project.metadata.view"]
+        },
+        {
+          "key": "project.journey.create",
+          "name": "Create Journey",
+          "description": "Create new journey workflow within project",
+          "category": "journey",
+          "risk_level": "medium",
+          "dependencies": ["project.metadata.view"]
+        },
+        {
+          "key": "project.journey.view_all",
+          "name": "View All Journeys",
+          "description": "View all journeys in project",
+          "category": "journey",
+          "risk_level": "low",
+          "dependencies": ["project.metadata.view"]
+        },
+        {
+          "key": "project.member.manage",
+          "name": "Manage Team Members",
+          "description": "Add, remove, or change roles of project team members",
+          "category": "member",
+          "risk_level": "high",
+          "dependencies": ["project.metadata.view"]
+        }
+      ]
+    },
+    "session": {
+      "description": "Session canvas and step operations",
+      "scopes": [
+        {
+          "key": "session.canvas.view",
+          "name": "View Session Canvas",
+          "description": "View session canvas structure and steps",
+          "category": "canvas",
+          "risk_level": "low"
+        },
+        {
+          "key": "session.canvas.edit",
+          "name": "Edit Session Canvas",
+          "description": "Modify session canvas layout and step positions",
+          "category": "canvas",
+          "risk_level": "medium",
+          "dependencies": ["session.canvas.view"]
+        },
+        {
+          "key": "session.canvas.create",
+          "name": "Create Session",
+          "description": "Create new session canvas",
+          "category": "canvas",
+          "risk_level": "medium"
+        },
+        {
+          "key": "session.canvas.delete",
+          "name": "Delete Session",
+          "description": "Permanently delete session",
+          "category": "canvas",
+          "risk_level": "high",
+          "dependencies": ["session.canvas.view"]
+        },
+        {
+          "key": "session.step.create",
+          "name": "Create Step",
+          "description": "Add new step to session",
+          "category": "step",
+          "risk_level": "medium",
+          "dependencies": ["session.canvas.view"]
+        },
+        {
+          "key": "session.step.edit",
+          "name": "Edit Step",
+          "description": "Modify step configuration and content",
+          "category": "step",
+          "risk_level": "medium",
+          "dependencies": ["session.canvas.view", "session.step.create"]
+        },
+        {
+          "key": "session.step.delete",
+          "name": "Delete Step",
+          "description": "Remove step from session",
+          "category": "step",
+          "risk_level": "medium",
+          "dependencies": ["session.canvas.view"]
+        },
+        {
+          "key": "session.step.manage",
+          "name": "Manage Steps",
+          "description": "Reorder and batch manage session steps",
+          "category": "step",
+          "risk_level": "medium",
+          "dependencies": ["session.canvas.view", "session.step.create", "session.step.edit"]
+        },
+        {
+          "key": "session.template.use",
+          "name": "Use Session Templates",
+          "description": "Create session from template",
+          "category": "template",
+          "risk_level": "low"
+        },
+        {
+          "key": "session.template.create",
+          "name": "Create Session Template",
+          "description": "Save session as reusable template",
+          "category": "template",
+          "risk_level": "medium",
+          "dependencies": ["session.canvas.view"]
+        }
+      ]
+    },
+    "journey": {
+      "description": "Journey workflow and publishing",
+      "scopes": [
+        {
+          "key": "journey.canvas.view",
+          "name": "View Journey Canvas",
+          "description": "View journey canvas and workflow structure",
+          "category": "canvas",
+          "risk_level": "low"
+        },
+        {
+          "key": "journey.canvas.edit",
+          "name": "Edit Journey Canvas",
+          "description": "Modify journey canvas layout and connections",
+          "category": "canvas",
+          "risk_level": "medium",
+          "dependencies": ["journey.canvas.view"]
+        },
+        {
+          "key": "journey.canvas.create",
+          "name": "Create Journey",
+          "description": "Create new journey workflow",
+          "category": "canvas",
+          "risk_level": "medium"
+        },
+        {
+          "key": "journey.canvas.delete",
+          "name": "Delete Journey",
+          "description": "Permanently delete journey",
+          "category": "canvas",
+          "risk_level": "high",
+          "dependencies": ["journey.canvas.view"]
+        },
+        {
+          "key": "journey.step.create",
+          "name": "Create Journey Step",
+          "description": "Add step/node to journey",
+          "category": "step",
+          "risk_level": "medium",
+          "dependencies": ["journey.canvas.view"]
+        },
+        {
+          "key": "journey.step.edit",
+          "name": "Edit Journey Step",
+          "description": "Modify journey step configuration",
+          "category": "step",
+          "risk_level": "medium",
+          "dependencies": ["journey.canvas.view", "journey.step.create"]
+        },
+        {
+          "key": "journey.step.delete",
+          "name": "Delete Journey Step",
+          "description": "Remove step from journey",
+          "category": "step",
+          "risk_level": "medium",
+          "dependencies": ["journey.canvas.view"]
+        },
+        {
+          "key": "journey.step.manage",
+          "name": "Manage Journey Steps",
+          "description": "Reorder and batch manage journey steps",
+          "category": "step",
+          "risk_level": "medium",
+          "dependencies": ["journey.canvas.view", "journey.step.create"]
+        },
+        {
+          "key": "journey.publish",
+          "name": "Publish Journey",
+          "description": "Publish journey to make it live",
+          "category": "lifecycle",
+          "risk_level": "high",
+          "dependencies": ["journey.canvas.view"]
+        },
+        {
+          "key": "journey.version.manage",
+          "name": "Manage Journey Versions",
+          "description": "View and restore previous journey versions",
+          "category": "version",
+          "risk_level": "medium",
+          "dependencies": ["journey.canvas.view"]
+        }
+      ]
+    },
+    "worklist": {
+      "description": "Task and worklist management",
+      "scopes": [
+        {
+          "key": "worklist.task.view",
+          "name": "View Tasks",
+          "description": "View and list worklist tasks",
+          "category": "task",
+          "risk_level": "low"
+        },
+        {
+          "key": "worklist.task.create",
+          "name": "Create Task",
+          "description": "Create new worklist task",
+          "category": "task",
+          "risk_level": "medium",
+          "dependencies": ["worklist.task.view"]
+        },
+        {
+          "key": "worklist.task.edit",
+          "name": "Edit Task",
+          "description": "Modify task details and configuration",
+          "category": "task",
+          "risk_level": "medium",
+          "dependencies": ["worklist.task.view"]
+        },
+        {
+          "key": "worklist.task.delete",
+          "name": "Delete Task",
+          "description": "Remove task from worklist",
+          "category": "task",
+          "risk_level": "medium",
+          "dependencies": ["worklist.task.view"]
+        },
+        {
+          "key": "worklist.task.update_status",
+          "name": "Update Task Status",
+          "description": "Change task status (pending, completed, etc)",
+          "category": "task",
+          "risk_level": "low",
+          "dependencies": ["worklist.task.view"]
+        },
+        {
+          "key": "worklist.task.reassign",
+          "name": "Reassign Task",
+          "description": "Assign task to different user",
+          "category": "task",
+          "risk_level": "medium",
+          "dependencies": ["worklist.task.view"]
+        },
+        {
+          "key": "worklist.filter.create",
+          "name": "Create Task Filter",
+          "description": "Create custom task filter",
+          "category": "filter",
+          "risk_level": "low"
+        },
+        {
+          "key": "worklist.filter.manage",
+          "name": "Manage Task Filters",
+          "description": "Edit and delete task filters",
+          "category": "filter",
+          "risk_level": "low"
+        },
+        {
+          "key": "worklist.template.view",
+          "name": "View Task Templates",
+          "description": "View available task templates",
+          "category": "template",
+          "risk_level": "low"
+        },
+        {
+          "key": "worklist.template.use",
+          "name": "Use Task Templates",
+          "description": "Create task from template",
+          "category": "template",
+          "risk_level": "low"
+        }
+      ]
+    },
+    "chat": {
+      "description": "Chat sessions and messaging",
+      "scopes": [
+        {
+          "key": "chat.session.create",
+          "name": "Create Chat Session",
+          "description": "Create new chat conversation",
+          "category": "session",
+          "risk_level": "low"
+        },
+        {
+          "key": "chat.session.view",
+          "name": "View Chat Sessions",
+          "description": "View available chat sessions",
+          "category": "session",
+          "risk_level": "low"
+        },
+        {
+          "key": "chat.session.manage",
+          "name": "Manage Chat Sessions",
+          "description": "Edit chat session details",
+          "category": "session",
+          "risk_level": "medium",
+          "dependencies": ["chat.session.view"]
+        },
+        {
+          "key": "chat.session.archive",
+          "name": "Archive Chat Session",
+          "description": "Archive chat conversation",
+          "category": "session",
+          "risk_level": "low",
+          "dependencies": ["chat.session.view"]
+        },
+        {
+          "key": "chat.session.delete",
+          "name": "Delete Chat Session",
+          "description": "Permanently delete chat",
+          "category": "session",
+          "risk_level": "high",
+          "dependencies": ["chat.session.view"]
+        },
+        {
+          "key": "chat.message.post",
+          "name": "Post Chat Message",
+          "description": "Send message in chat",
+          "category": "message",
+          "risk_level": "low",
+          "dependencies": ["chat.session.view"]
+        },
+        {
+          "key": "chat.message.edit",
+          "name": "Edit Chat Message",
+          "description": "Edit own messages in chat",
+          "category": "message",
+          "risk_level": "low",
+          "dependencies": ["chat.session.view", "chat.message.post"]
+        },
+        {
+          "key": "chat.message.delete",
+          "name": "Delete Chat Message",
+          "description": "Delete messages from chat",
+          "category": "message",
+          "risk_level": "low",
+          "dependencies": ["chat.session.view"]
+        },
+        {
+          "key": "chat.member.manage",
+          "name": "Manage Chat Members",
+          "description": "Add or remove chat participants",
+          "category": "member",
+          "risk_level": "medium",
+          "dependencies": ["chat.session.view"]
+        }
+      ]
+    },
+    "favorites": {
+      "description": "Favorites and bookmarks",
+      "scopes": [
+        {
+          "key": "favorites.add",
+          "name": "Add Favorites",
+          "description": "Star/bookmark resources",
+          "category": "bookmark",
+          "risk_level": "low"
+        },
+        {
+          "key": "favorites.remove",
+          "name": "Remove Favorites",
+          "description": "Unstar/unbookmark resources",
+          "category": "bookmark",
+          "risk_level": "low"
+        },
+        {
+          "key": "favorites.manage",
+          "name": "Manage Favorites",
+          "description": "View and organize favorites",
+          "category": "bookmark",
+          "risk_level": "low"
+        }
+      ]
+    },
+    "agent": {
+      "description": "AI agents and tools",
+      "scopes": [
+        {
+          "key": "agent.view",
+          "name": "View Agents",
+          "description": "List and view agent details",
+          "category": "lifecycle",
+          "risk_level": "low"
+        },
+        {
+          "key": "agent.create",
+          "name": "Create Agent",
+          "description": "Create new AI agent",
+          "category": "lifecycle",
+          "risk_level": "medium"
+        },
+        {
+          "key": "agent.edit",
+          "name": "Edit Agent",
+          "description": "Modify agent configuration",
+          "category": "lifecycle",
+          "risk_level": "medium",
+          "dependencies": ["agent.view"]
+        },
+        {
+          "key": "agent.delete",
+          "name": "Delete Agent",
+          "description": "Remove agent",
+          "category": "lifecycle",
+          "risk_level": "high",
+          "dependencies": ["agent.view"]
+        },
+        {
+          "key": "agent.publish",
+          "name": "Publish Agent",
+          "description": "Publish agent to make available",
+          "category": "lifecycle",
+          "risk_level": "medium",
+          "dependencies": ["agent.view"]
+        },
+        {
+          "key": "agent.unpublish",
+          "name": "Unpublish Agent",
+          "description": "Unpublish agent",
+          "category": "lifecycle",
+          "risk_level": "medium",
+          "dependencies": ["agent.view"]
+        },
+        {
+          "key": "agent.test",
+          "name": "Test Agent",
+          "description": "Run test queries against agent",
+          "category": "operation",
+          "risk_level": "low",
+          "dependencies": ["agent.view"]
+        },
+        {
+          "key": "agent.build",
+          "name": "Build Agent",
+          "description": "Build/compile agent",
+          "category": "operation",
+          "risk_level": "medium",
+          "dependencies": ["agent.view"]
+        },
+        {
+          "key": "agent.rebuild",
+          "name": "Rebuild Agent",
+          "description": "Force rebuild agent",
+          "category": "operation",
+          "risk_level": "medium",
+          "dependencies": ["agent.view"]
+        },
+        {
+          "key": "agent.config.view",
+          "name": "View Agent Config",
+          "description": "View agent embedding model configuration",
+          "category": "config",
+          "risk_level": "low"
+        },
+        {
+          "key": "agent.config.edit",
+          "name": "Edit Agent Config",
+          "description": "Modify agent embedding model config",
+          "category": "config",
+          "risk_level": "high",
+          "dependencies": ["agent.config.view"]
+        }
+      ]
+    },
+    "artifacts": {
+      "description": "File and artifact management",
+      "scopes": [
+        {
+          "key": "artifacts.upload",
+          "name": "Upload Artifacts",
+          "description": "Upload files and artifacts",
+          "category": "file",
+          "risk_level": "medium"
+        },
+        {
+          "key": "artifacts.download",
+          "name": "Download Artifacts",
+          "description": "Download files",
+          "category": "file",
+          "risk_level": "low"
+        },
+        {
+          "key": "artifacts.delete",
+          "name": "Delete Artifacts",
+          "description": "Remove files",
+          "category": "file",
+          "risk_level": "medium"
+        },
+        {
+          "key": "artifacts.manage",
+          "name": "Manage Artifacts",
+          "description": "View and organize files",
+          "category": "file",
+          "risk_level": "low"
+        }
+      ]
+    },
+    "workspace": {
+      "description": "Workspace administration",
+      "scopes": [
+        {
+          "key": "workspace.member.invite",
+          "name": "Invite Members",
+          "description": "Invite users to workspace",
+          "category": "member",
+          "risk_level": "medium"
+        },
+        {
+          "key": "workspace.member.remove",
+          "name": "Remove Members",
+          "description": "Remove users from workspace",
+          "category": "member",
+          "risk_level": "high"
+        },
+        {
+          "key": "workspace.member.manage",
+          "name": "Manage Members",
+          "description": "Manage workspace member roles",
+          "category": "member",
+          "risk_level": "high",
+          "dependencies": ["workspace.member.invite", "workspace.member.remove"]
+        },
+        {
+          "key": "workspace.member.list",
+          "name": "List Members",
+          "description": "View workspace members",
+          "category": "member",
+          "risk_level": "low"
+        },
+        {
+          "key": "workspace.settings.view",
+          "name": "View Settings",
+          "description": "View workspace configuration",
+          "category": "settings",
+          "risk_level": "low"
+        },
+        {
+          "key": "workspace.settings.edit",
+          "name": "Edit Settings",
+          "description": "Modify workspace configuration",
+          "category": "settings",
+          "risk_level": "high",
+          "dependencies": ["workspace.settings.view"]
+        },
+        {
+          "key": "workspace.audit_log.view",
+          "name": "View Audit Log",
+          "description": "View workspace activity log",
+          "category": "audit",
+          "risk_level": "low"
+        },
+        {
+          "key": "workspace.billing.view",
+          "name": "View Billing",
+          "description": "View workspace billing information",
+          "category": "billing",
+          "risk_level": "low"
+        },
+        {
+          "key": "workspace.billing.manage",
+          "name": "Manage Billing",
+          "description": "Manage workspace billing and subscription",
+          "category": "billing",
+          "risk_level": "high",
+          "dependencies": ["workspace.billing.view"]
+        }
+      ]
+    }
+  },
+  "summary": {
+    "total_modules": 9,
+    "total_scopes": 100,
+    "categories": [
+      "metadata",
+      "lifecycle",
+      "session",
+      "journey",
+      "member",
+      "canvas",
+      "step",
+      "template",
+      "task",
+      "filter",
+      "message",
+      "bookmark",
+      "operation",
+      "config",
+      "file",
+      "settings",
+      "audit",
+      "billing"
+    ]
+  }
+}

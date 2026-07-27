@@ -15,8 +15,11 @@ import TransparentSection from '../components/TransparentSection';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
+import { useWorkspaceAllowedActions } from '../hooks/useWorkspaceAllowedActions';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
+import { subscribeToWorkspaceAccess } from '../workspace/workspaceAccess';
+import { ACTION_NAMES } from '../workspace/actionScopeMapping';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import CalendarIcon from '../icons/calendar.svg';
@@ -44,12 +47,8 @@ interface Project {
   teamMembers: TeamMember[];
   createdByMe?: boolean;
   assignedToMe?: boolean;
-  // Derived from the caller's team_member.role on the project. Mirrors the
-  // OPA capability `project.metadata.edit` (owner + editor only). Used to
-  // gate the card's "Edit" action so Members don't get a 403 from the
-  // backend after clicking through. See LOCAL_KEYCLOAK_SETUP.md / Rego
-  // policy at 312826_OPA/opa/policies/authz/v1/access/canvas_project.rego.
   canEdit: boolean;
+  canArchive: boolean;
 }
 
 function formatDate(dateString: string | null | undefined): string {
@@ -70,7 +69,7 @@ function formatTabCount(count: number): string {
 
 function mapApiProjectToProject(
   apiProject: ListProjectItemWithMetadata,
-  currentUserId: string | null,
+  workspaceAllowedActions?: Set<string>,
 ): Project {
   const teamMembers: TeamMember[] =
     apiProject.team_members?.map((member) => ({
@@ -79,16 +78,10 @@ function mapApiProjectToProject(
       name: member.first_name || 'Unknown',
     })) || [];
 
-  // Derive can_edit from the caller's role on the project. Match OPA's
-  // role_permissions: only `owner` and `editor` carry project.metadata.edit.
-  // Falls back to `createdByMe` when team_members is missing (e.g. just-
-  // created projects), since the creator is always the owner.
-  const myMembership = currentUserId
-    ? apiProject.team_members?.find((m) => m.id === currentUserId)
-    : undefined;
-  const myRole = (myMembership?.role || '').toLowerCase();
-  const canEdit =
-    Boolean(apiProject.createdByMe) || myRole === 'owner' || myRole === 'editor';
+  const caps = apiProject.permissions?.capabilities;
+  // Check both project-level capability and workspace-level permission
+  const canEdit = Boolean(caps?.can_edit) && (!workspaceAllowedActions || workspaceAllowedActions.has(ACTION_NAMES.CAN_EDIT_PROJECT));
+  const canArchive = Boolean(caps?.can_archive) && (!workspaceAllowedActions || workspaceAllowedActions.has(ACTION_NAMES.CAN_ARCHIVE_PROJECT));
 
   return {
     id: apiProject.project_id,
@@ -100,6 +93,7 @@ function mapApiProjectToProject(
     createdByMe: apiProject.createdByMe,
     assignedToMe: apiProject.assignedToMe,
     canEdit,
+    canArchive,
   };
 }
 
@@ -130,7 +124,15 @@ export default function ProjectsPage() {
   const { user: authUser } = useAuth();
   const currentUserId = authUser?.id ?? null;
   const { favoritedProjectIds, hydrateFavorites, toggleFavorite } = useFavoriteActions();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
+
+  useEffect(() => {
+    return subscribeToWorkspaceAccess(() => {
+      setWorkspaceVersion((value) => value + 1);
+    });
+  }, []);
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) return;
@@ -167,9 +169,7 @@ export default function ProjectsPage() {
           listFavorites('project'),
         ]);
         hydrateFavorites(favoriteItems);
-        setProjects(
-          projectsResult.all.map((p) => mapApiProjectToProject(p, currentUserId)),
-        );
+        setProjects(projectsResult.all.map((p) => mapApiProjectToProject(p, workspaceAllowedActions)));
       } catch (err) {
         console.error('Failed to fetch projects:', err);
         setError(err instanceof Error ? err.message : 'Failed to load projects');
@@ -179,7 +179,7 @@ export default function ProjectsPage() {
     };
 
     void fetchProjects();
-  }, [hydrateFavorites, listFavorites, listProjects, projectSyncVersion, currentUserId]);
+  }, [hydrateFavorites, listFavorites, listProjects, projectSyncVersion, workspaceVersion, workspaceAllowedActions]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -227,6 +227,7 @@ export default function ProjectsPage() {
   const allCount = projects.length;
   const createdByMeCount = projects.filter((p) => p.createdByMe).length;
   const assignedToMeCount = projects.filter((p) => p.assignedToMe).length;
+  const canCreateProject = workspaceAllowedActions.has(ACTION_NAMES.CAN_CREATE_PROJECT);
 
   // Avatar background colors matching the design
   const avatarColors = [
@@ -307,7 +308,7 @@ export default function ProjectsPage() {
           <button
             className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
             style={{ background: 'var(--gradient-reinvent)' }}
-            disabled={isCreatingProjectSession}
+            disabled={isCreatingProjectSession || !canCreateProject}
             onClick={() => void handleOpenProjectPanel()}
           >
             <img src={FolderIcon} className="w-4 h-4" alt="folder" />
@@ -509,7 +510,7 @@ export default function ProjectsPage() {
                               title={
                                 project.canEdit
                                   ? undefined
-                                  : 'Only the Owner or an Editor can edit this project'
+                                  : 'You do not have permission to edit this project'
                               }
                             >
                               Edit
@@ -520,7 +521,7 @@ export default function ProjectsPage() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
-                                if (!project.createdByMe) return;
+                                if (!project.canArchive) return;
                                 setOpenDropdownId(null);
                                 requestProjectArchiveConfirmation({
                                   projectId: project.id,
@@ -528,17 +529,17 @@ export default function ProjectsPage() {
                                 });
                               }}
                               disabled={
-                                !project.createdByMe ||
+                                !project.canArchive ||
                                 (isDeletingProject && projectDeleteTarget?.projectId === project.id)
                               }
                               aria-disabled={
-                                !project.createdByMe ||
+                                !project.canArchive ||
                                 (isDeletingProject && projectDeleteTarget?.projectId === project.id)
                               }
                               title={
-                                project.createdByMe
+                                project.canArchive
                                   ? undefined
-                                  : 'Only the Project Owner can archive this project'
+                                  : 'You do not have permission to archive this project'
                               }
                             >
                               {isDeletingProject && projectDeleteTarget?.projectId === project.id

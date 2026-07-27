@@ -1,5 +1,6 @@
 import { redirectToLoginDueToAuthFailure } from '../auth/redirectToLoginDueToAuthFailure';
 import { getConfig } from '../config/runtime';
+import { getSelectedWorkspaceId, getSelectedWorkspaceRoleId, initializeWorkspaceAccess } from '../workspace/workspaceAccess';
 
 export const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 
@@ -25,6 +26,22 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
   headers.delete('Authorization');
   if (!headers.has('Accept-Language')) {
     headers.set('Accept-Language', 'en');
+  }
+
+  if (!isAuthMeRequest(input)) {
+    try {
+      await initializeWorkspaceAccess();
+    } catch {
+      // Let the backend enforce authorization if workspace state is not ready.
+    }
+    const workspaceId = getSelectedWorkspaceId();
+    if (workspaceId && !headers.has('X-Canvas-Workspace-Id')) {
+      headers.set('X-Canvas-Workspace-Id', workspaceId);
+    }
+    const roleId = getSelectedWorkspaceRoleId();
+    if (roleId && !headers.has('X-Canvas-Role-Id')) {
+      headers.set('X-Canvas-Role-Id', roleId);
+    }
   }
 
   const skipSsoRedirect = headers.get('X-Skip-Sso-Redirect') === '1';
