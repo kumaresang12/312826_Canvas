@@ -4292,42 +4292,88 @@ def cancel_template_review(
             # --- Guard: must be the creator ---
             if tmpl.creator_id and tmpl.creator_id != caller_id:
                 raise ValidationError(
-                    message="Only the template creator can withdraw a removal request",
+                    message="Only the template creator can withdraw a review request",
                     details={},
                 )
 
-            # --- Guard: must be pending_removal ---
-            if tmpl.status != "pending_removal":
+            previous_status = tmpl.status
+            task_category: str
+            restored_status: str
+
+            if previous_status == "pending_removal":
+                tmpl.status = "published"
+                task_category = "template_removal"
+                restored_status = "published"
+            elif (
+                previous_status == "pending_approval"
+                and bool((tmpl.approver_comments or "").strip())
+            ):
+                # The rejection comment is retained when a rejected template is
+                # re-submitted. This covers both initial templates and prior
+                # published versions that were later rejected, while still
+                # distinguishing an initial pending submission (which uses
+                # /discard) because a rejection reason is required.
+                if tmpl.pending_journey_version_id is not None:
+                    pending_version = session.get(
+                        JourneyVersion, tmpl.pending_journey_version_id
+                    )
+                    if pending_version is not None:
+                        session.delete(pending_version)
+                tmpl.pending_journey_version_id = None
+                tmpl.status = "rejected"
+                task_category = "template_approval"
+                restored_status = "rejected"
+            elif (
+                previous_status == "pending_approval"
+                and tmpl.approved_journey_version_id is not None
+            ):
+                # A previously publicly-approved template re-submitted for review.
+                # approved_journey_version_id is only set by approve_template,
+                # making it the reliable indicator that this template was already
+                # approved at least once. Restore to published rather than deleting.
+                if tmpl.pending_journey_version_id is not None:
+                    pending_version = session.get(
+                        JourneyVersion, tmpl.pending_journey_version_id
+                    )
+                    if pending_version is not None:
+                        session.delete(pending_version)
+                tmpl.pending_journey_version_id = None
+                tmpl.status = "published"
+                task_category = "template_approval"
+                restored_status = "published"
+            else:
                 raise ValidationError(
                     message=(
-                        f"Cannot withdraw: template status is '{tmpl.status}'. "
-                        "Only a pending_removal request can be withdrawn by the creator."
+                        f"Cannot withdraw: template status is '{previous_status}'. "
+                        "Only a pending removal request or a rejected template "
+                        "re-submission can be withdrawn by the creator."
                     ),
-                    details={"current_status": tmpl.status},
+                    details={"current_status": previous_status},
                 )
 
-            tmpl.status = "published"
             session.add(tmpl)
             session.commit()
             session.refresh(tmpl)
+            resolved_template_id = str(tmpl.template_id)
 
-        # Close the pending_removal worklist task
+        # Close the matching in-flight worklist task.
         try:
             from app.services.worklist_service import close_template_approval_task
             close_template_approval_task(
                 template_id=template_id,
-                task_category="template_removal",
+                task_category=task_category,
             )
         except Exception:
             logger.warning(
-                "Failed to close template_removal worklist task for template %s",
+                "Failed to close %s worklist task for template %s",
+                task_category,
                 template_id,
                 exc_info=True,
             )
 
         return {
-            "template_id": str(tmpl.template_id),
-            "status": "published",
+            "template_id": resolved_template_id,
+            "status": restored_status,
         }
 
     except (NotFoundError, ValidationError):

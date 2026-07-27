@@ -319,6 +319,7 @@ export type MyTemplateMenuSource = {
     | "Rejected"
     | "Disabled";
   approverComments?: string;
+  approvedJourneyVersionId?: string | null;
 };
 
 export type MyTemplateMenuHandlers = {
@@ -344,11 +345,17 @@ export const buildMyTemplateMenuActions = (
   };
 
   if (prompt.status === "Pending Approval") {
+    // approvedJourneyVersionId is only set by approve_template (admin approval),
+    // making it the reliable indicator that this template was previously
+    // publicly approved. approverComments covers the rejected re-submission case.
+    // First-time submissions have neither set, so they get "Discard".
+    const isRepublished =
+      Boolean(prompt.approverComments) || Boolean(prompt.approvedJourneyVersionId);
     return [
       viewAction,
       commentsAction,
       {
-        label: "Discard",
+        label: isRepublished ? "Withdraw Request" : "Discard",
         onClick: handlers.onDiscard,
       },
     ];
@@ -1616,7 +1623,11 @@ const PromptLibrary: React.FC = () => {
         },
         onDiscard: () => {
           if (prompt.status === "Pending Approval") {
-            setDiscardDialogTemplate(prompt);
+            if (prompt.approverComments || prompt.approvedJourneyVersionId) {
+              openWithdrawDialog(prompt);
+            } else {
+              setDiscardDialogTemplate(prompt);
+            }
             return;
           }
 
