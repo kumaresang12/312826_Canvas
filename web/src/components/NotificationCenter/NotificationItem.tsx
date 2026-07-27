@@ -63,6 +63,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const hasGenWizardAction = notification.type === 'genwizard_step_output_received' && Boolean(extractGenWizardStepIds(notification));
+  const hasTemplateAction = Boolean(notification.templateContext?.templateId);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const keyDetails = notification.keyDetails ?? [];
   const keyDetailValue = (label: string): string => {
@@ -117,7 +118,7 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
         markAsRead(notification.id);
       }
       closePanel();
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           conversationTitle: projectName ?? notification.relatedObject?.name,
@@ -173,6 +174,21 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
       console.error('Failed to download document:', error);
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleViewTemplate = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isUnread) markAsRead(notification.id);
+    closePanel();
+    const approverNotifTypes = new Set([
+      'template_approval_requested',
+      'template_removal_requested',
+    ]);
+    if (approverNotifTypes.has(notification.type)) {
+      navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.WORKLIST}?tab=approvals`);
+    } else {
+      navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my&tab=journey`);
     }
   };
 
@@ -378,6 +394,15 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
             className="notification-download-btn text-notification-caption font-medium px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isDownloading ? 'Downloading…' : 'Download'} <span className="notification-download-arrow" aria-hidden>↓</span>
+          </button>
+        )}
+        {hasTemplateAction && (
+          <button
+            type="button"
+            onClick={handleViewTemplate}
+            className="notification-view-task-btn text-notification-caption font-medium px-2 py-1"
+          >
+            View Template <span aria-hidden>→</span>
           </button>
         )}
         {hasCollabInviteAction && (

@@ -106,7 +106,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState("");
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState("Ask");
+  const [selectedAgent, setSelectedAgent] = useState("Agent");
   const [selectedModel, setSelectedModel] = useState("auto");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -269,7 +269,7 @@ const HomePage: React.FC = () => {
             </div>
             <button
               type="button"
-              className="home-prompt-link text-text-primary hover:text-text-primary inline-flex items-center gap-spacing-xs prompt-lib-text"
+              className="home-prompt-link text-text-primary hover:text-text-primary inline-flex items-center gap-spacing-xs prompt-lib-text cursor-pointer"
               onClick={() => navigate(ROUTE_PATHS.PROMPT_LIBRARY)}
             >
               Prompt Library
@@ -452,6 +452,7 @@ const HomePage: React.FC = () => {
                               openProjectConfiguration: true,
                               projectConfigMode: "save",
                               initialMessage: "Hello",
+                              projectCreationTriggeredBy: "home_create_project",
                             },
                           });
                         } catch (error) {

@@ -82,6 +82,7 @@ interface PresetContextItem {
   existingAttachments?: ProjectContextAttachmentMeta[];
   /** Files for upload when context was added via Add Context form (not added to uploadedFiles to avoid duplicate display) */
   files?: File[];
+  chatSessionId?: string | null;
 }
 
 type ContextListItem =
@@ -100,6 +101,7 @@ type ContextListItem =
       originalDescription?: string;
       existingAttachments?: ProjectContextAttachmentMeta[];
       files?: File[];
+      chatSessionId?: string | null;
     }
   | {
       key: string;
@@ -303,6 +305,10 @@ const ProjectContext: FC<ProjectContextProps> = ({
       hasInitializedRef.current = false;
       awaitingFreshDataRef.current = true;
       setPresetContexts([]);  // clear stale list while re-fetch is in progress
+      // Also reset uploaded files so stale File objects don't show as duplicates
+      // when isFileCoveredByPreset temporarily returns false with empty presets
+      setUploadedFiles([]);
+      hasInitializedAttachmentsRef.current = false;
       return;
     }
     // If we're waiting for fresh data, this render has the updated data.contexts — proceed.
@@ -340,6 +346,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
           originalTitle: ctx.originalName ?? ctx.name ?? "",
           originalDescription: ctx.originalDesc ?? ctx.desc ?? "",
           existingAttachments,
+          chatSessionId: ctx.chatSessionId ?? null,
         };
       },
     );
@@ -371,6 +378,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
       originalDescription: context.originalDescription,
       existingAttachments: context.existingAttachments,
       files: context.files,
+      chatSessionId: context.chatSessionId ?? null,
     }));
 
     const presetFiles = presetContexts.flatMap((c) => c.files ?? []);
@@ -495,6 +503,8 @@ const ProjectContext: FC<ProjectContextProps> = ({
                 )
               : undefined,
           dateLabel: context.dateLabel,
+          chatSessionId:
+            context.kind === "preset" ? context.chatSessionId ?? null : null,
         }))
         .filter(
           (context) =>
@@ -523,6 +533,9 @@ const ProjectContext: FC<ProjectContextProps> = ({
   }, [isContextLimitReached, uploadError]);
 
   useEffect(() => {
+    // Don't propagate an empty context list while awaiting a fresh fetch after a nonce reset —
+    // that would wipe the parent's contextData.contexts and prevent re-initialization.
+    if (awaitingFreshDataRef.current) return;
     onChange?.({ contexts: contextPayloadItems });
   }, [contextPayloadItems, onChange]);
 
@@ -1161,7 +1174,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
         ref={fileInputRef}
         type="file"
         multiple
-        accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
+        accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt,.md"
         className="hidden"
         onChange={handleFileInputChange}
         aria-label="Upload context files"
@@ -1259,7 +1272,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
                   ref={addContextFileInputRef}
                   type="file"
                   multiple
-                  accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt"
+                  accept=".pdf,.doc,.docx,.xlsx,.xls,.xlsm,.xlsb,.csv,.ppt,.pptx,.html,.htm,.bpmn,.txt,.md"
                   className="hidden"
                   onChange={handleNewContextFileInputChange}
                   aria-label="Upload context document"

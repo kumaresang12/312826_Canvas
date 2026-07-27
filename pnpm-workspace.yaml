@@ -2,3 +2,5 @@ packages:
   - "web"
   - "web/library"
   - "vscode-fork"
+  - "construct-ui"
+  - "construct-ui/packages/*"

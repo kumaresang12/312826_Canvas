@@ -1,0 +1,385 @@
+/* Legacy plugin — Tailwind v4 entry point.
+   Owned entirely by the @riai/legacy package. Delete this file when web/ is deleted.
+
+   Separate @import "tailwindcss" from @riai/canvas-ui's globals.css — each entry
+   point generates its own utility set. This one generates classes for the old
+   web/ naming conventions (bg-primary, w-size-sidebar-expanded, etc.).
+
+   @source paths are relative to THIS FILE:
+   styles/ → src/ → legacy/ → packages/ → construct-ui/ → 312826_Canvas/ → web/ */
+
+@import "tailwindcss";
+
+/* Dark mode via class — mirrors darkMode: 'class' from the old web/ tailwind.config.js */
+@variant dark (&:where(.dark, .dark *));
+
+/* Scan web/ source trees so old Tailwind class names used in JSX get generated */
+@source "../../../../../web/src";
+@source "../../../../../web/library/components";
+
+/* ─────────────────────────────────────────────────────────────────────────
+   CUSTOM BACKGROUND IMAGES
+   (backgroundImage has no standard @theme namespace in v4 — use @utility)
+   ───────────────────────────────────────────────────────────────────────── */
+@utility bg-gradient-horizontal {
+  background-image: var(--gradient);
+}
+@utility bg-reinvent-gradient {
+  background-image: var(--gradient-reinvent);
+}
+@utility bg-login-glow {
+  background-image: var(--color-bg-glow);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   THEME TOKENS — migrated from web/library/tailwind.config.js
+   @theme inline so values stay as var() references in each generated class
+   rather than being emitted as :root properties (which would create a
+   circular reference against the vars tokens.scss defines).
+   ───────────────────────────────────────────────────────────────────────── */
+@theme inline {
+
+  /* ── Font families ─────────────────────────────────────── */
+  --font-family-sans: Inter, var(--font-family-primary), system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+  --font-family-mono: var(--font-family-monospace), monospace;
+
+  /* ── Font sizes (with line-height and letter-spacing sub-values) ───── */
+  --text-hero: var(--font-size-hero);
+  --text-hero--line-height: var(--font-line-height-hero);
+  --text-hero--letter-spacing: -0.04em;
+
+  --text-h1: var(--font-size-h1);
+  --text-h1--line-height: var(--font-line-height-h1);
+  --text-h1--letter-spacing: -0.04em;
+
+  --text-h2: var(--font-size-h2);
+  --text-h2--line-height: var(--font-line-height-h2);
+
+  --text-h3: var(--font-size-h3);
+  --text-h3--line-height: var(--font-line-height-h3);
+  --text-h3--letter-spacing: -0.01em;
+
+  --text-subheading: var(--font-size-subheading);
+  --text-subheading--line-height: var(--font-line-height-subheading);
+  --text-subheading--letter-spacing: 0.32em;
+
+  --text-body-lg: var(--font-size-body-lg);
+  --text-body-lg--line-height: var(--font-line-height-body-lg);
+  --text-body-lg--letter-spacing: -0.01em;
+
+  --text-body-md: var(--font-size-body-md);
+  --text-body-md--line-height: var(--font-line-height-body-md);
+  --text-body-md--letter-spacing: -0.01em;
+
+  --text-body-sm: var(--font-size-body-sm);
+  --text-body-sm--line-height: var(--font-line-height-body-sm);
+  --text-body-sm--letter-spacing: -0.01em;
+
+  --text-caption: var(--font-size-caption);
+  --text-caption--line-height: var(--font-line-height-caption);
+
+  --text-helper: var(--font-size-helper);
+  --text-helper--line-height: var(--font-line-height-helper);
+
+  --text-body-md-large: var(--font-size-body-md-large);
+
+  --text-dashboard-display: var(--font-size-dashboard-display);
+  --text-dashboard-display--line-height: var(--font-line-height-dashboard-display);
+  --text-dashboard-display--letter-spacing: var(--font-letter-spacing-dashboard-display);
+
+  --text-caption-sm: var(--font-size-caption-sm);
+  --text-sidebar-section: var(--font-size-sidebar-section);
+  --text-sidebar-item: var(--font-size-sidebar-item);
+
+  --text-heading-section: var(--font-size-heading-section);
+  --text-heading-section--line-height: var(--font-line-height-heading-section);
+  --text-heading-section--letter-spacing: var(--font-letter-spacing-heading-section);
+
+  --text-tag-label: var(--font-size-tag-label);
+  --text-tag-label--line-height: var(--font-line-height-tag-label);
+  --text-tag-label--letter-spacing: var(--font-letter-spacing-tag-label);
+
+  --text-phase-label: var(--font-size-phase-label);
+  --text-phase-label--line-height: var(--font-line-height-phase-label);
+  --text-phase-label--letter-spacing: var(--font-letter-spacing-phase-label);
+
+  --text-phase-title: var(--font-size-phase-title);
+  --text-phase-title--line-height: var(--font-line-height-phase-title);
+  --text-phase-title--letter-spacing: var(--font-letter-spacing-phase-title);
+
+  --text-document-title-first: var(--font-size-document-title-first);
+  --text-document-title-first--line-height: var(--font-line-height-document-title-first);
+  --text-document-title-first--letter-spacing: var(--font-letter-spacing-document-title-first);
+
+  --text-notification-title: var(--font-notification-title);
+  --text-notification-title--line-height: var(--font-notification-line-height);
+  --text-notification-title--letter-spacing: var(--font-notification-letter-spacing);
+
+  --text-notification-body: var(--font-notification-body);
+  --text-notification-body--line-height: var(--font-notification-line-height);
+  --text-notification-body--letter-spacing: var(--font-notification-letter-spacing);
+
+  --text-notification-caption: var(--font-notification-caption);
+  --text-notification-caption--line-height: var(--font-notification-line-height);
+  --text-notification-caption--letter-spacing: var(--font-notification-letter-spacing);
+
+  /* ── Colors ────────────────────────────────────────────── */
+
+  /* Primary */
+  --color-primary: var(--color-primary);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-primary-light: var(--color-primary-light);
+
+  /* Secondary */
+  --color-secondary: var(--color-secondary);
+  --color-secondary-hover: var(--color-secondary-hover);
+
+  /* Accent */
+  --color-accent-teal: var(--color-accent-teal);
+  --color-accent-teal-light: var(--color-accent-teal-light);
+  --color-accent-teal-pale: var(--color-accent-teal-pale);
+  --color-accent-gold: var(--color-accent-gold);
+  --color-accent-gold-dark: var(--color-accent-gold-dark);
+  --color-accent-gold-light: var(--color-accent-gold-light);
+  --color-accent-gold-pale: var(--color-accent-gold-pale);
+
+  /* Text */
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-tertiary: var(--color-text-tertiary);
+  --color-text-caption: var(--color-text-caption);
+  --color-text-inverse: var(--color-text-inverse);
+  --color-text-accent: var(--color-text-accent);
+
+  /* Icon */
+  --color-icon-default: var(--color-icon-default);
+  --color-icon-primary: var(--color-icon-primary);
+
+  /* Background */
+  --color-bg-default: var(--color-bg-default);
+  --color-bg-canvas: var(--color-bg-canvas);
+  --color-bg-muted: var(--color-bg-muted);
+  --color-bg-muted-alt: var(--color-bg-muted-alt);
+  --color-bg-elevated: var(--color-bg-elevated);
+  --color-bg-overlay: var(--color-bg-overlay);
+  --color-bg-hover: var(--color-bg-hover);
+  --color-bg-hover-light: var(--color-bg-hover-light);
+  --color-bg-accordion: var(--color-bg-accordion);
+  --color-bg-panel: var(--color-bg-panel);
+  --color-bg-white: var(--color-bg-white);
+
+  /* Border */
+  --color-border-default: var(--color-border-default);
+  --color-border-default-alt: var(--color-border-default-alt);
+  --color-border-light: var(--color-border-light);
+  --color-border-muted: var(--color-border-muted);
+  --color-border-focus: var(--color-border-focus);
+  --color-border-special: var(--color-border-special);
+
+  /* Login */
+  --color-login-card-border: var(--color-login-card-border);
+  --color-login-card-bg: var(--color-login-card-bg);
+  --color-login-btn-bg: var(--color-login-btn-bg);
+  --color-login-btn-text: var(--color-login-btn-text);
+
+  /* Status */
+  --color-success: var(--color-success);
+  --color-success-light: var(--color-success-light);
+  --color-success-text: var(--color-success-text);
+
+  --color-warning: var(--color-warning);
+  --color-warning-light: var(--color-warning-light);
+  --color-warning-text: var(--color-warning-text);
+
+  --color-danger: var(--color-danger);
+  --color-danger-light: var(--color-danger-light);
+  --color-danger-text: var(--color-danger-text);
+
+  --color-info: var(--color-info);
+  --color-info-light: var(--color-info-light);
+  --color-info-text: var(--color-info-text);
+
+  /* Globals */
+  --color-white: var(--color-white);
+  --color-black: var(--color-black);
+
+  /* Brand */
+  --color-brand-teal: var(--color-brand-teal);
+  --color-brand-teal-hover: var(--color-brand-teal-hover);
+  --color-brand-teal-light: var(--color-brand-teal-light);
+  --color-brand-teal-pale: var(--color-brand-teal-pale);
+  --color-brand-gold: var(--color-brand-gold);
+  --color-brand-gold-dark: var(--color-brand-gold-dark);
+  --color-brand-gold-light: var(--color-brand-gold-light);
+  --color-brand-gold-pale: var(--color-brand-gold-pale);
+
+  /* Shadow colors */
+  --color-shadow-weak: var(--color-shadow-weak);
+  --color-shadow-feature-card: var(--color-shadow-feature-card);
+
+  /* Gradient colors */
+  --color-gradient-start: var(--color-gradient-start);
+  --color-gradient-end: var(--color-gradient-end);
+  --color-reinvent-gradient-start: var(--color-reinvent-gradient-start);
+  --color-reinvent-gradient-end: var(--color-reinvent-gradient-end);
+
+  /* ── Spacing ────────────────────────────────────────────── */
+  --spacing-spacing-0: var(--spacing-0);
+  --spacing-spacing-4: var(--spacing-4);
+  --spacing-spacing-6: var(--spacing-6);
+  --spacing-spacing-8: var(--spacing-8);
+  --spacing-spacing-10: var(--spacing-10);
+  --spacing-spacing-12: var(--spacing-12);
+  --spacing-spacing-16: var(--spacing-16);
+  --spacing-spacing-20: var(--spacing-20);
+  --spacing-spacing-24: var(--spacing-24);
+  --spacing-spacing-32: var(--spacing-32);
+  --spacing-spacing-40: var(--spacing-40);
+  --spacing-spacing-48: var(--spacing-48);
+  --spacing-spacing-64: var(--spacing-64);
+  --spacing-spacing-80: var(--spacing-80);
+  --spacing-spacing-96: var(--spacing-96);
+  --spacing-spacing-xs: var(--spacing-xs);
+  --spacing-spacing-2xs: var(--spacing-2xs);
+  --spacing-spacing-sm: var(--spacing-sm);
+  --spacing-spacing-md: var(--spacing-md);
+  --spacing-spacing-lg: var(--spacing-lg);
+  --spacing-spacing-xl: var(--spacing-xl);
+  --spacing-spacing-xxl: var(--spacing-xxl);
+  --spacing-spacing-3xl: var(--spacing-3xl);
+  --spacing-default: var(--spacing-default);
+  --spacing-large: var(--spacing-large);
+  --spacing-xlarge: var(--spacing-xlarge);
+  --spacing-chat-message-padding-x: var(--spacing-chat-message-padding-x);
+  --spacing-chat-message-padding-y: var(--spacing-chat-message-padding-y);
+  --spacing-login-section: var(--login-section-gap);
+
+  /* ── Max widths ──────────────────────────────────────────── */
+  --max-width-login-card: var(--login-card-width);
+  --max-width-login-left: var(--login-left-section-max-width);
+
+  /* ── Max heights ─────────────────────────────────────────── */
+  --max-height-notification-panel: var(--size-notification-panel-max-height);
+  --max-height-notification-list: var(--size-notification-list-max-height);
+  --max-height-dashboard-project-list: var(--size-dashboard-project-list-max-height);
+
+  /* ── Widths ──────────────────────────────────────────────── */
+  --width-size-4: var(--size-4);
+  --width-size-8: var(--size-8);
+  --width-size-16: var(--size-16);
+  --width-size-20: var(--size-20);
+  --width-size-32: var(--size-32);
+  --width-size-40: var(--size-40);
+  --width-size-48: var(--size-48);
+  --width-size-64: var(--size-64);
+  --width-size-80: var(--size-80);
+  --width-notification-panel: var(--size-notification-panel-width);
+  --width-size-header-logo: var(--size-header-logo);
+  --width-size-header-action-button: var(--size-header-action-button);
+  --width-size-header-action-icon: var(--size-header-action-icon);
+  --width-size-header-height: var(--size-header-height);
+  --width-size-sidebar-collapsed: var(--size-sidebar-collapsed);
+  --width-size-sidebar-expanded: var(--size-sidebar-expanded);
+  --width-size-right-panel-width: var(--size-right-panel-width);
+  --width-size-sidebar-pill-radius: var(--size-sidebar-pill-radius);
+  --width-size-sidebar-item-collapsed: var(--size-sidebar-item-collapsed);
+  --width-size-sidebar-icon-bg: var(--size-sidebar-icon-bg);
+  --width-size-sidebar-icon: var(--size-sidebar-icon);
+  --width-size-sidebar-icon-font: var(--size-sidebar-icon-font);
+  --width-size-sidebar-avatar: var(--size-sidebar-avatar);
+  --width-size-sidebar-status: var(--size-sidebar-status);
+  --width-size-sidebar-collapse: var(--size-sidebar-collapse);
+  --width-size-sidebar-collapse-icon: var(--size-sidebar-collapse-icon);
+  --width-size-sidebar-collapse-offset: var(--size-sidebar-collapse-offset);
+  --width-size-user-menu-avatar: var(--size-user-menu-avatar);
+  --width-size-user-menu-status: var(--size-user-menu-status);
+  --width-size-user-menu-width: var(--size-user-menu-width);
+  --width-size-user-menu-gap: var(--size-user-menu-gap);
+  --width-size-user-menu-offset-y: var(--size-user-menu-offset-y);
+  --width-size-user-menu-card-width: var(--size-user-menu-card-width);
+  --width-size-avatar-outer: var(--size-avatar-outer);
+  --width-size-avatar-ring: var(--size-avatar-ring);
+  --width-size-avatar-inner: var(--size-avatar-inner);
+  --width-size-hairline: var(--size-hairline);
+  --width-size-sidebar-avatar-collapsed-offset-y: var(--size-sidebar-avatar-collapsed-offset-y);
+  --width-notification-search: var(--size-notification-search-height);
+  --width-notification-badge: var(--size-notification-badge-height);
+
+  /* ── Min widths ──────────────────────────────────────────── */
+  --min-width-notification-badge: var(--size-notification-badge-min-width);
+
+  /* ── Min heights ─────────────────────────────────────────── */
+  --min-height-dashboard-side-widget: var(--size-dashboard-side-widget-min-height);
+
+  /* ── Heights ─────────────────────────────────────────────── */
+  --height-size-4: var(--size-4);
+  --height-size-8: var(--size-8);
+  --height-size-16: var(--size-16);
+  --height-size-20: var(--size-20);
+  --height-size-32: var(--size-32);
+  --height-size-40: var(--size-40);
+  --height-size-48: var(--size-48);
+  --height-size-64: var(--size-64);
+  --height-size-80: var(--size-80);
+  --height-size-header-logo: var(--size-header-logo);
+  --height-size-header-action-button: var(--size-header-action-button);
+  --height-size-header-action-icon: var(--size-header-action-icon);
+  --height-size-header-height: var(--size-header-height);
+  --height-size-sidebar-collapsed: var(--size-sidebar-collapsed);
+  --height-size-sidebar-expanded: var(--size-sidebar-expanded);
+  --height-size-sidebar-pill-radius: var(--size-sidebar-pill-radius);
+  --height-size-sidebar-item-collapsed: var(--size-sidebar-item-collapsed);
+  --height-size-sidebar-icon-bg: var(--size-sidebar-icon-bg);
+  --height-size-sidebar-icon: var(--size-sidebar-icon);
+  --height-size-sidebar-icon-font: var(--size-sidebar-icon-font);
+  --height-size-sidebar-avatar: var(--size-sidebar-avatar);
+  --height-size-sidebar-status: var(--size-sidebar-status);
+  --height-size-sidebar-collapse: var(--size-sidebar-collapse);
+  --height-size-sidebar-collapse-icon: var(--size-sidebar-collapse-icon);
+  --height-size-sidebar-collapse-offset: var(--size-sidebar-collapse-offset);
+  --height-size-user-menu-avatar: var(--size-user-menu-avatar);
+  --height-size-user-menu-status: var(--size-user-menu-status);
+  --height-size-user-menu-width: var(--size-user-menu-width);
+  --height-size-user-menu-gap: var(--size-user-menu-gap);
+  --height-size-user-menu-offset-y: var(--size-user-menu-offset-y);
+  --height-size-avatar-outer: var(--size-avatar-outer);
+  --height-size-avatar-ring: var(--size-avatar-ring);
+  --height-size-avatar-inner: var(--size-avatar-inner);
+  --height-size-hairline: var(--size-hairline);
+  --height-size-sidebar-avatar-collapsed-offset-y: var(--size-sidebar-avatar-collapsed-offset-y);
+  --height-notification-search: var(--size-notification-search-height);
+  --height-notification-badge: var(--size-notification-badge-height);
+
+  /* ── Border radius ───────────────────────────────────────── */
+  --radius-sm: var(--radius-sm);
+  --radius-notification-panel: var(--size-notification-panel-radius);
+  --radius-notification-card: var(--size-notification-card-radius);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+  --radius-3xl: var(--radius-3xl);
+  --radius-glass-sm: var(--radius-glass-sm);
+  --radius-glass-md: var(--radius-glass-md);
+  --radius-glass-lg: var(--radius-glass-lg);
+  --radius-glass-3xl: var(--radius-3xl);
+  --radius-full: var(--radius-full);
+  --radius-notification-tag: var(--radius-notification-tag);
+
+  /* ── Shadows ─────────────────────────────────────────────── */
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-card: var(--shadow-card);
+  --shadow-dropdown: var(--shadow-dropdown);
+
+  /* ── Z-index ─────────────────────────────────────────────── */
+  --z-index-dropdown: var(--z-dropdown);
+  --z-index-sticky: var(--z-sticky);
+  --z-index-fixed: var(--z-fixed);
+  --z-index-modal-backdrop: var(--z-modal-backdrop);
+  --z-index-modal: var(--z-modal);
+  --z-index-popover: var(--z-popover);
+  --z-index-tooltip: var(--z-tooltip);
+}

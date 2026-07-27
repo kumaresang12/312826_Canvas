@@ -1,7 +1,6 @@
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
-import { ROUTE_PATHS } from '../router/paths';
-
+import { journeyIdFromLocationState } from './sessionRouteParams';
 export interface SessionRouteParamsState {
   sessionId?: string;
   initialMessage?: string;
@@ -9,7 +8,7 @@ export interface SessionRouteParamsState {
   combinedUserMessage?: boolean;
   projectId?: string;
   project_id?: string | null;
-  journey_ids?: string[];
+  journey_ids?: string[] | string;
 }
 
 /**
@@ -37,19 +36,17 @@ export function useSessionRouteParams(): {
   const journeyId =
     params.journeyId ||
     searchParams.get('journeyId') ||
-    locationState?.journey_ids?.[0] ||
+    journeyIdFromLocationState(locationState) ||
     undefined;
   const projectId =
-    params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
-  const playgroundPrefix = `${ROUTE_PATHS.PLAYGROUND}/`;
-  const pathnameSessionId = location.pathname.startsWith(playgroundPrefix)
-    ? location.pathname.slice(playgroundPrefix.length).split('/')[0] || undefined
-    : undefined;
+    params.projectId ||
+    locationState?.projectId ||
+    locationState?.project_id ||
+    searchParams.get('projectId') ||
+    undefined;
   const sessionId =
-    params.chatSessionId ||
     locationState?.sessionId ||
     params.sessionId ||
-    pathnameSessionId ||
     searchParams.get('sessionId') ||
     undefined;
   const initialMessage =

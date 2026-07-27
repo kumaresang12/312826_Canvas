@@ -85,9 +85,18 @@ data:
   # Enterprise Memory
   # ==========================================================================
   EM_API_URL: "${EM_API_URL}"
+  EM_API_COGNEE_URL: "${EM_API_URL}-cognee/api"
+  # EM_API_URL: "https://k4l8307v-8095.inc1.devtunnels.ms"
   EM_TENANT_ID: "emtenant1"
   EM_API_KEY: ""
   EM_AUDIENCE: "${EM_AUDIENCE}"
+  # EM_AUDIENCE: "enterprise-memory-backend-core"
+
+  # ==========================================================================
+  # Open Policy Agent (OPA) / security-api BFF
+  # Authorization decisions are routed via security-api (POST /v1/policies/decide).
+  # ==========================================================================
+  OPA_URL: "${ENVIRONMENT_URL}/api/security-api"
 
   # ==========================================================================
   # Notifications
@@ -142,14 +151,28 @@ data:
   # Marketplace settings
   # =========================
   MARKETPLACE_SERVICE_URL: "${ENVIRONMENT_URL}/riai/marketplace-neumcp/mcp"
-  MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: "${ENVIRONMENT_URL}/keycloak/realms/riai-sec/protocol/openid-connect/token"
-  MP_GRANT_TYPE: "client_credentials"
-  MP_CLIENT_ID: "${MP_CLIENT_ID}"
-  MP_CLIENT_SECRET: "${MP_CLIENT_SECRET}"
   ROOT_PATH: "/riai/canvas-backend"
   ASK_MODE_ICON_BASE_PATH: "/riai/canvas-assets"
   GITLAB_PRIVATE_TOKEN: "${GITLAB_PRIVATE_TOKEN}"
   GITHUB_URL: "${GITHUB_URL}"
+  GIT_PAT_TOKEN: "${GIT_PAT_TOKEN}"
+
+  # ==========================================================================
+  # ECS Agent Deployment via GitHub Actions
+  # Default is ecs. Set AGENT_DEPLOYMENT_TARGET=lambda to use Lambda instead.
+  # Uses GIT_PAT_TOKEN for GitHub Actions workflow dispatch.
+  # ==========================================================================
+  AGENT_DEPLOYMENT_TARGET: "${AGENT_DEPLOYMENT_TARGET}"
+  GITHUB_OWNER: "Accenture-NEU"
+  GITHUB_CICD_REPO: "312826_ci-cd"
+  GITHUB_CICD_REF: "${GITHUB_CICD_REF}"
+  GITHUB_SSL_VERIFY: "${GITHUB_SSL_VERIFY}"
+  ECS_BASE_DOMAIN: "devops18-codegen-apps.riai-le.accenture.com"
+  ECS_ENVIRONMENT: "devops18"
+  ECS_CONTAINER_PORT: "${ECS_CONTAINER_PORT}"
+  ECS_CPU: "${ECS_CPU}"
+  ECS_MEMORY: "${ECS_MEMORY}"
+  ECS_DESIRED_COUNT: "${ECS_DESIRED_COUNT}"
 
   # ==========================================================================
   # Help & Support asset storage (uses MinIO for S3-compatible storage)

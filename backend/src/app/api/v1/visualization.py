@@ -1,11 +1,13 @@
 """
 Visualization endpoints.
-GET /v1/visualization/{step_id} -> returns list of visualization outputs (HTML and Markdown)
+GET /v1/journeys/{journey_id}/visualization/{step_id} -> returns list of visualization outputs (HTML and Markdown)
 
 Authentication: BFF session cookie first, with optional bearer fallback.
 """
 
 import logging
+import json
+from typing import Optional
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -22,6 +24,7 @@ from app.models.visualization import (
     CollabInviteResult,
     CollabInviteDecisionRequest,
     CollabInviteDecisionResponse,
+    CollabRevokeResponse,
 )
 from app.db.models import Visualization
 from app.helpers.authorization_helpers import (
@@ -32,8 +35,16 @@ from app.helpers.authorization_helpers import (
     get_step_collaborators,
     get_step_name_from_draft,
     get_uninvited_project_members,
+    resolve_visualization_read_access,
 )
 from app.core.config import settings
+from app.helpers.visualization_helpers import (
+    build_type_specific_raw_output,
+    extract_app_url_visualization,
+    extract_source_code_visualization,
+    extract_visualization_content,
+    normalize_image_url,
+)
 from app.services.audit_service import emit_audit_event
 from app.services.ih_service import get_ih_step_output
 from app.services.journey_service import get_workflowid_for_journey
@@ -63,16 +74,22 @@ async def _try_ih_visualization_fallback(
     user_id: str,
     access_token: str,
     viz_service: VisualizationService,
+    journey_id: Optional[UUID] = None,
 ) -> bool:
     """When a visualization is missing locally, attempt to fetch it from IH and persist.
 
     Returns True if a visualization was successfully fetched from IH and stored,
     so the caller can re-query the DB and return real data instead of 404.
+
+    Args:
+        journey_id: If already known (e.g. taken from the request path), pass it here
+            to skip the DB lookup inside this function.
     """
-    with Session(engine) as db_session:
-        journey_id = get_journey_id_linked_to_step(
-            db_session, step_id=step_uuid, tenant_id=tenant_id
-        )
+    if journey_id is None:
+        with Session(engine) as db_session:
+            journey_id = get_journey_id_linked_to_step(
+                db_session, step_id=step_uuid, tenant_id=tenant_id
+            )
 
     if journey_id is None:
         logger.debug("IH fallback: no journey found for step_id=%s", step_uuid)
@@ -149,14 +166,80 @@ async def _try_ih_visualization_fallback(
         "completed_at": step_data.get("completed_at"),
     }
 
+    parsed_output = None
+    if isinstance(output_text, str):
+        try:
+            parsed_output = json.loads(output_text)
+        except (json.JSONDecodeError, TypeError):
+            parsed_output = None
+    elif isinstance(output_text, dict):
+        parsed_output = output_text
+
+    source_code_viz = (
+        extract_source_code_visualization(parsed_output)
+        if isinstance(parsed_output, dict)
+        else None
+    )
+    app_url_viz = (
+        extract_app_url_visualization(parsed_output)
+        if source_code_viz is None and isinstance(parsed_output, dict)
+        else None
+    )
+
     try:
-        viz_service.store_visual_output(
-            step_id=step_uuid,
-            visualization_output=output_text,
-            journey_id=journey_id,
-            raw_output=raw_output,
-            visualization_type="markdown",
-        )
+        if source_code_viz is not None:
+            viz_service.store_visual_output(
+                step_id=step_uuid,
+                visualization_output=source_code_viz["data"],
+                journey_id=journey_id,
+                raw_output=source_code_viz["raw_output"],
+                visualization_type="source-code",
+            )
+        elif app_url_viz is not None:
+            viz_service.store_visual_output(
+                step_id=step_uuid,
+                visualization_output=app_url_viz["data"],
+                journey_id=journey_id,
+                raw_output=app_url_viz["raw_output"],
+                visualization_type="app-url",
+            )
+        else:
+            extracted = extract_visualization_content(output_text)
+            html_output = extracted["html_output"]
+            md_output = extracted["md_output"]
+            image_url = normalize_image_url(extracted.get("image_url"))
+
+            if md_output:
+                markdown_raw_output = build_type_specific_raw_output(
+                    event_data=raw_output,
+                    visualization_type="markdown",
+                    html_output=html_output,
+                    md_output=md_output,
+                    image_url=image_url,
+                )
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=md_output,
+                    journey_id=journey_id,
+                    raw_output=markdown_raw_output,
+                    visualization_type="markdown",
+                )
+            elif html_output:
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=html_output,
+                    journey_id=journey_id,
+                    raw_output=raw_output,
+                    visualization_type="html",
+                )
+            else:
+                viz_service.store_visual_output(
+                    step_id=step_uuid,
+                    visualization_output=output_text,
+                    journey_id=journey_id,
+                    raw_output=raw_output,
+                    visualization_type="markdown",
+                )
     except Exception:
         logger.warning(
             "IH fallback: store_visual_output failed for step=%s", step_uuid, exc_info=True,
@@ -288,6 +371,120 @@ async def api_respond_to_collab_invite(
     return CollabInviteDecisionResponse(**result)
 
 
+@router.delete(
+    "/visualization/{step_id}/collab/{collab_id}",
+    response_model=CollabRevokeResponse,
+)
+async def api_revoke_collab_access(
+    step_id: str,
+    collab_id: str,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    """Owner revokes a collaborator's access to a step visualization.
+
+    Sets collab_status='revoked', soft-deletes the collaborator's collab-chat
+    session and its messages, and sends them an in-app notification.
+    Any edits the collaborator made to the content are preserved.
+    Idempotent: revoking an already-revoked collaborator returns 200.
+    """
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        collab_uuid = UUID(collab_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid collab_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    access_token = (
+        credentials.credentials
+        if credentials and credentials.credentials
+        else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+    )
+
+    try:
+        result = service.revoke_collab_access(
+            step_id=step_uuid,
+            collab_id=collab_uuid,
+            tenant_id=tenant_id,
+            revoker_user_id=user_id,
+            access_token=access_token,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    return CollabRevokeResponse(**result)
+
+
+@router.post(
+    "/visualization/{step_id}/collab/{collab_id}/leave",
+    response_model=CollabRevokeResponse,
+)
+async def api_leave_collab(
+    step_id: str,
+    collab_id: str,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    service: VisualizationService = Depends(get_service),
+):
+    """Collaborator voluntarily leaves a step visualization.
+
+    Sets collab_status='left', soft-deletes the leaver's collab-chat session
+    and its messages, and sends the journey owner an in-app notification.
+    Any edits the collaborator made to the content are preserved.
+    Idempotent: calling leave when already left returns 200.
+    """
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
+    try:
+        collab_uuid = UUID(collab_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid collab_id format. Must be a valid UUID.")
+
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
+
+    access_token = (
+        credentials.credentials
+        if credentials and credentials.credentials
+        else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+    )
+
+    try:
+        result = service.leave_collab(
+            step_id=step_uuid,
+            collab_id=collab_uuid,
+            tenant_id=tenant_id,
+            leaver_user_id=user_id,
+            access_token=access_token,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    return CollabRevokeResponse(**result)
+
+
 @router.get("/visualization/{step_id}/can-edit", response_model=VisualizationEditPermissionResponse)
 async def api_can_edit_visualization(
     step_id: str,
@@ -363,15 +560,29 @@ async def api_can_edit_visualization(
     all_members = raw_collabs + uninvited
     collaborators = [CollaboratorInfo(**c) for c in all_members] if all_members else None
 
+    # --- resolve current user's collab_id (if any) --------------------------
+    current_user_collab_id = next(
+        (c["collab_id"] for c in raw_collabs if c["user_id"] == user_id),
+        None,
+    )
+
     # --- determine can_edit ---------------------------------------------------
     # 1. journey owner -> always allowed
     if can_manage:
         can_edit = True
         reason = None
     elif user_id in collab_user_ids:
-        # 2. non-owner but listed in journey_collaborator for this step
-        can_edit = True
-        reason = None
+        # 2. non-owner collaborator: only allowed if their status is "accepted"
+        collab_status_for_user = next(
+            (c["collab_status"] for c in raw_collabs if c["user_id"] == user_id),
+            None,
+        )
+        if collab_status_for_user == "accepted":
+            can_edit = True
+            reason = None
+        else:
+            can_edit = False
+            reason = "Your collaboration access is not currently active."
     else:
         can_edit = False
         reason = "You are not the journey owner and are not listed as a collaborator for this step."
@@ -381,87 +592,112 @@ async def api_can_edit_visualization(
         can_edit=can_edit,
         edit_mode=edit_mode,
         can_manage=can_manage,
+        collab_id=current_user_collab_id,
         reason=reason,
         collaborators=collaborators,
     )
 
-@router.get("/visualization/{step_id}", response_model=VisualizationListResponse)
+@router.get("/journeys/{journey_id}/visualization/{step_id}", response_model=VisualizationListResponse)
 async def api_get_visualization(
+    journey_id: str,
     step_id: str,
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     service: VisualizationService = Depends(get_service),
+    db: Session = Depends(get_db),
 ):
     """
     Get the latest visualization for each visualization type for a given step_id.
     Returns a list containing at most one newest row per detected type.
-    
-    Authorization: Only returns visualizations that belong to the authenticated user's tenant.
-    Access is scoped by joining Visualization → ConversationHistory and validating
-    tenant_id and user_id match.
-    
+
+    Authorization:
+      1. Journey owner (user who owns the JourneyChatSession) always has access.
+      2. Otherwise the requester must be a JourneyCollaborator for this step with
+         collab_status = 'accepted'.
+
     Args:
+        journey_id: UUID of the journey — used directly for authorization, no context resolution.
         step_id: The step UUID to fetch visualizations for
         request: Request carrying the BFF session cookie
         credentials: Optional bearer token fallback for non-BFF callers
         service: Visualization service instance
-        
+        db: DB session
+
     Returns:
         VisualizationListResponse containing the newest visualization per type
-        
+
     Raises:
         HTTPException 401: Invalid or expired token
-        HTTPException 403: User does not have access to this step
+        HTTPException 403: Requester is not the owner and has no accepted collaborator invite
         HTTPException 404: Visualizations not found for the given step_id
     """
-    # Validate step_id format
+    # Validate path params
+    try:
+        journey_uuid = UUID(journey_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid journey_id format. Must be a valid UUID.")
+
     try:
         step_uuid = UUID(step_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
 
-    # Validate and extract user/tenant from cookie session (or bearer fallback)
+    # Extract authenticated user from cookie / bearer token
     try:
         tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
     except Exception as e:
         logger.warning("Token validation failed: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
 
-    step_context = resolve_step_context(
-        service.db,
-        step_id=step_uuid,
-        tenant_id=tenant_id,
-    )
-    journey_id = step_context.journey_id if step_context is not None else None
-    project_id = step_context.project_id if step_context is not None else None
-
+    # ------------------------------------------------------------------
+    # Authorization
+    # ------------------------------------------------------------------
     try:
-        # Fetch visualizations scoped to the authenticated user's tenant
-        results = service.get_all_visualizations_by_step_id(
-            step_uuid,
+        resolve_visualization_read_access(
+            db,
+            journey_id=journey_uuid,
+            step_id=step_uuid,
             tenant_id=tenant_id,
             user_id=user_id,
-            journey_id=journey_id,
-            project_id=project_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+    try:
+        # Fetch visualizations using an efficient DISTINCT ON query scoped to the
+        # known journey. Authorization is already enforced above.
+        results = service.get_visualizations_for_step_and_journey(
+            step_id=step_uuid,
+            journey_id=journey_uuid,
         )
         if not results:
+            # Cross-journey fallback: the viz row may have been written under a
+            # different journey_id (e.g. user opened a new chat session for the same
+            # workflow). Auth is already enforced — safe to widen the search to all
+            # rows for the step.
+            results = service.get_visualizations_for_step(step_id=step_uuid)
+        if not results:
             # Fallback: try fetching the step output from IH and persist it locally.
-            # If IH returns a usable output, re-query the local store and continue.
+            # journey_id is already known — pass it through to skip the DB lookup inside the fallback.
             backfilled = await _try_ih_visualization_fallback(
                 step_uuid=step_uuid,
                 tenant_id=tenant_id,
                 user_id=user_id,
-                access_token=credentials.credentials,
+                access_token=(
+                    credentials.credentials
+                    if credentials and credentials.credentials
+                    else getattr(getattr(request.state, "auth_session", None), "access_token", None)
+                ),
                 viz_service=service,
+                journey_id=journey_uuid,
             )
             if backfilled:
-                results = service.get_all_visualizations_by_step_id(
-                    step_uuid,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
+                results = service.get_visualizations_for_step_and_journey(
+                    step_id=step_uuid,
+                    journey_id=journey_uuid,
                 )
             if not results:
-                raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id or access denied")
+                raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id")
         
         visualizations = []
         for result in results:

@@ -20,6 +20,10 @@ import rowsIcon from '../../icons/rows-01.svg';
 import xCloseIcon from '../../icons/x-close.svg';
 import AppTooltip from '../AppTooltip';
 import { img } from '../../utils/assets';
+import {
+	getPrimaryAgentIdFromStep,
+	resolveJourneyStepBadgeStatus,
+} from '../../utils/journeyStepBadgeStatus';
 import type { JourneyExecutionTimingResponse } from '../../api/session-api';
 import type {
 	StrategyFlowDocumentV3,
@@ -31,6 +35,7 @@ import type {
 import PhaseToPhaseEdgeComponent from './PhaseToPhaseEdge';
 import PhaseToStepEdge from './PhaseToStepEdge';
 import StepToStepEdge from './StepToStepEdge';
+import { useDragToPan } from './useDragToPan';
 
 const JOURNEY_PHASE_ICON = img('journey-phase.svg');
 const JOURNEY_SUBPHASE_ICON = img('journey-subphase.svg');
@@ -94,117 +99,12 @@ interface HierarchicalJourneyFlowModeProps {
 	onSelectedActivityIdsChange?: (stepIds: string[]) => void;
 }
 
-interface DragPanState {
-	pointerId: number;
-	startX: number;
-	startY: number;
-	scrollLeft: number;
-	scrollTop: number;
-}
-
 const CARD_HEIGHT = 144;
 const CARD_TOP_BADGE_SPACE = 12;
 const CARD_TOTAL_HEIGHT = CARD_HEIGHT + CARD_TOP_BADGE_SPACE;
 const CARD_STACK_GAP = 12;
 const CARD_CENTER_Y = CARD_TOP_BADGE_SPACE + CARD_HEIGHT / 2;
 const SUBPHASE_LANE_GAP = 32;
-
-function useDragToPan(
-	containerRef: React.RefObject<HTMLDivElement>,
-	isEnabled: boolean,
-): { isDragging: boolean; overlayProps: React.HTMLAttributes<HTMLDivElement> } {
-	const dragStateRef = useRef<DragPanState | null>(null);
-	const [isDragging, setIsDragging] = useState(false);
-
-	useEffect(() => {
-		if (typeof document === 'undefined') {
-			return;
-		}
-
-		const nextCursor = isDragging ? 'grabbing' : '';
-		const previousBodyCursor = document.body.style.cursor;
-		const previousDocumentCursor = document.documentElement.style.cursor;
-
-		document.body.style.cursor = nextCursor;
-		document.documentElement.style.cursor = nextCursor;
-
-		return () => {
-			document.body.style.cursor = previousBodyCursor;
-			document.documentElement.style.cursor = previousDocumentCursor;
-		};
-	}, [isDragging, isEnabled]);
-
-	const endDrag = useCallback((target?: EventTarget | null, pointerId?: number) => {
-		if (
-			target instanceof Element &&
-			typeof pointerId === 'number' &&
-			target.hasPointerCapture(pointerId)
-		) {
-			target.releasePointerCapture(pointerId);
-		}
-
-		dragStateRef.current = null;
-		setIsDragging(false);
-	}, []);
-
-	useEffect(() => {
-		if (isEnabled) {
-			return;
-		}
-
-		dragStateRef.current = null;
-		setIsDragging(false);
-	}, [isEnabled]);
-
-	const onPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-		if (!isEnabled || event.button !== 0 || !containerRef.current) {
-			return;
-		}
-
-		dragStateRef.current = {
-			pointerId: event.pointerId,
-			startX: event.clientX,
-			startY: event.clientY,
-			scrollLeft: containerRef.current.scrollLeft,
-			scrollTop: containerRef.current.scrollTop,
-		};
-		setIsDragging(true);
-		event.currentTarget.setPointerCapture(event.pointerId);
-		event.preventDefault();
-	}, [containerRef, isEnabled]);
-
-	const onPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-		const dragState = dragStateRef.current;
-		if (!isEnabled || !containerRef.current || !dragState || dragState.pointerId !== event.pointerId) {
-			return;
-		}
-
-		const deltaX = event.clientX - dragState.startX;
-		const deltaY = event.clientY - dragState.startY;
-
-		containerRef.current.scrollLeft = dragState.scrollLeft - deltaX;
-		containerRef.current.scrollTop = dragState.scrollTop - deltaY;
-		event.preventDefault();
-	}, [containerRef, isEnabled]);
-
-	const onPointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-		endDrag(event.currentTarget, event.pointerId);
-	}, [endDrag]);
-
-	const onPointerCancel = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-		endDrag(event.currentTarget, event.pointerId);
-	}, [endDrag]);
-
-	return {
-		isDragging,
-		overlayProps: {
-			onPointerDown,
-			onPointerMove,
-			onPointerUp,
-			onPointerCancel,
-		},
-	};
-}
 
 function createStaticEdgeProps({
 	id,
@@ -621,6 +521,7 @@ interface JourneyInfoCardProps {
 	status?: string;
 	definitionStatus?: string;
 	hasAgent?: boolean;
+	primaryAgentId?: string;
 	colorWithOpacityFn: (hexColor: string, opacity: number) => string;
 	onAddActivity?: () => void;
 	isSelected?: boolean;
@@ -641,6 +542,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	badgeIcon,
 	status,
 	definitionStatus,
+	primaryAgentId,
 	colorWithOpacityFn,
 	onAddActivity,
 	isSelected = false,
@@ -659,7 +561,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	const badgeBorderColor = isCardActive ? color : colorWithOpacityFn(color, 0.45);
 
 	// Determine status badge properties (matching DiagramStepNode / StepNode logic)
-	const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
+	const normalizedStatus = resolveJourneyStepBadgeStatus(status, primaryAgentId);
 	const normalizedDefStatus = typeof definitionStatus === 'string' ? definitionStatus.trim().toLowerCase() : '';
 	const isDraftDefinition = normalizedDefStatus === 'draft';
 	const isDefinedDefinition = normalizedDefStatus === 'defined';
@@ -997,6 +899,7 @@ interface ActivityCardData {
 	status?: string;
 	definitionStatus?: string;
 	hasAgent?: boolean;
+	primaryAgentId?: string;
 	onClick?: () => void;
 }
 
@@ -1153,6 +1056,9 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 						(subStep as Record<string, unknown>).definition_status as string | undefined ??
 						((subStep as Record<string, unknown>).definitionStatus as string | undefined),
 					hasAgent: Boolean(subStep.agent?.name),
+					primaryAgentId: getPrimaryAgentIdFromStep(
+						subStep as unknown as Record<string, unknown>,
+					),
 					onClick: () => onSubStepClick?.(subStep, step),
 				}));
 			}
@@ -1174,6 +1080,9 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 					(step as Record<string, unknown>).definition_status as string | undefined ??
 					((step as Record<string, unknown>).definitionStatus as string | undefined),
 				hasAgent: Boolean(step.agent?.name),
+				primaryAgentId: getPrimaryAgentIdFromStep(
+					step as unknown as Record<string, unknown>,
+				),
 				onClick: () => onStepClick?.(step, subPhase, phase),
 			}];
 		});
@@ -1440,6 +1349,7 @@ const SubPhaseLane: React.FC<SubPhaseLaneProps> = ({
 												status={activity.status}
 												definitionStatus={activity.definitionStatus}
 												hasAgent={activity.hasAgent}
+												primaryAgentId={activity.primaryAgentId}
 												colorWithOpacityFn={colorWithOpacityFn}
 												order={activityIndex + 1}
 												isSelected={isActivitySelected}
@@ -1535,7 +1445,10 @@ const PhaseRow: React.FC<PhaseRowProps> = ({ phase, phaseIndex, totalPhases, jou
 	const rowRef = useRef<HTMLDivElement>(null);
 	const phaseCardRef = useRef<HTMLDivElement>(null);
 	const subPhaseLaneRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-	const subPhases = phase.subPhases ?? [];
+	const subPhases = useMemo(
+		() => (phase.subPhases ?? []).filter((sp) => (sp.steps?.length ?? 0) > 0),
+		[phase.subPhases],
+	);
 	const phaseActivityCount = countActivities(phase);
 	const phaseAgentsCount = countAgents(phase);
 	const [subPhaseTargetYs, setSubPhaseTargetYs] = useState<number[]>([]);
@@ -1847,7 +1760,9 @@ const HierarchicalJourneyFlowMode: React.FC<HierarchicalJourneyFlowModeProps> = 
 
 	const zoomLevel = zoomLevelProp ?? 100;
 	const contentRef = useRef<HTMLDivElement>(null);
-	const flowPanHandlers = useDragToPan(contentRef, isPanModeActive);
+	const flowPanHandlers = useDragToPan(contentRef, isPanModeActive, {
+		forwardWheel: true,
+	});
 
 	const [marqueeRect, setMarqueeRect] = useState<{
 		left: number;

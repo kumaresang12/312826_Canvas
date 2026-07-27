@@ -15,11 +15,15 @@
 !notification/library/**
 
 # Keep workspace files required by web Docker builds.
+!.npmrc
 !package.json
 !pnpm-workspace.yaml
 !pnpm-lock.yaml
 !tsconfig.base.json
 !web/**
+
+# Keep construct-ui image sources (repo-root context; see construct-ui/Dockerfile).
+!construct-ui/**
 
 # Keep OPA service files for OPA image builds.
 !opa/**
@@ -27,6 +31,10 @@
 # Do not send web dependency/build outputs.
 web/node_modules/
 web/dist/
+
+# Do not send construct-ui dependency/build outputs.
+construct-ui/node_modules/
+construct-ui/dist/
 
 # If present, still ignore noisy/generated files under kept paths.
 backend/__pycache__/

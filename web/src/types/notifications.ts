@@ -22,7 +22,17 @@ export type NotificationType =
   | 'mention_or_collaboration'
   | 'collaboration_invited'
   | 'tool_completed'
-  | 'genwizard_step_output_received';
+  | 'genwizard_step_output_received'
+  | 'template_approval_requested'
+  | 'template_submitted'
+  | 'template_submission_failed'
+  | 'template_approved'
+  | 'template_rejected'
+  | 'template_disabled'
+  | 'template_removal_requested'
+  | 'template_removal_submitted'
+  | 'template_removal_denied'
+  | 'template_reenabled';
 
 /** Priority for display and sorting */
 export type NotificationPriority = 'High' | 'Medium' | 'Low';
@@ -103,6 +113,11 @@ export interface Notification {
   projectId: string;
   /** Icon key from API for display (e.g. "task", "people", "clock", "alert"). Frontend maps key to icon component. */
   icon?: string;
+  /** Present for template-related notifications; enables "View Template" action */
+  templateContext?: {
+    templateId: string;
+    templateName?: string;
+  };
   /** Full backend payload passed through untouched for UI screens that need raw fields. */
   raw?: Record<string, unknown>;
 }

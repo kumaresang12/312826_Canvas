@@ -4,11 +4,11 @@ import json
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.exceptions import AppException, DatabaseError
+from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
     ChatCollaborationInfo,
@@ -26,6 +26,8 @@ from app.services.chat_service import (
     get_chat_session_by_id,
     get_archived_chat_session_by_id,
     get_conversation_history,
+    get_journey_for_chat,
+    get_version_draft_context,
     reorder_user_document_then_chat_message,
     list_chat_sessions_for_user,
     list_archived_chat_sessions_for_user,
@@ -35,9 +37,22 @@ from app.services.chat_service import (
     update_chat_session,
     create_chat_session,
     should_inject_project_context,
+    _log_project_context_message,
+    _format_message_with_project_context,
 )
-from app.helpers.conversation_helpers import get_conversation_history_with_raw_content
+from app.helpers.conversation_helpers import (
+    get_conversation_history_with_raw_content,
+)
+from app.services.journey_version_service import (
+    get_active_version_id_for_chat,
+    get_version_history_for_chat,
+)
 from app.services.project_service_new import get_project_context_for_ih
+from app.services.project_context_service import get_chat_history_boundary
+from app.services.project_authorization_service import (
+    ProjectAuthorizationService,
+    ProjectPermission,
+)
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
@@ -103,16 +118,18 @@ def _filter_history_for_remediate_ui(
 def _prepare_message_for_ih_with_optional_project_context(
     chat_id: UUID,
     tenant_id: str,
+    user_id: str,
     project_id: UUID | str | None,
+    user_message: str,
     share_project_context: bool = False,
 ) -> tuple[str, str]:
-    """Prepare optional PROJECT_CONTEXT block for outbound IH message.
+    """Prepare outbound IH message with optional project context injection.
 
-    When share_project_context is True, project context is always considered for
-    injection (used e.g. after a project save event).
+    When share_project_context is True the first-message gate is bypassed and
+    project context is always injected (used e.g. after a project save event).
 
     Returns:
-        Tuple of (project_context_block, trigger_reason).
+        Tuple of (message_to_send, trigger_reason).
     """
     if share_project_context and project_id:
         trigger_reason = "share_project_context_requested"
@@ -123,17 +140,25 @@ def _prepare_message_for_ih_with_optional_project_context(
             project_id=project_id,
         )
         if not should_inject:
-            return "", trigger_reason
+            return user_message, trigger_reason
 
     project_context = get_project_context_for_ih(project_id, tenant_id)
     if not project_context:
-        return "", "empty_project_context"
+        return user_message, "empty_project_context"
 
-    project_context_json = json.dumps(project_context, ensure_ascii=False)
-    project_context_block = (
-        f"<!-- PROJECT_CONTEXT -->\n{project_context_json}\n<!-- PROJECT_CONTEXT_END -->"
+    _log_project_context_message(
+        chat_id=chat_id,
+        project_id=project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        project_context=project_context,
     )
-    return project_context_block, trigger_reason
+
+    message_to_send = _format_message_with_project_context(
+        user_message,
+        project_context,
+    )
+    return message_to_send, trigger_reason
 
 
 @router.post(
@@ -156,6 +181,28 @@ async def create_chat_session_handler(
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        # AC4 + AC7 + AC8: when linking a new session to a project, require an
+        # active project-scope membership that grants session creation. Non-members
+        # receive a 404 so the project's existence is not disclosed.
+        if payload and payload.project_id:
+            try:
+                ProjectAuthorizationService.require_permission(
+                    tenant_id=tenant_id,
+                    project_id=payload.project_id,
+                    user_id=user_id,
+                    permission=ProjectPermission.SESSION_CREATE,
+                )
+            except NotFoundError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Project not found",
+                ) from exc
+            except ForbiddenError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=exc.message,
+                ) from exc
 
         # Create new DB chat_session row with project_id as NULL and default status
         row = create_chat_session(
@@ -604,6 +651,10 @@ async def get_archived_chat_history_handler(
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
                 ask_mode=msg.get("mode") == "ask",
+                msg_seq=msg.get("msg_seq"),
+                version_id=msg.get("version_id"),
+                is_draft=msg.get("is_draft", False),
+                version_tag=msg.get("version_tag"),
             )
             for msg in messages_data
         ]
@@ -693,6 +744,7 @@ async def get_chat_session_by_id_handler(
             journey_source_type=row.get("journey_source_type"),
             journey_repo_config=row.get("journey_repo_config"),
             collaboration=[ChatCollaborationInfo(**item) for item in collaboration],
+            template_id=row.get("template_id"),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )
@@ -772,12 +824,17 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
         ask_mode = bool(payload.ask_mode)
 
-        # Evaluate trigger conditions and optionally build PROJECT_CONTEXT block.
+        # Generate a title on this request when the session has none yet
+        generate_title = not (chat_session.get("title") or "").strip()
+
+        # Evaluate trigger conditions and optionally inject project context.
         # Passing share_project_context=True bypasses the first-message gate.
-        project_context_block, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
+        message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
             chat_id=chat_id,
             tenant_id=tenant_id,
+            user_id=user_id,
             project_id=project_id,
+            user_message=payload.message,
             share_project_context=payload.share_project_context,
         )
         logger.info(
@@ -812,32 +869,30 @@ async def stream_chat_handler(
                 _new_docs = [d for d in chat_documents if d.get("ingestion_id") in _new_iids]
                 doc_context_block = f"<!-- CHAT_CONTEXT -->\n{{'documents': {_new_docs}}}\n<!-- CHAT_CONTEXT_END -->"
 
-        # Build outbound and persisted message content with inline context blocks.
-        message_to_send = payload.message
+        # Build the message to persist, including CHAT_CONTEXT when new docs are present.
         message_to_log = payload.message
-
-        if project_context_block and doc_context_block:
-            context_blocks = f"{project_context_block}\n\n{doc_context_block}"
+        if doc_context_block:
             message_to_send = (
-                f"{payload.message}\n\n{context_blocks}"
-                if payload.message.strip()
-                else f"Here is the reference context. {context_blocks}"
+                f"{message_to_send}\n\n{doc_context_block}"
+                if message_to_send.strip()
+                else f"Here is the document for reference. {doc_context_block}"
             )
-            message_to_log = message_to_send
-        elif project_context_block:
-            message_to_send = (
-                f"{payload.message}\n\n{project_context_block}"
-                if payload.message.strip()
-                else f"Here is the project context for reference. {project_context_block}"
-            )
-            message_to_log = message_to_send
-        elif doc_context_block:
-            message_to_send = (
+            message_to_log = (
                 f"{payload.message}\n\n{doc_context_block}"
                 if payload.message.strip()
                 else f"Here is the document for reference. {doc_context_block}"
             )
-            message_to_log = message_to_send
+
+        # Resolve journey context for draft update
+        _chat_journey_id: UUID | None = None
+        try:
+            _jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
+            if _jid is not None:
+                _chat_journey_id = _jid
+        except Exception:
+            logger.debug("Failed to resolve journey context for chat %s", chat_id, exc_info=True)
+
+        version_seq, version_tag = get_version_draft_context(payload.version_id)
 
         # Log user message to conversation history
         user_message_id = log_conversation_message(
@@ -849,22 +904,31 @@ async def stream_chat_handler(
             raw_message=message_to_log,
             role="User",
             message_type="chat_message",
+            model_used=payload.model if payload is not None else None,
             ask_mode=ask_mode,
+            version_id=payload.version_id,
+            is_draft=payload.version_id is not None,
+            version_tag=version_tag,
         )
 
         # Stream from Integration Hub and log assistant response
+        _draft_update_context = {"journey_id": str(_chat_journey_id)} if _chat_journey_id else None
         return StreamingResponse(
             stream_and_log_chat_completion(
                 message=message_to_send,
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
                 ask_mode=ask_mode,
+                version_id=payload.version_id,
+                version_seq=version_seq,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
                 user_id=user_id,
                 user_message_id=user_message_id,
                 documents=chat_documents or None,
+                generate_title=generate_title,
+                draft_update_context=_draft_update_context,
             ),
             media_type="text/event-stream",
         )
@@ -896,6 +960,8 @@ async def stream_chat_handler(
 )
 async def get_chat_history_handler(
     chat_id: UUID,
+    version_id: UUID | None = Query(default=None),
+    view: bool = Query(default=False),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Retrieve conversation history for a chat session.
@@ -905,6 +971,8 @@ async def get_chat_history_handler(
 
     Args:
         chat_id: UUID of the chat session (from URL path)
+        version_id: Optional version whose lineage should be returned
+        view: When true, excludes uncommitted draft messages
         credentials: Authorization bearer token
 
     Returns:
@@ -928,12 +996,31 @@ async def get_chat_history_handler(
                 detail="Chat session not found",
             )
 
-        # Retrieve conversation history from DB
-        messages_data = get_conversation_history(
-            str(chat_id),
-            str(tenant_id),
-            user_id=user_id,
+        target_version_id = (
+            str(version_id)
+            if version_id is not None
+            else get_active_version_id_for_chat(str(chat_id), tenant_id)
         )
+
+        if target_version_id is not None:
+            result = get_version_history_for_chat(
+                chat_id=str(chat_id),
+                version_id=target_version_id,
+                tenant_id=tenant_id,
+                include_drafts=not view,
+            )
+            messages_data = result["messages"]
+        else:
+            # OC fallback when the chat has no active journey version.
+            messages_data = get_conversation_history(
+                str(chat_id),
+                str(tenant_id),
+                user_id=user_id,
+            )
+            if view:
+                messages_data = [
+                    msg for msg in messages_data if not msg.get("is_draft", False)
+                ]
 
         messages_data = _filter_history_for_remediate_ui(
             messages_data,
@@ -965,11 +1052,31 @@ async def get_chat_history_handler(
                 created_at=msg["created_at"],
                 chain_of_thought=msg.get("chain_of_thought", []),
                 ask_mode=msg.get("mode") == "ask",
+                msg_seq=msg.get("msg_seq"),
+                version_id=msg.get("version_id"),
+                is_draft=msg.get("is_draft", False),
+                version_tag=msg.get("version_tag"),
             )
             for msg in messages_data
         ]
 
-        return ConversationHistoryResponse(messages=messages)
+        # Include the chat-history context boundary if one has been set for this chat.
+        boundary_message_id: str | None = None
+        if target_version_id is None:
+            project_id_str = chat_session.get("project_id")
+            if project_id_str:
+                try:
+                    boundary = get_chat_history_boundary(
+                        tenant_id=str(tenant_id),
+                        project_id=UUID(str(project_id_str)),
+                        chat_id=chat_id,
+                    )
+                    if boundary:
+                        boundary_message_id = boundary.get("boundary_message_id")
+                except Exception:
+                    pass  # Non-fatal — icon just won't restore
+
+        return ConversationHistoryResponse(messages=messages, boundary_message_id=boundary_message_id)
 
     except HTTPException:
         # Re-raise HTTPException as-is
@@ -980,6 +1087,12 @@ async def get_chat_history_handler(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
         ) from e
 
     except Exception as exc:

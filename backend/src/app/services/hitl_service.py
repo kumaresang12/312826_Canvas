@@ -1,7 +1,10 @@
+import asyncio
+import functools
 import time
 import json
 import logging
 import uuid
+from datetime import datetime, timezone
 from typing import Dict, Any
 
 import httpx
@@ -12,7 +15,7 @@ from sqlmodel import Session, select, desc
 from uuid import UUID
 
 from app.db.engine import engine
-from app.db.models import JourneyDraft, Visualization
+from app.db.models import Journey, JourneyDraft, Visualization
 
 from app.core.config import settings
 
@@ -20,13 +23,17 @@ logger = logging.getLogger(__name__)
 
 
 def _mask_headers_for_log(headers: Dict[str, Any]) -> Dict[str, Any]:
+    """Return the header *key* names only — no values are ever logged.
+
+    Logging credential values (even redacted via copy-and-overwrite) is not
+    safe because CodeQL's taint analysis does not recognise that pattern as a
+    sanitiser.  Logging only the key names retains enough diagnostic value
+    while guaranteeing no credential leakage.
+    """
     try:
         if not isinstance(headers, dict):
             return {}
-        masked = dict(headers)
-        if "Authorization" in masked:
-            masked["Authorization"] = "REDACTED"
-        return masked
+        return {k: "***REDACTED***" for k in headers}
     except Exception:
         return {"error": "failed to mask headers"}
 
@@ -148,6 +155,37 @@ async def upload_hitl_file_and_get_presigned_url(
     )
     logger.info("HITL presigned URL generated for %s", object_path)
     return presigned_url
+
+
+def _update_canvas_journey_status(workflow_id: str, new_status: str) -> bool:
+    """Synchronously update the Canvas Journey.status column.
+
+    Intended to be called from a thread-pool executor so the asyncio event
+    loop is not blocked.  Returns True on success, False on any failure.
+    """
+    try:
+        journey_uuid = UUID(str(workflow_id))
+    except (ValueError, TypeError):
+        return False
+    try:
+        with Session(engine) as session:
+            journey = session.exec(
+                select(Journey).where(Journey.journey_id == journey_uuid)
+            ).first()
+            if not journey:
+                return False
+            journey.status = new_status
+            journey.updated_at = datetime.now(timezone.utc)
+            session.add(journey)
+            session.commit()
+            return True
+    except Exception:
+        logger.exception(
+            "_update_canvas_journey_status: failed to set status=%s for workflow=%s",
+            new_status,
+            workflow_id,
+        )
+        return False
 
 
 def _resolve_ih_workflow_id(workflow_id: str) -> str:
@@ -493,26 +531,42 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                     if _k not in _control_keys and _k not in journey_payload:
                         journey_payload[_k] = _v
 
-            ih_journey_body: Dict[str, Any] = {
-                "signal": "resume",
-                "step_id": step_id_val or "",
-                "payload": journey_payload or None,
-            }
+            # Honour the caller's signal (pause / resume). Default to "resume"
+            # for normal HITL responses that carry no explicit signal field.
+            _raw_signal = ""
+            if isinstance(enriched_body, dict):
+                _raw_signal = str(enriched_body.get("signal") or "").strip().lower()
+            _signal_to_forward = _raw_signal if _raw_signal else "resume"
+
+            # Only use the lean pause/resume path when the caller EXPLICITLY sent a
+            # signal field ("pause" or "resume").  A normal HITL form submission
+            # carries no signal field so _raw_signal is ""; it must go through the
+            # normal path that includes step_id, tool_name, and provided_inputs.
+            if _raw_signal in ("pause", "resume"):
+                ih_journey_body: Dict[str, Any] = {
+                    "signal": _raw_signal,
+                    "payload": {"type": "manual"},
+                }
+            else:
+                ih_journey_body = {
+                    "signal": _signal_to_forward,
+                    "step_id": step_id_val or "",
+                    "payload": journey_payload or None,
+                }
             if comment := (enriched_body.get("comment") if isinstance(enriched_body, dict) else None):
                 ih_journey_body["comment"] = comment
-
             try:
                 logger.info(
-                    "HITL exec-forward: POST %s headers=%s payload=%s",
+                    "HITL exec-forward: POST %s header_names=%s payload=%s",
                     url,
-                    json.dumps(_mask_headers_for_log(headers), ensure_ascii=False),
+                    sorted(headers.keys()),
                     json.dumps(ih_journey_body, ensure_ascii=False),
                 )
             except Exception:
                 logger.debug("Failed to serialize exec-forward log fields", exc_info=True)
 
             resp = await client.post(url, json=ih_journey_body, headers=headers)
-            logger.debug("Exec-forward response status=%s headers=%s", resp.status_code, resp.headers)
+            logger.debug("Exec-forward response status=%s", resp.status_code)
             try:
                 resp.raise_for_status()
             except httpx.HTTPStatusError as e:
@@ -521,6 +575,24 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
                 except Exception:
                     logger.exception("Failed to read IH error response body")
                 raise
+
+            # Persist journey status after IH acknowledges the signal.
+            # Use run_in_executor so the sync DB call does not block the
+            # asyncio event loop while the execute stream is still live.
+            # Guard on _raw_signal so normal HITL responses (no explicit
+            # signal field) never alter the journey status here.
+            _loop = asyncio.get_running_loop()
+            if _raw_signal == "pause":
+                await _loop.run_in_executor(
+                    None,
+                    functools.partial(_update_canvas_journey_status, workflow_id, "execution_paused"),
+                )
+            elif _raw_signal == "resume":
+                await _loop.run_in_executor(
+                    None,
+                    functools.partial(_update_canvas_journey_status, workflow_id, "execution_started"),
+                )
+
             try:
                 return resp.json()
             except Exception:

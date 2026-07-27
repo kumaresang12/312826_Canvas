@@ -106,7 +106,7 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
 
       if (notification.status === 'unread') markAsRead(notification.id);
       closePanel();
-      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+      navigate(ROUTE_PATHS.PLAYGROUND, {
         state: {
           sessionId: chatId,
           conversationTitle: projectName ?? notification.relatedObject?.name,

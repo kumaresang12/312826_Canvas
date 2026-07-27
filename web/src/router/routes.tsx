@@ -1,5 +1,5 @@
 import { lazy, useEffect } from 'react';
-import type { RouteObject } from 'react-router-dom';
+import { Navigate, type RouteObject } from 'react-router-dom';
 
 import { ProtectedRoute } from '../auth/components/ProtectedRoute';
 import AmsDashboardPage from '../pages/AmsDashboardPage';
@@ -17,7 +17,6 @@ const ReviewAndPublish = lazy(() =>
     default: module.ReviewAndPublish,
   }))
 );
-const LoginPage = lazy(() => import('../pages/LoginPage'));
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
 const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
 
@@ -82,9 +81,15 @@ const AgentsPage = lazy(() => import('../pages/AgentsPage'));
 const AgentNewPage = lazy(() => import('../pages/AgentNewPage'));
 const AgentDetailPage = lazy(() => import('../pages/AgentDetailPage'));
 const WorklistPage = lazy(() => import('../pages/WorklistPage'));
+const LegacyLibraryRedirectPage = lazy(() => import('../pages/LegacyLibraryRedirectPage'));
 const EnterpriseMemoryAdminPage = lazy(() =>
   import('../micro-frontends/MicroFrontendHost').then((module) => ({
     default: module.EnterpriseMemoryAdminPage,
+  })),
+);
+const ControlPlanePage = lazy(() =>
+  import('../micro-frontends/MicroFrontendHost').then((module) => ({
+    default: module.ControlPlanePage,
   })),
 );
 const FavoritesPage = lazy(() => import('../pages/FavoritesPage'));
@@ -102,8 +107,6 @@ export { ROUTE_PATHS };
 export type { RoutePath };
 
 export const routes: RouteObject[] = [
-  { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
-  { path: '/login', element: <LoginPage /> },
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
   { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
@@ -143,6 +146,7 @@ export const routes: RouteObject[] = [
       { path: 'enterprise-memory-admin', element: <EnterpriseMemoryAdminPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },
+      { path: 'control-plane', element: <ControlPlanePage /> },
     ],
   },
   {
@@ -190,6 +194,17 @@ export const routes: RouteObject[] = [
       bypassLayout: true,
     },
   },
+  {
+    path: '/library',
+    element: (
+      <ProtectedRoute>
+        <LegacyLibraryRedirectPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
   {
     path: ROUTE_PATHS.DASHBOARD,
@@ -230,7 +245,11 @@ export const routes: RouteObject[] = [
       bypassLayout: true,
     },
   },
-  { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
+  // Keep old direct links working, but always render Worklist through the app shell.
+  {
+    path: ROUTE_PATHS.WORKLIST,
+    element: <Navigate replace to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.WORKLIST}`} />,
+  },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   { path: '*', element: <NotFoundPage /> },
 ];

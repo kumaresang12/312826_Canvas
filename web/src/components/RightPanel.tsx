@@ -42,9 +42,17 @@ interface RightPanelProps {
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
     isAgentCreationTab?: boolean;
+    previewEmptyState?: React.ReactNode;
     initialAgent?: string;
     initialModel?: string;
     isReadOnly?: boolean;
+    initialBoundaryMessageId?: string | null;
+    isTemplateNoEdit: boolean;
+    isTemplateReadOnly: boolean;
+    /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
+    journeyActiveVersionId?: string | null;
+    /** Server-side active_version_label from the journey entity (chat header on resume). */
+    journeyActiveVersionLabel?: string | null;
   };
 }
 
@@ -72,6 +80,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         }
         return (
           <ChatPanel
+            key={chatProps.chatSessionId ?? "no-chat-session"}
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
             isStreaming={chatProps.isStreaming}
@@ -91,9 +100,14 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
             isAgentCreationTab={chatProps.isAgentCreationTab}
+            previewEmptyState={chatProps.previewEmptyState}
             initialAgent={chatProps.initialAgent}
             initialModel={chatProps.initialModel}
             isReadOnly={chatProps.isReadOnly}
+            initialBoundaryMessageId={chatProps.initialBoundaryMessageId}
+            isTemplateNoEdit={chatProps.isTemplateNoEdit}
+            journeyActiveVersionId={chatProps.journeyActiveVersionId}
+            journeyActiveVersionLabel={chatProps.journeyActiveVersionLabel}
           />
         );
 
@@ -102,8 +116,10 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
           <StepConfigPanel
             stepId={contentProps?.stepId}
             phaseId={contentProps?.phaseId}
+            journeyId={contentProps?.journeyId}
             step={contentProps?.step}
             onClose={contentProps?.onClose}
+            isTemplateReadOnly
           />
         );
 

@@ -3,7 +3,6 @@ import React, { Component, Suspense, lazy, useMemo, useState, type ReactNode } f
 import {
   MICRO_FRONTEND_LOADERS,
   getMicroFrontendApp,
-  getMicroFrontendDevRemoteEntryUrl,
 } from './registry';
 import type { MicroFrontendId } from './registry';
 
@@ -59,7 +58,6 @@ class RemoteErrorBoundary extends Component<
 
 export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
   const app = getMicroFrontendApp(appId);
-  const remoteEntryUrl = getMicroFrontendDevRemoteEntryUrl(app);
   const [retryKey, setRetryKey] = useState(0);
 
   const RemoteComponent = useMemo(() => lazy(MICRO_FRONTEND_LOADERS[appId]), [appId, retryKey]);
@@ -67,8 +65,8 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
   return (
     <RemoteErrorBoundary
       title={app.tabTitle}
-      remoteEntryUrl={remoteEntryUrl}
-      packagePath={app.dev.packagePath}
+      remoteEntryUrl={app.remoteEntry}
+      packagePath={app.packagePath}
       onRetry={() => setRetryKey((k) => k + 1)}
       key={retryKey}
     >
@@ -90,6 +88,14 @@ export function EnterpriseMemoryAdminPage() {
   return (
     <div className="h-full min-h-0 w-full overflow-hidden bg-bg-default">
       <MicroFrontendHost appId="enterprise-memory-admin" />
+    </div>
+  );
+}
+
+export function ControlPlanePage() {
+  return (
+    <div className="h-full min-h-0 w-full overflow-hidden bg-bg-default">
+      <MicroFrontendHost appId="controlplane-superadmin" />
     </div>
   );
 }

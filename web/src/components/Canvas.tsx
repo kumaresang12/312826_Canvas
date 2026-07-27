@@ -1,4 +1,5 @@
 import { Toast, Typography } from "@reinvention-ai/canvas-core";
+import VersionLabelDialog from "./VersionLabelDialog";
 import React, {
   useCallback,
   useEffect,
@@ -16,6 +17,7 @@ import {
 
 import {
   useCreateJourneyVersion,
+  useDeleteChatSession,
   type JourneyExecutionTimingResponse,
   useGetJourneyDetails,
   useGetJourneyExecutionTiming,
@@ -29,6 +31,17 @@ import AgentsPage from "../pages/AgentsPage";
 import ProjectsPage from "../pages/ProjectsPage";
 import {
   useCanvasSessionStore,
+  chatTabIdForSession,
+  CANVAS_ACTIVE_CHAT_TAB_KEY,
+  CANVAS_PROJECT_CONFIG_KEY,
+  clearCanvasTabPersistence,
+  getBootstrapChatIdFromPersistence,
+  readPersistedProjectConfig,
+  restorePlaygroundTabsFromStorage,
+  journeyTabIdForJourney,
+  clearPlaygroundShellIntentGlobals,
+  toPersistedActiveTabKey,
+  toPersistedTabEntry,
   useConversationTitleByChatStore,
   useConversationTitleStore,
   useRightPanel,
@@ -37,10 +50,29 @@ import {
   useStrategyFlowStore,
   useTabContentStore,
 } from "../stores";
+import {
+  buildChatTabMetadata,
+  buildDraftTabMetadata,
+  buildJourneyOnlyTabMetadata,
+  buildShellTabMetadata,
+  docTabWithMetadata,
+  enrichDocTabWithMetadata,
+  getTabMetadata,
+  isJourneyOnlyDocTab,
+  playgroundTabFromLocationState,
+  type PlaygroundRouterName,
+  type PlaygroundTabMetadata,
+} from "../playground";
+import { journeyIdFromLocationState } from "../hooks/sessionRouteParams";
+import { ROUTE_PATHS } from "../router/paths";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import type { TabMetadataStore } from "../stores/useTabMetadataStore";
 import { useTabMetadataStore } from "../stores/useTabMetadataStore";
-import { useTabUiStore, type ProjectConfigPanelMode } from "../stores/useTabUiStore";
+import {
+  useTabUiStore,
+  type ProjectConfigPanelMode,
+} from "../stores/useTabUiStore";
 import {
   getStepDisplayDescription,
   parseAndValidateStrategyFlow,
@@ -48,9 +80,11 @@ import {
 import type { StrategyFlowStep as StrategyFlowPanelStep } from "../utils/journeyFlowTypes";
 import type {
   StrategyFlowPhase,
+  StrategyFlowDocumentV3,
   StrategyFlowStep as StrategyFlowStepV3,
   StrategyFlowSubStep as StrategyFlowSubStepV3,
 } from "../utils/journeyFlowTypesV3";
+import { findGenericAmsDashboardTab } from "../utils/amsDashboardTab";
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
@@ -78,8 +112,10 @@ import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useCanvasStore } from "../stores/useCanvasStore";
 import MonacoExplorer from "./MonacoExplorer";
 import { useHierarchicalJourneyFlow } from "../hooks/useHierarchicalJourneyFlow";
+import { useJourneyExecutionReconnect } from "../hooks/useJourneyExecutionReconnect";
 import Preview from "./Preview";
 import PreviewMarkdown from "./PreviewMarkdown";
+import { deriveDeliverablesHost } from "../utils/deriveDeliverablesHost";
 import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurationTabs";
 import ProjectDetailsPanel from "./project-configuration/ProjectDetailsDataView";
 import StepsList from "./StepsList";
@@ -110,13 +146,38 @@ interface CanvasProps {
   /** All open chat session IDs — used to restore tabs on refresh */
   allChatSessionIds?: string[];
   onRequestNewChatTabStart?: () => void;
-  onRequestNewChatTab?: () => void;
+  onRequestNewChatTab?: (projectId?: string) => void;
   onSelectChatTab?: (chatSessionId: string) => void;
   onCloseChatTab?: (chatSessionId: string) => void;
   /** Journey status from session API (journey_started, journey_completed, etc.) */
   journeyStatus?: string;
   /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
   onActiveTabChange?: (isJourneyTab: boolean, isAgentCreation: boolean) => void;
+  /** Number of active chat streams — version save is blocked while this is > 0. */
+  activeStreams?: number;
+  /** True when viewing a template in pending-approval state — hides edit/run/save toolbar buttons */
+  isTemplatePreview: boolean;
+  /** Template name to display in the canvas heading and tab title during template preview */
+  templateName?: string;
+  templateStatus: string; // from chat session API "template_status" field
+  templateId: string; // from chat session API "template_id" field
+  isTemplateOpened: string; // from chat session API "type" field
+  /** Forces journey/editor surfaces into read-only mode for template contexts. */
+  isTemplateReadOnly?: boolean;
+  /**
+   * Server-reported active_version_id from session resume. Used to gate execution
+   * stream reconnect until version context is known (avoids reconnect race on refresh).
+   */
+  journeyActiveVersionId?: string | null;
+  /** A shared published template displayed without a requester chat session. */
+  sharedTemplatePreview?: {
+    templateId: string;
+    templateName: string;
+    document: StrategyFlowDocumentV3;
+  };
+  /** Reports whether the read-only shared-template tab is the selected tab. */
+  onSharedTemplatePreviewTabActiveChange?: (active: boolean) => void;
+  onViewComments?: () => void;
 }
 
 /**
@@ -131,6 +192,10 @@ type DocTab = {
   id: string;
   title: string;
   chatSessionId?: string;
+  /** A public template flow that intentionally has no chat session. */
+  isSharedTemplatePreview?: boolean;
+  projectId?: string;
+  journeyId?: string;
   isMcpCanvas?: boolean;
   isMarketplace?: boolean;
   isWorklist?: boolean;
@@ -147,7 +212,88 @@ type DocTab = {
   amsInitialStepId?: string;
   isAgentCreation?: boolean;
   isAgents?: boolean;
+  /** Canonical tab metadata; legacy flags kept for shell renderers. */
+  metadata?: PlaygroundTabMetadata;
 };
+
+function shellTabTitle(routerName: PlaygroundRouterName): string {
+  switch (routerName) {
+    case 'overview-dashboard':
+      return 'Dashboard';
+    case 'worklist':
+      return 'Worklist';
+    case 'marketplace':
+      return 'Marketplace';
+    case 'collections':
+      return 'Collections';
+    case 'projects':
+      return 'Projects';
+    case 'favorites':
+      return 'Favorites';
+    case 'agents':
+      return 'Agents';
+    case 'ams':
+      return 'AMS Dashboard';
+    case 'em':
+      return 'Enterprise Memory';
+    default:
+      return 'Tab';
+  }
+}
+
+function createShellDocTab(
+  tabId: string,
+  routerName: PlaygroundRouterName,
+  extra?: Partial<DocTab>,
+): DocTab {
+  const metadata = buildShellTabMetadata(routerName);
+  return docTabWithMetadata(
+    {
+      id: tabId,
+      title: shellTabTitle(routerName),
+      ...extra,
+    },
+    metadata,
+  );
+}
+
+/** Restorable UI shell tabs (Dashboard, Worklist, …) — no backing chat session. */
+function isUiShellDocTab(tab: DocTab | undefined): boolean {
+  if (!tab || tab.chatSessionId) return false;
+  return (
+    tab.isDashboard === true ||
+    tab.isUserDashboard === true ||
+    tab.isMarketplace === true ||
+    tab.isCollections === true ||
+    tab.isProjects === true ||
+    tab.isWorklist === true ||
+    tab.isFavorites === true ||
+    tab.isAgents === true
+  );
+}
+
+function isDraftDocTab(tab: DocTab | undefined): boolean {
+  if (!tab || tab.chatSessionId) return false;
+  return (
+    !tab.isSharedTemplatePreview &&
+    !tab.isMcpCanvas &&
+    !tab.isMarketplace &&
+    !tab.isWorklist &&
+    !tab.isFavorites &&
+    !tab.isCollections &&
+    !tab.isProjects &&
+    !tab.isAgents &&
+    !tab.isAgentCreation &&
+    !tab.isDashboard &&
+    !tab.isUserDashboard &&
+    !tab.isAmsDashboard &&
+    !tab.microFrontendId
+  );
+}
+
+const CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY =
+  "canvas-empty-draft-reload-redirect";
+
 type ViewTab = "journey-canvas" | "preview";
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 50;
@@ -276,18 +422,31 @@ const Canvas: React.FC<CanvasProps> = ({
   onCloseChatTab,
   journeyStatus,
   onActiveTabChange,
+  activeStreams = 0,
+  isTemplatePreview,
+  templateName,
+  templateStatus,
+  templateId,
+  isTemplateOpened,
+  isTemplateReadOnly = false,
+  journeyActiveVersionId: sessionJourneyActiveVersionId = null,
+  sharedTemplatePreview,
+  onSharedTemplatePreviewTabActiveChange,
+  onViewComments,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
     Record<string, JourneyExecutionTimingResponse | null>
   >({});
-  const defaultTitle = sessionTitle || "New tab";
+  const defaultTitle =
+    sharedTemplatePreview?.templateName ||
+    (isTemplatePreview && templateName
+      ? templateName
+      : sessionTitle || "New tab");
   const isCanvasWorkspaceFlow = useFlowKindStore((s) => s.isCanvasWorkspace);
   const hasCanvasViews = useCanvasStore((s) => s.views.length > 0);
-  const isCanvasWorkspace = isCanvasWorkspaceFlow || hasCanvasViews;
-  const [docTabs, setDocTabs] = useState<DocTab[]>(() => {
-    // Read route state synchronously so the correct tab is active on the very
-    // first render (avoids a flash of the journey canvas before the effect fires).
+
+  const [initialTabState] = useState(() => {
     const routeState = (
       window.history.state as { usr?: Record<string, unknown> } | null
     )?.usr;
@@ -306,29 +465,27 @@ const Canvas: React.FC<CanvasProps> = ({
       (routeState?.openAmsRemediateChat === true ||
         isQueryAmsRemediateIntent) &&
       bootstrapAmsChatSessionId.length > 0;
-    // const shouldResumeAgentCreation =
-    //   sessionStorage.getItem("agentCreationActive") === "true";
-    // const isAgentCreation =
-    //   routeState?.openAgentCreation === true || shouldResumeAgentCreation;
-
-    // if (shouldResumeAgentCreation) {
-    //   sessionStorage.removeItem("agentCreationActive");
-    // }
     const isAgentCreation = routeState?.openAgentCreation === true;
+    const draftProjectId =
+      routeState?.openDraftChatTab === true
+        ? typeof routeState?.projectId === "string"
+          ? routeState.projectId
+          : typeof routeState?.project_id === "string"
+            ? routeState.project_id
+            : undefined
+        : undefined;
 
     if (isAgentCreation) {
-      return [
-        {
-          id: "default",
-          title: "Agent creation",
-          chatSessionId: activeChatSessionId,
-          isAgentCreation: true,
-        },
-      ];
+      return {
+        docTabs: [
+          { id: "default", title: "Agent creation", isAgentCreation: true },
+        ] as DocTab[],
+        activeDocTabId: "default",
+      };
     }
 
     if (isAmsRemediateBootstrap) {
-      return [
+      const amsTab = docTabWithMetadata(
         {
           id: "default",
           title: "AMS Dashboard",
@@ -337,20 +494,106 @@ const Canvas: React.FC<CanvasProps> = ({
           amsInitialChatSessionId: bootstrapAmsChatSessionId,
           amsForceAskAi: true,
         },
-      ];
+        buildShellTabMetadata("ams", {
+          chatId: bootstrapAmsChatSessionId,
+          entryScenario: "ams-remediate",
+        }),
+      );
+      return {
+        docTabs: [amsTab],
+        activeDocTabId: "default",
+      };
     }
 
-    return [
-      {
-        id: "default",
-        title: defaultTitle,
-        chatSessionId: activeChatSessionId,
-      },
-    ];
+    const sessionRouteState = routeState as import("../hooks/sessionRouteParams").SessionLocationState | undefined;
+    const bootstrapJourneyId =
+      typeof sessionRouteState?.journeyId === "string"
+        ? sessionRouteState.journeyId.trim()
+        : journeyIdFromLocationState(sessionRouteState ?? null);
+
+    const bootstrapChatId =
+      activeChatSessionId ?? getBootstrapChatIdFromPersistence() ?? undefined;
+    // When navigating to the dashboard from outside the playground, skip tab restoration
+    // and immediately initialize as a "Dashboard" tab so no prior project tabs appear.
+    if (routeState?.openDashboard === true) {
+      return {
+        docTabs: [{ id: "default", title: "Dashboard", isDashboard: true }],
+        activeDocTabId: "default",
+      };
+    }
+    const restored = sharedTemplatePreview
+      ? null
+      : restorePlaygroundTabsFromStorage({
+          activeChatSessionId: bootstrapChatId,
+          defaultTitle,
+        });
+    if (restored) {
+      return {
+        docTabs: restored.tabs.map((tab) =>
+          enrichDocTabWithMetadata(tab as DocTab),
+        ),
+        activeDocTabId: restored.activeTabId,
+      };
+    }
+
+    if (bootstrapJourneyId && sessionRouteState?.chatPanel === false) {
+      const tabId = journeyTabIdForJourney(bootstrapJourneyId);
+      const tabMetadata =
+        playgroundTabFromLocationState(sessionRouteState) ??
+        buildJourneyOnlyTabMetadata(bootstrapJourneyId, "journey-only");
+      const journeyTab = docTabWithMetadata(
+        { id: tabId, title: "Journey", journeyId: bootstrapJourneyId },
+        tabMetadata,
+      );
+      return {
+        docTabs: [journeyTab],
+        activeDocTabId: tabId,
+      };
+    }
+
+    const tabMetadata =
+      playgroundTabFromLocationState(sessionRouteState ?? null) ??
+      (draftProjectId != null
+        ? buildDraftTabMetadata(draftProjectId)
+        : activeChatSessionId
+          ? buildChatTabMetadata({
+              chatId: activeChatSessionId,
+              projectId: draftProjectId,
+              entryScenario: "first-visit-auto-chat",
+            })
+          : undefined);
+
+    const defaultTab: DocTab = tabMetadata
+      ? docTabWithMetadata(
+          {
+            id: "default",
+            title: defaultTitle,
+            chatSessionId: activeChatSessionId,
+            projectId: draftProjectId,
+            isSharedTemplatePreview: Boolean(sharedTemplatePreview),
+          },
+          tabMetadata,
+        )
+      : {
+          id: "default",
+          title: defaultTitle,
+          chatSessionId: activeChatSessionId,
+          projectId: draftProjectId,
+          isSharedTemplatePreview: Boolean(sharedTemplatePreview),
+        };
+
+    return {
+      docTabs: [defaultTab],
+      activeDocTabId: "default",
+    };
   });
-  const [activeDocTabId, setActiveDocTabId] = useState<string>(() => {
-    return "default";
-  });
+
+  const [docTabs, setDocTabs] = useState<DocTab[]>(initialTabState.docTabs);
+  const [activeDocTabId, setActiveDocTabId] = useState<string>(
+    initialTabState.activeDocTabId,
+  );
+  /** Gate persist until after mount (sync restore already applied in useState). */
+  const [persistReady, setPersistReady] = useState(false);
   const [isAmsAskAiTabActive, setIsAmsAskAiTabActive] = useState(false);
   const handleAmsDashboardActiveTabChange = useCallback(
     (tab: "dashboard" | "ask-ai") => {
@@ -416,6 +659,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const [mountedStepConfigByChatId, setMountedStepConfigByChatId] = useState<
     Record<string, boolean>
   >({});
+  const [sharedTemplateStepConfig, setSharedTemplateStepConfig] = useState<
+    RightPanelContentProps | null
+  >(null);
 
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const [askModeCopied, setAskModeCopied] = useState(false);
@@ -429,6 +675,7 @@ const Canvas: React.FC<CanvasProps> = ({
     message: string;
     variant: "success" | "error" | "info" | "warning";
   } | null>(null);
+  const [showVersionLabelPrompt, setShowVersionLabelPrompt] = useState(false);
   const activateCanvasMcpTab = useCanvasTabStore((s) => s.activateTab);
   const closeCanvasMcpTab = useCanvasTabStore((s) => s.closeTab);
   const deactivateAllCanvasMcpTabs = useCanvasTabStore(
@@ -444,14 +691,21 @@ const Canvas: React.FC<CanvasProps> = ({
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
+  const projectCreationTriggeredByRef = useRef<
+    | "sidebar_create_project"
+    | "projects_page_create_project"
+    | "home_create_project"
+    | null
+  >(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
+  const tabBarLeadPushRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
     activeChatSessionId,
   );
   const stepSelectionCounterRef = useRef(0);
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
-  const fetchedJourneyTimingIdsRef = useRef<Set<string>>(new Set());
+  const autoReloadedJourneyKeyRef = useRef<string | null>(null);
   const dragStartRef = useRef<
     | { panel: "content"; y: number; heightVh: number }
     | { panel: "step"; y: number; heightVh: number }
@@ -459,6 +713,7 @@ const Canvas: React.FC<CanvasProps> = ({
     | null
   >(null);
   const docTabsRef = useRef(docTabs);
+  const activeDocTabIdRef = useRef(activeDocTabId);
   const askModePanelBodyRef = useRef<HTMLDivElement>(null);
   const { document: journeyDocument } = useStrategyFlowStore();
   const ensureTabMetadata = useTabMetadataStore(
@@ -505,6 +760,8 @@ const Canvas: React.FC<CanvasProps> = ({
   const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined,
   );
+  // Subscribe to persisted title map so tab bar re-renders when sessionStorage rehydrates after refresh.
+  useConversationTitleByChatStore((s) => s.titleByChatId);
   // Value of metadata field name="ConversationTitle" – resolved per chat tab
   const getConversationTitle = useConversationTitleStore(
     (s) => s.getConversationTitle,
@@ -515,10 +772,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const resetActivityLogState = useCanvasSessionStore(
     (s) => s.resetActivityLogState,
   );
-  const getSelectedAgent = useTabUiStore((state) => state.getSelectedAgent);
-  const persistedJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
   const createJourneyVersion = useCreateJourneyVersion();
+  const deleteChatSession = useDeleteChatSession();
   const { resetProgress } = useStepProgress();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -535,21 +791,35 @@ const Canvas: React.FC<CanvasProps> = ({
     projectConfigMode?: ProjectConfigPanelMode;
     projectId?: string;
     project_id?: string;
+    journey_ids?: string[] | string;
+    isViewTask?: boolean;
     isReadOnly?: boolean;
     chatType?: string;
     openAmsRemediateChat?: boolean;
     amsChatSessionId?: string;
     openAmsDashboard?: boolean;
     openDashboard?: boolean;
+    projectCreationTriggeredBy?:
+      | "sidebar_create_project"
+      | "projects_page_create_project"
+      | "home_create_project";
   } | null;
+  const navigationJourneyId = useMemo(
+    () => journeyIdFromLocationState(locationState),
+    [locationState],
+  );
   const isReadOnly = locationState?.isReadOnly === true;
-  const activeSelectedAgent = useMemo(() => {
-    if (!activeChatSessionId) return null;
-    return getSelectedAgent(activeChatSessionId);
-  }, [activeChatSessionId, getSelectedAgent]);
+  const effectiveIsReadOnly =
+    isReadOnly ||
+    isTemplateReadOnly ||
+    Boolean(sharedTemplatePreview && activeDocTabId === "default");
+  const activeSelectedAgent = useTabUiStore((state) =>
+    activeChatSessionId
+      ? (state.uiByChatId[activeChatSessionId]?.selectedAgent ?? null)
+      : null,
+  );
   const isAskModeSession =
-    activeSelectedAgent === "Ask" ||
-    (activeSelectedAgent == null && askModeItems.length > 0);
+    activeSelectedAgent === "Ask" || askModeItems.length > 0;
   const isCollabChatFromNavigation =
     locationState?.chatType === "collab-chat" &&
     (!locationState?.sessionId ||
@@ -586,6 +856,15 @@ const Canvas: React.FC<CanvasProps> = ({
   const previewPublishedCodeRequest = activeChatSessionId
     ? (previewPublishedCodeRequestByChatSessionId[activeChatSessionId] ?? null)
     : null;
+  const deliverablesHost = useMemo(
+    () =>
+      deriveDeliverablesHost({
+        journeyRunStarted,
+        contentPanelOnly,
+        previewPublishedCodeSource,
+      }),
+    [journeyRunStarted, contentPanelOnly, previewPublishedCodeSource],
+  );
   const publishedExplorerSource = activeChatSessionId
     ? (publishedExplorerSourceByChatSessionId[activeChatSessionId] ?? "minio")
     : "minio";
@@ -616,15 +895,24 @@ const Canvas: React.FC<CanvasProps> = ({
   // window no journey should be resolved regardless of what the AppShell session
   // still holds (it still reflects the previous tab until the new session is
   // created, which is the root cause of journey bleed-through).
-  const activeDocTabChatSessionId = docTabs.find(
-    (tab) => tab.id === activeDocTabId,
-  )?.chatSessionId;
+  const activeDocTab = docTabs.find((tab) => tab.id === activeDocTabId);
+  const activeDocTabChatSessionId = activeDocTab?.chatSessionId;
+  const isSharedTemplatePreviewTab =
+    Boolean(sharedTemplatePreview) &&
+    activeDocTab?.isSharedTemplatePreview === true;
+  useEffect(() => {
+    onSharedTemplatePreviewTabActiveChange?.(isSharedTemplatePreviewTab);
+  }, [isSharedTemplatePreviewTab, onSharedTemplatePreviewTabActiveChange]);
   const isPendingBindingActiveTab =
+    !isSharedTemplatePreviewTab &&
     pendingChatBindingTabRef.current === activeDocTabId &&
     activeDocTabChatSessionId == null;
   const effectiveJourneyContextChatSessionId =
     activeDocTabChatSessionId ??
     (isPendingBindingActiveTab ? undefined : activeChatSessionId);
+  const isCanvasWorkspace =
+    effectiveJourneyContextChatSessionId != null &&
+    (isCanvasWorkspaceFlow || hasCanvasViews);
   const activeDocTabSessionSnapshot = effectiveJourneyContextChatSessionId
     ? getCachedSessionSnapshot(effectiveJourneyContextChatSessionId)
     : null;
@@ -633,15 +921,26 @@ const Canvas: React.FC<CanvasProps> = ({
     effectiveJourneyContextChatSessionId != null &&
     effectiveJourneyContextChatSessionId === activeChatSessionId;
 
-  // Only resolve a journeyId when the active tab actually owns a chat session.
-  // If activeDocTabChatSessionId is undefined (new/pending tab) we pass
-  // undefined so useHierarchicalJourneyFlow shows an empty canvas immediately.
-  const resolvedJourneyId = effectiveJourneyContextChatSessionId
-    ? (activeDocTabSessionSnapshot?.journeyId ??
-      (canUseSessionFallback ? sessionJourneyId : undefined) ??
-      undefined)
-    : undefined;
-  const resolvedJourneyStatusForActiveTab = effectiveJourneyContextChatSessionId
+  const isActiveJourneyOnlyTab = isJourneyOnlyDocTab(activeDocTab);
+  const activePlaygroundTabMetadata = getTabMetadata(activeDocTab);
+
+  // Active tab metadata drives journey resolution — not stale route state.
+  const resolvedJourneyId = isActiveJourneyOnlyTab
+    ? activeDocTab?.journeyId ?? activePlaygroundTabMetadata?.journeyId ?? undefined
+    : effectiveJourneyContextChatSessionId
+      ? (activeDocTabSessionSnapshot?.journeyId ??
+        activeDocTab?.journeyId ??
+        activePlaygroundTabMetadata?.journeyId ??
+        (canUseSessionFallback ? sessionJourneyId : undefined) ??
+        undefined)
+      : activeDocTab?.journeyId ?? activePlaygroundTabMetadata?.journeyId ?? undefined;
+  const resolvedJourneyStatusForActiveTab = isActiveJourneyOnlyTab
+    ? resolvedJourneyId
+      ? (journeyTimingById[resolvedJourneyId]?.journey_status ??
+        journeyTimingById[resolvedJourneyId]?.status ??
+        undefined)
+      : undefined
+    : effectiveJourneyContextChatSessionId
     ? hasActiveDocTabSessionSnapshot
       ? (activeDocTabSessionSnapshot.journeyStatus ??
         (canUseSessionFallback ? journeyStatus : undefined) ??
@@ -668,6 +967,15 @@ const Canvas: React.FC<CanvasProps> = ({
     });
   }, [activeChatSessionId, journeyStatus, setTabSessionSnapshot]);
 
+  // Read the active version id for the current tab early so useHierarchicalJourneyFlow
+  // can fetch the correct draft (view vs live) before other hooks run.
+  const activeVersionIdForHierarchicalLoad = useTabMetadataStore(
+    (s) => effectiveJourneyContextChatSessionId ? (s.tabs[effectiveJourneyContextChatSessionId]?.activeVersionId ?? null) : null,
+  );
+  const isVersionViewModeForHierarchicalLoad = useTabMetadataStore(
+    (s) => effectiveJourneyContextChatSessionId ? (s.tabs[effectiveJourneyContextChatSessionId]?.isVersionViewMode ?? false) : false,
+  );
+
   // Load hierarchical journey data (V3) from /drafts API only.
   // journeyId is undefined for pending tabs → hook returns null
   // immediately without hitting the API.
@@ -676,35 +984,52 @@ const Canvas: React.FC<CanvasProps> = ({
     isLoading: isHierarchicalLoading,
     reload: reloadHierarchicalJourney,
   } = useHierarchicalJourneyFlow({
-      journeyId: resolvedJourneyId,
-      contextKey: effectiveJourneyContextChatSessionId,
-      useSampleData: false, // Never use sample data - wait for API response only
-    });
+    journeyId: resolvedJourneyId,
+    activeVersionId: activeVersionIdForHierarchicalLoad,
+    isVersionViewMode: isVersionViewModeForHierarchicalLoad,
+    contextKey: effectiveJourneyContextChatSessionId,
+    useSampleData: false, // Never use sample data - wait for API response only
+  });
+
+  // After discard/commit, ChatPanel refreshes strategy store + fires this so the
+  // canvas hierarchical document reloads from live GET /draft. Remount the view
+  // after reload so local currentDocument cannot keep stale CRUD state.
+  const [liveDraftEpoch, setLiveDraftEpoch] = useState(0);
+  useEffect(() => {
+    const onLiveDraftRefresh = () => {
+      void Promise.resolve(reloadHierarchicalJourney()).finally(() => {
+        setLiveDraftEpoch((n) => n + 1);
+      });
+    };
+    window.addEventListener("journey-live-draft-refresh", onLiveDraftRefresh);
+    return () =>
+      window.removeEventListener("journey-live-draft-refresh", onLiveDraftRefresh);
+  }, [reloadHierarchicalJourney]);
 
   // Debug logging
-  useEffect(() => {
-    console.log("[Canvas] Journey state:", {
-      sessionJourneyId,
-      persistedJourneyId,
-      resolvedJourneyId,
-      hierarchicalDocument: hierarchicalDocument ? "present" : "null",
-      isHierarchicalLoading,
-      phasesCount: hierarchicalDocument?.phases?.length ?? 0,
-      isPendingBindingActiveTab,
-      isCanvasWorkspace,
-      isAskModeSession,
-      pendingChatBindingTab: !!pendingChatBindingTabRef.current,
-    });
-  }, [
-    sessionJourneyId,
-    persistedJourneyId,
-    resolvedJourneyId,
-    hierarchicalDocument,
-    isHierarchicalLoading,
-    isPendingBindingActiveTab,
-    isCanvasWorkspace,
-    isAskModeSession,
-  ]);
+  // useEffect(() => {
+  //   console.log("[Canvas] Journey state:", {
+  //     sessionJourneyId,
+  //     persistedJourneyId,
+  //     resolvedJourneyId,
+  //     hierarchicalDocument: hierarchicalDocument ? "present" : "null",
+  //     isHierarchicalLoading,
+  //     phasesCount: hierarchicalDocument?.phases?.length ?? 0,
+  //     isPendingBindingActiveTab,
+  //     isCanvasWorkspace,
+  //     isAskModeSession,
+  //     pendingChatBindingTab: !!pendingChatBindingTabRef.current,
+  //   });
+  // }, [
+  //   sessionJourneyId,
+  //   persistedJourneyId,
+  //   resolvedJourneyId,
+  //   hierarchicalDocument,
+  //   isHierarchicalLoading,
+  //   isPendingBindingActiveTab,
+  //   isCanvasWorkspace,
+  //   isAskModeSession,
+  // ]);
 
   // Check journey_status from session API to enable preview.
   // Also resets journeyRunStarted when switching to a tab whose session has not started execution,
@@ -713,6 +1038,7 @@ const Canvas: React.FC<CanvasProps> = ({
     if (resolvedJourneyStatusForActiveTab == null) return;
     if (
       resolvedJourneyStatusForActiveTab === "execution_started" ||
+      resolvedJourneyStatusForActiveTab === "execution_paused" ||
       resolvedJourneyStatusForActiveTab === "execution_completed" ||
       resolvedJourneyStatusForActiveTab === "execution_failed" ||
       resolvedJourneyStatusForActiveTab === "partially_executed"
@@ -861,60 +1187,75 @@ const Canvas: React.FC<CanvasProps> = ({
     });
   }, [defaultTitle, activeChatSessionId]);
 
-  // Keep docTabsRef in sync with docTabs state for use in event listeners
+  // Keep docTabsRef and activeDocTabIdRef in sync for use in event listeners
   useEffect(() => {
     docTabsRef.current = docTabs;
   }, [docTabs]);
 
-  // On mount: once activeChatSessionId is resolved, restore any additional tabs
-  // (chat sessions + UI tabs) that were persisted before the last refresh. Runs once.
-  const tabsRestoredRef = useRef(false);
   useEffect(() => {
-    if (tabsRestoredRef.current) return;
-    if (!activeChatSessionId) return;
-    tabsRestoredRef.current = true;
+    activeDocTabIdRef.current = activeDocTabId;
+  }, [activeDocTabId]);
 
-    const UI_TAB_MAP: Record<string, Omit<DocTab, "id">> = {
-      marketplace: { title: "Marketplace", isMarketplace: true },
-      collections:  { title: "Collections",  isCollections: true },
-      projects:     { title: "Projects",      isProjects: true },
-      worklist:     { title: "Worklist",      isWorklist: true },
-      favorites:    { title: "Favorites",     isFavorites: true },
-    };
+  // Dev reference: log playground tab metadata whenever the tab bar changes.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
 
-    const stored = useCanvasSessionStore.getState().persistedTabs;
+    console.groupCollapsed(
+      `[Playground tabs] ${docTabs.length} tab(s), active: ${activeDocTabId}`,
+    );
+    for (const tab of docTabs) {
+      const isActive = tab.id === activeDocTabId;
+      console.log(
+        `${isActive ? "►" : " "} ${tab.id} — ${tab.title}`,
+        getTabMetadata(tab),
+      );
+    }
+    console.groupEnd();
+  }, [docTabs, activeDocTabId]);
 
-    setDocTabs((prev) => {
-      const existingChatIds = new Set(prev.map((t) => t.chatSessionId).filter(Boolean));
-      const existingKinds = new Set<string>([
-        prev.some((t) => t.isMarketplace) ? "marketplace" : "",
-        prev.some((t) => t.isCollections)  ? "collections"  : "",
-        prev.some((t) => t.isProjects)     ? "projects"     : "",
-        prev.some((t) => t.isWorklist)     ? "worklist"     : "",
-        prev.some((t) => t.isFavorites)    ? "favorites"    : "",
-      ].filter(Boolean));
+  const onSelectChatTabRef = useRef(onSelectChatTab);
+  onSelectChatTabRef.current = onSelectChatTab;
 
-      const restoredTabs: DocTab[] = [];
-      for (const entry of stored) {
-        if (entry.startsWith("chat:")) {
-          const id = entry.slice(5);
-          if (id && id !== activeChatSessionId && !existingChatIds.has(id)) {
-            restoredTabs.push({ id, title: "New chat", chatSessionId: id });
-            existingChatIds.add(id);
-          }
-        } else if (entry.startsWith("ui:")) {
-          const kind = entry.slice(3);
-          if (kind && !existingKinds.has(kind) && UI_TAB_MAP[kind]) {
-            restoredTabs.push({ id: `restored-${kind}`, ...UI_TAB_MAP[kind] });
-            existingKinds.add(kind);
-          }
-        }
-      }
+  // Sync tab bar + active key to sessionStorage (single write path).
+  useEffect(() => {
+    if (!persistReady) return;
 
-      if (restoredTabs.length === 0) return prev;
-      return [...prev, ...restoredTabs];
-    });
-  }, [activeChatSessionId]);
+    const entries: string[] = [];
+    for (const tab of docTabs) {
+      const entry = toPersistedTabEntry(tab);
+      if (entry) entries.push(entry);
+    }
+    if (entries.length === 0) {
+      if (pendingChatBindingTabRef.current) return;
+      if (docTabs.length > 0) return;
+      clearCanvasTabPersistence();
+      return;
+    }
+    sessionStorage.removeItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY);
+    useCanvasSessionStore.getState().setPersistedTabs(entries);
+
+    const activeTab = docTabs.find((t) => t.id === activeDocTabId);
+    if (!activeTab) {
+      sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+      return;
+    }
+    const activeKey = toPersistedActiveTabKey(activeTab);
+    if (activeKey) {
+      sessionStorage.setItem(CANVAS_ACTIVE_CHAT_TAB_KEY, activeKey);
+    }
+  }, [docTabs, activeDocTabId, persistReady]);
+
+  // Enable persistence after mount; restore project-config panel when tab snapshot applies.
+  useEffect(() => {
+    setPersistReady(true);
+    const restored = readPersistedProjectConfig();
+    if (!restored) return;
+    setProjectConfigMode(
+      restored.chatId,
+      (restored.mode as ProjectConfigPanelMode) ?? "save",
+    );
+    setProjectConfigOpen(restored.chatId, true);
+  }, [setProjectConfigMode, setProjectConfigOpen]);
 
   // Fire the deferred AMS intent-consume navigate AFTER docTabs commits.
   // See pendingAmsConsumeNavigateRef for the full explanation.
@@ -1021,18 +1362,18 @@ const Canvas: React.FC<CanvasProps> = ({
         return;
       }
 
-      const existingAmsDashboardTab = docTabsRef.current.find(
-        (tab) => tab.isAmsDashboard,
-      );
-      if (existingAmsDashboardTab && !forceNew) {
-        activateAmsTab(
-          existingAmsDashboardTab.id,
-          existingAmsDashboardTab.chatSessionId,
-        );
+      const existingGenericAmsDashboardTab =
+        chatSessionId == null && !forceNew
+          ? findGenericAmsDashboardTab(docTabsRef.current)
+          : undefined;
+      if (existingGenericAmsDashboardTab) {
+        activateAmsTab(existingGenericAmsDashboardTab.id);
         return;
       }
 
-      const hasExistingAmsDashboardTab = Boolean(existingAmsDashboardTab);
+      const hasExistingAmsDashboardTab = docTabsRef.current.some(
+        (tab) => tab.isAmsDashboard,
+      );
       const shouldDisableDashboardTab =
         detail.disableDashboardTab ?? (forceNew && hasExistingAmsDashboardTab);
 
@@ -1158,6 +1499,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(existingDashboardTab.id);
     } else {
       const shouldReplaceDefaultTab =
+        !sharedTemplatePreview &&
         docTabsRef.current.length === 1 &&
         docTabsRef.current[0].id === "default" &&
         !docTabsRef.current[0].chatSessionId &&
@@ -1210,7 +1552,7 @@ const Canvas: React.FC<CanvasProps> = ({
         state: nextState,
       });
     };
-  }, [location, locationState?.openDashboard, navigate]);
+  }, [location, locationState?.openDashboard, navigate, sharedTemplatePreview]);
 
   useEffect(() => {
     const shouldOpenAmsDashboard =
@@ -1347,6 +1689,30 @@ const Canvas: React.FC<CanvasProps> = ({
       lastActiveChatSessionIdRef.current !== activeChatSessionId;
     lastActiveChatSessionIdRef.current = activeChatSessionId;
     const currentActiveTab = docTabs.find((tab) => tab.id === activeDocTabId);
+
+    // Tab bar owns chat session for the visible tab — push up, don't pull down.
+    const tabLeadChatId = currentActiveTab?.chatSessionId;
+    if (tabLeadChatId && tabLeadChatId !== activeChatSessionId) {
+      if (tabBarLeadPushRef.current !== tabLeadChatId) {
+        tabBarLeadPushRef.current = tabLeadChatId;
+        onSelectChatTab?.(tabLeadChatId);
+      }
+      return;
+    }
+    if (tabLeadChatId === activeChatSessionId) {
+      tabBarLeadPushRef.current = null;
+    }
+
+    // A draft tab may still exist in the bar while the user views a bound chat tab.
+    // Never suppress journey rendering for the active tab in that case.
+    if (
+      pendingChatBindingTabRef.current &&
+      currentActiveTab?.id !== pendingChatBindingTabRef.current &&
+      currentActiveTab?.chatSessionId
+    ) {
+      pendingChatBindingTabRef.current = null;
+    }
+
     const isSpecialTabActive =
       currentActiveTab !== undefined &&
       currentActiveTab.chatSessionId === undefined;
@@ -1355,8 +1721,12 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Never auto-switch away from a special tab (agent creation, marketplace, etc.)
-    // that was intentionally opened via navigation state.
+    // UI shell tab owns focus — never pull selection to a chat session in the background.
+    if (isUiShellDocTab(currentActiveTab)) {
+      return;
+    }
+
+    // Never auto-switch away from agent creation opened via navigation state.
     if (isSpecialTabActive && currentActiveTab?.isAgentCreation) {
       // Still bind the new chatSessionId to the default/background tab so the
       // session isn't lost, but keep the agent-creation tab active.
@@ -1420,6 +1790,21 @@ const Canvas: React.FC<CanvasProps> = ({
       requestedSidebarChatId &&
       requestedSidebarChatId !== activeChatSessionId
     ) {
+      return;
+    }
+
+    // A draft chat tab (created from project "Create New Chat", sidebar, or +)
+    // should be converted in place once the first message creates the real
+    // chat session. If we miss this, the fallback below appends a duplicate tab.
+    if (isDraftDocTab(currentActiveTab)) {
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.id === currentActiveTab.id
+            ? { ...tab, chatSessionId: activeChatSessionId }
+            : tab,
+        ),
+      );
+      pendingChatBindingTabRef.current = null;
       return;
     }
 
@@ -1524,6 +1909,7 @@ const Canvas: React.FC<CanvasProps> = ({
     );
     if (existingTab) {
       if (activeDocTabId !== existingTab.id) {
+        onSelectChatTab?.(requestedChatId);
         setActiveDocTabId(existingTab.id);
       }
       return;
@@ -1554,6 +1940,7 @@ const Canvas: React.FC<CanvasProps> = ({
     });
 
     if (activeDocTabId !== newTabId) {
+      onSelectChatTab?.(requestedChatId);
       setActiveDocTabId(newTabId);
     }
   }, [
@@ -1564,6 +1951,7 @@ const Canvas: React.FC<CanvasProps> = ({
     docTabs,
     activeDocTabId,
     getConversationTitle,
+    onSelectChatTab,
   ]);
 
   // Keep store + tab title in sync whenever conversation title is detected from stream/events.
@@ -1586,6 +1974,11 @@ const Canvas: React.FC<CanvasProps> = ({
             : tab,
         ),
       );
+      useEntitySyncStore.getState().markChatUpdated({
+        chatId: targetChatSessionId,
+        title: detectedTitle,
+        kind: "renamed",
+      });
     };
 
     window.addEventListener("conversation-title-detected", handler);
@@ -1603,6 +1996,24 @@ const Canvas: React.FC<CanvasProps> = ({
   } = useRightPanel();
   const showProjectConfiguration =
     activeTabMetadata?.ui.isProjectConfigOpen ?? false;
+
+  // Persist open project-config panel so refresh can reopen it on the same chat.
+  useEffect(() => {
+    if (!persistReady) return;
+    if (showProjectConfiguration && activeChatSessionId) {
+      const mode = activeTabMetadata?.ui.projectConfigMode ?? "save";
+      sessionStorage.setItem(
+        CANVAS_PROJECT_CONFIG_KEY,
+        JSON.stringify({ chatId: activeChatSessionId, mode }),
+      );
+    } else if (!showProjectConfiguration) {
+      sessionStorage.removeItem(CANVAS_PROJECT_CONFIG_KEY);
+    }
+  }, [
+    showProjectConfiguration,
+    activeChatSessionId,
+    activeTabMetadata?.ui.projectConfigMode,
+  ]);
 
   useEffect(() => {
     if (!showProjectConfiguration || !activeChatSessionId) {
@@ -1747,11 +2158,18 @@ const Canvas: React.FC<CanvasProps> = ({
 
     openProjectConfigurationForActiveChat(requestedMode);
 
+    // Capture the trigger source before clearing it from state.
+    if (locationState.projectCreationTriggeredBy) {
+      projectCreationTriggeredByRef.current =
+        locationState.projectCreationTriggeredBy;
+    }
+
     const nextState = { ...(locationState ?? {}) };
     delete nextState.openProjectConfiguration;
     delete nextState.projectConfigMode;
     delete nextState.projectId;
     delete nextState.project_id;
+    delete nextState.projectCreationTriggeredBy;
 
     navigate(location.pathname + location.search, {
       replace: true,
@@ -2008,6 +2426,10 @@ const Canvas: React.FC<CanvasProps> = ({
         step: panelStep,
       };
       openStepConfig(nextStepConfig);
+      if (isSharedTemplatePreviewTab) {
+        setSharedTemplateStepConfig(nextStepConfig);
+        return;
+      }
       if (activeChatSessionId) {
         setStepConfig(activeChatSessionId, nextStepConfig);
       }
@@ -2019,6 +2441,7 @@ const Canvas: React.FC<CanvasProps> = ({
       openStepConfig,
       resolvedJourneyId,
       setStepConfig,
+      isSharedTemplatePreviewTab,
     ],
   );
 
@@ -2043,6 +2466,10 @@ const Canvas: React.FC<CanvasProps> = ({
         step: panelStep,
       };
       openStepConfig(nextStepConfig);
+      if (isSharedTemplatePreviewTab) {
+        setSharedTemplateStepConfig(nextStepConfig);
+        return;
+      }
       if (activeChatSessionId) {
         setStepConfig(activeChatSessionId, nextStepConfig);
       }
@@ -2054,6 +2481,7 @@ const Canvas: React.FC<CanvasProps> = ({
       openStepConfig,
       resolvedJourneyId,
       setStepConfig,
+      isSharedTemplatePreviewTab,
     ],
   );
 
@@ -2069,35 +2497,24 @@ const Canvas: React.FC<CanvasProps> = ({
     return journeyTimingById[resolvedJourneyId] ?? null;
   }, [journeyTimingById, resolvedJourneyId]);
 
-  // Fetch journey timing once right after draft-backed journey is available in canvas.
-  useEffect(() => {
-    if (!resolvedJourneyId || !hierarchicalDocument) return;
-    if (fetchedJourneyTimingIdsRef.current.has(resolvedJourneyId)) return;
-
-    fetchedJourneyTimingIdsRef.current.add(resolvedJourneyId);
-
-    let cancelled = false;
-    void (async () => {
-      try {
-        const timing = await getJourneyExecutionTiming(resolvedJourneyId);
-        if (cancelled) return;
-        setJourneyTimingById((prev) => ({
-          ...prev,
-          [resolvedJourneyId]: timing,
-        }));
-      } catch {
-        if (cancelled) return;
-        setJourneyTimingById((prev) => ({
-          ...prev,
-          [resolvedJourneyId]: null,
-        }));
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [getJourneyExecutionTiming, hierarchicalDocument, resolvedJourneyId]);
+  // Fetch journey timing once and reconnect to any in-flight IH stream.
+  // Skip when a version is (or will be) active — avoids the refresh race where
+  // hierarchicalDocument loads before ChatPanel seeds activeVersionId, which
+  // incorrectly opened /stream/reconnect.
+  const activeVersionIdForTimingGuard = useTabMetadataStore(
+    (s) => activeChatSessionId ? (s.tabs[activeChatSessionId]?.activeVersionId ?? null) : null,
+  );
+  const hasActiveVersionContext =
+    activeVersionIdForTimingGuard !== null ||
+    sessionJourneyActiveVersionId != null;
+  useJourneyExecutionReconnect({
+    journeyId: resolvedJourneyId,
+    activeChatSessionId,
+    ready: !!hierarchicalDocument && !hasActiveVersionContext,
+    onTimingFetched: (id, timing) => {
+      setJourneyTimingById((prev) => ({ ...prev, [id]: timing }));
+    },
+  });
 
   // Re-fetch journey timing when execution completes so the timer shows final elapsed time.
   useEffect(() => {
@@ -2132,6 +2549,47 @@ const Canvas: React.FC<CanvasProps> = ({
     getJourneyExecutionTiming,
     resolvedJourneyId,
     resolvedJourneyStatusForActiveTab,
+  ]);
+
+  // Recovery path: if a journey id is resolved but the hierarchical document is still
+  // null after loading, trigger a one-time reload (plus one delayed retry).
+  // This closes the race window where journey_created arrives before tab snapshot
+  // and hook state fully align, leaving the canvas blank until a manual toggle.
+  useEffect(() => {
+    if (!activeChatSessionId || !resolvedJourneyId) {
+      autoReloadedJourneyKeyRef.current = null;
+      return;
+    }
+
+    if (hierarchicalDocument) {
+      autoReloadedJourneyKeyRef.current = null;
+      return;
+    }
+
+    if (isHierarchicalLoading) {
+      return;
+    }
+
+    const reloadKey = `${activeChatSessionId}:${resolvedJourneyId}`;
+    if (autoReloadedJourneyKeyRef.current === reloadKey) {
+      return;
+    }
+
+    autoReloadedJourneyKeyRef.current = reloadKey;
+    reloadHierarchicalJourney();
+    const retryTimer = window.setTimeout(() => {
+      reloadHierarchicalJourney();
+    }, 600);
+
+    return () => {
+      window.clearTimeout(retryTimer);
+    };
+  }, [
+    activeChatSessionId,
+    hierarchicalDocument,
+    isHierarchicalLoading,
+    reloadHierarchicalJourney,
+    resolvedJourneyId,
   ]);
 
   // Keep a ref to the latest handler logic so the event listener never needs to be
@@ -2189,6 +2647,12 @@ const Canvas: React.FC<CanvasProps> = ({
             ...prev,
             [targetSessionId]: [{ kind: "markdown", content: markdown }],
           };
+        });
+        // Persist to store so markdown survives Canvas unmount/remount (e.g. navigating
+        // away and back without closing the tab — store outlives React component lifecycle).
+        useTabContentStore.getState().setAskModeMarkdown(targetSessionId, {
+          markdown,
+          title: typeof meta.title === "string" ? meta.title : "Details",
         });
       }
       // Update the active tab title dynamically from the first entity name
@@ -2250,6 +2714,12 @@ const Canvas: React.FC<CanvasProps> = ({
               : tab,
           ),
         );
+        // Notify the sidebar so its recent-chats list reflects the new title immediately.
+        useEntitySyncStore.getState().markChatUpdated({
+          chatId: targetChatSessionId,
+          title: titleStr,
+          kind: "renamed",
+        });
       }
       return;
     }
@@ -2356,7 +2826,11 @@ const Canvas: React.FC<CanvasProps> = ({
         getJourneyDetails(journeyId, effectiveProjectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
-            if (parsed) {
+            if (
+              parsed &&
+              ((parsed.phases?.length ?? 0) > 0 ||
+                (parsed.steps?.length ?? 0) > 0)
+            ) {
               if (targetChatSessionId) {
                 setCanvasDocument(targetChatSessionId, parsed);
               }
@@ -2401,6 +2875,27 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   };
 
+  // When the active chat changes, restore ask-mode markdown from the persisted store.
+  // This handles the case where Canvas remounts (navigating away and back) but the
+  // session is already cached — sessionInitResume won't re-run, so the llm-system-event
+  // for ask_mode_context is never dispatched again. Reading from useTabContentStore
+  // ensures the markdown is always restored from the durable per-session state.
+  useEffect(() => {
+    if (!activeChatSessionId) return;
+    const stored =
+      useTabContentStore.getState().contentByChatId[activeChatSessionId]
+        ?.askModeMarkdown;
+    if (!stored?.markdown) return;
+    setAskModeItemsByChatSession((prev) => {
+      // Don't overwrite if already populated (live session still has fresh data)
+      if (prev[activeChatSessionId]?.length) return prev;
+      return {
+        ...prev,
+        [activeChatSessionId]: [{ kind: "markdown", content: stored.markdown }],
+      };
+    });
+  }, [activeChatSessionId]);
+
   // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
   // Registered once on mount and never torn down — the ref above always holds the latest logic.
   useEffect(() => {
@@ -2414,9 +2909,132 @@ const Canvas: React.FC<CanvasProps> = ({
     const handleSaveAsProject = () => {
       openProjectConfigurationForActiveChat("save");
     };
-    window.addEventListener("canvas-save-as-project-requested", handleSaveAsProject);
-    return () => window.removeEventListener("canvas-save-as-project-requested", handleSaveAsProject);
+    window.addEventListener(
+      "canvas-save-as-project-requested",
+      handleSaveAsProject,
+    );
+    return () =>
+      window.removeEventListener(
+        "canvas-save-as-project-requested",
+        handleSaveAsProject,
+      );
   }, [openProjectConfigurationForActiveChat]);
+
+  // Listen for chat deletion events dispatched by the Sidebar.
+  // This faithfully mirrors handleCloseDocTab (the X-button close path that already
+  // works for every tab position). Two important details:
+  //   1. We call onCloseChatTab so AppShell removes the chat from knownChatIds and
+  //      tears down its session worker — otherwise the deleted (now 404) session keeps
+  //      refetching and triggers a render loop.
+  //   2. We defer the work to a microtask. The Sidebar fires this via a synchronous
+  //      window.dispatchEvent from an async callback, which re-enters React's update
+  //      cycle mid-flight across components and trips "maximum update depth exceeded".
+  //      Deferring lets the Sidebar's own updates commit first, so our state changes run
+  //      as a single clean batched cycle just like the X-button click does.
+  useEffect(() => {
+    const processingDeletionRef = { current: false };
+
+    const handleChatSessionDeleted = (e: Event) => {
+      const { chatSessionId } = (e as CustomEvent<{ chatSessionId: string }>)
+        .detail;
+      if (!chatSessionId || processingDeletionRef.current) return;
+      processingDeletionRef.current = true;
+
+      queueMicrotask(() => {
+        try {
+          const tabs = docTabsRef.current;
+          const removeIndex = tabs.findIndex(
+            (tab) => tab.chatSessionId === chatSessionId && !tab.isAmsDashboard,
+          );
+          if (removeIndex === -1) return; // chat isn't open in any tab — nothing to do
+
+          const closingTab = tabs[removeIndex];
+          const isActiveTab = activeDocTabIdRef.current === closingTab.id;
+
+          const hasSiblingTabForChat = tabs.some(
+            (tab, i) =>
+              i !== removeIndex && tab.chatSessionId === chatSessionId,
+          );
+
+          // Close any MCP canvas sub-tab bound to this chat.
+          const mcpTabId =
+            closingTab.isMcpCanvas === true &&
+            closingTab.id.startsWith("mcp-doc-")
+              ? closingTab.id.replace(/^mcp-doc-/, "")
+              : null;
+          if (closingTab.chatSessionId && mcpTabId) {
+            closeCanvasMcpTab(closingTab.chatSessionId, mcpTabId);
+          }
+
+          // Guard so the activeChatSessionId sync effect doesn't recreate the
+          // just-removed tab during the brief prop-update transition window.
+          if (isActiveTab && closingTab.chatSessionId) {
+            closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
+          }
+
+          const filtered = tabs.filter((_, i) => i !== removeIndex);
+          const willCloseLastTab = filtered.length === 0;
+          const leavesOnlyDraftTabs =
+            closingTab.chatSessionId != null &&
+            filtered.length > 0 &&
+            filtered.every(isDraftDocTab);
+          const nextTab =
+            isActiveTab && !willCloseLastTab ? filtered[0] : undefined;
+
+          if (nextTab) {
+            setActiveDocTabId(nextTab.id);
+            if (nextTab.chatSessionId) {
+              onSelectChatTabRef.current?.(nextTab.chatSessionId);
+            }
+          }
+
+          if (willCloseLastTab) {
+            clearCanvasTabPersistence();
+            clearPlaygroundShellIntentGlobals();
+          } else if (leavesOnlyDraftTabs) {
+            sessionStorage.setItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY, "1");
+            clearCanvasTabPersistence();
+          }
+
+          setDocTabs(filtered);
+
+          if (closingTab.chatSessionId && !hasSiblingTabForChat) {
+            removeTabMetadata(closingTab.chatSessionId);
+            onCloseChatTab?.(closingTab.chatSessionId);
+            const closedChatSessionId = closingTab.chatSessionId;
+            setAskModeItemsByChatSession((prev) => {
+              if (!(closedChatSessionId in prev)) return prev;
+              const next = { ...prev };
+              delete next[closedChatSessionId];
+              return next;
+            });
+          }
+
+          if (willCloseLastTab) {
+            navigate(ROUTE_PATHS.HOME);
+          }
+        } finally {
+          processingDeletionRef.current = false;
+        }
+      });
+    };
+
+    window.addEventListener(
+      "canvas-chat-session-deleted",
+      handleChatSessionDeleted,
+    );
+    return () =>
+      window.removeEventListener(
+        "canvas-chat-session-deleted",
+        handleChatSessionDeleted,
+      );
+  }, [
+    navigate,
+    onCloseChatTab,
+    closeCanvasMcpTab,
+    removeTabMetadata,
+    onRequestNewChatTabStart,
+  ]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
   // restore from zustand cache first and only fetch draft if cache is missing.
@@ -2428,8 +3046,11 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ?? sessionJourneyId ?? null)
-      : (sessionJourneyId ?? null);
+      ? (activeDocTabSessionSnapshot?.journeyId ??
+        sessionJourneyId ??
+        navigationJourneyId ??
+        null)
+      : (sessionJourneyId ?? navigationJourneyId ?? null);
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -2485,6 +3106,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [
     activeChatSessionId,
     sessionJourneyId,
+    navigationJourneyId,
     activeDocTabSessionSnapshot,
     hasActiveDocTabSessionSnapshot,
     sessionProjectId,
@@ -2684,6 +3306,8 @@ const Canvas: React.FC<CanvasProps> = ({
       if (projectId) {
         setEffectiveProjectId(projectId);
       }
+      // Clear the creation-trigger ref so a late close does not mistakenly delete the session.
+      projectCreationTriggeredByRef.current = null;
       if (activeChatSessionId) {
         setTabSessionSnapshot(activeChatSessionId, {
           projectId: resolvedId ?? null,
@@ -2714,7 +3338,7 @@ const Canvas: React.FC<CanvasProps> = ({
     ],
   );
 
-  // Handle project configuration close
+  // Handle project configuration close (called after a successful save).
   const handleProjectClose = useCallback(() => {
     setShowProjectConfigurationForActiveChat(false);
     resetActivityLogState();
@@ -2726,6 +3350,53 @@ const Canvas: React.FC<CanvasProps> = ({
     );
   }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
 
+  // Handle project configuration cancel — user clicked the X without saving.
+  // If the panel was opened from a dedicated-session creation flow (sidebar or
+  // ProjectsPage), delete the orphaned chat session and close the tab.
+  const handleProjectCancel = useCallback(() => {
+    setShowProjectConfigurationForActiveChat(false);
+    resetActivityLogState();
+
+    const trigger = projectCreationTriggeredByRef.current;
+    projectCreationTriggeredByRef.current = null;
+
+    const shouldDeleteSession =
+      (trigger === "sidebar_create_project" ||
+        trigger === "projects_page_create_project" ||
+        trigger === "home_create_project") &&
+      !effectiveProjectId;
+
+    if (shouldDeleteSession && activeChatSessionId) {
+      void deleteChatSession(activeChatSessionId).catch((err: unknown) => {
+        console.error(
+          "[Canvas] Failed to delete chat session on project creation cancel:",
+          err,
+        );
+      });
+      // Close the tab as if the user dismissed the chat session — this
+      // dispatches the same "canvas-chat-session-deleted" event that the
+      // Sidebar deletion path uses, so AppShell, tabs and navigation are
+      // all updated consistently.
+      window.dispatchEvent(
+        new CustomEvent("canvas-chat-session-deleted", {
+          detail: { chatSessionId: activeChatSessionId },
+        }),
+      );
+    }
+
+    window.dispatchEvent(
+      new CustomEvent("project-configuration-closed", {
+        detail: { projectId: sessionProjectId },
+      }),
+    );
+  }, [
+    activeChatSessionId,
+    deleteChatSession,
+    effectiveProjectId,
+    sessionProjectId,
+    setShowProjectConfigurationForActiveChat,
+  ]);
+
   const handleJourneySave = useCallback(async () => {
     if (!resolvedJourneyId) {
       setJourneySaveToast({
@@ -2735,27 +3406,50 @@ const Canvas: React.FC<CanvasProps> = ({
       });
       return;
     }
-
-    try {
-      await createJourneyVersion(
-        resolvedJourneyId,
-        draftId ? { draft_id: draftId } : undefined,
-      );
+    if (activeStreams > 0) {
       setJourneySaveToast({
-        title: "Journey saved",
-        message: "A new version of this journey has been saved.",
-        variant: "success",
+        title: "Please wait",
+        message: "A response is still being generated. Save once it completes.",
+        variant: "info",
       });
-      window.dispatchEvent(new CustomEvent("journey-version-saved"));
-    } catch (error) {
-      console.warn("[Canvas] Failed to create journey version:", error);
-      setJourneySaveToast({
-        title: "Save failed",
-        message: "Could not save the journey. Please try again.",
-        variant: "error",
-      });
+      return;
     }
-  }, [createJourneyVersion, draftId, resolvedJourneyId]);
+    setShowVersionLabelPrompt(true);
+  }, [activeStreams, resolvedJourneyId]);
+
+  const handleConfirmVersionSave = useCallback(
+    async (label: string | null) => {
+      setShowVersionLabelPrompt(false);
+      if (!resolvedJourneyId) return;
+      try {
+        const created = await createJourneyVersion(resolvedJourneyId, {
+          ...(draftId ? { draft_id: draftId } : {}),
+          label,
+        });
+        setJourneySaveToast({
+          title: "Journey saved",
+          message: "A new version of this journey has been saved.",
+          variant: "success",
+        });
+        window.dispatchEvent(
+          new CustomEvent("journey-version-saved", {
+            detail: {
+              versionId: created.journey_version_id,
+              label: created.label ?? label,
+            },
+          }),
+        );
+      } catch (error) {
+        console.warn("[Canvas] Failed to create journey version:", error);
+        setJourneySaveToast({
+          title: "Save failed",
+          message: "Could not save the journey. Please try again.",
+          variant: "error",
+        });
+      }
+    },
+    [createJourneyVersion, draftId, resolvedJourneyId],
+  );
 
   const handleCloseMarketplaceTab = useCallback(() => {
     const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
@@ -2777,51 +3471,117 @@ const Canvas: React.FC<CanvasProps> = ({
   };
   void _handleFullscreenToggle;
 
-  const handleNewDocTab = () => {
+  const handleNewDocTab = (projectId?: string) => {
+    const normalizedProjectId =
+      typeof projectId === "string" && projectId.trim().length > 0
+        ? projectId
+        : undefined;
     const id = `tab-${Date.now()}`;
     pendingChatBindingTabRef.current = id;
-    setDocTabs((prev) => [...prev, { id, title: "New tab" }]);
+    const draftMetadata = buildDraftTabMetadata(normalizedProjectId);
+    setDocTabs((prev) => [
+      ...prev,
+      docTabWithMetadata(
+        { id, title: "New tab", projectId: normalizedProjectId },
+        draftMetadata,
+      ),
+    ]);
     setActiveDocTabId(id);
-    onRequestNewChatTab?.();
+    onRequestNewChatTab?.(normalizedProjectId);
   };
+
+  // Sidebar "Start new chat" while on playground — behaves identically to the + button.
+  // A ref keeps the listener stable so it isn't re-registered on every render while
+  // still always calling the latest handleNewDocTab (which closes over onRequestNewChatTab).
+  const handleNewDocTabRef = useRef(handleNewDocTab);
+  handleNewDocTabRef.current = handleNewDocTab;
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const projectId = (
+        event as CustomEvent<{ projectId?: string; project_id?: string }>
+      ).detail?.projectId ?? (
+        event as CustomEvent<{ projectId?: string; project_id?: string }>
+      ).detail?.project_id;
+      handleNewDocTabRef.current(projectId);
+    };
+    window.addEventListener("new-draft-chat-tab", handler);
+    return () => window.removeEventListener("new-draft-chat-tab", handler);
+  }, []); // empty — stable listener; latest logic is always in the ref
 
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
-    const closingTab = docTabs.find((tab) => tab.id === tabId);
+    const tabs = docTabsRef.current;
+    const activeId = activeDocTabIdRef.current;
+    const closingTab = tabs.find((tab) => tab.id === tabId);
+    if (!closingTab) return;
+
+    const filtered = tabs.filter((tab) => tab.id !== tabId);
+    const isClosingActiveTab = activeId === tabId;
+    const willCloseLastTab = filtered.length === 0;
+    const leavesOnlyDraftTabs =
+      closingTab.chatSessionId != null &&
+      filtered.length > 0 &&
+      filtered.every(isDraftDocTab);
+    const nextTab =
+      isClosingActiveTab && !willCloseLastTab ? filtered[0] : undefined;
 
     // Clear agent creation session flag when its tab is closed
-    if (closingTab?.isAgentCreation) {
+    if (closingTab.isAgentCreation) {
       sessionStorage.removeItem("agentCreationActive");
     }
-    // Remove UI tab kind from persistence when it's closed
-    if (closingTab?.isMarketplace) useCanvasSessionStore.getState().removePersistedTab("ui:marketplace");
-    else if (closingTab?.isCollections) useCanvasSessionStore.getState().removePersistedTab("ui:collections");
-    else if (closingTab?.isProjects) useCanvasSessionStore.getState().removePersistedTab("ui:projects");
-    else if (closingTab?.isWorklist) useCanvasSessionStore.getState().removePersistedTab("ui:worklist");
-    else if (closingTab?.isFavorites) useCanvasSessionStore.getState().removePersistedTab("ui:favorites");
 
     const hasSiblingTabForChat =
-      closingTab?.chatSessionId != null
-        ? docTabs.some(
+      closingTab.chatSessionId != null
+        ? tabs.some(
             (tab) =>
               tab.id !== tabId &&
               tab.chatSessionId === closingTab.chatSessionId,
           )
         : false;
     const mcpTabId =
-      closingTab?.isMcpCanvas === true && closingTab.id.startsWith("mcp-doc-")
+      closingTab.isMcpCanvas === true && closingTab.id.startsWith("mcp-doc-")
         ? closingTab.id.replace(/^mcp-doc-/, "")
         : null;
 
-    if (closingTab?.chatSessionId && mcpTabId) {
+    if (closingTab.chatSessionId && mcpTabId) {
       closeCanvasMcpTab(closingTab.chatSessionId, mcpTabId);
     }
 
-    const isClosingActiveTab = activeDocTabId === tabId;
-    if (isClosingActiveTab && closingTab?.chatSessionId) {
+    if (isClosingActiveTab && closingTab.chatSessionId) {
       closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
     }
-    if (closingTab?.chatSessionId && !hasSiblingTabForChat) {
+
+    // Select the next tab before tearing down the closed chat worker so
+    // JourneyPage never sees sessionId undefined on /playground.
+    if (nextTab) {
+      setActiveDocTabId(nextTab.id);
+      if (nextTab.chatSessionId) {
+        onSelectChatTabRef.current?.(nextTab.chatSessionId);
+      }
+    }
+
+    if (willCloseLastTab) {
+      clearCanvasTabPersistence();
+      clearPlaygroundShellIntentGlobals();
+    } else if (leavesOnlyDraftTabs) {
+      sessionStorage.setItem(CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY, "1");
+      clearCanvasTabPersistence();
+    }
+
+    if (closingTab.chatSessionId && !hasSiblingTabForChat) {
+      const persistedActiveKey = toPersistedActiveTabKey(closingTab);
+      if (persistedActiveKey) {
+        try {
+          if (
+            sessionStorage.getItem(CANVAS_ACTIVE_CHAT_TAB_KEY) ===
+            persistedActiveKey
+          ) {
+            sessionStorage.removeItem(CANVAS_ACTIVE_CHAT_TAB_KEY);
+          }
+        } catch {
+          // ignore quota / private-mode errors
+        }
+      }
       removeTabMetadata(closingTab.chatSessionId);
       onCloseChatTab?.(closingTab.chatSessionId);
       const closedChatSessionId = closingTab.chatSessionId;
@@ -2833,30 +3593,25 @@ const Canvas: React.FC<CanvasProps> = ({
       });
     }
 
-    setDocTabs((prev) => {
-      const filtered = prev.filter((tab) => tab.id !== tabId);
+    setDocTabs(filtered);
 
-      // If closing the last tab, navigate to home
-      if (filtered.length === 0) {
-        navigate("/");
-        return prev; // Return unchanged to avoid state update after navigation
-      }
-
-      if (activeDocTabId === tabId) {
-        const nextTab = filtered[0];
-        setActiveDocTabId(nextTab.id);
-        if (nextTab.chatSessionId) {
-          onSelectChatTab?.(nextTab.chatSessionId);
-        }
-      }
-
-      return filtered;
-    });
+    if (willCloseLastTab) {
+      // Closing the last tab: clear all persistence and navigate home.
+      // clearCanvasTabPersistence prevents the old tab from being restored
+      // when Canvas remounts. state:{} prevents old projectId from leaking
+      // into a new session via locationState.
+      onRequestNewChatTabStart?.(); // calls clearCanvasSession() → projectId → null
+      navigate(ROUTE_PATHS.HOME, { replace: true, state: {} });
+    }
   };
 
   const handleSelectDocTab = (tabId: string) => {
     setActiveDocTabId(tabId);
     const selectedTab = docTabs.find((tab) => tab.id === tabId);
+
+    if (selectedTab && !selectedTab.isDashboard) {
+      clearPlaygroundShellIntentGlobals();
+    }
 
     const mcpTabId =
       selectedTab?.isMcpCanvas === true && selectedTab.id.startsWith("mcp-doc-")
@@ -2870,7 +3625,35 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (selectedTab?.chatSessionId) {
+      // User explicitly selected a real session tab — abandon any pending "+" binding
+      // so the pending-tab effect doesn't fight this deliberate selection.
+      pendingChatBindingTabRef.current = null;
       onSelectChatTab?.(selectedTab.chatSessionId);
+    } else if (selectedTab && isJourneyOnlyDocTab(selectedTab)) {
+      const journeyId =
+        selectedTab.journeyId ?? getTabMetadata(selectedTab)?.journeyId;
+      if (journeyId) {
+        useCanvasSessionStore.getState().setJourneyId(journeyId);
+      }
+    } else if (
+      selectedTab &&
+      !selectedTab.isAmsDashboard &&
+      !selectedTab.isAgentCreation &&
+      !selectedTab.isMarketplace &&
+      !selectedTab.isMcpCanvas &&
+      !selectedTab.isDashboard &&
+      !selectedTab.isUserDashboard &&
+      !selectedTab.microFrontendId &&
+      !selectedTab.isAgents &&
+      !selectedTab.isWorklist &&
+      !selectedTab.isCollections &&
+      !selectedTab.isProjects &&
+      !selectedTab.isFavorites
+    ) {
+      // Pending/draft chat tab (no session yet) — re-register binding and reset
+      // AppShell to draft mode so the chat panel shows a blank composer.
+      pendingChatBindingTabRef.current = selectedTab.id;
+      onRequestNewChatTab?.(selectedTab.projectId);
     }
   };
 
@@ -2919,19 +3702,17 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingMarketplaceTab.id);
         return;
       }
-      // Create new marketplace tab
+      // Create new marketplace tab (legacy F5 restore path only)
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Marketplace", isMarketplace: true },
+        createShellDocTab(tabId, "marketplace"),
       ]);
       setActiveDocTabId(tabId);
-      useCanvasSessionStore.getState().addPersistedTab("ui:marketplace");
     };
     const handleOpenCollections = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      // Check if collections tab already exists
       const existingCollectionsTab = docTabsRef.current.find(
         (tab) => tab.isCollections,
       );
@@ -2939,19 +3720,16 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingCollectionsTab.id);
         return;
       }
-      // Create new collections tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Collections", isCollections: true },
+        createShellDocTab(tabId, "collections"),
       ]);
       setActiveDocTabId(tabId);
-      useCanvasSessionStore.getState().addPersistedTab("ui:collections");
     };
     const handleOpenProjects = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      // Check if projects tab already exists
       const existingProjectsTab = docTabsRef.current.find(
         (tab) => tab.isProjects,
       );
@@ -2959,19 +3737,16 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingProjectsTab.id);
         return;
       }
-      // Create new projects tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Projects", isProjects: true },
+        createShellDocTab(tabId, "projects"),
       ]);
       setActiveDocTabId(tabId);
-      useCanvasSessionStore.getState().addPersistedTab("ui:projects");
     };
     const handleWorklist = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      // Check if worklist tab already exists
       const existingWorklistTab = docTabsRef.current.find(
         (tab) => tab.isWorklist,
       );
@@ -2979,20 +3754,17 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingWorklistTab.id);
         return;
       }
-      // Create new worklist tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Worklist", isWorklist: true },
+        createShellDocTab(tabId, "worklist"),
       ]);
       setActiveDocTabId(tabId);
-      useCanvasSessionStore.getState().addPersistedTab("ui:worklist");
     };
 
     const handleOpenFavorites = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
 
-      // Check if favorites tab already exists
       const existingFavoritesTab = docTabsRef.current.find(
         (tab) => tab.isFavorites,
       );
@@ -3000,11 +3772,9 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingFavoritesTab.id);
         return;
       }
-      // Create new favorites tab
-      useCanvasSessionStore.getState().addPersistedTab("ui:favorites");
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Favorites", isFavorites: true },
+        createShellDocTab(tabId, "favorites"),
       ]);
       setActiveDocTabId(tabId);
     };
@@ -3023,6 +3793,7 @@ const Canvas: React.FC<CanvasProps> = ({
       }
 
       const shouldReplaceDefaultTab =
+        !sharedTemplatePreview &&
         docTabsRef.current.length === 1 &&
         docTabsRef.current[0].id === "default" &&
         !docTabsRef.current[0].chatSessionId &&
@@ -3039,11 +3810,10 @@ const Canvas: React.FC<CanvasProps> = ({
         setDocTabs((prev) =>
           prev.map((tab) =>
             tab.id === "default"
-              ? {
-                  ...tab,
-                  title: "Dashboard",
-                  isDashboard: true,
-                }
+              ? docTabWithMetadata(
+                  { ...tab, title: "Dashboard" },
+                  buildShellTabMetadata("overview-dashboard"),
+                )
               : tab,
           ),
         );
@@ -3054,7 +3824,7 @@ const Canvas: React.FC<CanvasProps> = ({
       // Create new dashboard tab
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Dashboard", isDashboard: true },
+        createShellDocTab(tabId, "overview-dashboard"),
       ]);
       setActiveDocTabId(tabId);
     };
@@ -3072,6 +3842,7 @@ const Canvas: React.FC<CanvasProps> = ({
       }
 
       const shouldReplaceDefaultTab =
+        !sharedTemplatePreview &&
         docTabsRef.current.length === 1 &&
         docTabsRef.current[0].id === "default" &&
         !docTabsRef.current[0].chatSessionId &&
@@ -3124,6 +3895,7 @@ const Canvas: React.FC<CanvasProps> = ({
         tabId?: string;
         chatSessionId?: string;
         chatTitle?: string;
+        metadata?: PlaygroundTabMetadata;
       }>;
 
       const chatSessionId = customEvent.detail?.chatSessionId?.trim();
@@ -3133,8 +3905,8 @@ const Canvas: React.FC<CanvasProps> = ({
         (tab) => tab.chatSessionId === chatSessionId,
       );
       if (existingTab) {
-        setActiveDocTabId(existingTab.id);
         onSelectChatTab?.(chatSessionId);
+        setActiveDocTabId(existingTab.id);
         return;
       }
 
@@ -3147,10 +3919,20 @@ const Canvas: React.FC<CanvasProps> = ({
             ? titleFromEvent
             : "New tab";
       const tabId = customEvent.detail?.tabId ?? `chat-${chatSessionId}`;
+      const tabMetadata =
+        customEvent.detail?.metadata ??
+        buildChatTabMetadata({
+          chatId: chatSessionId,
+          entryScenario: "recent-chat",
+        });
 
-      if (titleFromEvent && titleFromEvent.length > 0) {
-        useConversationTitleByChatStore.getState().setTitleForChat(chatSessionId, titleFromEvent);
+      if (nextTitle && nextTitle !== "New tab") {
+        useConversationTitleByChatStore
+          .getState()
+          .setTitleForChat(chatSessionId, nextTitle);
       }
+
+      onSelectChatTab?.(chatSessionId);
 
       setDocTabs((prev) => {
         if (prev.some((tab) => tab.chatSessionId === chatSessionId)) {
@@ -3158,15 +3940,17 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         return [
           ...prev,
-          {
-            id: tabId,
-            title: nextTitle,
-            chatSessionId,
-          },
+          docTabWithMetadata(
+            {
+              id: tabId,
+              title: nextTitle,
+              chatSessionId,
+            },
+            tabMetadata,
+          ),
         ];
       });
       setActiveDocTabId(tabId);
-      onSelectChatTab?.(chatSessionId);
     };
 
     const handleOpenCanvasMcpTab = (e: Event) => {
@@ -3209,6 +3993,35 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(canvasDocTabId);
     };
 
+    const handleOpenPlaygroundShellTab = (e: Event) => {
+      const customEvent = e as CustomEvent<{
+        tabId?: string;
+        metadata?: PlaygroundTabMetadata;
+      }>;
+      const metadata = customEvent.detail?.metadata;
+      const routerName = metadata?.routerName;
+      if (!metadata || !routerName) return;
+
+      const tabId = customEvent.detail?.tabId ?? `${routerName}-${Date.now()}`;
+      const existingTab = docTabsRef.current.find((tab) => {
+        const tabMeta = getTabMetadata(tab);
+        return tabMeta?.routerName === routerName;
+      });
+      if (existingTab) {
+        setActiveDocTabId(existingTab.id);
+        return;
+      }
+
+      setDocTabs((prev) => [
+        ...prev,
+        docTabWithMetadata(
+          { id: tabId, title: shellTabTitle(routerName) },
+          metadata,
+        ),
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
     const handleOpenAgents = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
@@ -3219,7 +4032,7 @@ const Canvas: React.FC<CanvasProps> = ({
       }
       setDocTabs((prev) => [
         ...prev,
-        { id: tabId, title: "Agents", isAgents: true },
+        createShellDocTab(tabId, "agents"),
       ]);
       setActiveDocTabId(tabId);
     };
@@ -3239,6 +4052,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
     window.addEventListener("open-ams-dashboard", handleOpenAmsDashboard);
     window.addEventListener("open-chat-tab", handleOpenChatTab);
+    window.addEventListener("open-playground-shell-tab", handleOpenPlaygroundShellTab);
     window.addEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
     window.addEventListener("open-agents", handleOpenAgents);
     return () => {
@@ -3255,13 +4069,26 @@ const Canvas: React.FC<CanvasProps> = ({
       unregisterMicroFrontendTabs();
       window.removeEventListener("open-ams-dashboard", handleOpenAmsDashboard);
       window.removeEventListener("open-chat-tab", handleOpenChatTab);
+      window.removeEventListener(
+        "open-playground-shell-tab",
+        handleOpenPlaygroundShellTab,
+      );
       window.removeEventListener("open-canvas-mcp-tab", handleOpenCanvasMcpTab);
       window.removeEventListener("open-agents", handleOpenAgents);
     };
-  }, [getConversationTitle, onSelectChatTab, openAmsDashboardTab]);
+  }, [
+    getConversationTitle,
+    onSelectChatTab,
+    openAmsDashboardTab,
+    sharedTemplatePreview,
+  ]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const activeJourneyHeaderTitle = (() => {
+    if (isSharedTemplatePreviewTab && sharedTemplatePreview?.templateName) {
+      return sharedTemplatePreview.templateName;
+    }
+    if (isTemplatePreview && templateName) return templateName;
     const draftJourneyTitle = journeyDocument?.journey_title?.trim();
     if (draftJourneyTitle) return draftJourneyTitle;
 
@@ -3273,8 +4100,16 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     const isAmsAskAiContext =
       activeTab?.isAmsDashboard === true && isAmsAskAiTabActive;
+    // A tab is a journey tab (shows the chat right-panel) if:
+    //   a) it has a real chatSessionId and is not a special UI tab, OR
+    //   b) it is a pending/draft chat tab (no chatSessionId yet) from the
+    //      canvas + button, sidebar, or route bootstrap.
+    const isPendingDraftTab = isDraftDocTab(activeTab);
     const isJourneyTab =
-      (!!activeTab?.chatSessionId && activeTab?.isAmsDashboard !== true && activeTab?.isAgentCreation !== true) ||
+      (!!activeTab?.chatSessionId &&
+        activeTab?.isAmsDashboard !== true &&
+        activeTab?.isAgentCreation !== true) ||
+      isPendingDraftTab ||
       isAmsAskAiContext;
     const isAgentCreation = activeTab?.isAgentCreation === true;
     onActiveTabChange?.(isJourneyTab, isAgentCreation);
@@ -3373,7 +4208,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   className="app-canvas__doc-tab-new"
                   aria-label="New tab"
                   onPointerDown={() => onRequestNewChatTabStart?.()}
-                  onClick={handleNewDocTab}
+                  onClick={() => handleNewDocTab()}
                 >
                   <MdAdd aria-hidden />
                 </button>
@@ -3564,14 +4399,24 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <div className="app-canvas__journey-flow-wrapper">
-                        {(askModeItems.length > 0 || activeSelectedAgent === "Ask") && (
-                          <div className={askModeItems.length > 0 ? "app-canvas__ask-mode-panel" : undefined}>
+                        {(askModeItems.length > 0 ||
+                          activeSelectedAgent === "Ask") && (
+                          <div
+                            className={
+                              askModeItems.length > 0
+                                ? "app-canvas__ask-mode-panel"
+                                : undefined
+                            }
+                          >
                             <AskModeToolbar
                               isCopied={askModeCopied}
                               isProjectLinked={Boolean(
                                 effectiveProjectId ?? sessionProjectId,
                               )}
-                              isAskMode={isAskModeSession || activeSelectedAgent === "Ask"}
+                              isAskMode={
+                                isAskModeSession ||
+                                activeSelectedAgent === "Ask"
+                              }
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
                               }
@@ -3674,9 +4519,53 @@ const Canvas: React.FC<CanvasProps> = ({
                           <div className="flex min-h-0 flex-1">
                             <JourneyFlowEmptyState />
                           </div>
-                        ) : hierarchicalDocument ? (
+                        ) : isSharedTemplatePreviewTab &&
+                          sharedTemplatePreview?.document ? (
                           <HierarchicalJourneyFlowView
                             key={activeDocTabId}
+                            document={sharedTemplatePreview.document}
+                            journeyId={resolvedJourneyId}
+                            journeyTiming={activeJourneyTiming}
+                            journeyTitle={activeJourneyHeaderTitle}
+                            journeyStatus={resolvedJourneyStatusForActiveTab}
+                            onStepClick={handleHierarchicalStepClick}
+                            onSubStepClick={handleHierarchicalSubStepClick}
+                            onFileExplorerClick={() =>
+                              openProjectConfigurationForActiveChat("view")
+                            }
+                            onSaveJourney={handleJourneySave}
+                            onOpenPublishedCode={
+                              openPublishedCodeInPreviewPanel
+                            }
+                            isReadOnly={effectiveIsReadOnly}
+                            isCollabChat={isCollabChat}
+                            journeyRunStarted={journeyRunStarted}
+                            deliverablesHost={deliverablesHost}
+                            chatSessionId={activeChatSessionId}
+                            projectId={sessionProjectId}
+                            onShowNotificationToast={setJourneySaveToast}
+                            isTemplatePreview={
+                              Boolean(sharedTemplatePreview) ||
+                              isTemplatePreview
+                            }
+                            templateStatus={
+                              sharedTemplatePreview ? "Published" : templateStatus
+                            }
+                            currTemplateId={
+                              sharedTemplatePreview?.templateId ?? templateId
+                            }
+                            isTemplateOpened={
+                              sharedTemplatePreview
+                                ? "template-noedit"
+                                : isTemplateOpened
+                            }
+                            onViewComments={onViewComments}
+                          />
+                        ) : isCanvasWorkspace ? (
+                          <CanvasWorkspaceView />
+                        ) : hierarchicalDocument ? (
+                          <HierarchicalJourneyFlowView
+                            key={`${activeDocTabId}:${liveDraftEpoch}`}
                             document={hierarchicalDocument}
                             journeyId={resolvedJourneyId}
                             journeyTiming={activeJourneyTiming}
@@ -3691,18 +4580,26 @@ const Canvas: React.FC<CanvasProps> = ({
                             onOpenPublishedCode={
                               openPublishedCodeInPreviewPanel
                             }
-                            isReadOnly={isReadOnly}
+                            isReadOnly={effectiveIsReadOnly || isVersionViewModeForHierarchicalLoad}
                             isCollabChat={isCollabChat}
                             journeyRunStarted={journeyRunStarted}
+                            deliverablesHost={deliverablesHost}
                             chatSessionId={activeChatSessionId}
                             projectId={sessionProjectId}
                             onShowNotificationToast={setJourneySaveToast}
+                            isTemplatePreview={isTemplatePreview}
+                            templateStatus={templateStatus}
+                            currTemplateId={templateId}
+                            isTemplateOpened={isTemplateOpened}
+                            onViewComments={onViewComments}
                           />
                         ) : isHierarchicalLoading ? (
-                          <div className="flex min-h-0 flex-1 items-center justify-center">
-                            <Typography color="secondary">
-                              Loading journey flow...
-                            </Typography>
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowEmptyState />
+                          </div>
+                        ) : isAskModeSession ? (
+                          <div className="flex min-h-0 flex-1">
+                            <JourneyFlowEmptyState />
                           </div>
                         ) : (
                           <div className="flex min-h-0 flex-1">
@@ -3814,9 +4711,12 @@ const Canvas: React.FC<CanvasProps> = ({
                                     chatSessionId={chatId}
                                     onSave={handleProjectSave}
                                     onClose={handleProjectClose}
+                                    onCancel={handleProjectCancel}
                                     existingProjectId={resolvedProjectId}
                                     initialTab={projectConfigInitialTab}
-                                    initialTabVersion={projectConfigInitialTabVersion}
+                                    initialTabVersion={
+                                      projectConfigInitialTabVersion
+                                    }
                                   />
                                 </div>
                                 <div
@@ -3829,7 +4729,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                   <ProjectDetailsPanel
                                     projectId={resolvedProjectId}
                                     onClose={handleProjectClose}
-                                    isReadOnly={isReadOnly}
+                                    isReadOnly={effectiveIsReadOnly || isVersionViewModeForHierarchicalLoad}
                                     onEdit={(tabId) =>
                                       openProjectConfigurationForActiveChat(
                                         "save",
@@ -3844,10 +4744,12 @@ const Canvas: React.FC<CanvasProps> = ({
                             );
                           },
                         )}
-                        {journeyDocument !== null && (
+                        {/* Shared-template previews intentionally have no chat-backed
+                            journeyDocument, but may still open read-only step details. */}
+                        {(journeyDocument !== null || isSharedTemplatePreviewTab) && (
                           <>
                             {/* Preview mode: only content panel (no step configuration) */}
-                            {contentPanelOnly && (
+                            {contentPanelOnly && !journeyRunStarted && (
                               <div
                                 className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                                 style={{
@@ -3899,7 +4801,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               </div>
                             )}
                             {/* Journey mode: step configuration panels are mounted per chat and hidden when inactive */}
-                            {Object.keys(mountedStepConfigByChatId).map(
+                            {!isSharedTemplatePreviewTab && Object.keys(mountedStepConfigByChatId).map(
                               (chatId) => {
                                 const chatMetadata =
                                   tabMetadataByChatId[chatId];
@@ -3955,12 +4857,62 @@ const Canvas: React.FC<CanvasProps> = ({
                                           (stepConfigForChat?.step as StrategyFlowPanelStep) ??
                                           null
                                         }
+                                        isTemplateReadOnly={
+                                          effectiveIsReadOnly ||
+                                          (isTemplateOpened === "template-noedit" &&
+                                            templateStatus !== "Published")
+                                        }
+                                        isTemplateProjectRestricted={
+                                          Boolean(templateId) ||
+                                          Boolean(sharedTemplatePreview)
+                                        }
                                       />
                                     </div>
                                   </div>
                                 );
                               },
                             )}
+                            {isSharedTemplatePreviewTab &&
+                              !contentPanelOnly &&
+                              !showProjectConfiguration &&
+                              sharedTemplateStepConfig?.stepId && (
+                                <div
+                                  className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                                  style={{
+                                    height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                                    minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                                    maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
+                                  }}
+                                >
+                                  <div
+                                    role="separator"
+                                    aria-label="Resize step details panel"
+                                    tabIndex={0}
+                                    onPointerDown={handleBottomPanelDrag}
+                                    className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                  />
+                                  <div className="flex flex-col flex-1 min-h-0 pt-3">
+                                    <StepsList
+                                      key={`shared-template:${sharedTemplateStepConfig.stepId}:${sharedTemplateStepConfig.selectionToken ?? "no-token"}`}
+                                      collapsed={false}
+                                      selectedStepId={sharedTemplateStepConfig.stepId}
+                                      selectionToken={
+                                        sharedTemplateStepConfig.selectionToken ?? null
+                                      }
+                                      stepFallback={
+                                        (sharedTemplateStepConfig.step as StrategyFlowPanelStep) ??
+                                        null
+                                      }
+                                      isTemplateReadOnly
+                                      isTemplateProjectRestricted
+                                      onClose={() => {
+                                        setSharedTemplateStepConfig(null);
+                                        setContentProps(undefined);
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              )}
                           </>
                         )}
                       </div>
@@ -3969,39 +4921,51 @@ const Canvas: React.FC<CanvasProps> = ({
                       )}
                     </div>
                   )}
-                  {/* Full Preview.tsx only when not yet run; after run, full-screen markdown preview replaces canvas */}
-                  <div
-                    className="app-canvas__preview"
-                    style={{
-                      display:
-                        viewTab === "preview" && !journeyRunStarted
-                          ? "flex"
-                          : "none",
-                    }}
-                  >
-                    <Preview document={journeyDocument} />
-                  </div>
-                  {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
-                  {journeyRunStarted &&
-                    contentPanelOnly &&
-                    !previewPublishedCodeSource && (
-                      <div
-                        style={{
-                          display: "flex",
-                          height: "100%",
-                          width: "100%",
-                          position: "relative",
-                          zIndex: 10,
+                  {!journeyRunStarted && viewTab === "preview" && (
+                    <div
+                      className="app-canvas__preview"
+                      style={{ display: "flex" }}
+                    >
+                      <Preview
+                        document={journeyDocument}
+                        journeyId={publishedJourneyId}
+                      />
+                    </div>
+                  )}
+                  {/* Full-screen markdown preview — single owner when canvas overlay mode */}
+                  {deliverablesHost === "canvas-overlay" && (
+                    <div
+                      style={{
+                        display: "flex",
+                        height: "100%",
+                        width: "100%",
+                        position: "relative",
+                        zIndex: 10,
+                      }}
+                    >
+                      <FullScreenMarkdownPreview
+                        chatSessionId={activeChatSessionId}
+                        projectId={sessionProjectId}
+                        contentTitle={
+                          activeTab?.title?.trim() &&
+                          activeTab.title.toLowerCase() !== "new tab"
+                            ? activeTab.title
+                            : sessionTitle?.trim() || "Construct"
+                        }
+                        onShareLink={() => {
+                          _handleShare();
+                          setAskModeCopyToast({
+                            title: "Link copied",
+                            message:
+                              "A shareable link was copied to your clipboard.",
+                            variant: "success",
+                          });
                         }}
-                      >
-                        <FullScreenMarkdownPreview
-                          chatSessionId={activeChatSessionId}
-                          projectId={sessionProjectId}
-                          onOpenPublishedCode={openPublishedCodeInPreviewPanel}
-                          onClose={() => setPreviewPanelForActiveChat(false)}
-                        />
-                      </div>
-                    )}
+                        onOpenPublishedCode={openPublishedCodeInPreviewPanel}
+                        onClose={() => setPreviewPanelForActiveChat(false)}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -4022,6 +4986,12 @@ const Canvas: React.FC<CanvasProps> = ({
           message={askModeCopyToast.message}
           variant={askModeCopyToast.variant}
           onClose={() => setAskModeCopyToast(null)}
+        />
+      )}
+      {showVersionLabelPrompt && (
+        <VersionLabelDialog
+          onConfirm={handleConfirmVersionSave}
+          onCancel={() => setShowVersionLabelPrompt(false)}
         />
       )}
       {journeySaveToast && (

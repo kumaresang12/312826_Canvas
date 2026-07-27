@@ -133,7 +133,41 @@ class Settings(BaseSettings):
         default="",
         description="Comma-separated API keys allowed for docs and OpenAPI access",
     )
-    
+
+    # OPA (Open Policy Agent) settings
+    opa_url: str = Field(
+        default="",
+        description=(
+            "Base URL of the OPA server (e.g. http://opa:8181). "
+            "Leave empty to disable OPA and use the in-process fallback policy."
+        ),
+    )
+    opa_project_decision_path: str = Field(
+        default="v1/policies/decide",
+        description=(
+            "Authorization decision path appended to opa_url. Use "
+            "v1/policies/decide for the security-api BFF "
+            "(/api/security-api/v1/policies/decide). For direct OPA, set "
+            "authz/v1/decision/decision (the /v1/data/ prefix is added "
+            "automatically)."
+        ),
+    )
+    opa_request_timeout_seconds: float = Field(
+        default=1.5,
+        description="HTTP timeout when calling OPA for an authorization decision.",
+    )
+    opa_project_roles_path: str = Field(
+        default="v1/tenants/{tenant_id}/product_rules/canvas",
+        description=(
+            "OPA data path appended to opa_url for Canvas product policy data "
+            "that contains access_context.project.roles definitions. "
+            "Supports {tenant_id} placeholder substitution."
+        ),
+    )
+    opa_project_roles_cache_ttl_seconds: float = Field(
+        default=300.0,
+        description="In-memory cache TTL for OPA project role catalog lookups.",
+    )
     # MinIO settings
     minio_endpoint: str = Field(
         default="", description="MinIO server endpoint"
@@ -196,6 +230,53 @@ class Settings(BaseSettings):
         description="GitHub Personal Access Token for repository authentication",
     )
 
+    # ECS deployment via GitHub Actions (used when agent_deployment_target == "ecs")
+    agent_deployment_target: str = Field(
+        default="ecs",
+        pattern="^(ecs|lambda)$",
+        description="Deployment backend for built agents: 'ecs' or 'lambda'",
+    )
+    github_owner: str = Field(
+        default="",
+        description="GitHub organisation/user that owns the CI/CD repo",
+    )
+    github_cicd_repo: str = Field(
+        default="",
+        description="GitHub repo containing ecs-deploy.yml and ecs-activate.yml",
+    )
+    github_cicd_ref: str = Field(
+        default="dev",
+        description="Branch in the CI/CD repo to dispatch workflows against",
+    )
+    github_ssl_verify: bool = Field(
+        default=True,
+        description="Verify SSL certificates for GitHub API calls. Set false when a corporate proxy intercepts TLS.",
+    )
+    ecs_base_domain: str = Field(
+        default="",
+        description="Domain suffix for live ECS agent URLs e.g. codegen.example.com",
+    )
+    ecs_environment: str = Field(
+        default="",
+        description="Target ECS environment name e.g. devops18",
+    )
+    ecs_container_port: int = Field(
+        default=8000,
+        description="Port the agent container listens on",
+    )
+    ecs_cpu: int = Field(
+        default=1024,
+        description="ECS task CPU units (1024 = 1 vCPU)",
+    )
+    ecs_memory: int = Field(
+        default=2048,
+        description="ECS task memory in MiB",
+    )
+    ecs_desired_count: int = Field(
+        default=1,
+        description="Desired number of ECS task replicas",
+    )
+
     # Upload limits
     upload_max_files: int = Field(
         default=10,
@@ -232,6 +313,7 @@ class Settings(BaseSettings):
 
     # Enterprise Memory settings
     em_api_url: str = Field(default="", description="Enterprise Memory API URL")
+    em_api_cognee_url: str = Field(default="", description="Enterprise Memory Cognee API URL")
     em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
     em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
@@ -277,11 +359,6 @@ class Settings(BaseSettings):
 
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
-    # Marketplace access token generation settings
-    marketplace_access_token_generation_url: str = Field(default="", description="Marketplace access token generation URL")
-    mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
-    mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
-    mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
 
     # ServiceNow settings
     servicenow_instance_url: str = Field(default="",description="ServiceNow instance base URL (e.g. https://<instance>.service-now.com)",)

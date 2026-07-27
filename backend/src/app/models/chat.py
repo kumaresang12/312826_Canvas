@@ -38,6 +38,8 @@ class ChatSessionResponse(BaseModel):
     """Repository configuration of the most recent linked journey."""
     journey_repo_config: dict | None = None
     collaboration: list["ChatCollaborationInfo"] = Field(default_factory=list)
+    """Template ID if this chat's backing journey belongs to a journey template."""
+    template_id: str | None = None
     created_at: datetime
     last_activity_at: datetime
 
@@ -75,6 +77,7 @@ class ChatStreamRequest(BaseModel):
     share_project_context: bool = False
     model: str | None = None
     ask_mode: bool = False
+    version_id: UUID | None = None
 
 
 class ChatStreamEvent(BaseModel):
@@ -108,6 +111,10 @@ class ConversationMessage(BaseModel):
     created_at: datetime
     chain_of_thought: list[dict[str, str]] | None = Field(default_factory=list)
     ask_mode: bool = False
+    msg_seq: int | None = None
+    version_id: UUID | None = None
+    is_draft: bool = False
+    version_tag: str | None = None
 
 
 class ConversationHistoryResponse(BaseModel):

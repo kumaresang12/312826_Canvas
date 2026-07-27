@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { redirectToLoginDueToAuthFailure } from '../auth/redirectToLoginDueToAuthFailure';
 import { getConfig } from '../config/runtime';
-import { STORAGE_KEYS } from '../auth/authUtils';
-import { ROUTE_PATHS } from '../router/paths';
-import { getRouteUrl } from '../utils/assets';
+import { resolveChatModel } from '../utils/resolveChatModel';
 
 export interface SSEMessage {
   type:
@@ -57,14 +56,6 @@ export interface UseSSEReturn {
 }
 
 const API_BASE_URL = getConfig('VITE_API_BASE_URL');
-const SSO_REDIRECT_GUARD_KEY = 'sso_redirect_in_progress';
-
-function normalizeRouterPath(path: string): string {
-  const baseUrl = import.meta.env.BASE_URL || '/';
-  const basename = baseUrl === '/' ? '' : baseUrl.replace(/\/$/, '');
-  const normalizedPath = basename && path.startsWith(basename) ? path.slice(basename.length) || '/' : path;
-  return normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
-}
 
 // Gate mock streaming with environment variable
 // Defaults to false (real streaming) unless explicitly set to 'true'
@@ -129,12 +120,20 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         // Use fetch with ReadableStream for POST requests
         const streamUrl = options?.overrideUrl || `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
         const requestBody = options?.overrideBody
-          ? JSON.stringify(options.overrideBody)
+          ? JSON.stringify({
+              ...options.overrideBody,
+              model: resolveChatModel(
+                typeof options.overrideBody.model === 'string'
+                  ? options.overrideBody.model
+                  : model,
+              ),
+            })
           : JSON.stringify({
               message: userMessage,
-              model: typeof model === 'string' && model.trim() ? model.trim() : 'auto',
+              model: resolveChatModel(model),
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
+              ...(options?.versionId != null && { version_id: options.versionId }),
             });
         const response = await fetch(streamUrl, {
           method: 'POST',
@@ -159,21 +158,13 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           // Check for auth errors and route user to app login page.
           // Do not hit backend /login here; user should click SSO manually.
           if (response.status === 401 || response.status === 403) {
-            const alreadyRedirecting = sessionStorage.getItem(SSO_REDIRECT_GUARD_KEY) === '1';
-            if (!alreadyRedirecting) {
-              sessionStorage.setItem(SSO_REDIRECT_GUARD_KEY, '1');
-              sessionStorage.setItem(STORAGE_KEYS.SESSION_EXPIRED_TOAST, '1');
-              const returnTo = normalizeRouterPath(
-                `${window.location.pathname}${window.location.search}${window.location.hash}`
-              );
-              localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, returnTo || ROUTE_PATHS.HOME);
-              console.warn('[API] Authentication error on stream. Navigating to app login page.', {
-                chatId: chatSessionId,
-                status: response.status,
-                returnTo,
-              });
-              window.location.assign(getRouteUrl(ROUTE_PATHS.LOGIN));
-            }
+            const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+            console.warn('[API] Authentication error on stream. Navigating to app login page.', {
+              chatId: chatSessionId,
+              status: response.status,
+              returnTo,
+            });
+            redirectToLoginDueToAuthFailure(returnTo);
             return;
           }
           
@@ -256,6 +247,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   if (data.type === 'system_generated' && data.metadata) {
                     const meta = data.metadata;
 
+                    const evtType = meta.event;
+
                     // Emit global event for canvas (observer) to handle; chat panel only emits, does not handle
                     window.dispatchEvent(
                       new CustomEvent('llm-system-event', {
@@ -268,7 +261,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                     // Forward reasoning thread events, journey_source, and journey_created to onMessage
                     // so useSession can persist them into the current streaming message
-                    const evtType = meta.event;
                     if (
                       evtType === 'reasoning_content_subject' ||
                       evtType === 'reasoning_content' ||

@@ -2,6 +2,7 @@
 
 import base64
 import io
+import json
 import logging
 import os
 import re
@@ -184,11 +185,13 @@ def _push_to_github(
     }
 
     safe_files = [
-        "agent.py", "server.py", "Dockerfile", "requirements.txt",
+        "agent.py", "agent_executor.py", "server.py", "Dockerfile", "requirements.txt",
         "instructions.md", "manifest.json", ".gitignore",
     ]
     if (build_dir / "em_tool.py").exists():
         safe_files.append("em_tool.py")
+    if (build_dir / "web_search_tool.py").exists():
+        safe_files.append("web_search_tool.py")
 
     logger.info("GitHub push starting — agent: %s, branch: %s, repo: %s", agent_id, branch_name, owner_repo)
 
@@ -888,3 +891,175 @@ def delete_lambda_function(agent_id: str, protocol: str = "http") -> None:
         if exc.response["Error"]["Code"] != "ResourceNotFoundException":
             logger.error("Failed to delete Lambda function %s: %s", function_name, exc)
             raise
+
+
+async def deploy_http_agent_to_ecs(
+    agent_id: str,
+    build_dir: Path,
+    agent_name: str,
+    tenant_id: str = "",
+    em_config: dict | None = None,
+    protocol: str = "http",
+) -> tuple[str, dict | None]:
+    """Deploy an agent to ECS via GitHub Actions workflows.
+
+    Called when settings.agent_deployment_target == 'ecs'.
+    Steps: push source to GitHub assets repo → dispatch ecs-deploy.yml → poll → activate.
+    Returns (deployed_url, source_metadata).
+    """
+    import asyncio
+    from app.services.github_deployer_service import GithubDeployer, GithubPushError  # noqa: F401
+    from app.services.agent_build_service import set_build_progress
+    from app.services import build_events as _build_events
+
+    loop = asyncio.get_running_loop()
+    is_update = _is_agent_already_deployed(agent_id)
+
+    application = f"{protocol}-{agent_id[:8]}"
+    user = (tenant_id or "default").lower().replace(" ", "-")
+    logger.info(
+        "ECS deploy [%s]: starting — protocol=%s application=%s user=%s environment=%s is_update=%s",
+        agent_id, protocol, application, user, settings.ecs_environment, is_update,
+    )
+
+    github_token = settings.git_pat_token.strip()
+    if not github_token:
+        raise RuntimeError("GIT_PAT_TOKEN must be configured for ECS deployment")
+    if not settings.github_owner:
+        raise RuntimeError("GITHUB_OWNER must be configured for ECS deployment")
+    if not settings.github_cicd_repo:
+        raise RuntimeError("GITHUB_CICD_REPO must be configured for ECS deployment")
+    if not settings.ecs_environment:
+        raise RuntimeError("ECS_ENVIRONMENT must be configured for ECS deployment")
+
+    # Step 1/4 — push source files to GitHub assets repo (mandatory for ECS; CI/CD checks it out)
+    _build_events.emit(agent_id, {"type": "status", "step": "1/4", "message": "Preparing your agent…"})
+    set_build_progress(agent_id, "1/4", "Preparing your agent…")
+
+    source_meta = await loop.run_in_executor(
+        None,
+        lambda: _push_to_github(
+            build_dir, agent_id, agent_name, tenant_id,
+            is_update=is_update, protocol=protocol,
+        ),
+    )
+    if not source_meta or not source_meta.get("branch"):
+        raise RuntimeError(
+            "GitHub push did not return a branch ref — cannot dispatch ECS deploy workflow"
+        )
+    assets_ref = source_meta["branch"]
+    logger.info("ECS deploy [%s]: source pushed to branch %s", agent_id, assets_ref)
+
+    # Steps 2/4–3/4 — dispatch ecs-deploy.yml, poll to completion, dispatch ecs-activate.yml
+    # Intermediate progress (2/4 deploy running, 3/4 routing) is fired via
+    # progress_callback from inside deploy_and_wait so the SSE stream stays live.
+    def _ecs_progress(step: str, message: str) -> None:
+        loop.call_soon_threadsafe(
+            _build_events.emit, agent_id, {"type": "status", "step": step, "message": message}
+        )
+        set_build_progress(agent_id, step, message)
+
+    ecs_keycloak_url = (settings.keycloak_url or "").strip()
+    ecs_keycloak_realm = (settings.keycloak_realm or "").strip()
+    ecs_auth_audiences = [
+        item for item in {
+            (settings.keycloak_client_id or "").strip(),
+            (settings.keycloak_bff_client_id or "").strip(),
+            (settings.agentcore_qa_client_id or "").strip(),
+        } if item
+    ]
+
+    ecs_env: dict = {
+        "LOG_LEVEL": "INFO",
+        "LLM_PROXY_URL": settings.llm_proxy_url or "http://localhost:4000",
+        "LLM_PROXY_API_KEY": settings.llm_proxy_api_key or "",
+        "PORT": str(settings.ecs_container_port),
+        "AGENT_ID": agent_id,
+        "AGENT_NAME": agent_name,
+        "DEPLOYMENT_TYPE": "ecs",
+        "DEPLOYMENT_METHOD": "github-actions",
+        "KEYCLOAK_URL": ecs_keycloak_url,
+        "KEYCLOAK_REALM": ecs_keycloak_realm,
+        "KEYCLOAK_CLIENT_ID": settings.keycloak_client_id or "",
+        "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
+        "AGENT_AUTH_AUDIENCES": ",".join(ecs_auth_audiences),
+        "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
+        "WEB_SEARCH_PROVIDER": settings.web_search_provider or "parallel",
+        "WEB_SEARCH_NUM_RESULTS": "5",
+        "TAVILY_API_KEY": settings.tavily_api_key or "",
+        "PARALLEL_API_KEY": settings.parallel_api_key or "",
+    }
+
+    if em_config:
+        ecs_env.update({
+            "EM_BASE_URL": em_config.get("base_url", ""),
+            "EM_TENANT_ID": em_config.get("tenant_id", ""),
+            "EM_CLASSIFICATION_CONTEXT": _sanitize_classification_context(em_config.get("classification_context")),
+            "EM_LANGUAGE": em_config.get("language", "en"),
+            "EM_SIMILARITY_PERCENTAGE": str(em_config.get("similarity_percentage", 60)),
+            "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
+            "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids") or []),
+            "EM_TOKEN_AUDIENCE": em_config.get("em_token_audience", "enterprise-memory-backend-core"),
+            "KEYCLOAK_ENABLED": "true",
+        })
+
+    if protocol == "a2a" and settings.ecs_base_domain:
+        ecs_env["AGENT_BASE_URL"] = f"https://{settings.ecs_base_domain}/{user}/{application}"
+
+    config_json = json.dumps({
+        "image": {
+            "dockerfile": "Dockerfile",
+            "context": ".",
+        },
+        "service": {
+            "container_port": settings.ecs_container_port,
+            "cpu": settings.ecs_cpu,
+            "memory": settings.ecs_memory,
+            "desired_count": settings.ecs_desired_count,
+            "health_check_path": "/health",
+            "command": ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", str(settings.ecs_container_port)],
+        },
+        "env": ecs_env,
+    })
+
+    deployer = GithubDeployer(
+        token=github_token,
+        owner=settings.github_owner,
+        cicd_repo=settings.github_cicd_repo,
+        cicd_ref=settings.github_cicd_ref or "dev",
+        ssl_verify=settings.github_ssl_verify,
+    )
+
+    result = await loop.run_in_executor(
+        None,
+        lambda: deployer.deploy_and_wait(
+            assets_ref=assets_ref,
+            environment=settings.ecs_environment,
+            application=application,
+            user=user,
+            config_json=config_json,
+            auto_activate=True,
+            base_domain=settings.ecs_base_domain,
+            progress_callback=_ecs_progress,
+        ),
+    )
+
+    if result.conclusion != "success":
+        raise RuntimeError(
+            f"ECS deployment workflow concluded '{result.conclusion}' — see: {result.run_url}"
+        )
+
+    _build_events.emit(agent_id, {"type": "status", "step": "4/4", "message": "Almost there…"})
+    set_build_progress(agent_id, "4/4", "Almost there…")
+
+    if not result.deployed_url:
+        raise RuntimeError(
+            f"ECS deployment succeeded (run {result.run_id}) but no deployed URL was returned. "
+            "Ensure ECS_BASE_DOMAIN is configured."
+        )
+
+    logger.info(
+        "ECS deployment complete — agent: %s, url: %s, run: %s",
+        agent_id, result.deployed_url, result.run_url,
+    )
+    return result.deployed_url, source_meta

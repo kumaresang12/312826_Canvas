@@ -94,54 +94,95 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
     except (ValueError, TypeError):
         return
 
-    cutoff = datetime.now(timezone.utc) - timedelta(minutes=_STALE_BUILD_MINUTES)
+    deployment = rc.get("deployment", "lambda")
+    stale_minutes = 20 if deployment == "ecs" else _STALE_BUILD_MINUTES
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=stale_minutes)
     if updated_at >= cutoff:
         return
 
     agent_id = agent["agent_id"]
-    function_name = f"canvas-agent-{agent_id[:8]}"
     new_status = "FAILED"
     deploy_url = None
     build_error = "Build process was interrupted — please retry."
 
-    # Check Lambda — if the function is Active the deploy completed successfully.
-    try:
-        from app.services.lambda_agent_service import _get_lambda_client
-        lambda_client = _get_lambda_client()
-        config = lambda_client.get_function(FunctionName=function_name)["Configuration"]
+    if deployment == "ecs":
+        # Probe the deterministic ECS URL — if the container is up, recover as PREPARED.
+        from app.core.config import settings as _cfg
+        protocol = rc.get("protocol") or agent.get("protocol") or "http"
+        application = f"{protocol}-{agent_id[:8]}"
+        tenant_id = agent.get("tenant_id") or ""
+        ecs_user = (tenant_id or "default").lower().replace(" ", "-")
 
-        if config.get("State") == "Active":
-            # Retrieve the function URL.
+        if _cfg.ecs_base_domain:
+            expected_url = f"https://{_cfg.ecs_base_domain}/{ecs_user}/{application}"
             try:
-                url_resp = lambda_client.get_function_url_config(FunctionName=function_name)
-                deploy_url = url_resp.get("FunctionUrl")
-            except ClientError:
-                pass
-
-            if deploy_url:
-                new_status = "PREPARED"
-                build_error = None
-                logger.info(
-                    "Stale build recovered: agent %s Lambda is Active → PREPARED (url: %s)",
-                    agent_id, deploy_url,
-                )
-            else:
+                import httpx as _httpx
+                resp = _httpx.get(f"{expected_url}/health", timeout=2.0, follow_redirects=True)
+                if resp.status_code == 200:
+                    new_status = "PREPARED"
+                    deploy_url = expected_url
+                    build_error = None
+                    logger.info(
+                        "Stale ECS build recovered: agent %s health probe passed → PREPARED (url: %s)",
+                        agent_id, expected_url,
+                    )
+                else:
+                    logger.warning(
+                        "Stale ECS build: agent %s health probe returned %s → FAILED",
+                        agent_id, resp.status_code,
+                    )
+            except Exception as probe_exc:
                 logger.warning(
-                    "Stale build: agent %s Lambda is Active but no function URL found → FAILED",
-                    agent_id,
+                    "Stale ECS build: health probe failed for %s (%s) → FAILED", agent_id, probe_exc,
                 )
         else:
             logger.warning(
-                "Stale build: agent %s Lambda state=%s → FAILED",
-                agent_id, config.get("State"),
+                "Stale ECS build: ECS_BASE_DOMAIN not configured — marking agent %s FAILED", agent_id,
             )
-    except ClientError as exc:
-        if exc.response["Error"]["Code"] == "ResourceNotFoundException":
-            logger.warning("Stale build: agent %s Lambda not found → FAILED", agent_id)
-        else:
-            logger.warning("Stale build: Lambda check failed for %s (%s) → FAILED", agent_id, exc)
-    except Exception as exc:
-        logger.warning("Stale build: Lambda check error for %s (%s) → FAILED", agent_id, exc)
+        # Fall through to the shared DB update block below (same as Lambda path).
+        # When deploy_url is set it restores runtime_config and marks PREPARED.
+
+    else:
+        function_name = f"canvas-agent-{agent_id[:8]}"
+
+        # Check Lambda — if the function is Active the deploy completed successfully.
+        try:
+            from app.services.lambda_agent_service import _get_lambda_client
+            lambda_client = _get_lambda_client()
+            config = lambda_client.get_function(FunctionName=function_name)["Configuration"]
+
+            if config.get("State") == "Active":
+                # Retrieve the function URL.
+                try:
+                    url_resp = lambda_client.get_function_url_config(FunctionName=function_name)
+                    deploy_url = url_resp.get("FunctionUrl")
+                except ClientError:
+                    pass
+
+                if deploy_url:
+                    new_status = "PREPARED"
+                    build_error = None
+                    logger.info(
+                        "Stale build recovered: agent %s Lambda is Active → PREPARED (url: %s)",
+                        agent_id, deploy_url,
+                    )
+                else:
+                    logger.warning(
+                        "Stale build: agent %s Lambda is Active but no function URL found → FAILED",
+                        agent_id,
+                    )
+            else:
+                logger.warning(
+                    "Stale build: agent %s Lambda state=%s → FAILED",
+                    agent_id, config.get("State"),
+                )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ResourceNotFoundException":
+                logger.warning("Stale build: agent %s Lambda not found → FAILED", agent_id)
+            else:
+                logger.warning("Stale build: Lambda check failed for %s (%s) → FAILED", agent_id, exc)
+        except Exception as exc:
+            logger.warning("Stale build: Lambda check error for %s (%s) → FAILED", agent_id, exc)
 
     try:
         with Session(engine) as session:
@@ -163,7 +204,7 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
                         }
                     else:
                         existing_rc["http_config"] = {
-                            "url": f"{deploy_url}execute",
+                            "url": f"{deploy_url.rstrip('/')}/execute",
                             "http_method": "POST",
                             "auth": {"type": "none"},
                             "headers": {},
@@ -419,15 +460,38 @@ async def build_status_stream(
             if bp.get("step") and bp.get("message"):
                 yield f"data: {json.dumps({'type': 'status', 'step': bp['step'], 'message': bp['message']})}\n\n"
 
+        # Track the last step shown so DB polls don't re-emit the same step.
+        last_step: str = (bp.get("step") if agent else None) or ""
+
         q = build_events.subscribe(agent_id)
         try:
             while True:
                 try:
                     event = await asyncio.wait_for(q.get(), timeout=25.0)
+                    if event.get("step"):
+                        last_step = event["step"]
                     yield f"data: {json.dumps(event)}\n\n"
                     if event.get("type") in ("ready", "failed"):
                         return
                 except asyncio.TimeoutError:
+                    # Poll DB on every heartbeat so progress written by a different
+                    # pod is picked up even without shared in-memory pub/sub.
+                    fresh = await asyncio.to_thread(get_agent_by_id, agent_id=agent_id, tenant_id=tenant_id)
+                    if fresh:
+                        fresh_status = fresh.get("status", "")
+                        if fresh_status in ("PREPARED", "PUBLISHED"):
+                            yield f"data: {json.dumps({'type': 'ready', 'status': 'PREPARED', 'deploy_url': fresh.get('deploy_url')})}\n\n"
+                            return
+                        if fresh_status == "FAILED":
+                            yield f"data: {json.dumps({'type': 'failed', 'status': 'FAILED', 'error': fresh.get('build_error') or 'Build failed'})}\n\n"
+                            return
+                        rc_f = fresh.get("runtime_config") or {}
+                        bp_f = rc_f.get("build_progress") or {}
+                        new_step = bp_f.get("step") or ""
+                        if new_step and new_step != last_step:
+                            last_step = new_step
+                            yield f"data: {json.dumps({'type': 'status', 'step': new_step, 'message': bp_f.get('message', '')})}\n\n"
+                            continue
                     yield f"data: {json.dumps({'type': 'heartbeat'})}\n\n"
         finally:
             build_events.unsubscribe(agent_id, q)

@@ -17,11 +17,18 @@ export interface TabContentState {
   chatSessionId: string;
   projectId: string | null;
   journeyId: string | null;
+  /** Template owning this session, if this is a template chat. */
+  templateId: string | null;
   chatType: string | null;
   collab: CollabStepAccessFromApi[] | null;
   title: string | null;
   journeyStatus: string | null;
   historyAgentValue: 'Agent' | 'Ask' | null;
+  historyModelValue: string | null;
+  /** DB UUID of the chat-history context boundary message, if one has been set. */
+  boundaryMessageId: string | null;
+  /** UI message id currently marked as the selected context boundary in this tab. */
+  boundaryUiMessageId: string | null;
   /** True after chat history for this tab has been loaded at least once (API or local bootstrap). */
   historyHydrated: boolean;
   /** True after journey draft for this tab has been loaded or explicitly restored from cache. */
@@ -37,19 +44,25 @@ export interface TabContentState {
   metadataFormValues: PersistedMetadataValuesByInstance;
   markdownPreviewByStepUuid: Record<string, VisualizationApiResponse>;
   markdownNoPreviewByStepUuid: Record<string, boolean>;
+  askModeMarkdown: { markdown: string; title: string } | null;
   updatedAt: number;
 }
 
 export interface TabSessionSnapshot {
   projectId?: string | null;
   journeyId?: string | null;
+  templateId?: string | null;
   chatType?: string | null;
   collab?: CollabStepAccessFromApi[] | null;
   title?: string | null;
   journeyStatus?: string | null;
   historyAgentValue?: 'Agent' | 'Ask' | null;
+  historyModelValue?: string | null;
+  boundaryMessageId?: string | null;
+  boundaryUiMessageId?: string | null;
   historyHydrated?: boolean;
   draftHydrated?: boolean;
+  flowName?: string | null;
 }
 
 interface TabContentStore {
@@ -66,11 +79,15 @@ interface TabContentStore {
   getChatHistory: (chatSessionId: string) => ChatMessage[];
   setSessionSnapshot: (chatSessionId: string, snapshot: TabSessionSnapshot) => void;
   getSessionSnapshot: (chatSessionId: string) => TabSessionSnapshot | null;
+  setBoundaryMessageId: (chatSessionId: string, boundaryMessageId: string | null) => void;
+  setBoundaryUiMessageId: (chatSessionId: string, boundaryUiMessageId: string | null) => void;
+  getBoundaryUiMessageId: (chatSessionId: string) => string | null;
   setMetadataFormValues: (
     chatSessionId: string,
     metadataFormValues: PersistedMetadataValuesByInstance
   ) => void;
   getMetadataFormValues: (chatSessionId: string) => PersistedMetadataValuesByInstance;
+  setAskModeMarkdown: (chatSessionId: string, value: { markdown: string; title: string } | null) => void;
   setJourneyStepStatuses: (
     chatSessionId: string,
     statuses: ReadonlyArray<{ step_index: number; status: string; step_uuid?: string }> | null
@@ -100,11 +117,15 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   chatSessionId,
   projectId: null,
   journeyId: null,
+  templateId: null,
   chatType: null,
   collab: null,
   title: null,
   journeyStatus: null,
   historyAgentValue: null,
+  historyModelValue: null,
+  boundaryMessageId: null,
+  boundaryUiMessageId: null,
   historyHydrated: false,
   draftHydrated: false,
   canvasDocument: null,
@@ -113,6 +134,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   metadataFormValues: {},
   markdownPreviewByStepUuid: {},
   markdownNoPreviewByStepUuid: {},
+  askModeMarkdown: null,
   updatedAt: Date.now(),
 });
 
@@ -197,6 +219,10 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
             ...existing,
             projectId: snapshot.projectId !== undefined ? snapshot.projectId : existing.projectId,
             journeyId: snapshot.journeyId !== undefined ? snapshot.journeyId : existing.journeyId,
+            templateId:
+              snapshot.templateId !== undefined
+                ? snapshot.templateId
+                : existing.templateId,
             chatType: snapshot.chatType !== undefined ? snapshot.chatType : existing.chatType,
             collab: snapshot.collab !== undefined ? snapshot.collab : existing.collab,
             title: snapshot.title !== undefined ? snapshot.title : existing.title,
@@ -208,6 +234,18 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
               snapshot.historyAgentValue !== undefined
                 ? snapshot.historyAgentValue
                 : existing.historyAgentValue,
+            historyModelValue:
+              snapshot.historyModelValue !== undefined
+                ? snapshot.historyModelValue
+                : existing.historyModelValue,
+            boundaryMessageId:
+              snapshot.boundaryMessageId !== undefined
+                ? snapshot.boundaryMessageId
+                : existing.boundaryMessageId,
+            boundaryUiMessageId:
+              snapshot.boundaryUiMessageId !== undefined
+                ? snapshot.boundaryUiMessageId
+                : existing.boundaryUiMessageId,
             historyHydrated:
               snapshot.historyHydrated !== undefined
                 ? snapshot.historyHydrated
@@ -229,15 +267,46 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
     return {
       projectId: existing.projectId,
       journeyId: existing.journeyId,
+      templateId: existing.templateId,
       chatType: existing.chatType,
       collab: existing.collab,
       title: existing.title,
       journeyStatus: existing.journeyStatus,
       historyAgentValue: existing.historyAgentValue,
+      historyModelValue: existing.historyModelValue,
+      boundaryMessageId: existing.boundaryMessageId,
+      boundaryUiMessageId: existing.boundaryUiMessageId,
       historyHydrated: existing.historyHydrated,
       draftHydrated: existing.draftHydrated,
     };
   },
+
+  setBoundaryMessageId: (chatSessionId, boundaryMessageId) => {
+    set((state) => {
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: { ...existing, boundaryMessageId, updatedAt: Date.now() },
+        },
+      };
+    });
+  },
+
+  setBoundaryUiMessageId: (chatSessionId, boundaryUiMessageId) => {
+    set((state) => {
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: { ...existing, boundaryUiMessageId, updatedAt: Date.now() },
+        },
+      };
+    });
+  },
+
+  getBoundaryUiMessageId: (chatSessionId) =>
+    get().contentByChatId[chatSessionId]?.boundaryUiMessageId ?? null,
 
   setMetadataFormValues: (chatSessionId, metadataFormValues) => {
     set((state) => {
@@ -257,6 +326,18 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
 
   getMetadataFormValues: (chatSessionId) =>
     get().contentByChatId[chatSessionId]?.metadataFormValues ?? {},
+
+  setAskModeMarkdown: (chatSessionId, value) => {
+    set((state) => {
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: { ...existing, askModeMarkdown: value, updatedAt: Date.now() },
+        },
+      };
+    });
+  },
 
   setJourneyStepStatuses: (chatSessionId, statuses) => {
     set((state) => {

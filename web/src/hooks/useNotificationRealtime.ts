@@ -131,6 +131,34 @@ function buildExportContext(
   };
 }
 
+const TEMPLATE_NOTIFICATION_TYPES = new Set([
+  'template_submitted',
+  'template_approval_requested',
+  'template_approved',
+  'template_rejected',
+  'template_disabled',
+]);
+
+function buildTemplateContext(
+  raw: Record<string, unknown>,
+  keyDetails: NotificationKeyDetail[],
+  type: string,
+): { templateId: string; templateName?: string } | undefined {
+  if (!TEMPLATE_NOTIFICATION_TYPES.has(type)) return undefined;
+  const actionUrlMatch = String(raw.action_url ?? '').match(/\/canvas\/templates\/([a-f0-9-]{36})/);
+  const templateId =
+    String(raw.entity_id ?? '').trim() ||
+    keyDetails.find((d) => d.label.toLowerCase() === 'template id')?.value?.trim() ||
+    (actionUrlMatch ? actionUrlMatch[1] : '') ||
+    '';
+  if (!templateId) return undefined;
+  const templateName =
+    keyDetails.find((d) => d.label.toLowerCase() === 'template')?.value?.trim() ||
+    String(raw.entity_name ?? '').trim() ||
+    undefined;
+  return { templateId, templateName };
+}
+
 function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   const id = String(raw.id ?? crypto.randomUUID());
   const projectId = String(raw.entity_id ?? raw.project_id ?? id);
@@ -149,6 +177,7 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
   );
   const taskContext = buildTaskContext(raw, keyDetails, type, projectId, projectDisplayName);
   const exportContext = buildExportContext(raw, keyDetails, type);
+  const templateContext = buildTemplateContext(raw, keyDetails, type);
 
   return {
     id,
@@ -169,6 +198,7 @@ function mapRealtimeNotification(raw: Record<string, unknown>): Notification {
     keyDetails,
     taskContext,
     exportContext,
+    templateContext,
     projectId,
     icon: String(raw.type ?? 'alert'),
     raw,
@@ -260,29 +290,48 @@ export function useNotificationRealtime() {
               (a, b) => a.name.localeCompare(b.name)
             );
 
-        const exists = state.notifications.some((n) => n.id === incoming.id);
+        const hasLoadedList = state.allItems.length > 0;
+        const listSource = hasLoadedList ? state.allItems : state.notifications;
+        const exists = listSource.some((notification) => notification.id === incoming.id);
+
         if (exists) {
+          const previous = listSource.find((notification) => notification.id === incoming.id);
+          const allItems = hasLoadedList
+            ? state.allItems.map((notification) =>
+                notification.id === incoming.id ? { ...notification, ...incoming } : notification
+              )
+            : state.allItems;
+          const notifications = hasLoadedList
+            ? allItems.slice(0, state.visibleCount)
+            : state.notifications.map((notification) =>
+                notification.id === incoming.id ? { ...notification, ...incoming } : notification
+              );
+
           return {
-            notifications: state.notifications.map((n) =>
-              n.id === incoming.id ? { ...n, ...incoming } : n
-            ),
+            allItems,
+            notifications,
             projectOptions: nextProjectOptions,
             unreadCount:
-              incoming.status === 'unread'
-                ? state.unreadCount
-                : Math.max(
-                    0,
-                    state.notifications.filter((n) => n.status === 'unread').length - 1
-                  ),
+              previous?.status === 'unread' && incoming.status === 'read'
+                ? Math.max(0, state.unreadCount - 1)
+                : previous?.status === 'read' && incoming.status === 'unread'
+                  ? state.unreadCount + 1
+                  : state.unreadCount,
           };
         }
 
-        const nextNotifications = [incoming, ...state.notifications];
+        const allItems = hasLoadedList
+          ? [incoming, ...state.allItems]
+          : state.allItems;
+        const notifications = hasLoadedList
+          ? allItems.slice(0, state.visibleCount)
+          : [incoming, ...state.notifications];
         const nextUnreadCount =
           incoming.status === 'unread' ? state.unreadCount + 1 : state.unreadCount;
 
         return {
-          notifications: nextNotifications,
+          allItems,
+          notifications,
           projectOptions: nextProjectOptions,
           unreadCount: nextUnreadCount,
         };
@@ -318,11 +367,10 @@ export function useNotificationRealtime() {
       }
     };
 
-    const runBackfill = async () => {
+    const syncUnreadCountOnConnect = async () => {
       if (backfillRef.current) return;
       backfillRef.current = true;
       try {
-        await useNotificationStore.getState().loadNotifications(false);
         await useNotificationStore.getState().refreshUnreadCount();
       } finally {
         backfillRef.current = false;
@@ -357,8 +405,8 @@ export function useNotificationRealtime() {
       ws.onopen = () => {
         reconnectAttemptsRef.current = 0;
         setStatus('open');
-        runBackfill().catch((err) => {
-          console.error('Notification backfill failed after socket open', err);
+        syncUnreadCountOnConnect().catch((err) => {
+          console.error('Notification unread-count sync failed after socket open', err);
         });
       };
 
@@ -369,6 +417,11 @@ export function useNotificationRealtime() {
             return;
           }
           mergeNotification(mapRealtimeNotification(payload.data));
+          // Sync unread count with server after merging — keeps bell count accurate
+          // (same as runBackfill does on connect, for consistency across the app)
+          useNotificationStore.getState().refreshUnreadCount().catch((err) => {
+            console.warn('Failed to refresh unread count after new notification', err);
+          });
         } catch (err) {
           console.error('Failed to parse notification websocket payload', err);
         }

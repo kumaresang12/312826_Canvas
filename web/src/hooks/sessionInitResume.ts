@@ -3,6 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type {
   ChatSessionHistoryMessage,
   ChatSessionResponse,
+  JourneyEntityResponse,
 } from "../api/session-api";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
@@ -13,12 +14,29 @@ import {
   buildHitlSubmissionMap,
   extractFlowNameFromHistory,
   getLatestHistoryAgentValue,
+  getLatestHistoryModelValue,
   historyApiMessageToChatMessages,
   isProjectInitHiddenOnlyMessage,
   mergeHistoryCanvasData,
   mergeHistoryChainOfThought,
 } from "./sessionHelpers";
 import type { SessionLocationState } from "./sessionRouteParams";
+import { journeyIdFromLocationState } from "./sessionRouteParams";
+
+function historyRawMessagesHaveJourneyCreated(
+  rawMessages: Array<{ system_event?: unknown }>,
+): boolean {
+  return rawMessages.some((raw) => {
+    const sysEv = raw.system_event;
+    if (!sysEv || typeof sysEv !== "object") return false;
+    return Object.values(sysEv).some(
+      (payload) =>
+        payload != null &&
+        typeof payload === "object" &&
+        (payload as Record<string, unknown>)["event"] === "journey_created",
+    );
+  });
+}
 import type { MessagePart, SessionData, SessionStatus } from "./sessionTypes";
 
 export interface SessionInitResumeContext {
@@ -31,6 +49,7 @@ export interface SessionInitResumeContext {
   getChatSessionHistory: (
     id: string,
   ) => Promise<{ messages: ChatSessionHistoryMessage[] }>;
+  getJourneyById: (journeyId: string) => Promise<JourneyEntityResponse>;
   lastLoadedSessionIdRef: MutableRefObject<string | null>;
   isFirstStreamRef: MutableRefObject<boolean>;
   firstStreamChunksRef: MutableRefObject<string[]>;
@@ -58,6 +77,7 @@ export interface RunResumeParams {
   projectId?: string;
   locationState: SessionLocationState | null;
   isOnline: boolean;
+  isPrimarySession?: boolean;
   onSessionExpired: () => Promise<void>;
 }
 
@@ -165,6 +185,7 @@ export async function runResumeSession(
     abortControllerRef,
     getChatSessionById,
     getChatSessionHistory,
+    getJourneyById,
     lastLoadedSessionIdRef,
     isFirstStreamRef,
     firstStreamChunksRef,
@@ -219,15 +240,65 @@ export async function runResumeSession(
       // If get-by-id fails, keep resolvedProjectId from state/params
     }
 
+    // Phase 11: Resolve journey ID from session response first (without needing full history),
+    // then fetch the journey entity to get active_version_id, then fetch history once
+    // with the correct version scope. This avoids the wasted OC history fetch + re-fetch.
+    const isFreshNewTabSession =
+      locationState?.chatInitiator === "new-tab" &&
+      locationState?.sessionId === sessionIdParam;
+    const locationJourneyId = journeyIdFromLocationState(locationState);
+    const isViewTaskIntent = locationState?.isViewTask === true;
+    const isTemplatePreviewSession =
+      sessionResponse?.type === "template-noedit" ||
+      (typeof sessionResponse?.template_id === "string" &&
+        sessionResponse.template_id.trim().length > 0);
+
+    // Speculatively resolve journey ID from session response before fetching history.
+    const speculativeJourneyId =
+      journeyId ??
+      locationJourneyId ??
+      (isViewTaskIntent || isTemplatePreviewSession
+        ? sessionResponse?.journey_ids?.[0]
+        : undefined) ??
+      (isFreshNewTabSession ? undefined : sessionResponse?.journey_ids?.[0]) ??
+      undefined;
+
+    // Fetch journey entity for active_version_id / label (UI seed). History is always
+    // the bare GET — the backend auto-scopes to the active version (including drafts)
+    // when one exists. Explicit ?version_id= is reserved for View (?view=true).
+    let journeyActiveVersionId: string | null = null;
+    let journeyActiveVersionLabel: string | null = null;
+    if (speculativeJourneyId) {
+      try {
+        const journeyEntity = await getJourneyById(speculativeJourneyId);
+        if (!controller.signal.aborted) {
+          journeyActiveVersionId = journeyEntity.active_version_id ?? null;
+          journeyActiveVersionLabel =
+            typeof journeyEntity.active_version_label === "string"
+              ? journeyEntity.active_version_label
+              : null;
+        }
+      } catch {
+        // Non-fatal: fall back to bare history without version seed
+      }
+    }
+    if (controller.signal.aborted) return;
+
     const historyResponse = await getChatSessionHistory(sessionIdParam);
     if (controller.signal.aborted) return;
 
     const rawMsgs = historyResponse.messages ?? [];
     const historyAgentValue = getLatestHistoryAgentValue(rawMsgs);
+    const historyModelValue = getLatestHistoryModelValue(rawMsgs);
     const hitlSubmissions = buildHitlSubmissionMap(rawMsgs);
     const flowNameFromHistory = extractFlowNameFromHistory(rawMsgs);
     if (flowNameFromHistory) {
-      useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+      useTabContentStore
+        .getState()
+        .setSessionSnapshot(sessionIdParam, { flowName: flowNameFromHistory });
+      if (params.isPrimarySession !== false) {
+        useFlowKindStore.getState().setFlowName(flowNameFromHistory);
+      }
     }
     const flatMessages = rawMsgs
       .filter(
@@ -242,9 +313,38 @@ export async function runResumeSession(
       mergeHistoryChainOfThought(rawMsgs, flatMessages),
     );
 
-    // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
+    // Version-scoped history includes OC anchor messages (which contain the
+    // journey_created event), so hasJourneyCreatedInHistory works correctly
+    // regardless of whether rawMsgs is OC or version-scoped.
+    const hasJourneyCreatedInHistory =
+      historyRawMessagesHaveJourneyCreated(rawMsgs);
+
     const resolvedJourneyId =
-      journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
+      journeyId ??
+      locationJourneyId ??
+      (isViewTaskIntent || isTemplatePreviewSession
+        ? sessionResponse?.journey_ids?.[0]
+        : undefined) ??
+      (isFreshNewTabSession || !hasJourneyCreatedInHistory
+        ? undefined
+        : sessionResponse?.journey_ids?.[0]) ??
+      undefined;
+    const resolvedJourneyStatus =
+      typeof sessionResponse?.journey_status === "string"
+        ? sessionResponse.journey_status
+        : undefined;
+    const resolvedJourneyIds: string[] = Array.isArray(sessionResponse?.journey_ids)
+      ? sessionResponse.journey_ids.filter(
+          (value): value is string => typeof value === "string" && value.trim().length > 0,
+        )
+      : Array.isArray(locationState?.journey_ids)
+        ? locationState.journey_ids.filter(
+            (value): value is string => typeof value === "string" && value.trim().length > 0,
+          )
+        : typeof locationState?.journey_ids === "string" &&
+            locationState.journey_ids.trim().length > 0
+          ? [locationState.journey_ids]
+          : [];
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
@@ -255,14 +355,19 @@ export async function runResumeSession(
         ? sessionResponse.collaboration
         : null,
       title: sessionResponse?.title ?? null,
-      journeyStatus: sessionResponse?.journey_status,
+      templateId: sessionResponse?.template_id ?? null,
+      journeyStatus: resolvedJourneyStatus,
       messages,
       canvasState: currentSession?.canvasState || null,
-      metadata: historyAgentValue
-        ? {
-            ...(historyAgentValue ? { historyAgentValue } : {}),
-          }
-        : undefined,
+      metadata:
+        historyAgentValue || historyModelValue
+          ? {
+              ...(historyAgentValue ? { historyAgentValue } : {}),
+              ...(historyModelValue ? { historyModelValue } : {}),
+            }
+          : undefined,
+      journeyActiveVersionId,
+      journeyActiveVersionLabel,
     };
 
     setSession(resumedSession);
@@ -271,13 +376,18 @@ export async function runResumeSession(
     isFirstStreamRef.current = true;
     firstStreamChunksRef.current = [];
 
-    useCanvasSessionStore.getState().setSessionIds({
+    const sessionIdsPayload: {
+      projectId: string | null;
+      chatId: string;
+      journeyId: string | null;
+      journeyIds: string[];
+    } = {
       projectId: resumedSession.projectId ?? null,
       chatId: resumedSession.sessionId,
       journeyId: resumedSession.journeyId ?? null,
-      journeyIds:
-        sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
-    });
+      journeyIds: resolvedJourneyIds,
+    };
+    useCanvasSessionStore.getState().setSessionIds(sessionIdsPayload);
 
     // Seed step execution status so the journey diagram shows completed/in-progress badges when opening a recent session. Reset first so we don't show another session's badges when this session has no journey_step_statuses.
     const stepStatuses = sessionResponse?.journey_step_statuses;
@@ -301,7 +411,7 @@ export async function runResumeSession(
     // the Resume banner appears in PreviewMarkdown on page reload.
     const journeyStatus = sessionResponse?.journey_status;
     const isInterrupted =
-      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed';
+      journeyStatus === 'execution_started' || journeyStatus === 'partially_executed' || journeyStatus === 'execution_paused';
     useStepProgressStore.getState().setJourneyInterrupted(isInterrupted);
 
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
@@ -370,12 +480,13 @@ export async function runResumeSession(
       try {
         const parsed = JSON.parse(mcpRaw) as { uiKind?: string; title?: string; data?: { markdown?: string } };
         if (parsed.uiKind === "mdRenderer" && parsed.data?.markdown) {
+          const markdownPayload = { markdown: parsed.data.markdown, title: parsed.title ?? "Details" };
+          useTabContentStore.getState().setAskModeMarkdown(resumedSession.sessionId, markdownPayload);
           window.dispatchEvent(
             new CustomEvent("llm-system-event", {
               detail: {
                 event: "ask_mode_context",
-                markdown: parsed.data.markdown,
-                title: parsed.title ?? "Details",
+                ...markdownPayload,
                 chatSessionId: resumedSession.sessionId,
               },
             }),

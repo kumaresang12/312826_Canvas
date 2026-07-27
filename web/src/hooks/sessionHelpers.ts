@@ -1,4 +1,6 @@
-import type { ChatSessionHistoryMessage } from "../api/session-api";
+import type {
+  ChatSessionHistoryMessage,
+} from "../api/session-api";
 import { extractMetadataFromText } from "../llm-form-engine/formMetadataParser";
 import { isHydratedMcpAssistantPayload } from "../mcp/hooks/useMcpParser";
 
@@ -37,15 +39,20 @@ function isRemediateContextHistoryMessage(
 }
 
 /**
- * `workflow_id`, `execution_payload`, and `conversation_summary` rows are persisted
- * only so Integration Hub can replay/summarize them; they carry no user-facing
- * content. Hide from the chat transcript.
+ * `workflow_id`, `execution_payload`, `conversation_summary`, and `conversation_title`
+ * rows are persisted only so Integration Hub can replay/summarize them; they carry no
+ * user-facing content. Hide from the chat transcript.
  */
 function isInternalIhReplayHistoryMessage(
   apiMessage: ChatSessionHistoryMessage,
 ): boolean {
   const type = normalizeHistoryMessageType(apiMessage.type);
-  return type === "workflow-id" || type === "execution-payload" || type === "conversation-summary";
+  return (
+    type === "workflow-id" ||
+    type === "execution-payload" ||
+    type === "conversation-summary" ||
+    type === "conversation-title"
+  );
 }
 
 function getMcpUiExtraFromHistory(
@@ -276,10 +283,52 @@ function fileNameFromDocumentPath(documentPath: string | undefined): string {
   return segments.length > 0 ? segments[segments.length - 1] : "document";
 }
 
+/**
+ * The initial journey-plan array is persisted inside the assistant welcome
+ * message for IH replay. It is canvas context, not user-facing chat text.
+ */
+function stripWelcomeJourneyPlanForDisplay(
+  content: string,
+  apiMessage: ChatSessionHistoryMessage,
+): string {
+  if (
+    apiMessage.role !== "assistant" ||
+    normalizeHistoryMessageType(apiMessage.type) !== "chat-message"
+  ) {
+    return content;
+  }
+
+  const match = content.match(
+    /^(Welcome! You are exploring [\s\S]*?)\s*```json\s*([\s\S]*?)\s*```\s*$/,
+  );
+  if (!match) return content;
+
+  try {
+    const plan = JSON.parse(match[2]);
+    if (
+      Array.isArray(plan) &&
+      plan.length > 0 &&
+      plan.every(
+        (step) =>
+          typeof step === "object" && step !== null && "Step No." in step,
+      )
+    ) {
+      return match[1].trim();
+    }
+  } catch {
+    // Keep the original message if the fenced content is not a journey plan.
+  }
+
+  return content;
+}
+
 function buildChatMessageFromHistoryContent(
   apiMessage: ChatSessionHistoryMessage,
 ): ChatMessage {
-  const content = (apiMessage.content ?? "").replace(IH_READ_FILE_PATTERN, "");
+  const content = stripWelcomeJourneyPlanForDisplay(
+    (apiMessage.content ?? "").replace(IH_READ_FILE_PATTERN, ""),
+    apiMessage,
+  );
   const { cleanText, metadata } = extractMetadataFromText(content);
   const parts: MessagePart[] = [];
   if (cleanText.trim()) {
@@ -303,8 +352,18 @@ function buildChatMessageFromHistoryContent(
  * Map one history API row to one or more ChatMessages (same ordering as live stream: prose, then MCP_UI).
  * - `mcp-ui` / `mcp_ui` beside `content` → assistant text bubble + separate MCP_UI message.
  * - `type: journey_json` → skip (not shown in chat).
+ * - Propagates `is_draft` onto ChatMessage.isDraft for unsaved-version gating.
  */
 export function historyApiMessageToChatMessages(
+  apiMessage: ChatSessionHistoryMessage,
+  hitlSubmissions?: Map<string, Record<string, unknown>>,
+): ChatMessage[] {
+  const mapped = mapHistoryApiMessageToChatMessages(apiMessage, hitlSubmissions);
+  if (!apiMessage.is_draft) return mapped;
+  return mapped.map((m) => ({ ...m, isDraft: true }));
+}
+
+function mapHistoryApiMessageToChatMessages(
   apiMessage: ChatSessionHistoryMessage,
   hitlSubmissions?: Map<string, Record<string, unknown>>,
 ): ChatMessage[] {
@@ -495,18 +554,43 @@ export function historyApiMessageToChatMessages(
   return [buildChatMessageFromHistoryContent(apiMessage)];
 }
 
+export function versionHistoryMsgToChatMessage(
+  apiMessage: ChatSessionHistoryMessage,
+): ChatMessage[] {
+  const base = historyApiMessageToChatMessages(apiMessage);
+  return base.map((m) => ({
+    ...m,
+    ...(apiMessage.is_draft ? { isDraft: true } : {}),
+    ...(apiMessage.version_tag ? { versionTag: apiMessage.version_tag } : {}),
+  }));
+}
+
 export function getLatestHistoryAgentValue(
   rawMessages: ChatSessionHistoryMessage[],
 ): "Agent" | "Ask" | undefined {
   for (let i = rawMessages.length - 1; i >= 0; i--) {
     const message = rawMessages[i];
 
+    // Skip non-chat messages (system events, visualizations, etc.) — they don't
+    // carry mode info and shouldn't override the actual chat mode.
+    const msgType = (message.type ?? "").toLowerCase().replace(/_/g, "-");
+    const isNonChatMessage =
+      msgType === "system-generated" ||
+      msgType === "visualization" ||
+      msgType === "conversation-title" ||
+      msgType === "journey-json" ||
+      msgType === "journey-run-content";
+    if (isNonChatMessage) continue;
+
     if (typeof message.ask_mode === "boolean") {
       return message.ask_mode ? "Ask" : "Agent";
     }
 
+    // Skip messages that have no explicit mode fields rather than defaulting to "Agent".
+    // Project save confirmations and other untyped messages land here — skipping them
+    // lets earlier messages (with ask_mode/chatMode set) determine the real mode.
     if (message.ask_mode == null && message.chatMode == null) {
-      return "Agent";
+      continue;
     }
 
     if (typeof message.chatMode !== "string") continue;
@@ -519,6 +603,36 @@ export function getLatestHistoryAgentValue(
     }
 
     return "Agent";
+  }
+
+  return undefined;
+}
+
+export function getLatestHistoryModelValue(
+  rawMessages: ChatSessionHistoryMessage[],
+): string | undefined {
+  for (let i = rawMessages.length - 1; i >= 0; i--) {
+    const message = rawMessages[i];
+
+    const msgType = (message.type ?? "").toLowerCase().replace(/_/g, "-");
+    const isNonChatMessage =
+      msgType === "system-generated" ||
+      msgType === "visualization" ||
+      msgType === "conversation-title" ||
+      msgType === "journey-json" ||
+      msgType === "journey-run-content";
+    if (isNonChatMessage) continue;
+
+    const modelUsed = message.model_used?.trim();
+    if (modelUsed) return modelUsed;
+
+    const systemEvent = message.system_event;
+    if (systemEvent && typeof systemEvent === "object") {
+      const payloadModel = (systemEvent as { model?: unknown }).model;
+      if (typeof payloadModel === "string" && payloadModel.trim()) {
+        return payloadModel.trim();
+      }
+    }
   }
 
   return undefined;

@@ -1,43 +1,45 @@
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
-import re
+
 import httpx
-from sqlalchemy import update
+from sqlalchemy import or_, update
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
+from app.core.llm_client import LLMClient
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyStepExecution, Project, ProjectTeamMember, Tenant, JourneyChatSession, JourneyCollaborator
+from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyVersion, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator, JourneyTemplate, ProjectTeamMember
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     build_ih_payload_context_with_summary,
-    format_conversation_context,
-    prune_latest_project_context_replay,
-    log_conversation_message,
-    reorder_user_document_then_chat_message,
-    should_include_in_ih_replay,
-    update_conversation_system_event,
-    tenant_exists,
     create_tenant,
+    format_conversation_context,
     get_conversation_history,
     get_conversation_history_with_raw_content,
+    log_conversation_message,
+    prune_latest_project_context_replay,
+    reorder_user_document_then_chat_message,
+    should_include_in_ih_replay,
+    tenant_exists,
+    update_conversation_system_event,
 )
+from app.helpers.ih_debug_logger import IHDebugLogger
 from app.helpers.journey_helpers import (
-    persist_flow_json_and_emit_event,
-    create_journey_from_flow,
     append_or_create_draft,
     patch_draft_top_level_fields,
+    persist_flow_json_and_emit_event,
 )
 from app.helpers.response_formatter import (
     extract_standalone_json_fences,
@@ -46,22 +48,37 @@ from app.helpers.response_formatter import (
     stream_formatted_response,
     transform_json_to_mcp_ui,
 )
-from app.helpers.streaming_event_handlers import build_ask_mode_canvas_sse, build_flow_json_from_execution_payload, condense_ask_mode_chat_response, flush_deferred_chat_mcp_ui, generate_ask_mode_output, handle_stream_event, _is_project_save_intent_llm, _PROJECT_SAVE_CANNED_RESPONSE, _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE, _PROJECT_CONFIRMATION_RE
-from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
+from app.helpers.streaming_event_handlers import (
+    _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE,
+    _PROJECT_CONFIRMATION_RE,
+    _PROJECT_SAVE_CANNED_RESPONSE,
+    _is_project_save_intent_llm,
+    build_ask_mode_canvas_sse,
+    build_flow_json_from_execution_payload,
+    generate_ask_mode_output,
+    handle_stream_event,
+)
+from app.helpers.streaming_helpers import assign_step_icon, build_step_obj
+from app.helpers.utils import _estimate_token_count
+from app.helpers.visualization_helpers import save_visualization_for_step
+from app.services.chat_summary_service import (
+    invoke_cumulative_summary_tool,
+    resolve_chat_summary_trigger,
+)
+from app.services.journey_service import create_journey
 from app.services.reasoning_service import append_chain_of_thought
-from app.core.llm_client import LLMClient
 from app.utils.keycloak import exchange_token_for_access
-from app.helpers.ih_debug_logger import IHDebugLogger
-from app.helpers.notification_helper import fire_collaboration_invited
 
 logger = logging.getLogger(__name__)
 
 JOURNEY_STATUS_EXECUTION_STARTED = "execution_started"
+JOURNEY_STATUS_EXECUTION_PAUSED = "execution_paused"
 JOURNEY_STATUS_EXECUTION_COMPLETED = "execution_completed"
 JOURNEY_STATUS_EXECUTION_FAILED = "execution_failed"
 JOURNEY_STATUS_PARTIALLY_EXECUTED = "partially_executed"
 _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_STARTED,
+    JOURNEY_STATUS_EXECUTION_PAUSED,
     JOURNEY_STATUS_EXECUTION_COMPLETED,
     JOURNEY_STATUS_EXECUTION_FAILED,
 }
@@ -80,7 +97,7 @@ async def generate_chat_title(user_message: str, assistant_response: str = "") -
     """Generate a short conversation title using the LLM.
 
     Uses the user's first message (and optionally the assistant's response)
-    to produce a concise 4–8 word title. Falls back to truncating the user
+    to produce a concise 1-4 word title. Falls back to truncating the user
     message if the LLM call fails.
     """
     context = user_message.strip()
@@ -99,7 +116,7 @@ async def generate_chat_title(user_message: str, assistant_response: str = "") -
                     "content": (
                         "You generate short, human-friendly conversation titles.\n"
                         "Given a user message (and optionally the assistant's reply), "
-                        "produce a concise title of 4–8 words that summarises the topic.\n"
+                        "produce a concise title of 1-4 words that summarises the topic.\n"
                         "Return only the title — no punctuation marks around it, no quotes, no explanation."
                     ),
                 },
@@ -122,6 +139,7 @@ def _is_first_message(chat_id: UUID, tenant_id: str) -> bool:
             statement = select(ConversationHistory).where(
                 ConversationHistory.chat_id == chat_id,
                 ConversationHistory.tenant_id == tenant_id,
+                ConversationHistory.is_deleted == False,  # noqa: E712
             ).limit(1)
             result = session.exec(statement).first()
             return result is None
@@ -158,6 +176,31 @@ def _get_chat_session_project_id(chat_id: UUID, tenant_id: str) -> str | None:
             exc_info=True,
         )
         return None
+
+
+def _get_version_seq(version_id: UUID) -> int | None:
+    """Return version_seq for a journey version, or None when not found."""
+    try:
+        with Session(engine) as session:
+            version = session.exec(
+                select(JourneyVersion).where(JourneyVersion.journey_version_id == version_id)
+            ).first()
+            return version.version_seq if version else None
+    except Exception:
+        logger.debug("Failed to resolve version_seq for version_id=%s", version_id, exc_info=True)
+        return None
+
+
+def get_version_draft_context(
+    version_id: UUID | None,
+) -> tuple[int | None, str | None]:
+    """Resolve a version sequence and its draft tag with one database lookup."""
+    if version_id is None:
+        return None, None
+
+    version_seq = _get_version_seq(version_id)
+    version_tag = f"v{version_seq}-draft" if version_seq is not None else None
+    return version_seq, version_tag
 
 
 # Generated by GitHub Copilot
@@ -391,6 +434,14 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
     if name_lc == "journey_run_completed":
         return True
     if name_lc == "journey_run_failed":
+        return True
+    # Pause/resume lifecycle events must reach the frontend in real-time so the
+    # Pause/Resume button transitions immediately. Without bypassing the queue
+    # these events are held until the full formatted LLM response is produced,
+    # which means they never arrive while the stream is still open.
+    if name_lc == "journey_run_paused":
+        return True
+    if name_lc == "journey_run_resumed":
         return True
     if name_lc == "journey_started":
         return True
@@ -728,12 +779,33 @@ def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: s
         except Exception:
             logger.debug("Failed to collect latest journey status for chat %s", chat_id, exc_info=True)
 
+    # Resolve template_id: if the latest journey belongs to a template (as either the
+    # creator's source journey or the approver's new_journey copy), return it.
+    template_id: str | None = None
+    if latest_journey_id:
+        try:
+            journey_uuid = UUID(latest_journey_id)
+            tmpl = session.exec(
+                select(JourneyTemplate).where(
+                    or_(
+                        JourneyTemplate.new_journey_id == journey_uuid,
+                        JourneyTemplate.source_journey_id == journey_uuid,
+                    ),
+                    JourneyTemplate.is_archived == False,
+                )
+            ).first()
+            if tmpl:
+                template_id = str(tmpl.template_id)
+        except Exception:
+            logger.debug("Failed to resolve template_id for chat %s journey %s", chat_id, latest_journey_id, exc_info=True)
+
     return {
         "journey_ids": unique_journey_ids,
         "journey_status": journey_status,
         "journey_source_type": journey_source_type,
         "journey_repo_config": journey_repo_config,
         "journey_step_statuses": step_statuses,
+        "template_id": template_id,
     }
 
 
@@ -741,6 +813,7 @@ def update_journey_execution_status(
     chat_id: UUID,
     status: str,
     journey_id: UUID | None = None,
+    execution_source: str | None = None,
 ) -> UUID | None:
     """Persist execution lifecycle status in the `journey` table."""
     if status not in _VALID_JOURNEY_EXECUTION_STATUSES:
@@ -765,6 +838,8 @@ def update_journey_execution_status(
                 if getattr(journey, "execution_started_at", None) is None:
                     journey.execution_started_at = now
                 journey.execution_ended_at = None
+                if execution_source:
+                    journey.execution_source = execution_source
             elif status in {JOURNEY_STATUS_EXECUTION_COMPLETED, JOURNEY_STATUS_EXECUTION_FAILED}:
                 journey.execution_ended_at = now
                 if getattr(journey, "execution_started_at", None) is None:
@@ -789,23 +864,24 @@ def update_journey_execution_status(
 
 
 def update_journey_step_status(
-    chat_id: UUID,
+    chat_id: UUID | None,
     step_identifier: str | int | None,
     status: str,
     journey_id: UUID | None = None,
-) -> tuple[UUID | None, UUID | None]:
-    """Persist per-step execution status in latest draft flow_json.
-
-    Returns (journey_id, step_uuid). Either may be None when the journey or
-    step couldn't be resolved.
-    """
+) -> tuple[UUID | None, str | None, str | None]:
+    """Persist per-step execution status in latest draft flow_json, and additionally in JourneyStepExecution."""
     if status not in _VALID_STEP_EXECUTION_STATUSES:
         logger.warning("Ignoring invalid step status: %s", status)
-        return None, None
+        return None, None, None
 
     try:
         with Session(engine) as session:
-            target_journey_id = _resolve_latest_journey_id_for_chat(session, chat_id, journey_id)
+            # When chat_id is unavailable (e.g. reconnect stream without a
+            # JourneyChatSession link) but journey_id is known directly, use it.
+            if chat_id is None:
+                target_journey_id = journey_id
+            else:
+                target_journey_id = _resolve_latest_journey_id_for_chat(session, chat_id, journey_id)
             if not target_journey_id:
                 logger.info(
                     "No journey linked to chat %s while setting step status=%s step=%s",
@@ -813,7 +889,7 @@ def update_journey_step_status(
                     status,
                     step_identifier,
                 )
-                return None, None
+                return None, None, None
 
             draft_stmt = (
                 select(JourneyDraft)
@@ -823,7 +899,7 @@ def update_journey_step_status(
             draft = session.exec(draft_stmt).first()
             if not draft:
                 logger.info("No draft found for journey %s while setting step status", target_journey_id)
-                return target_journey_id, None
+                return target_journey_id, None, None
 
             flow = _coerce_flow_dict(draft.flow_json)
             _flat_steps: list = list(flow.get("steps") or [])
@@ -885,7 +961,7 @@ def update_journey_step_status(
                     target_journey_id,
                     step_identifier,
                 )
-                return target_journey_id, None
+                return target_journey_id, None, None
 
             now = datetime.now(timezone.utc)
             matched_step["status"] = status
@@ -949,12 +1025,12 @@ def update_journey_step_status(
                 )
 
             session.commit()
-
-            try:
-                step_uuid = UUID(str(step_uuid_raw)) if step_uuid_raw else None
-            except (ValueError, TypeError):
-                step_uuid = None
-            return target_journey_id, step_uuid
+            step_title = (
+                matched_step.get("title")
+                or matched_step.get("stepName")
+                or matched_step.get("Step Name")
+            )
+            return target_journey_id, str(step_uuid_raw) if step_uuid_raw else None, step_title
     except Exception:
         logger.exception(
             "Failed to update step status for chat=%s step=%s status=%s",
@@ -962,7 +1038,7 @@ def update_journey_step_status(
             step_identifier,
             status,
         )
-        return None, None
+        return None, None, None
 
 
 def create_chat_session(
@@ -973,6 +1049,7 @@ def create_chat_session(
     project_id: str | UUID | None = None,
     journey_ids: list[str | UUID] | None = None,
     created_from: str | None = None,
+    session_type: str = "standard-chat",
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
@@ -1048,7 +1125,7 @@ def create_chat_session(
                 status=status,
                 created_from=created_from,
                 memory_id=UUID(memory_id) if memory_id else None,
-                type="standard-chat",
+                type=session_type,
                 project_id=resolved_project_id,
                 created_at=datetime.now(timezone.utc),
                 last_activity_at=datetime.now(timezone.utc),
@@ -1825,8 +1902,11 @@ async def stream_and_log_chat_completion(
     draft_update_context: dict | None = None,
     model: str | None = None,
     ask_mode: bool = False,
+    version_id: UUID | None = None,
+    version_seq: int | None = None,
     external_ref: dict | None = None,
     itsm_mode: bool = False,
+    generate_title: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1857,6 +1937,19 @@ async def stream_and_log_chat_completion(
     """
 
     _stream_start_time = time.monotonic()
+    _title_task: asyncio.Task | None = None  # concurrent title generation task
+    _stream_journey_id = draft_update_context.get("journey_id") if isinstance(draft_update_context, dict) else None
+    _version_seq = version_seq
+    if version_id is not None and _version_seq is None:
+        _version_seq, _ = get_version_draft_context(version_id)
+    _version_tag_draft: str | None = f"v{_version_seq}-draft" if _version_seq is not None else None
+    if isinstance(draft_update_context, dict):
+        draft_update_context = {
+            **draft_update_context,
+            "version_id": version_id,
+            "is_draft": version_id is not None,
+            "version_tag": _version_tag_draft,
+        }
 
     # Build messages array with a rolling summary block + full conversation history.
     # Falls back to full history if summarization raises an unexpected error.
@@ -1872,6 +1965,9 @@ async def stream_and_log_chat_completion(
             chat_id,
             tenant_id,
             user_id,
+            journey_id=_stream_journey_id,
+            version_id=version_id,
+            version_seq=_version_seq,
         )
         messages = payload_context.get("messages") or []
         candidate_summary = payload_context.get("conversation_summary")
@@ -2057,6 +2153,18 @@ async def stream_and_log_chat_completion(
         # non-fatal if client disconnects immediately
         logger.debug("Failed to yield initial stream_start event")
 
+    # Kick off concurrent title generation when the session has no title yet.
+    # The task runs alongside the IH stream and is awaited before stream_end.
+    if generate_title:
+        title_prompt = message or ""
+        if "<!-- USER_PROMPT_START -->" in title_prompt:
+            title_prompt = title_prompt.split("<!-- USER_PROMPT_START -->", 1)[1]
+        title_prompt = title_prompt.split("<!-- CHAT_CONTEXT -->", 1)[0]
+        _title_task = asyncio.create_task(
+            generate_chat_title(title_prompt),
+            name=f"gen-title-{chat_id}",
+        )
+
     # Early-exit: ask-mode project-save intent — skip IH entirely and return the
     # canned project-init response.  The IH response is never used in this path
     # so the round-trip would be wasted.  Must come after stream_start so the
@@ -2093,12 +2201,20 @@ async def stream_and_log_chat_completion(
                     model_used=model_for_payload,
                     time_taken_ms=_total_ms,
                     ask_mode=ask_mode,
+                    version_id=version_id,
+                    is_draft=version_id is not None,
+                    version_tag=_version_tag_draft,
                 )
             except Exception:
                 logger.exception("Failed to persist project-init canned response to DB")
+            # Cancel the title task — canned response doesn't need a generated title
+            if _title_task is not None:
+                _title_task.cancel()
+                _title_task = None
             return
 
     # context with callbacks and dynamic values for handlers
+
     _stream_context: dict = {
         "chat_id": chat_id,
         "project_id": project_id,
@@ -2122,6 +2238,10 @@ async def stream_and_log_chat_completion(
         "external_ref": external_ref,
         "itsm_mode": itsm_mode,
         "incident_id": (external_ref or {}).get("incident_id", "") if itsm_mode else "",
+        "execution_source": "chatpanel",
+        "version_id": version_id,
+        "is_draft": version_id is not None,
+        "version_tag": _version_tag_draft,
     }
 
     try:
@@ -2146,7 +2266,7 @@ async def stream_and_log_chat_completion(
                         # Parse the JSON and log every IH stream event to stdout
                         try:
                             event_data = json.loads(data_str)
-                            logger.info("[IH raw response]:\n\n %s", event_data)
+                            logger.info("[IH raw response]:\n\n %s\n", event_data)
                         except Exception:
                             continue
 
@@ -2185,7 +2305,7 @@ async def stream_and_log_chat_completion(
                                 _stream_state,
                             )
                             # update dynamic context
-                            _stream_context["model_used"] = model_used
+                            _stream_context["model_used"] = _stream_state.get("model_used")
                             # Give handlers first chance to handle the event
                             try:
                                 # Special-case: handle journey_source events — stash for ordering and emit SSE
@@ -2256,12 +2376,20 @@ async def stream_and_log_chat_completion(
                                             )
 
                                             formatted_chat_response = ""
-                                            _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                                            # _journey_plan_json was previously passed to the formatter LLM, which used it
+                                            # to explicitly reconstruct the Phase → SubPhase → Activity bullet list in
+                                            # the chat panel. Discarding it here (using _) stops the formatter from
+                                            # rebuilding phases while keeping all backend storage/IH-replay logic intact.
+                                            # _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                                            #     chat_response_for_formatting
+                                            # )
+                                            _fmt_in, _mcp_src, _ = extract_standalone_json_fences(
                                                 chat_response_for_formatting
                                             )
                                             if ask_mode:
                                                 # Stream chat tokens to UI as they arrive; canvas emitted at end
                                                 _raw_prompt = message.split("<!-- USER_PROMPT_START -->", 1)[-1] if "<!-- USER_PROMPT_START -->" in message else message
+                                                _raw_prompt = _raw_prompt.split("<!-- PROJECT_CONTEXT -->", 1)[0].split("<!-- CHAT_CONTEXT -->", 1)[0]
                                                 _skip_canvas = bool(_PROJECT_CONFIRMATION_RE.match(_raw_prompt.strip()))
                                                 async for kind, value in generate_ask_mode_output(
                                                     message,
@@ -2308,7 +2436,11 @@ async def stream_and_log_chat_completion(
                                                         if canvas_sse:
                                                             yield canvas_sse
                                             else:
-                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                # _journey_plan_json was previously passed as a second argument here.
+                                                # Removed so the formatter LLM no longer reconstructs Phase → SubPhase
+                                                # → Activity bullets in the chat panel.
+                                                # async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                                                async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                                                     formatted_chat_response += chunk
                                                     yield (
                                                         "data: "
@@ -2369,6 +2501,9 @@ async def stream_and_log_chat_completion(
                                                 time_taken_ms=_elapsed_ms,
                                                 pending_chain_events=_stream_state.get("pending_chain_events"),
                                                 ask_mode=ask_mode,
+                                                version_id=_stream_context.get("version_id"),
+                                                is_draft=bool(_stream_context.get("is_draft", False)),
+                                                version_tag=_stream_context.get("version_tag"),
                                                 journey_description=_stream_state.get("journey_description"),
                                                 journey_title=_stream_state.get("journey_title"),
                                                 ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
@@ -2428,6 +2563,9 @@ async def stream_and_log_chat_completion(
         except Exception:
             logger.exception("Failed to yield error event")
         # Optionally yield stream_end and [DONE] markers
+        if _title_task is not None:
+            _title_task.cancel()
+            _title_task = None
         try:
             _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
             yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
@@ -2436,6 +2574,15 @@ async def stream_and_log_chat_completion(
                 _stream_state["stream_ended"] = True
         except Exception:
             logger.debug("Failed to yield final stream_end/[DONE] after error")
+    except httpx.TimeoutException as e:
+        logger.error("Timeout streaming from Integration Hub: %s", e, exc_info=True)
+        yield "data: " + json.dumps({
+            "type": "error",
+            "metadata": {
+                "event": "integration_hub_timeout",
+                "message": "Integration Hub request timed out",
+            },
+        }) + "\n\n"
     except httpx.HTTPError as e:
         logger.error("Error streaming from Integration Hub: %s", e)
         # Yield a generic error event to the client
@@ -2450,6 +2597,9 @@ async def stream_and_log_chat_completion(
             yield "data: " + json.dumps(error_event) + "\n\n"
         except Exception:
             logger.exception("Failed to yield error event")
+        if _title_task is not None:
+            _title_task.cancel()
+            _title_task = None
         try:
             _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
             yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
@@ -2471,12 +2621,20 @@ async def stream_and_log_chat_completion(
                     )
 
                     formatted_chat_response = ""
-                    _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                    # _journey_plan_json was previously passed to the formatter LLM, which used it
+                    # to explicitly reconstruct the Phase → SubPhase → Activity bullet list in
+                    # the chat panel. Discarding it here (using _) stops the formatter from
+                    # rebuilding phases while keeping all backend storage/IH-replay logic intact.
+                    # _fmt_in, _mcp_src, _journey_plan_json = extract_standalone_json_fences(
+                    #     chat_response_for_formatting
+                    # )
+                    _fmt_in, _mcp_src, _ = extract_standalone_json_fences(
                         chat_response_for_formatting
                     )
                     if ask_mode:
                         # Stream chat tokens to UI as they arrive; canvas emitted at end
                         _raw_prompt = message.split("<!-- USER_PROMPT_START -->", 1)[-1] if "<!-- USER_PROMPT_START -->" in message else message
+                        _raw_prompt = _raw_prompt.split("<!-- PROJECT_CONTEXT -->", 1)[0].split("<!-- CHAT_CONTEXT -->", 1)[0]
                         _skip_canvas = bool(_PROJECT_CONFIRMATION_RE.match(_raw_prompt.strip()))
                         async for kind, value in generate_ask_mode_output(
                             message,
@@ -2522,7 +2680,11 @@ async def stream_and_log_chat_completion(
                                 if canvas_sse:
                                     yield canvas_sse
                     else:
-                        async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                        # _journey_plan_json was previously passed as a second argument here.
+                        # Removed so the formatter LLM no longer reconstructs Phase → SubPhase
+                        # → Activity bullets in the chat panel.
+                        # async for chunk in _iter_formatted_chat_chunks(_fmt_in, _journey_plan_json):
+                        async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                             formatted_chat_response += chunk
                             yield (
                                 "data: "
@@ -2579,6 +2741,9 @@ async def stream_and_log_chat_completion(
                         time_taken_ms=_elapsed_ms,
                         pending_chain_events=_stream_state.get("pending_chain_events"),
                         ask_mode=ask_mode,
+                        version_id=_stream_context.get("version_id"),
+                        is_draft=bool(_stream_context.get("is_draft", False)),
+                        version_tag=_stream_context.get("version_tag"),
                         journey_description=_stream_state.get("journey_description"),
                         journey_title=_stream_state.get("journey_title"),
                         ih_workflow_id=_stream_state.get("workflow_id_from_stream"),
@@ -2621,23 +2786,59 @@ async def stream_and_log_chat_completion(
         except Exception:
             logger.debug("Failed to run post-stream IH processing")
 
-        # Auto-generate a conversation title via LLM when IH didn't provide one
-        try:
-            if not _stream_state.get("journey_title") and _is_first_message(chat_id, tenant_id):
-                assistant_text = "".join(_stream_state.get("chat_response_parts", []))
-                raw_title = await generate_chat_title(message or "", assistant_text)
-                if raw_title:
-                    import html as _html
-                    escaped = _html.escape(raw_title, quote=True).replace('"', "&quot;")
-                    field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
-                    yield "data: " + json.dumps({"type": "content", "content": field_xml}) + "\n\n"
-                    _stream_state["journey_title"] = raw_title
-                    try:
-                        update_chat_session_title(str(chat_id), raw_title)
-                    except Exception:
-                        logger.debug("Failed to persist auto-generated conversation title")
-        except Exception:
-            logger.debug("Failed to auto-generate conversation title")
+        # Emit auto-generated title if session had no title when stream started.
+        # The task was started concurrently with the IH stream; we await it here
+        # so the title event is sent before stream_end.
+        # Guard only on ih_sent_conversation_title — not journey_title, which is
+        # also set by generate_journey_summary_fields and would silently suppress
+        # the chat-session title even when IH never sent a conversation_title event.
+        if _title_task is not None:
+            if _stream_state.get("ih_sent_conversation_title"):
+                # IH already provided a title — discard the LLM result and free the task.
+                _title_task.cancel()
+                _title_task = None
+            else:
+                try:
+                    raw_title = await asyncio.wait_for(_title_task, timeout=15.0)
+                    _title_task = None
+                    if raw_title:
+                        try:
+                            update_chat_session_title(str(chat_id), raw_title)
+                        except Exception:
+                            logger.debug(
+                                "Failed to persist auto-generated title for chat %s", chat_id
+                            )
+                        title_event = {
+                            "type": "system_generated",
+                            "metadata": {
+                                "event": "conversation_title",
+                                "title": raw_title,
+                                "chat_id": str(chat_id),
+                                "source": "llm",
+                            },
+                        }
+                        try:
+                            # Legacy hidden-field event for existing frontend title parsers.
+                            import html as _html
+                            escaped = _html.escape(raw_title, quote=True)
+                            field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
+                            yield "data: " + json.dumps({"type": "content", "content": field_xml}) + "\n\n"
+                            yield "data: " + json.dumps(title_event) + "\n\n"
+                            _stream_state["journey_title"] = raw_title
+                        except Exception:
+                            logger.debug(
+                                "Failed to yield auto-generated title event for chat %s",
+                                chat_id,
+                            )
+                except asyncio.TimeoutError:
+                    logger.debug("Auto-title generation timed out for chat %s", chat_id)
+                    if _title_task is not None:
+                        _title_task.cancel()
+                        _title_task = None
+                except Exception:
+                    logger.debug(
+                        "Auto-title generation failed for chat %s", chat_id, exc_info=True
+                    )
 
         # Emit IH debug logger events (outgoing payload + all raw IH events in order)
         try:
@@ -2901,6 +3102,9 @@ async def handleIHResponse(
     time_taken_ms: int | None = None,
     pending_chain_events: list | None = None,
     ask_mode: bool = False,
+    version_id: UUID | None = None,
+    is_draft: bool = False,
+    version_tag: str | None = None,
     journey_description: str | None = None,
     journey_title: str | None = None,
     ih_workflow_id: str | None = None,
@@ -2949,6 +3153,9 @@ async def handleIHResponse(
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
                 ask_mode=ask_mode,
+                version_id=version_id,
+                is_draft=is_draft,
+                version_tag=version_tag,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -3036,6 +3243,9 @@ async def handleIHResponse(
                     mcp_ui=mcp_ui_to_store,
                     time_taken_ms=time_taken_ms,
                     ask_mode=ask_mode,
+                    version_id=version_id,
+                    is_draft=is_draft,
+                    version_tag=version_tag,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
@@ -3062,6 +3272,9 @@ async def handleIHResponse(
                             raw_message=f"<!-- workflow_id: `{_wf_id}` -->",
                             role="system",
                             message_type="workflow_id",
+                            version_id=version_id,
+                            is_draft=is_draft,
+                            version_tag=version_tag,
                         )
                         logger.debug("Saved workflow_id row: %s", _wf_id)
                 except Exception:
@@ -3092,6 +3305,9 @@ async def handleIHResponse(
                             raw_message=_ep_raw,
                             role="system",
                             message_type="execution_payload",
+                            version_id=version_id,
+                            is_draft=is_draft,
+                            version_tag=version_tag,
                         )
                         logger.debug("Saved execution_payload row for chat %s", chat_id)
                 except Exception:
@@ -3149,6 +3365,9 @@ async def handleIHResponse(
                     token_count=token_count,
                     minio_bucket_name=minio_bucket_name,
                     document_path=document_path,
+                    version_id=version_id,
+                    is_draft=is_draft,
+                    version_tag=version_tag,
                 )
 
                 # attach workflow event to journey message if available
@@ -3267,6 +3486,9 @@ async def handleIHResponse(
                             token_count=token_count,
                             minio_bucket_name=minio_bucket_name,
                             document_path=document_path,
+                            version_id=version_id,
+                            is_draft=is_draft,
+                            version_tag=version_tag,
                         )
                     except Exception:
                         logger.exception(
@@ -3323,6 +3545,9 @@ async def handleIHResponse(
                                 existing_jid,
                                 project_id,
                                 flow_json={"marketplaceInfo": marketplace_info},
+                                version_id=version_id,
+                                is_draft=is_draft,
+                                version_tag=version_tag,
                             )
                         except Exception:
                             logger.debug("append_or_create_draft failed for marketplaceInfo", exc_info=True)

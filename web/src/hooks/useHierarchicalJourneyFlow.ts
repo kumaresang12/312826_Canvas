@@ -14,8 +14,22 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { StrategyFlowDocument as FlatStrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { cloneStrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { migrateToV3, type StrategyFlowDocumentV3, type JourneyFlowV3 } from '../utils/journeyFlowTypesV3';
-import { useGetJourneyDraft } from '../api/session-api';
+import { useGetJourneyDraft, useGetVersionDraft } from '../api/session-api';
+
+function hierarchicalStepCount(
+  doc: StrategyFlowDocumentV3 | null | undefined,
+): number {
+  if (!doc) return 0;
+  let total = 0;
+  for (const phase of doc.phases ?? []) {
+    for (const subPhase of phase.subPhases ?? []) {
+      total += subPhase.steps?.length ?? 0;
+    }
+  }
+  return total;
+}
 
 // Sample V2.5 data: phases → subPhases → steps (no subSteps)
 const SAMPLE_V3_JOURNEY: JourneyFlowV3 = {
@@ -167,6 +181,10 @@ const SAMPLE_V3_JOURNEY: JourneyFlowV3 = {
 
 interface UseHierarchicalJourneyFlowOptions {
   journeyId?: string;
+  /** When set, fetches the version draft (path-param F) instead of the OC draft. */
+  activeVersionId?: string | null;
+  /** When true, fetch draft with ?view=true (peek mode). */
+  isVersionViewMode?: boolean;
   contextKey?: string;
   useSampleData?: boolean;
 }
@@ -175,19 +193,39 @@ interface UseHierarchicalJourneyFlowResult {
   document: StrategyFlowDocumentV3 | null;
   isLoading: boolean;
   error: Error | null;
-  reload: () => void;
+  reload: () => void | Promise<void>;
 }
 
 export function useHierarchicalJourneyFlow(
   options: UseHierarchicalJourneyFlowOptions = {}
 ): UseHierarchicalJourneyFlowResult {
-  const { journeyId, contextKey, useSampleData = false } = options;
+  const { journeyId, activeVersionId, isVersionViewMode = false, contextKey, useSampleData = false } = options;
+  // Live mode always uses bare /draft (backend uses active_version_id). Only
+  // change the fetch key when entering/leaving View so restore-while-live can
+  // refresh draft elsewhere without a duplicate hierarchical GET.
+  const draftScopeKey = isVersionViewMode
+    ? `view:${activeVersionId ?? "none"}`
+    : "live";
   const [document, setDocument] = useState<StrategyFlowDocumentV3 | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const getJourneyDraft = useGetJourneyDraft();
+  const getVersionDraft = useGetVersionDraft();
   const lastContextKeyRef = useRef<string | undefined>(contextKey);
   const contextDocumentCacheRef = useRef<Record<string, StrategyFlowDocumentV3>>({});
+  const emptyPhaseRetryCountRef = useRef(0);
+  const emptyPhaseRetryTimerRef = useRef<number | null>(null);
+  const documentRef = useRef<StrategyFlowDocumentV3 | null>(null);
+  /** Incremented on every loadData call; async completions check against this to discard stale results. */
+  const loadRevisionRef = useRef(0);
+  documentRef.current = document;
+
+  const clearEmptyPhaseRetryTimer = useCallback(() => {
+    if (emptyPhaseRetryTimerRef.current != null) {
+      window.clearTimeout(emptyPhaseRetryTimerRef.current);
+      emptyPhaseRetryTimerRef.current = null;
+    }
+  }, []);
 
   const cacheDocumentForContext = useCallback(
     (doc: StrategyFlowDocumentV3) => {
@@ -197,12 +235,19 @@ export function useHierarchicalJourneyFlow(
     [contextKey],
   );
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (options?: { force?: boolean }) => {
+    const force = options?.force === true;
+    // Stamp this invocation; any async continuation that sees a different revision is stale and must be discarded.
+    loadRevisionRef.current += 1;
+    const myRevision = loadRevisionRef.current;
+
     const contextChanged = lastContextKeyRef.current !== contextKey;
     lastContextKeyRef.current = contextKey;
 
     // Don't load anything if no journeyId and not using sample data
     if (!journeyId && !useSampleData) {
+      clearEmptyPhaseRetryTimer();
+      emptyPhaseRetryCountRef.current = 0;
       const cachedForContext = contextKey
         ? contextDocumentCacheRef.current[contextKey]
         : undefined;
@@ -210,7 +255,6 @@ export function useHierarchicalJourneyFlow(
         // If we have a cached document for this specific context key, restore it.
         if (cachedForContext) return cachedForContext;
         // Keep the previous document when the context is the same (journeyId briefly undefined during session load).
-        // Only reset to empty when the context changed AND there is no previous document.
         if (!contextChanged && prev) return prev;
         // Context changed (e.g. switched to a new/pending tab that has no journey) →
         // return null so the parent knows there is nothing to render here.
@@ -225,83 +269,149 @@ export function useHierarchicalJourneyFlow(
       return;
     }
 
-    setIsLoading(true);
+    const hasExistingDocument = (documentRef.current?.phases?.length ?? 0) > 0;
+    if (!hasExistingDocument) {
+      setIsLoading(true);
+    }
     setError(null);
 
     try {
       if (useSampleData) {
-        // Use sample data for demo/development (only when explicitly requested)
-        console.log('[useHierarchicalJourneyFlow] Loading sample data');
+        if (myRevision !== loadRevisionRef.current) return;
+        clearEmptyPhaseRetryTimer();
+        emptyPhaseRetryCountRef.current = 0;
         setDocument(SAMPLE_V3_JOURNEY.flow_json);
         cacheDocumentForContext(SAMPLE_V3_JOURNEY.flow_json);
         setIsLoading(false);
       } else if (journeyId) {
-        // Fetch from /v1/journeys/{journeyId}/draft API
-        console.log('[useHierarchicalJourneyFlow] Fetching from API for journeyId:', journeyId);
-        const flowDocument = await getJourneyDraft(journeyId);
-        console.log('[useHierarchicalJourneyFlow] API response received:', {
-          hasDocument: !!flowDocument,
-          hasPhases: flowDocument && 'phases' in flowDocument && Array.isArray(flowDocument.phases),
-          phasesCount: flowDocument?.phases?.length ?? 0,
-          firstPhase: flowDocument?.phases?.[0]
-        });
-        
+        // View mode: version-scoped draft with view=true.
+        // Live/restored: bare draft (no version query params).
+        let flowDocument: FlatStrategyFlowDocument;
+        if (activeVersionId && isVersionViewMode) {
+          const draftResponse = await getVersionDraft(journeyId, activeVersionId, { view: true });
+          if (myRevision !== loadRevisionRef.current) return;  // stale — discard
+          const raw = draftResponse?.flow_json ?? (draftResponse as unknown as FlatStrategyFlowDocument);
+          flowDocument = raw as FlatStrategyFlowDocument;
+        } else {
+          flowDocument = await getJourneyDraft(journeyId);
+          if (myRevision !== loadRevisionRef.current) return;  // stale — discard
+        }
         // Check if response has hierarchical structure (V3) or flat structure
         const hasPhases = flowDocument && 
           'phases' in flowDocument && 
           Array.isArray(flowDocument.phases);
         
         if (!hasPhases || !flowDocument.phases || flowDocument.phases.length === 0) {
-          console.warn('[useHierarchicalJourneyFlow] No phases in response, preserving previous document');
-          // Keep whatever was previously rendered rather than flashing sample/empty data.
+          const MAX_EMPTY_PHASE_RETRIES = 3;
+          const EMPTY_PHASE_RETRY_DELAY_MS = 450;
+          if (
+            !documentRef.current &&
+            emptyPhaseRetryCountRef.current < MAX_EMPTY_PHASE_RETRIES
+          ) {
+            emptyPhaseRetryCountRef.current += 1;
+            clearEmptyPhaseRetryTimer();
+            emptyPhaseRetryTimerRef.current = window.setTimeout(() => {
+              void loadData();
+            }, EMPTY_PHASE_RETRY_DELAY_MS);
+            return;
+          }
+
+          clearEmptyPhaseRetryTimer();
+          emptyPhaseRetryCountRef.current = 0;
+
+          if (documentRef.current) {
+            console.warn(
+              '[useHierarchicalJourneyFlow] No phases in response, preserving previous document',
+            );
+          }
           setIsLoading(false);
           return;
         }
-        
-        const hasHierarchicalStructure = 'subPhases' in (flowDocument.phases[0] || {});
-        
-        console.log('[useHierarchicalJourneyFlow] Has hierarchical structure:', hasHierarchicalStructure);
-        console.log('[useHierarchicalJourneyFlow] Setting document with', flowDocument.phases.length, 'phases');
-        
+
+        clearEmptyPhaseRetryTimer();
+        emptyPhaseRetryCountRef.current = 0;
+
         const migrationSource: FlatStrategyFlowDocument = flowDocument as unknown as FlatStrategyFlowDocument;
-        const documentV3 = hasHierarchicalStructure
-          ? migrateToV3({
-              phases: migrationSource.phases?.map((phase) => ({ ...phase })),
-              steps: migrationSource.steps?.map((step) => ({ ...step })),
-              edges: migrationSource.edges,
-              workflow: migrationSource.workflow,
-              execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
-              journey_description: flowDocument.journey_description,
-            })
-          : migrateToV3({
-              phases: migrationSource.phases?.map((phase) => ({ ...phase })),
-              steps: migrationSource.steps?.map((step) => ({ ...step })),
-              edges: migrationSource.edges,
-              workflow: migrationSource.workflow,
-              execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
-              journey_description: flowDocument.journey_description,
-            });
+        const migrated = migrateToV3({
+          phases: migrationSource.phases?.map((phase) => ({ ...phase })),
+          steps: migrationSource.steps?.map((step) => ({ ...step })),
+          edges: migrationSource.edges,
+          workflow: migrationSource.workflow,
+          execution: migrationSource.execution as unknown as StrategyFlowDocumentV3['execution'],
+          journey_description: flowDocument.journey_description,
+        });
+        const prevStepCount = hierarchicalStepCount(documentRef.current);
+        const nextStepCount = hierarchicalStepCount(migrated);
+        if (prevStepCount > 0 && nextStepCount === 0) {
+          clearEmptyPhaseRetryTimer();
+          emptyPhaseRetryCountRef.current = 0;
+          setIsLoading(false);
+          return;
+        }
+
+        // Deep-clone so canvas CRUD/layout mutations never corrupt hook/cache state.
+        const documentV3 = cloneStrategyFlowDocument(
+          migrated as unknown as FlatStrategyFlowDocument,
+        ) as unknown as StrategyFlowDocumentV3;
+
+        const prevPhaseCount = documentRef.current?.phases?.length ?? 0;
+        const nextPhaseCount = documentV3.phases?.length ?? 0;
+        // Skip no-op updates only for automatic loads. Forced reloads (discard /
+        // commit) must always apply so canvas matches the restored snapshot even
+        // when phase/step counts happen to match.
+        if (
+          !force &&
+          hasExistingDocument &&
+          prevPhaseCount === nextPhaseCount &&
+          prevStepCount === nextStepCount
+        ) {
+          setIsLoading(false);
+          return;
+        }
 
         setDocument(documentV3);
         cacheDocumentForContext(documentV3);
         setIsLoading(false);
       }
     } catch (err) {
+      if (myRevision !== loadRevisionRef.current) return;  // stale error — discard
       console.error('[useHierarchicalJourneyFlow] Error loading data:', err);
+      clearEmptyPhaseRetryTimer();
+      emptyPhaseRetryCountRef.current = 0;
       setError(err instanceof Error ? err : new Error('Failed to load journey'));
       setIsLoading(false);
     }
-  }, [journeyId, contextKey, useSampleData, getJourneyDraft, cacheDocumentForContext]);
+  }, [
+    journeyId,
+    draftScopeKey,
+    isVersionViewMode,
+    contextKey,
+    useSampleData,
+    getJourneyDraft,
+    getVersionDraft,
+    cacheDocumentForContext,
+    clearEmptyPhaseRetryTimer,
+  ]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    return () => {
+      clearEmptyPhaseRetryTimer();
+    };
+  }, [clearEmptyPhaseRetryTimer]);
+
+  const reload = useCallback(() => {
+    return loadData({ force: true });
   }, [loadData]);
 
   return {
     document,
     isLoading,
     error,
-    reload: loadData
+    reload,
   };
 }
 
