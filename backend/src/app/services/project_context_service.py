@@ -620,18 +620,13 @@ def create_batch_contexts_with_files(
 		if em_project_id:
 			form_data["source_id"] = em_project_id
 
-		# Log outbound request (with all credential headers redacted)
-		redacted_headers = dict(headers)
-		if "Authorization" in redacted_headers:
-			redacted_headers["Authorization"] = "Bearer ***REDACTED***"
-		if "x-api-key" in redacted_headers:
-			redacted_headers["x-api-key"] = "***REDACTED***"
+		# Log outbound request — headers are intentionally omitted to avoid
+		# any risk of credential values appearing in log output.
 		logger.info(
 			"EM ingestion request:\n%s",
 			_pretty_log(
 				{
 					"endpoint": ingestions_endpoint,
-					"headers": redacted_headers,
 					"files": [f[1][0] for f in files_form],
 					"contexts_count": len(contexts_data),
 					"source_id": em_project_id,

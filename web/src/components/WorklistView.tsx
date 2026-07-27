@@ -814,7 +814,7 @@ export default function WorklistView() {
         setApprovalItems((prev) =>
           prev.map((item) =>
             item.taskId === removalDialogItem.taskId
-              ? { ...item, status: "published" }
+              ? { ...item, status: "published", approverComments: reason }
               : item
           )
         );
@@ -890,7 +890,7 @@ export default function WorklistView() {
       setApprovalItems((prev) =>
         prev.map((item) =>
           item.taskId === rejectModalItem.taskId
-            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected' }
+            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected', approverComments: trimmedComment }
             : item
         )
       );
@@ -963,7 +963,7 @@ export default function WorklistView() {
         await denyTemplate(actionModalItem.templateId, { comment: trimmedComment });
         setApprovalItems((prev) =>
           prev.map((item) =>
-            item.taskId === actionModalItem.taskId ? { ...item, status: 'published' } : item
+            item.taskId === actionModalItem.taskId ? { ...item, status: 'published', approverComments: trimmedComment } : item
           )
         );
         setToastMessage({ title: `${actionModalItem.templateName} removal rejected.`, visible: true });
