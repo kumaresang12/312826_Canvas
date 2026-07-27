@@ -6329,10 +6329,10 @@ const HierarchicalJourneyFlowView: React.FC<
             // the existing creator chat as non-editable so AppShell renders
             // the Pending Approval status bar and withdrawal action.
             chatSessionType: "template-noedit",
-            // Re-submitting after rejection can be identified immediately,
-            // without waiting for the template-details refresh that restores
-            // the prior rejection comment.
-            isResubmission: templateStatus === "Rejected",
+            // Re-submitting after rejection or from a published state can be
+            // identified immediately, without waiting for the template-details
+            // refresh that restores the prior rejection comment.
+            isResubmission: templateStatus === "Rejected" || templateStatus === "Published",
           },
         }),
       );

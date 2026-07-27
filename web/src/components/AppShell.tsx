@@ -906,10 +906,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         });
         setWithdrawDialogTemplate(false);
         setTemplateActionToast({
-          title:
-            result.status === "published"
-              ? "Your template removal request has been withdrawn successfully."
-              : "Your template review request has been withdrawn successfully.",
+          title: "Your template review request has been withdrawn successfully.",
           variant: "success",
         });
         setIsWithdrawing(false);
@@ -2609,7 +2606,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     onWithdrawRemoval={
                       activeTemplateContext.templateStatus === "Pending Removal" ||
                       (activeTemplateContext.templateStatus === "Pending Approval" &&
-                        Boolean(activeTemplateContext.approverComments))
+                        (Boolean(activeTemplateContext.approverComments) ||
+                          Boolean(activeTemplateContext.pendingJourneyVersionId)))
                         ? () => setWithdrawDialogTemplate(true)
                         : undefined
                     }
