@@ -5,7 +5,6 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolve, dirname, join, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-
 // construct-ui consumes @riai/canvas-* as published packages from CodeArtifact (see .npmrc).
 // The legacy `web` app is still resolved from ../web SOURCE during the strangler migration.
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -123,19 +122,20 @@ logger.error = (msg, opts) => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// CP remote transparent proxy
+// CP remote dev middleware
 //
-// A plain Vite proxy for /__cp_remote/ → :5175 breaks because the CP Vite dev
-// server's remoteEntry.js uses absolute paths like /node_modules/.vite/deps/…
-// which the browser resolves against :3000, not :5175. This middleware sits in
-// front of the proxy, fetches JS from :5175, rewrites those absolute Vite
-// internal paths to /__cp_remote/… so they loop back through this same
-// middleware, and serves the result. Non-JS assets pass through unchanged.
+// The CP Vite dev server's remoteEntry.js contains absolute paths like
+// /node_modules/.vite/deps/… which the browser resolves against :3000, not
+// :5175. This middleware fetches JS from :5175, rewrites those paths to go
+// through /__cp_remote/… (looping back here), and serves the result.
+// Dev-only — has no effect in production builds.
 // ─────────────────────────────────────────────────────────────────────────────
 const CP_ORIGIN = 'http://localhost:5175';
 const CP_PREFIX = '/__cp_remote';
-// Absolute paths emitted by the Vite dev server that must be rewritten.
-const VITE_ABS_RE = /(["'`])(\/(?:node_modules|@vite|@fs|@id|__vite|src)[^"'`]*)/g;
+// Rewrite absolute paths in ES module import positions only — `from "..."`, `import "..."`,
+// and `import("...")`. Skips already-prefixed paths and protocol-relative URLs.
+// Deliberately does NOT match arbitrary string literals (route paths, API URLs, HMR identifiers).
+const VITE_ABS_RE = /((?:from|import)\s+["'`]|import\s*\(\s*["'`])(\/(?!\/|__cp_remote)[^"'`\r\n]*)/g;
 
 function cpRemotePlugin() {
   return {
@@ -143,24 +143,19 @@ function cpRemotePlugin() {
     configureServer(server: { middlewares: { use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void } }) {
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
         if (!req.url?.startsWith(CP_PREFIX + '/') && req.url !== CP_PREFIX) return next();
-
         const targetPath = req.url.slice(CP_PREFIX.length) || '/';
         try {
           const upstream = await fetch(`${CP_ORIGIN}${targetPath}`);
           const ct = upstream.headers.get('content-type') ?? '';
           const isJs = ct.includes('javascript') || ct.includes('text/plain') ||
                        /\.(js|mjs|ts|tsx)(\?|$)/.test(targetPath);
-
           if (!isJs) {
             const buf = await upstream.arrayBuffer();
             if (ct) res.setHeader('Content-Type', ct);
             res.end(Buffer.from(buf));
             return;
           }
-
           let body = await upstream.text();
-          // Rewrite /node_modules/…, /@vite/…, /@fs/… → /__cp_remote/…
-          // so the browser fetches them from :3000 which proxies back to :5175.
           body = body.replace(VITE_ABS_RE, `$1${CP_PREFIX}$2`);
           res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
           res.setHeader('Access-Control-Allow-Origin', '*');
@@ -173,10 +168,15 @@ function cpRemotePlugin() {
   };
 }
 
-function silenced(opts: Record<string, unknown>): Record<string, unknown> {
+function silenced(opts: Record<string, unknown>, injectCookie?: string): Record<string, unknown> {
   return {
     ...opts,
     configure(proxy: { on: (event: string, cb: (...args: unknown[]) => void) => void }) {
+      if (injectCookie) {
+        proxy.on('proxyReq', (proxyReq) => {
+          (proxyReq as { setHeader(n: string, v: string): void }).setHeader('Cookie', injectCookie);
+        });
+      }
       proxy.on('error', (_err, _req, res) => {
         const r = res as { writeHead?: (code: number, h: Record<string, string>) => void; end?: (b: string) => void };
         r.writeHead?.(502, { 'Content-Type': 'application/json' });
@@ -189,7 +189,21 @@ function silenced(opts: Record<string, unknown>): Record<string, unknown> {
 export default defineConfig(({ mode }) => {
   // .env / .env.local are not in process.env when this file runs — load explicitly.
   const env = loadEnv(mode, __dirname, '');
-  const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
+  // VITE_API_PROXY_TARGET may include a path prefix (e.g. https://dev01.../riai/canvas-backend).
+  // Split it so http-proxy gets just the host while the path becomes a rewrite prefix.
+  const rawTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
+  const targetUrl = new URL(rawTarget.startsWith('http') ? rawTarget : `http://${rawTarget}`);
+  const apiProxyHost = `${targetUrl.protocol}//${targetUrl.host}`;
+  const apiProxyPrefix = targetUrl.pathname !== '/' ? targetUrl.pathname : '';
+  // CANVAS_DEV_COOKIE: paste your canvas_bff_session cookie from dev01 here (or .env.local).
+  // When set, the dev proxy injects it into every /v1 /api request so the remote BFF
+  // at VITE_API_PROXY_TARGET authenticates you without needing a local backend.
+  const canvasDevCookie = env.CANVAS_DEV_COOKIE || '';
+  // VITE_NOTIF_PROXY_TARGET may include a path prefix (e.g. https://dev01.../riai/notification-service).
+  const rawNotifTarget = env.VITE_NOTIF_PROXY_TARGET || 'http://localhost:8001';
+  const notifTargetUrl = new URL(rawNotifTarget.startsWith('http') ? rawNotifTarget : `http://${rawNotifTarget}`);
+  const notifProxyHost = `${notifTargetUrl.protocol}//${notifTargetUrl.host}`;
+  const notifProxyPrefix = notifTargetUrl.pathname !== '/' ? notifTargetUrl.pathname : '';
 
   return {
     customLogger: logger,
@@ -248,19 +262,25 @@ export default defineConfig(({ mode }) => {
       },
       // Proxy the legacy app's BFF/API calls to the backend in dev (see VITE_API_PROXY_TARGET in .env.local).
       proxy: {
-        '/v1':     silenced({ target: apiProxyTarget, changeOrigin: true }),
-        '/api':    silenced({ target: apiProxyTarget, changeOrigin: true }),
-        '/login':  silenced({ target: apiProxyTarget, changeOrigin: true }),
-        '/logout': silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/v1':     silenced({ target: apiProxyHost, changeOrigin: true, ...(apiProxyPrefix && { rewrite: (p: string) => `${apiProxyPrefix}${p}` }) }, canvasDevCookie || undefined),
+        '/api':    silenced({ target: apiProxyHost, changeOrigin: true, ...(apiProxyPrefix && { rewrite: (p: string) => `${apiProxyPrefix}${p}` }) }, canvasDevCookie || undefined),
+        '/login':  silenced({ target: apiProxyHost, changeOrigin: true, ...(apiProxyPrefix && { rewrite: (p: string) => `${apiProxyPrefix}${p}` }) }),
+        '/logout': silenced({ target: apiProxyHost, changeOrigin: true, ...(apiProxyPrefix && { rewrite: (p: string) => `${apiProxyPrefix}${p}` }) }),
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
         '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
         // Proxy Control Plane remote — same-origin so @module-federation/runtime can import it.
         // VITE_CP_REMOTE_URL should point to http://localhost:3000/__cp_remote/remoteEntry.js
-        '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_remote/, '') }),
+        // No path rewrite — CP dev server sets base:'/__cp_remote' so assets live at that prefix.
+        '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true }),
         // Proxy Control Plane API — avoids collision with canvas's /v1 proxy (which goes to uat01).
         // CP app should set VITE_API_BASE_URL=/__cp_api when running inside canvas.
         '/__cp_api/': silenced({ target: 'http://localhost:8010', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_api/, '') }),
+        // Proxy CP's notification service — CP client uses baseURL '/notif-svc' (→ :8001).
+        // Canvas has no /notif-svc route, so we forward it here to avoid silent 404s.
+        // Only inject the BFF session cookie when the notif target is a remote host;
+        // localhost:8001 doesn't recognise the dev01 cookie and will reject requests.
+        '/notif-svc/': silenced({ target: notifProxyHost, changeOrigin: true, rewrite: (path: string) => path.replace(/^\/notif-svc/, notifProxyPrefix) }, notifProxyHost.includes('localhost') ? undefined : canvasDevCookie || undefined),
       },
     },
     build: {

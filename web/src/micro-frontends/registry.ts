@@ -72,7 +72,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
     remoteName: 'cpSuperadmin',
     remoteEntry:
       (import.meta.env.VITE_CP_REMOTE_URL as string | undefined)?.trim() ||
-      'https://dev01.riai-le.accenture.com/riai/cp-superadmin-web/remoteEntry.js',
+      `${typeof window !== 'undefined' ? window.location.origin : ''}/riai/cp-superadmin-web/remoteEntry.js`,
     packagePath: '../../312826_controlplane-superadmin/web',
     tabTitle: 'Control Plane',
     openEvent: 'open-controlplane-superadmin',
@@ -123,6 +123,23 @@ export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader
   },
   'controlplane-superadmin': async () => {
     const app = getMicroFrontendApp('controlplane-superadmin');
+    // Fetch the authenticated user's ID so CP's notification client can include
+    // the x-user-id header required by the notification service.
+    let userId = '';
+    try {
+      const res = await fetch('/v1/auth/me');
+      if (res.ok) {
+        const data = await res.json() as { user?: { sub?: string } };
+        userId = data.user?.sub ?? '';
+      }
+    } catch { /* offline dev — no backend, leave userId empty */ }
+    // Inject CP API base URL and user ID before the remote modules initialise —
+    // CP's clients read from window.__RIAI_CONFIG__ at module load time.
+    (window as unknown as { __RIAI_CONFIG__?: Record<string, string> }).__RIAI_CONFIG__ = {
+      ...((window as unknown as { __RIAI_CONFIG__?: Record<string, string> }).__RIAI_CONFIG__ ?? {}),
+      VITE_CP_API_BASE_URL: '/__cp_api',
+      ...(userId && { VITE_USER_ID: userId }),
+    };
     const RemoteLazy = await loadPlugin(app.remoteId, app.remoteEntry) as React.ComponentType;
     // loadPlugin extracts routes[0].component which is already React.lazy() in the CP plugin.
     // MicroFrontendHost wraps our loader in lazy() itself — returning RemoteLazy directly

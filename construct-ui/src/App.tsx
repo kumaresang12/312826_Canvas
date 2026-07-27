@@ -8,6 +8,7 @@ import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
+import { CanvasNotificationBell } from './components/CanvasNotificationBell';
 import { createOrUpdateCurrentUser } from './api/users';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 
@@ -35,7 +36,11 @@ export function App() {
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
-        branding={{ appName: 'Reinvention AI' }}
+        branding={{
+          appName: 'Reinvention AI',
+          showNotifications: false,
+          extraActions: <CanvasNotificationBell />,
+        }}
         splash={<></>}
         auth={{
           autoLogin: false,

@@ -38,9 +38,14 @@ export const AuthContext = createContext<AuthContextValue | undefined>(undefined
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const shell = useShellAuth();
 
+  // In offline mode the canvas adapter has no `id` field. If VITE_USER_ID is set
+  // in .env.local it flows through window.__RIAI_CONFIG__ so the notification store
+  // sends the right X-User-ID (e.g. user-042 = CP's DEV_USER_UID).
+  const devUserIdOverride = (window as { __RIAI_CONFIG__?: { VITE_USER_ID?: string } }).__RIAI_CONFIG__?.VITE_USER_ID;
+
   const user: User | null = shell.user
     ? {
-        id: shell.user.id ?? shell.user.email,
+        id: devUserIdOverride ?? shell.user.id ?? shell.user.email,
         email: shell.user.email,
         name: shell.user.name ?? shell.user.email,
         // web's ProtectedRoute requires non-empty roles; the shell models authz as
