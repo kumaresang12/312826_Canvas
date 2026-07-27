@@ -900,6 +900,7 @@ class ChatSession(SQLModel, table=True):
         max_length=50,
         sa_column=Column(String(50), nullable=True, server_default=text("'standard-chat'"))
     )
+    preferred_language: Optional[str] = Field(default=None, max_length=35)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
@@ -1002,7 +1003,6 @@ class ConversationHistory(SQLModel, table=True):
         default_factory=list,
     )
     time_taken_ms: Optional[int] = Field(default=None)
-    preferred_language: Optional[str] = Field(default=None, max_length=35)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))

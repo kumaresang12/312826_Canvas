@@ -2,13 +2,21 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.helpers.translation_helpers import validate_language_code
 
 
 class ChatSessionRequest(BaseModel):
     project_id: UUID | None = None
     journey_ids: list[UUID] = Field(default_factory=list)
     created_from: str | None = None
+    preferred_language: str | None = None
+
+    @field_validator("preferred_language", mode="before")
+    @classmethod
+    def check_preferred_language(cls, v: str | None) -> str | None:
+        return validate_language_code(v)
 
     @model_validator(mode="after")
     def validate_journey_ids_requires_project_id(self) -> "ChatSessionRequest":
@@ -79,6 +87,11 @@ class ChatStreamRequest(BaseModel):
     ask_mode: bool = False
     version_id: UUID | None = None
     preferred_language: str | None = None
+
+    @field_validator("preferred_language", mode="before")
+    @classmethod
+    def check_preferred_language(cls, v: str | None) -> str | None:
+        return validate_language_code(v)
 
 
 class ChatStreamEvent(BaseModel):

@@ -36,7 +36,6 @@ from app.helpers.conversation_helpers import (
     update_conversation_system_event,
 )
 from app.helpers.ih_debug_logger import IHDebugLogger
-from app.helpers.translation_helpers import is_english_language, translate_execution_payload_descriptions
 from app.helpers.journey_helpers import (
     append_or_create_draft,
     patch_draft_top_level_fields,
@@ -1032,6 +1031,7 @@ def create_chat_session(
     journey_ids: list[str | UUID] | None = None,
     created_from: str | None = None,
     session_type: str = "standard-chat",
+    preferred_language: str | None = None,
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
@@ -1109,6 +1109,7 @@ def create_chat_session(
                 memory_id=UUID(memory_id) if memory_id else None,
                 type=session_type,
                 project_id=resolved_project_id,
+                preferred_language=preferred_language,
                 created_at=datetime.now(timezone.utc),
                 last_activity_at=datetime.now(timezone.utc),
             )
@@ -1253,6 +1254,30 @@ def update_chat_session(
         raise DatabaseError(
             message="Failed to update chat_session", details=str(e)
         ) from e
+
+
+def update_chat_session_preferred_language(chat_id: str, preferred_language: str) -> None:
+    """Update preferred_language on a chat_session row.
+
+    Only writes when the resolved language differs from the stored value to avoid
+    unnecessary DB round-trips on every stream request.
+    """
+    try:
+        with Session(engine) as session:
+            chat_session = session.exec(
+                select(ChatSession).where(ChatSession.chat_id == UUID(chat_id))
+            ).first()
+            if not chat_session:
+                return
+            if chat_session.preferred_language == preferred_language:
+                return
+            chat_session.preferred_language = preferred_language
+            session.add(chat_session)
+            session.commit()
+    except Exception:
+        logger.warning(
+            "Failed to update preferred_language for chat_session %s", chat_id, exc_info=True
+        )
 
 
 def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
@@ -2033,6 +2058,9 @@ async def stream_and_log_chat_completion(
     if ask_mode:
         payload["ask_mode"] = True
 
+    if preferred_language:
+        payload["preferredLanguage"] = preferred_language        
+
     logger.info("\n\nPayload: %s\n\n", payload)
 
     _ih_debug = IHDebugLogger()
@@ -2187,7 +2215,6 @@ async def stream_and_log_chat_completion(
                     version_id=version_id,
                     is_draft=version_id is not None,
                     version_tag=_version_tag_draft,
-                    preferred_language=preferred_language,
                 )
             except Exception:
                 logger.exception("Failed to persist project-init canned response to DB")
@@ -3143,7 +3170,6 @@ async def handleIHResponse(
                 version_id=version_id,
                 is_draft=is_draft,
                 version_tag=version_tag,
-                preferred_language=preferred_language,
             )
         except Exception:
             logger.exception("Failed to log journey run content")
@@ -3234,7 +3260,6 @@ async def handleIHResponse(
                     version_id=version_id,
                     is_draft=is_draft,
                     version_tag=version_tag,
-                    preferred_language=preferred_language,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
@@ -3272,18 +3297,13 @@ async def handleIHResponse(
                 try:
                     _ep_dict = _parse_ih_execution_payload_from_raw(rawChatResponse)
                     if _ep_dict:
-                        if not is_english_language(preferred_language):
-                            try:
-                                _ep_dict = await translate_execution_payload_descriptions(_ep_dict, preferred_language)
-                            except Exception:
-                                logger.warning("translate_execution_payload_descriptions failed for chat %s — using original", chat_id)
                         _ep_blocks = _extract_execution_payload_blocks(rawChatResponse)
                         _ep_raw = (
                             rawChatResponse[_ep_blocks[0][0]:_ep_blocks[0][1]]
                             if _ep_blocks
                             else ""
                         )
-                        # Strip marketplaceInfo from the stored content (not from raw)
+                        # Always store the original English payload; translation is for UI only.
                         try:
                             _ep_clean = _remove_marketplace_info_recursive(_ep_dict)
                             _ep_content = json.dumps(_ep_clean, ensure_ascii=False, indent=2)
@@ -3302,7 +3322,6 @@ async def handleIHResponse(
                             version_id=version_id,
                             is_draft=is_draft,
                             version_tag=version_tag,
-                            preferred_language=preferred_language,
                         )
                         logger.debug("Saved execution_payload row for chat %s", chat_id)
                 except Exception:
@@ -3363,7 +3382,6 @@ async def handleIHResponse(
                     version_id=version_id,
                     is_draft=is_draft,
                     version_tag=version_tag,
-                    preferred_language=preferred_language,
                 )
 
                 # attach workflow event to journey message if available

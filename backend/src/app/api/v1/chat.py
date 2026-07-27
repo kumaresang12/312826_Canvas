@@ -36,6 +36,7 @@ from app.services.chat_service import (
     rename_chat_session_title,
     stream_and_log_chat_completion,
     update_chat_session,
+    update_chat_session_preferred_language,
     create_chat_session,
     should_inject_project_context,
     _log_project_context_message,
@@ -169,13 +170,15 @@ def _prepare_message_for_ih_with_optional_project_context(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_chat_session_handler(
+    request: Request,
     payload: ChatSessionRequest | None = Body(default=None),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Create a new chat session for a user.
 
     Creates a new chat session for the authenticated user.
-    Accepts an optional payload with project_id and journey_ids.
+    Accepts an optional payload with project_id, journey_ids, and preferred_language.
+    Language is resolved from the request body first, then the Accept-Language header.
     When journey_ids are provided, the new session is linked to those journeys.
     """
     tenant_id = ""
@@ -200,6 +203,12 @@ async def create_chat_session_handler(
             except ForbiddenError as exc:
                 raise ForbiddenError(exc.message, code=ChatErrors.ACCESS_DENIED) from exc
 
+        # Resolve language: body field → Accept-Language header → English fallback.
+        preferred_language = resolve_language(
+            (payload.preferred_language if payload else None)
+            or parse_accept_language(request.headers.get("Accept-Language"))
+        )
+
         # Create new DB chat_session row with project_id as NULL and default status
         row = create_chat_session(
             tenant_id=tenant_id,
@@ -209,6 +218,7 @@ async def create_chat_session_handler(
             project_id=str(payload.project_id) if payload and payload.project_id else None,
             journey_ids=[str(jid) for jid in payload.journey_ids] if payload and payload.journey_ids else None,
             created_from=payload.created_from if payload else None,
+            preferred_language=preferred_language,
         )
 
         emit_audit_event(
@@ -870,6 +880,9 @@ async def stream_chat_handler(
             payload.preferred_language or parse_accept_language(request.headers.get("Accept-Language"))
         )
 
+        # Persist resolved language back to the chat session so all callers share a consistent value.
+        update_chat_session_preferred_language(chat_id=str(chat_id), preferred_language=preferred_language)
+
         # Log user message to conversation history
         user_message_id = log_conversation_message(
             chat_id=chat_id,
@@ -885,7 +898,6 @@ async def stream_chat_handler(
             version_id=payload.version_id,
             is_draft=payload.version_id is not None,
             version_tag=version_tag,
-            preferred_language=preferred_language,
         )
 
         # Stream from Integration Hub and log assistant response
