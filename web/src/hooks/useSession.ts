@@ -2178,6 +2178,10 @@ export const useSession = (
                 updatedMessages[idx] = {
                   ...updatedMessages[idx],
                   canvasData: { kind: "journey", title: "Journey", journeyId },
+                  structuredData: {
+                    ...updatedMessages[idx].structuredData,
+                    journeyEvent: { type: "journey_created" as const, journeyId },
+                  },
                 };
                 const updated = { ...prev, messages: updatedMessages, journeyId };
                 storeSessionData(updated.sessionId, updated);
@@ -2433,54 +2437,10 @@ export const useSession = (
               });
               return;
             }
-            // videoRenderer = render below mdRenderer on the canvas panel
-            if (parsed.uiKind === "videoRenderer") {
-              const videos =
-                (
-                  parsed as unknown as {
-                    data?: {
-                      videos?: Array<{ heading?: string; url: string }>;
-                    };
-                  }
-                ).data?.videos ?? [];
-              window.dispatchEvent(
-                new CustomEvent("llm-system-event", {
-                  detail: {
-                    event: "ask_mode_videos",
-                    videos,
-                    title: parsed.title,
-                    chatSessionId: activeSession.sessionId,
-                  },
-                }),
-              );
-              return;
-            }
-            // imageRenderer = render below content on the canvas panel
-            if (parsed.uiKind === "imageRenderer") {
-              const images =
-                (
-                  parsed as unknown as {
-                    data?: {
-                      images?: Array<{
-                        heading?: string;
-                        url: string;
-                        alt?: string;
-                      }>;
-                    };
-                  }
-                ).data?.images ?? [];
-              window.dispatchEvent(
-                new CustomEvent("llm-system-event", {
-                  detail: {
-                    event: "ask_mode_images",
-                    images,
-                    title: parsed.title,
-                    chatSessionId: activeSession.sessionId,
-                  },
-                }),
-              );
-              return;
-            }
+            // videoRenderer and imageRenderer: fall through to MCP_UI message creation
+            // so McpRenderer renders them inline in the chat via McpVideoRenderer /
+            // McpImageRenderer. Previously these were dispatched as canvas window events
+            // only — they were never visible in the chat panel.
           } catch {
             // fall through to default MCP_UI handling
           }

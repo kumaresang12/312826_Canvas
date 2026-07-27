@@ -38,6 +38,38 @@ $-mcp-letter-spacing-body: -0.14px;
   line-height: var(--font-line-height-body-md-chat);
 }
 
+// ---------------------------------------------------------------------------
+// Canvas-UI component style restoration
+// The legacy Tailwind theme maps `bg-primary` / `ring-primary` / `text-primary`
+// to var(--color-primary) (brand teal), overriding canvas-ui's surface/text/border
+// semantics. `!important` in unlayered SCSS beats all @layer utilities rules.
+// ---------------------------------------------------------------------------
+.mcp-form,
+.mcp-primitive,
+.chat-input__popover {
+  .bg-primary {
+    background-color: var(--background-color-primary) !important;
+  }
+  .bg-primary_hover {
+    background-color: var(--background-color-primary_hover) !important;
+  }
+  .ring-primary {
+    --tw-ring-color: var(--ring-color-primary) !important;
+  }
+  .text-primary {
+    color: var(--text-color-primary) !important;
+  }
+  .text-secondary {
+    color: var(--text-color-secondary) !important;
+  }
+  .text-secondary_hover {
+    color: var(--text-color-secondary_hover) !important;
+  }
+  .text-tertiary {
+    color: var(--text-color-tertiary) !important;
+  }
+}
+
 .mcp-form__cta {
   font-family: var(--font-family-primary);
   font-size: var(--font-size-chat-regular);

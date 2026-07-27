@@ -15,7 +15,7 @@ export type McpRenderTarget = "chat" | "canvas";
  * uiKind values that should render inside the chat panel.
  * These are small, interactive or conversational components.
  */
-const CHAT_UI_KINDS = new Set<string>(["button", "inputForm", "mdRenderer"]);
+const CHAT_UI_KINDS = new Set<string>(["button", "inputForm", "mdRenderer", "imageRenderer", "videoRenderer"]);
 
 /**
  * uiKind values that should render in the canvas area.
