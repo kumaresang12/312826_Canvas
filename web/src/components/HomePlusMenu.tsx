@@ -130,15 +130,17 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
                     <span>{project.project_name}</span>
                   </button>
                 ))}
-                <button
-                  type="button"
-                  className="home-plus-menu__item home-plus-menu__item--new-project"
-                  role="menuitem"
-                  onClick={() => handleItemClick(onStartNewProject)}
-                >
-                  <LuPlus className="home-plus-menu__icon" />
-                  <span>Start a new project</span>
-                </button>
+                {onStartNewProject ? (
+                  <button
+                    type="button"
+                    className="home-plus-menu__item home-plus-menu__item--new-project"
+                    role="menuitem"
+                    onClick={() => handleItemClick(onStartNewProject)}
+                  >
+                    <LuPlus className="home-plus-menu__icon" />
+                    <span>Start a new project</span>
+                  </button>
+                ) : null}
               </div>
             )}
           </div>

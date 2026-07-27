@@ -3,8 +3,6 @@ import { createPortal } from "react-dom";
 import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
-import { authFetch } from "../api/auth-fetch";
-import { getConfig } from "../config/runtime";
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
 import { useCanvasSessionStore, clearCanvasTabPersistence } from "../stores/canvasSessionStore";
@@ -12,6 +10,13 @@ import { useNotificationStore } from "../stores/notificationStore";
 import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { img } from "../utils/assets";
+import {
+  getWorkspaceSelectionSnapshot,
+  initializeWorkspaceAccess,
+  setSelectedWorkspaceId,
+  subscribeToWorkspaceAccess,
+  type TenantMenuItem,
+} from "../workspace/workspaceAccess";
 interface HeaderProps {
   isFixed?: boolean;
   className?: string;
@@ -21,94 +26,9 @@ interface HeaderProps {
   showRightActions?: boolean;
 }
 
-interface TenantMenuItem {
-  id: string;
-  label: string;
-  section: "tenant" | "workspace";
-}
-
-interface WorkspacesMyResponse {
-  workspaces?: Array<{
-    id?: string;
-    name?: string;
-    workspace_type?: string;
-  }>;
-}
-
 const MENU_WIDTH = 280;
 const MENU_OFFSET = 8;
 const VIEWPORT_PADDING = 8;
-const CP_API_BASE_URL = getConfig("VITE_CP_API_BASE_URL").trim().replace(/\/$/, "");
-let cachedWorkspaceMenuItems: TenantMenuItem[] | null = null;
-let workspaceMenuItemsRequest: Promise<TenantMenuItem[]> | null = null;
-
-function getWorkspacesMyUrl(): string {
-  if (!CP_API_BASE_URL) {
-    throw new Error("Missing VITE_CP_API_BASE_URL for /v1/workspaces/my");
-  }
-  if (CP_API_BASE_URL.endsWith("/v1/workspaces/my")) {
-    return CP_API_BASE_URL;
-  }
-  return `${CP_API_BASE_URL}/v1/workspaces/my`;
-}
-
-function normalizeWorkspaceMenuItems(payload: WorkspacesMyResponse): TenantMenuItem[] {
-  const workspaces = Array.isArray(payload.workspaces) ? payload.workspaces : [];
-
-  const normalized = workspaces
-    .map((workspace) => {
-      const name = typeof workspace.name === "string" ? workspace.name.trim() : "";
-      const id = typeof workspace.id === "string" ? workspace.id.trim() : "";
-      const workspaceType =
-        typeof workspace.workspace_type === "string"
-          ? workspace.workspace_type.trim().toLowerCase()
-          : "";
-
-      if (!name || !id) return null;
-      if (workspaceType !== "tenant" && workspaceType !== "workspace") return null;
-
-      return {
-        id,
-        label: name,
-        section: workspaceType,
-      } as TenantMenuItem;
-    })
-    .filter((item): item is TenantMenuItem => item !== null);
-
-  return normalized;
-}
-
-async function fetchWorkspaceMenuItemsOnce(): Promise<TenantMenuItem[]> {
-  if (cachedWorkspaceMenuItems) {
-    return cachedWorkspaceMenuItems;
-  }
-
-  if (workspaceMenuItemsRequest) {
-    return workspaceMenuItemsRequest;
-  }
-
-  workspaceMenuItemsRequest = (async () => {
-    const response = await authFetch(getWorkspacesMyUrl(), {
-      method: "GET",
-      headers: { Accept: "application/json" },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch workspaces: ${response.status}`);
-    }
-
-    const payload = (await response.json()) as WorkspacesMyResponse;
-    const normalizedItems = normalizeWorkspaceMenuItems(payload);
-    cachedWorkspaceMenuItems = normalizedItems;
-    return cachedWorkspaceMenuItems;
-  })();
-
-  try {
-    return await workspaceMenuItemsRequest;
-  } finally {
-    workspaceMenuItemsRequest = null;
-  }
-}
 
 const Header: React.FC<HeaderProps> = ({
   isFixed = true,
@@ -120,9 +40,9 @@ const Header: React.FC<HeaderProps> = ({
   const unreadCount = useNotificationStore((s) => s.unreadCount);
   const togglePanel = useNotificationStore((s) => s.togglePanel);
   const location = useLocation();
-  const [tenantMenuItems, setTenantMenuItems] = useState<TenantMenuItem[]>([]);
+  const [tenantMenuItems, setTenantMenuItems] = useState<TenantMenuItem[]>(() => getWorkspaceSelectionSnapshot().menuItems);
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
-  const [selectedMenuId, setSelectedMenuId] = useState<string | null>(null);
+  const [selectedMenuId, setSelectedMenuId] = useState<string | null>(() => getWorkspaceSelectionSnapshot().selectedWorkspaceId);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const tenantButtonRef = useRef<HTMLButtonElement>(null);
   const tenantMenuRef = useRef<HTMLDivElement>(null);
@@ -173,24 +93,29 @@ const Header: React.FC<HeaderProps> = ({
 
   const handleMenuItemSelect = (id: string) => {
     setSelectedMenuId(id);
+    void setSelectedWorkspaceId(id).catch((error) => {
+      console.warn("[Header] Failed to update selected workspace", error);
+    });
     setIsTenantMenuOpen(false);
   };
 
   useEffect(() => {
     let isActive = true;
 
+    const syncSnapshot = () => {
+      if (!isActive) return;
+      const snapshot = getWorkspaceSelectionSnapshot();
+      setTenantMenuItems(snapshot.menuItems);
+      setSelectedMenuId(snapshot.selectedWorkspaceId);
+    };
+
+    syncSnapshot();
+    const unsubscribe = subscribeToWorkspaceAccess(syncSnapshot);
+
     const loadWorkspaces = async () => {
       try {
-        const normalizedItems = await fetchWorkspaceMenuItemsOnce();
-        if (!isActive) return;
-
-        setTenantMenuItems(normalizedItems);
-        setSelectedMenuId((prev) => {
-          if (normalizedItems.length === 0) return null;
-          if (normalizedItems.some((item) => item.id === prev)) return prev;
-          const firstTenant = normalizedItems.find((item) => item.section === "tenant");
-          return (firstTenant ?? normalizedItems[0]).id;
-        });
+        await initializeWorkspaceAccess();
+        syncSnapshot();
       } catch (error) {
         console.warn("[Header] Failed to load /v1/workspaces/my", error);
       }
@@ -200,6 +125,7 @@ const Header: React.FC<HeaderProps> = ({
 
     return () => {
       isActive = false;
+      unsubscribe();
     };
   }, []);
 

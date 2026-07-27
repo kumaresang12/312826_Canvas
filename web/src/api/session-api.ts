@@ -487,6 +487,7 @@ export interface ListProjectItem {
   created_at?: string;
   updated_at?: string | null;
   deleted_at?: string | null;
+  permissions?: ProjectPermissionsBlock | null;
 }
 
 /** Response structure returned by GET /v1/projects/ */

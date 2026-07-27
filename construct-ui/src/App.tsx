@@ -10,12 +10,16 @@ import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
+import { initializeWorkspaceAccess } from '../../web/src/workspace/workspaceAccess';
 
 registerPlugins(pluginRegistry);
 
 function handleAuthenticated() {
   void createOrUpdateCurrentUser().catch((err) =>
     console.warn('[Auth] Failed to sync user:', err),
+  );
+  void initializeWorkspaceAccess().catch((err) =>
+    console.warn('[Workspace] Failed to initialize workspace access after login:', err),
   );
 }
 
@@ -37,6 +41,11 @@ export function App() {
       <CanvasProvider
         branding={{ appName: 'Reinvention AI' }}
         splash={<></>}
+        init={async () => {
+          await initializeWorkspaceAccess().catch((err) => {
+            console.warn('[Workspace] Failed to initialize workspace access during app init:', err);
+          });
+        }}
         auth={{
           autoLogin: false,
           loginPath: '/',

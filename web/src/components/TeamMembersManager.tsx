@@ -9,6 +9,7 @@ import { useGetProjectRoles } from '../api/session-api';
 import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
+import { getSelectedWorkspaceId } from '../workspace/workspaceAccess';
 
 export type TeamMemberRole = string;
 
@@ -33,6 +34,17 @@ interface ApiUser {
   region: string;
   created_at: string;
   updated_at: string;
+}
+
+// CP /my-access response interface
+interface UserAccessResponse {
+  user_roles?: Array<{
+    role_id?: string | number;
+    role_name?: string;
+  }>;
+  scopes?: {
+    construct?: string[];
+  };
 }
 
 const BASE_AVATAR_STYLES: Record<string, string> = {
@@ -91,6 +103,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   const [availableUsersLoading, setAvailableUsersLoading] = useState(false);
   const [availableUsersError, setAvailableUsersError] = useState<string | null>(null);
   const [projectRoleOptions, setProjectRoleOptions] = useState<DropdownOption[]>([]);
+  const [userRoleAllowances, setUserRoleAllowances] = useState<Record<string, Set<string>>>({});
+  const [fetchingUserRoles, setFetchingUserRoles] = useState<Set<string>>(new Set());
 
   // Fetch available users from API
   useEffect(() => {
@@ -251,22 +265,35 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   };
 
   const handleAddSelectedUsers = () => {
-    const defaultNonOwnerRole = normalizeProjectRole(nonOwnerRoleOptions[0]?.value);
-    if (!defaultNonOwnerRole) {
-      setAvailableUsersError('No assignable project roles are available. Please refresh and try again.');
+    const usersToAdd: TeamMember[] = availableUsers
+      .filter((u) => selectedUserIds.includes(u.id))
+      .map((u) => {
+        // Get the filtered roles for this user
+        const filteredRoles = getFilteredRolesForUser(u.id);
+        const defaultRole = normalizeProjectRole(filteredRoles[0]?.value);
+
+        if (!defaultRole) {
+          console.warn(
+            `[TeamMembersManager] No available roles for user ${u.email}. Cannot add user.`
+          );
+          return null;
+        }
+
+        return {
+          id: u.id,
+          name: u.name,
+          first_name: u.first_name,
+          last_name: u.last_name,
+          email: u.email,
+          role: defaultRole,
+        };
+      })
+      .filter((u) => u !== null) as TeamMember[];
+
+    if (usersToAdd.length === 0) {
+      setAvailableUsersError('No users could be added. Please ensure users have assigned roles.');
       return;
     }
-
-    const usersToAdd: TeamMember[] = availableUsers.filter((u) =>
-      selectedUserIds.includes(u.id)
-    ).map((u) => ({
-      id: u.id,
-      name: u.name,
-      first_name: u.first_name,
-      last_name: u.last_name,
-      email: u.email,
-      role: defaultNonOwnerRole,
-    }));
 
     const updated = [...teamMembers, ...usersToAdd];
     setTeamMembers(updated);
@@ -278,6 +305,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   };
 
   const toggleUserSelection = (id: string) => {
+    const user = availableUsers.find((u) => u.id === id);
+    const isAdding = !selectedUserIds.includes(id);
+
+    if (isAdding && user?.email && !userRoleAllowances[id]) {
+      // Fetch role allowances when user is first selected
+      void fetchUserRoleAllowances(user.email, id);
+    }
+
     setSelectedUserIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
@@ -293,6 +328,80 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     setTeamMembers(updated);
     onMembersChange?.(updated);
   };
+
+  /**
+   * Fetch user's allowed roles from CP /my-access endpoint.
+   * This determines which project roles a user can be assigned.
+   */
+  const fetchUserRoleAllowances = useCallback(
+    async (userEmail: string, userId: string) => {
+      try {
+        setFetchingUserRoles((prev) => new Set([...prev, userId]));
+
+        const workspaceId = getSelectedWorkspaceId();
+        if (!workspaceId) {
+          console.warn('[TeamMembersManager] No workspace selected for role allowance check');
+          return;
+        }
+
+        const cpBaseUrl = getConfig('VITE_CP_API_BASE_URL');
+        if (!cpBaseUrl) {
+          console.warn('[TeamMembersManager] CP API base URL not configured');
+          return;
+        }
+
+        const accessUrl = `${cpBaseUrl}/v1/workspaces/${encodeURIComponent(workspaceId)}/my-access/${encodeURIComponent(userEmail)}`;
+        const response = await fetch(accessUrl);
+
+        if (!response.ok) {
+          console.warn(`[TeamMembersManager] Failed to fetch user roles for ${userEmail}: ${response.status}`);
+          return;
+        }
+
+        const data: UserAccessResponse = await response.json();
+        const allowedRoles = new Set(
+          (data.user_roles || [])
+            .map((r) => normalizeProjectRole(r.role_name))
+            .filter(Boolean)
+        );
+
+        setUserRoleAllowances((prev) => ({
+          ...prev,
+          [userId]: allowedRoles,
+        }));
+      } catch (error) {
+        console.error(`[TeamMembersManager] Error fetching role allowances for ${userEmail}:`, error);
+      } finally {
+        setFetchingUserRoles((prev) => {
+          const next = new Set(prev);
+          next.delete(userId);
+          return next;
+        });
+      }
+    },
+    []
+  );
+
+  /**
+   * Get filtered role options for a specific user based on their my-access allowances.
+   * Only returns roles that the user is allowed to have.
+   */
+  const getFilteredRolesForUser = useCallback(
+    (userId: string): DropdownOption[] => {
+      const allowedRoles = userRoleAllowances[userId];
+      if (!allowedRoles) {
+        // If we don't have allowance info yet, return all non-owner roles
+        return nonOwnerRoleOptions;
+      }
+
+      // Filter to only roles the user is allowed to have
+      return nonOwnerRoleOptions.filter((option) => {
+        const roleName = normalizeProjectRole(option.value);
+        return allowedRoles.has(roleName);
+      });
+    },
+    [nonOwnerRoleOptions, userRoleAllowances]
+  );
 
   // Close add-users dropdown when clicking outside
   useEffect(() => {

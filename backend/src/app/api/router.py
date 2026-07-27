@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from .v1 import agent, audit, chat, chat_summary, genwizard, github, health, ih_models, integration_hub, project, project_context, journey, journey_version, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support, hitl, servicenow
+from .v1 import agent, audit, chat, chat_summary, genwizard, github, health, ih_models, integration_hub, project, project_context, journey, journey_version, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support, hitl, servicenow, workspace_access
 
 api_router = APIRouter(prefix="/v1")
 
@@ -28,6 +28,7 @@ api_router.include_router(marketplace.router, prefix="/marketplace", tags=["Mark
 api_router.include_router(worklist.router, prefix="/worklist", tags=["Worklist"])
 api_router.include_router(steps.router, prefix="/steps", tags=["Steps"])
 api_router.include_router(users.router, prefix="/users", tags=["Users"])
+api_router.include_router(workspace_access.router, tags=["Workspace Access"])
 api_router.include_router(audit.router, prefix="/audit", tags=["Audit"])
 api_router.include_router(early_access.router, prefix="/early-access", tags=["Early Access"])
 api_router.include_router(integration_hub.router, prefix="/integration-hub", tags=["Integration Hub"])

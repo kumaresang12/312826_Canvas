@@ -51,6 +51,7 @@ import { useAuth } from '../auth/hooks/useAuth';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useProjectRestore } from '../hooks/useProjectRestore';
+import { useWorkspaceAllowedActions } from '../hooks/useWorkspaceAllowedActions';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import ChevronDownIcon from '../icons/chevron-down.svg';
@@ -62,6 +63,8 @@ import { ROUTE_PATHS } from '../router/paths';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
+import { subscribeToWorkspaceAccess } from '../workspace/workspaceAccess';
+import { ACTION_NAMES } from '../workspace/actionScopeMapping';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
 import { useCanvasSessionStore } from '@/stores';
 import FolderIcon from '../icons/folder.svg';
@@ -825,6 +828,8 @@ export default function ProjectDetailPage() {
   const editProjectContext = useEditProjectContext();
   const { isRestoringProject, restoreProjectById } = useProjectRestore();
   const { user } = useAuth();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const [workspaceVersion, setWorkspaceVersion] = useState(0);
   const {
     favoritedProjectIds,
     favoritedChatSessionIds,
@@ -948,15 +953,9 @@ export default function ProjectDetailPage() {
   const locationState = (
     location as unknown as { state?: ProjectDetailLocationState | null }
   ).state;
-  const isCurrentUserProjectOwner = useMemo(() => {
-    const currentUserId = (user?.id ?? "").trim();
-    if (!currentUserId) return false;
-    return teamMembers.some(
-      (member) =>
-        (member.id ?? '').trim() === currentUserId &&
-        normalizeProjectRole(member.role) === 'owner'
-    );
-  }, [teamMembers, user?.id]);
+  const canRestoreProject =
+    Boolean(project?.permissions?.capabilities?.can_restore) &&
+    workspaceAllowedActions.has(ACTION_NAMES.CAN_RESTORE_PROJECT);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
   const closeAddContextModal = useCallback(() => {
@@ -1083,6 +1082,12 @@ export default function ProjectDetailPage() {
   }, []);
 
   useEffect(() => {
+    return subscribeToWorkspaceAccess(() => {
+      setWorkspaceVersion((value) => value + 1);
+    });
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
     let isCancelled = false;
 
@@ -1109,7 +1114,7 @@ export default function ProjectDetailPage() {
     return () => {
       isCancelled = true;
     };
-  }, [user]);
+  }, [user, workspaceVersion]);
 
   useEffect(() => {
     if (!isMenuOpen) return;
@@ -1183,6 +1188,7 @@ export default function ProjectDetailPage() {
     getProject,
     hydrateFavorites,
     listFavorites,
+    workspaceVersion,
   ]);
 
   useEffect(() => {
@@ -1914,7 +1920,7 @@ export default function ProjectDetailPage() {
   );
 
   const handleRestoreProject = useCallback(async () => {
-    if (!projectId || isRestoringProject || !isCurrentUserProjectOwner) return;
+    if (!projectId || isRestoringProject || !canRestoreProject) return;
 
     const displayProjectName = project?.title?.trim() || "Untitled";
     try {
@@ -2083,7 +2089,7 @@ export default function ProjectDetailPage() {
                     onClick={() => {
                       void handleRestoreProject();
                     }}
-                    disabled={isRestoringProject}
+                    disabled={isRestoringProject || !canRestoreProject}
                   >
                     <img src={FolderIcon} className="w-4 h-4" alt="folder" />
                     <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
@@ -2155,14 +2161,9 @@ export default function ProjectDetailPage() {
                   }}
                 >
                   {(() => {
-                    // Capability flags come from the BFF (OPA-derived role →
-                    // permission matrix). Editor + Owner can edit; only Owner
-                    // can archive. When the flag is missing (legacy responses)
-                    // we *show* the affordance enabled to preserve current
-                    // UX — the server-side check still enforces the rule.
                     const caps = project.permissions?.capabilities ?? {};
-                    const canEditProject = caps.can_edit ?? true;
-                    const canArchiveProject = caps.can_archive ?? true;
+                    const canEditProject = (caps.can_edit ?? false) && workspaceAllowedActions.has(ACTION_NAMES.CAN_EDIT_PROJECT);
+                    const canArchiveProject = (caps.can_archive ?? false) && workspaceAllowedActions.has(ACTION_NAMES.CAN_ARCHIVE_PROJECT);
                     return (
                       <>
                         <button
@@ -2193,7 +2194,7 @@ export default function ProjectDetailPage() {
                           title={
                             canArchiveProject
                               ? undefined
-                              : 'Only the Project Owner can archive this project'
+                              : 'You do not have permission to archive this project'
                           }
                           className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                           onClick={(e) => {
