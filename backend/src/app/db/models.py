@@ -561,6 +561,17 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(String(50), nullable=True),
     )
+    active_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    active_version_label: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
     created_at: datetime = Field(
         sa_column=Column(
             TIMESTAMP,
@@ -574,7 +585,13 @@ class Journey(SQLModel, table=True):
 
     tenant: Optional["Tenant"] = Relationship(back_populates="journeys")
     drafts: List["JourneyDraft"] = Relationship(back_populates="journey")
-    versions: List["JourneyVersion"] = Relationship(back_populates="journey")
+    versions: List["JourneyVersion"] = Relationship(
+        back_populates="journey",
+        sa_relationship_kwargs={
+            "foreign_keys": "[JourneyVersion.journey_id]",
+            "primaryjoin": "Journey.journey_id == JourneyVersion.journey_id",
+        },
+    )
     chat_sessions: List["JourneyChatSession"] = Relationship(back_populates="journey")
     visualizations: List["Visualization"] = Relationship()
 
@@ -671,6 +688,37 @@ class JourneyDraft(SQLModel, table=True):
             server_default=text("now()")
         )
     )
+    draft_number: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
+    is_latest: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    created_by: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    created_at: Optional[datetime] = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True, server_default=text("now()")),
+    )
+    version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    is_draft: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    version_tag: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(64), nullable=True),
+    )
 
     journey: Optional["Journey"] = Relationship(back_populates="drafts")
 
@@ -694,13 +742,14 @@ class JourneyVersion(SQLModel, table=True):
             nullable=False
         )
     )
-    draft_id: uuid.UUID = Field(
+    draft_id: Optional[uuid.UUID] = Field(
+        default=None,
         sa_column=Column(
-            ForeignKey("journey_draft.draft_id", ondelete="CASCADE"),
+            ForeignKey("journey_draft.draft_id", ondelete="RESTRICT"),
             nullable=True
         )
     )    
-    version_number: int = Field(nullable=False)
+    version_seq: int = Field(nullable=False)
     snapshot_json: dict = Field(
         sa_column=Column(
             JSONB,
@@ -724,7 +773,73 @@ class JourneyVersion(SQLModel, table=True):
             server_default=text("now()")
         )
     )
-    journey: Optional["Journey"] = Relationship(back_populates="versions")
+    label: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    execution_payload: dict = Field(
+        sa_column=Column(
+            JSONB,
+            nullable=False,
+            server_default=text("'{}'::jsonb"),
+        )
+    )
+    anchor_msg_seq: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
+    anchor_message_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("conversation_history.message_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    journey: Optional["Journey"] = Relationship(
+        back_populates="versions",
+        sa_relationship_kwargs={
+            "foreign_keys": "[JourneyVersion.journey_id]",
+        },
+    )
+
+
+class JourneyVersionBranch(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_version_branch"
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    journey_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("journey.journey_id", ondelete="CASCADE"), nullable=False)
+    )
+    chat_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("chat_session.chat_id"), nullable=False)
+    )
+    source_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("journey_version.journey_version_id"), nullable=True),
+    )
+    source_version_seq: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
+    source_version_label: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    destination_version_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("journey_version.journey_version_id"), nullable=False)
+    )
+    destination_version_seq: int = Field(
+        sa_column=Column(Integer, nullable=False)
+    )
+    destination_version_label: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(255), nullable=True),
+    )
+    created_at: datetime = Field(
+        sa_column=Column(TIMESTAMP(timezone=True), server_default=text("now()"))
+    )
 
 
 class JourneyStepExecution(SQLModel, table=True):
@@ -895,7 +1010,26 @@ class ConversationHistory(SQLModel, table=True):
     deleted_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True))
-    )    
+    )
+    msg_seq: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
+    version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
+    is_draft: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    version_tag: Optional[str] = Field(
+        default=None,
+        sa_column=Column(String(64), nullable=True),
+    )
 
     chat: Optional["ChatSession"] = Relationship(back_populates="messages")
     visualizations: List["Visualization"] = Relationship(back_populates="message")
@@ -1191,6 +1325,10 @@ class JourneyTemplate(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+    em_version_no: Optional[int] = Field(
+        default=None,
+        sa_column=Column(Integer, nullable=True),
+    )
 
 
 class JourneyTemplateMetadata(SQLModel, table=True):
@@ -1202,6 +1340,42 @@ class JourneyTemplateMetadata(SQLModel, table=True):
     tag: str = Field(sa_column=Column(String(255), nullable=False, unique=True))
     values: list = Field(
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    )
+
+
+class StaticPromptTemplate(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "static_prompt_template"
+
+    __table_args__ = (
+        UniqueConstraint("prompt_key", "language", name="uq_static_prompt_key_language"),
+    )
+
+    prompt_template_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    prompt_key: str = Field(sa_column=Column(Text, nullable=False))
+    template_title: str = Field(sa_column=Column(Text, nullable=False))
+    template_description: Optional[str] = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
+    template_prompt: str = Field(sa_column=Column(Text, nullable=False))
+    mode: str = Field(
+        default="ask",
+        sa_column=Column(String(20), nullable=False, server_default=text("'ask'")),
+    )
+    role: list[str] = Field(sa_column=Column(JSONB, nullable=False), default_factory=list)
+    buyer_persona: list[dict[str, Any]] = Field(
+        sa_column=Column(JSONB, nullable=False), default_factory=list
+    )
+    industry: list[str] = Field(sa_column=Column(JSONB, nullable=False), default_factory=list)
+    language: str = Field(sa_column=Column(String(16), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
     )
 
 

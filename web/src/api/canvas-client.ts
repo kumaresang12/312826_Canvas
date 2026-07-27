@@ -25,6 +25,7 @@ export class CanvasClient {
   ): Promise<T> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'Accept-Language': 'en',
       ...(options.headers as Record<string, string>),
     };
 

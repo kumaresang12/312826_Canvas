@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useCreateChatSession } from "../api/session-api";
 import AppShell from "../components/AppShell";
+import TemplatePreviewPage from "./TemplatePreviewPage";
 import { ROUTE_PATHS } from "../router/paths";
 import {
   useCanvasSessionStore,
@@ -36,6 +37,9 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const sharedTemplatePreviewId = (
+    location.state as { sharedTemplatePreview?: { templateId?: string } } | null
+  )?.sharedTemplatePreview?.templateId;
   const [playgroundBootstrap] = useState(() => ({
     chatId: getBootstrapChatIdFromPersistence(),
     dashboardOnly: isDashboardOnlyReload(),
@@ -262,6 +266,12 @@ const JourneyPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (sharedTemplatePreviewId) {
+      setIsPageLoading(false);
+      setError(null);
+      return;
+    }
+
     if (shouldGoHomeAfterDraftOnlyRefresh) {
       setIsPageLoading(false);
       setError(null);
@@ -582,6 +592,7 @@ const JourneyPage: React.FC = () => {
     location.state,
     isDashboardIntent,
     isAgentCreationIntent,
+    sharedTemplatePreviewId,
     shouldGoHomeAfterDraftOnlyRefresh,
     trackPlaygroundChatSession,
   ]);
@@ -611,6 +622,7 @@ const JourneyPage: React.FC = () => {
   );
 
   if (
+    !sharedTemplatePreviewId &&
     !currentChatID &&
     !dashboardModeRef.current &&
     !agentCreationModeRef.current &&
@@ -689,13 +701,17 @@ const JourneyPage: React.FC = () => {
         </div>
       )}
 
-      <AppShell
-        currentChatID={currentChatID ?? undefined}
-        activeChatIDs={playgroundChatSessions}
-        onCurrentChatCreated={handleCurrentChatCreated}
-        onChatTabClosed={handleChatTabClosed}
-        onActiveChatSelected={handleActiveChatSelected}
-      />
+      {sharedTemplatePreviewId ? (
+        <TemplatePreviewPage templateId={sharedTemplatePreviewId} />
+      ) : (
+        <AppShell
+          currentChatID={currentChatID ?? undefined}
+          activeChatIDs={playgroundChatSessions}
+          onCurrentChatCreated={handleCurrentChatCreated}
+          onChatTabClosed={handleChatTabClosed}
+          onActiveChatSelected={handleActiveChatSelected}
+        />
+      )}
     </div>
   );
 };

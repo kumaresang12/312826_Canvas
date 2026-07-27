@@ -9,12 +9,13 @@ import { getAccessToken, getCurrentUser } from "../auth/authUtils";
 import { useAuth } from "../auth/hooks/useAuth";
 import { getConfig } from "../config/runtime";
 import { parseAndThrowApiError } from "../errors";
-import { API_BASE_URL, authFetch } from "./auth-fetch";
+import { API_BASE_URL, authFetch as baseAuthFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
+import { syncJourneyDraftDirtyFromResponse } from "../stores/useJourneyDraftDirtyStore";
 import {
   isJourneyDetailsListResponse,
   journeyDetailsApiResponseToStrategyFlowDocument,
@@ -32,6 +33,17 @@ import {
 } from "../utils/publishedCodeExplorer";
 
 export { API_BASE_URL };
+
+const authFetch = (
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> => {
+  const headers = new Headers(init.headers ?? undefined);
+  if (!headers.has("Accept-Language")) {
+    headers.set("Accept-Language", "en");
+  }
+  return baseAuthFetch(input, { ...init, headers });
+};
 
 const publishedCodeTreeResponseCache = new Map<
   string,
@@ -2763,6 +2775,14 @@ export interface ChatSessionHistoryMessage {
     content: string;
     kind?: "journey_source";
   }>;
+  /** Version UUID this message belongs to (null for OC messages). */
+  version_id?: string | null;
+  /** True when this message is a draft (not yet committed to a version). */
+  is_draft?: boolean;
+  /** Version tag associated with this message. */
+  version_tag?: string | null;
+  /** Message sequence number used for lineage-aware ordering. */
+  msg_seq?: number | null;
 }
 
 export interface ChatSessionHistoryResponse {
@@ -3782,6 +3802,8 @@ export interface JourneyDraftApiResponse {
   flow_metadata?: Record<string, unknown>;
   version?: number;
   status?: string;
+  /** Uncommitted canvas snapshot after the active version. */
+  is_draft?: boolean;
   [key: string]: unknown;
 }
 
@@ -3887,6 +3909,7 @@ export function useGetJourneyDraft() {
         if (data?.draft_id) {
           useCanvasSessionStore.getState().setDraftId(data.draft_id);
         }
+        syncJourneyDraftDirtyFromResponse(data);
         // Hydrate flow_name from persisted flow_metadata so the AMS workspace
         // shows on session resume without waiting for a fresh journey_source event.
         const flowNameFromMeta =
@@ -4234,16 +4257,74 @@ export function useUpdateJourneyDraft() {
 export interface JourneyVersionItem {
   journey_version_id: string;
   journey_id: string;
-  version_number: number;
+  version_seq: number;
   snapshot_json?: Record<string, unknown> | null;
   parent_version_id?: string | null;
   created_by?: string | null;
   created_at: string;
+  label?: string | null;
+  anchor_msg_seq?: number | null;
+  /** Whether this version has uncommitted draft messages (backend field — pending). */
+  has_draft?: boolean;
   [key: string]: unknown;
 }
 
 export interface JourneyVersionsResponse {
   versions: JourneyVersionItem[];
+}
+
+/**
+ * Minimal representation of a Journey entity as returned by GET /v1/journeys/{journey_id}.
+ * Only the fields relevant to versioning are declared; the rest are allowed via index signature.
+ */
+export interface JourneyEntityResponse {
+  journey_id: string;
+  active_version_id?: string | null;
+  active_version_label?: string | null;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch a journey entity by ID.
+ * GET /v1/journeys/{journeyId}
+ * Used during session resume to read active_version_id (Phase 11).
+ */
+export function useGetJourneyById() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string): Promise<JourneyEntityResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json() as Promise<JourneyEntityResponse>;
+    },
+    [user],
+  );
 }
 
 /**
@@ -4289,6 +4370,8 @@ export function useGetJourneyVersions() {
 /** Request body for POST /v1/journeys/{journeyId}/versions */
 export interface CreateJourneyVersionRequest {
   draft_id?: string;
+  label?: string | null;
+  source_version_id?: string | null;
 }
 
 /**
@@ -4366,6 +4449,281 @@ export function useGetJourneyVersion() {
 
       const data: JourneyVersionItem = await response.json();
       return data;
+    },
+    [user],
+  );
+}
+
+/** Optional flags for version-scoped history/draft query-param GETs. */
+export interface VersionScopedFetchOptions {
+  /** When true, appends view=true (peek / read-only View mode). */
+  view?: boolean;
+}
+
+/**
+ * Fetch reconstructed history for a version via query params.
+ * GET /v1/chat-sessions/{chatId}/history?version_id={versionId}[&view=true]
+ * Returns the same ConversationHistoryResponse shape as useGetChatSessionHistory.
+ */
+export function useGetVersionHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      chatId: string,
+      versionId: string,
+      options?: VersionScopedFetchOptions,
+    ): Promise<ChatSessionHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const url = new URL(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
+      );
+      url.searchParams.set("version_id", versionId);
+      if (options?.view) {
+        url.searchParams.set("view", "true");
+      }
+
+      const response = await authFetch(url.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: ChatSessionHistoryResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Fetch the draft snapshot pinned to a version via query params.
+ * GET /v1/journeys/{journeyId}/draft?version_id={versionId}[&view=true]
+ */
+export function useGetVersionDraft() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      journeyId: string,
+      versionId: string,
+      options?: VersionScopedFetchOptions,
+    ): Promise<JourneyDraftApiResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const url = new URL(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
+      );
+      url.searchParams.set("version_id", versionId);
+      if (options?.view) {
+        url.searchParams.set("view", "true");
+      }
+
+      const response = await authFetch(url.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: JourneyDraftApiResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Commit a version's draft messages into a new committed version.
+ * POST /v1/journeys/{journeyId}/versions/{versionId}/commit
+ */
+export function useCommitVersionDraft() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string, versionId: string, label?: string | null): Promise<JourneyVersionItem> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/commit`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: label != null ? JSON.stringify({ label }) : undefined,
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: JourneyVersionItem = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Discard a version's uncommitted draft changes.
+ * DELETE /v1/journeys/{journeyId}/versions/{versionId}/discard
+ */
+export function useDiscardVersionChanges() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string, versionId: string): Promise<void> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/discard`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+    },
+    [user],
+  );
+}
+
+/**
+ * Set journey.active_version_id to the given version (persist version restore).
+ * POST /v1/journeys/{journeyId}/versions/{versionId}/restore
+ */
+export function useRestoreActiveVersion() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string, versionId: string): Promise<void> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}/restore`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+    },
+    [user],
+  );
+}
+
+/**
+ * Clear journey.active_version_id (revert to OC view on next load).
+ * DELETE /v1/journeys/{journeyId}/versions/active
+ */
+export function useClearActiveVersion() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (journeyId: string): Promise<void> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        // BFF auth: backend validates cookie-backed session.
+      }
+
+      const response = await authFetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/active`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok && response.status !== 204) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
     },
     [user],
   );
@@ -4806,6 +5164,7 @@ export interface JourneyTemplateItem {
   role: string[];
   visibility?: string;
   status?: string;
+  version?: number | null;
   buyer_persona: Array<{
     group: string;
     cxo_level: string[];
@@ -4815,6 +5174,7 @@ export interface JourneyTemplateItem {
   chat_id?: string;
   new_journey_id?: string;
   source_journey_id?: string;
+  source_type?: string | null;
   source_chat_id?: string;
   creator_id?: string | null;
   creator_name?: string;
@@ -4822,6 +5182,7 @@ export interface JourneyTemplateItem {
   created_at?: string;
   approver_name?: string;
   approver_comments?: string;
+  em_version_no?: number | null;
 }
 
 export interface JourneyTemplatesResponse {
@@ -4879,6 +5240,8 @@ export interface JourneyTemplateDetailsResponse {
   source_type?: string | null;
   chat_id?: string | null;
   journey_id?: string | null;
+  /** Immutable flow snapshot for the currently approved template version. */
+  approved_flow_json?: Record<string, unknown> | null;
   flow_json?: Record<string, unknown>;
   execution_payload?: Record<string, unknown>;
   type?: string | null;
@@ -4887,15 +5250,55 @@ export interface JourneyTemplateDetailsResponse {
   created_at?: string | null;
 }
 
+export interface PromptLibraryBuyerPersona {
+  group: string;
+  cxo_level?: string[];
+  vp_level?: string[];
+}
+
+export interface PromptLibraryItem {
+  prompt_template_id: string;
+  prompt_key: string;
+  template_title: string;
+  template_description: string;
+  template_prompt: string;
+  language: string;
+  mode: string;
+  role: string[];
+  buyer_persona: PromptLibraryBuyerPersona[];
+  industry: string[];
+}
+
+export interface PromptListResponse {
+  items: PromptLibraryItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+}
+
+export interface FetchPromptsParams {
+  page?: number;
+  pageSize?: number;
+  locale?: string;
+  roles?: string[];
+  industries?: string[];
+  buyerPersonaGroups?: string[];
+  cxoLevel?: string | string[];
+  vpLevel?: string | string[];
+  search?: string;
+}
+
 export async function getJourneyTemplateDetails(
   templateId: string,
 ): Promise<JourneyTemplateDetailsResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${encodeURIComponent(templateId)}/details`,
+    `${API_BASE_URL}/v1/template/${encodeURIComponent(templateId)}`,
     {
       method: "GET",
       headers: {
         Accept: "application/json",
+        "Accept-Language": "en",
       },
     },
   );
@@ -4926,6 +5329,82 @@ export function useGetJourneyTemplateDetails() {
     },
     [user],
   );
+}
+
+export async function fetchPrompts(
+  params?: FetchPromptsParams,
+): Promise<PromptListResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    // BFF auth: backend validates cookie-backed session.
+  }
+
+  const searchParams = new URLSearchParams();
+
+  if (params?.page) {
+    searchParams.set("page", params.page.toString());
+  }
+  if (params?.pageSize) {
+    searchParams.set("page_size", params.pageSize.toString());
+  }
+  if (params?.roles && params.roles.length > 0) {
+    params.roles.forEach((role) => searchParams.append("role", role));
+  }
+  if (params?.industries && params.industries.length > 0) {
+    params.industries.forEach((industry) =>
+      searchParams.append("industry", industry),
+    );
+  }
+  if (params?.buyerPersonaGroups && params.buyerPersonaGroups.length > 0) {
+    params.buyerPersonaGroups.forEach((group) =>
+      searchParams.append("buyer_persona_group", group),
+    );
+  }
+
+  const cxoLevels = params?.cxoLevel;
+  if (Array.isArray(cxoLevels)) {
+    cxoLevels.forEach((value) => searchParams.append("cxo_level", value));
+  } else if (typeof cxoLevels === "string" && cxoLevels.trim().length > 0) {
+    searchParams.append("cxo_level", cxoLevels.trim());
+  }
+
+  const vpLevels = params?.vpLevel;
+  if (Array.isArray(vpLevels)) {
+    vpLevels.forEach((value) => searchParams.append("vp_level", value));
+  } else if (typeof vpLevels === "string" && vpLevels.trim().length > 0) {
+    searchParams.append("vp_level", vpLevels.trim());
+  }
+
+  if (params?.search && params.search.trim().length > 0) {
+    searchParams.set("search", params.search.trim());
+  }
+
+  const query = searchParams.toString();
+  const localeHeader = params?.locale?.trim() || "en";
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/static-prompts${query ? `?${query}` : ""}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "Accept-Language": localeHeader,
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  return response.json() as Promise<PromptListResponse>;
 }
 
 export async function fetchJourneyTemplates(
@@ -4984,11 +5463,12 @@ export async function fetchJourneyTemplates(
   const query = searchParams.toString();
 
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template${query ? `?${query}` : ""}`,
+    `${API_BASE_URL}/v1/template${query ? `?${query}` : ""}`,
     {
       method: "GET",
       headers: {
         Accept: "application/json",
+        "Accept-Language": "en",
         Authorization: `Bearer ${token}`,
       },
     },
@@ -5038,11 +5518,11 @@ export interface CreateDraftFromTemplateRequest {
 }
 
 /**
- * POST /v1/journeys/draft â€” Create a journey draft from a saved template.
+ * POST /v1/template/draft â€” Create a journey draft from a saved template.
  * Returns an SSE stream (same format as /stream).
  */
 export function getDraftFromTemplateUrl(): string {
-  return `${API_BASE_URL}/v1/journeys/draft`;
+  return `${API_BASE_URL}/v1/template/draft`;
 }
 
 // ============================================================================
@@ -5147,7 +5627,7 @@ export class DuplicateJourneyTemplateError extends Error {
 export async function saveJourneyTemplate(
   payload: SaveJourneyTemplateRequest,
 ): Promise<SaveJourneyTemplateResponse> {
-  const response = await authFetch(`${API_BASE_URL}/v1/journeys/save/template`, {
+  const response = await authFetch(`${API_BASE_URL}/v1/template/save`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -5257,7 +5737,7 @@ export async function checkTemplateDuplicate(
   payload: TemplateDuplicateCheckPayload,
 ): Promise<TemplateDuplicateCheckResult> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/duplicate-check`,
+    `${API_BASE_URL}/v1/template/duplicate-check`,
     {
       method: "POST",
       headers: {
@@ -5283,7 +5763,7 @@ export async function republishJourneyTemplate(
   currTemplateId: string,
 ): Promise<SaveJourneyTemplateResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${currTemplateId}/publish-for-review`,
+    `${API_BASE_URL}/v1/template/${currTemplateId}/publish-for-review`,
     {
       method: "POST",
       headers: {
@@ -5346,7 +5826,7 @@ export async function republishJourneyTemplate(
 
 export async function cancelTemplateReview(templateId: string): Promise<void> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/cancel-review`,
+    `${API_BASE_URL}/v1/template/${templateId}/cancel-review`,
     { method: "POST", headers: { Accept: "application/json" } },
   );
   if (!response.ok) {
@@ -5386,7 +5866,7 @@ export async function publishTemplateForReview(
   payload?: PublishTemplateForReviewRequest,
 ): Promise<ApproveJourneyTemplateResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/publish-for-review`,
+    `${API_BASE_URL}/v1/template/${templateId}/publish-for-review`,
     {
       method: "POST",
       headers: {
@@ -5445,7 +5925,7 @@ export async function approveJourneyTemplate(
   payload?: ApproveJourneyTemplateRequest,
 ): Promise<ApproveJourneyTemplateResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/approve`,
+    `${API_BASE_URL}/v1/template/${templateId}/approve`,
     {
       method: "POST",
       headers: {
@@ -5479,7 +5959,7 @@ export async function denyJourneyTemplate(
   payload: DenyJourneyTemplateRequest,
 ): Promise<ApproveJourneyTemplateResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/deny`,
+    `${API_BASE_URL}/v1/template/${templateId}/deny`,
     {
       method: "POST",
       headers: {
@@ -5540,7 +6020,7 @@ export function useApproveJourneyTemplate() {
 
 export async function discardTemplate(templateId: string): Promise<void> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/discard`,
+    `${API_BASE_URL}/v1/template/${templateId}/discard`,
     { method: "POST", headers: { Accept: "application/json" } },
   );
   if (!response.ok) {
@@ -5566,7 +6046,7 @@ export async function requestTemplateRemoval(
   comment?: string,
 ): Promise<TemplateRemovalRequestResponse> {
   const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/request-removal`,
+    `${API_BASE_URL}/v1/template/${templateId}/request-removal`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -5586,31 +6066,6 @@ export async function requestTemplateRemoval(
   }
 
   return response.json() as Promise<TemplateRemovalRequestResponse>;
-}
-
-export interface TemplateChatSessionTypeResponse {
-  type: "journey" | "template" | "template-noedit" | null;
-  template_id: string;
-  journey_id?: string;
-  template_name?: string;
-  template_status?: string;
-  creator_name?: string;
-  created_at?: string;
-}
-
-export async function getTemplateChatSessionType(
-  templateId: string,
-): Promise<TemplateChatSessionTypeResponse> {
-  const response = await authFetch(
-    `${API_BASE_URL}/v1/journeys/template/${templateId}/chat-session-type`,
-    { method: "GET", headers: { Accept: "application/json" } },
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Failed to get template session type (HTTP ${response.status})`,
-    );
-  }
-  return response.json() as Promise<TemplateChatSessionTypeResponse>;
 }
 
 // ============================================================================

@@ -65,11 +65,14 @@ type MarketplaceAgentDetails = {
   model: string;
 };
 
-const slugify = (value: string): string =>
-  value
+const slugify = (value: string): string => {
+  if (value.length > 1000) throw new Error("Input too long");
+  return value
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+/, "")
+    .replace(/-+$/, "");
+};
 
 const titleCase = (value: string): string =>
   value

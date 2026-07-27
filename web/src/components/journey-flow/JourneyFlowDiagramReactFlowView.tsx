@@ -408,7 +408,7 @@ function JourneyFlowDiagramReactFlowView({
     if (!journeyId || !doc) return;
     setIsSaving(true);
     try {
-      await createJourneyVersion(
+      const created = await createJourneyVersion(
         journeyId,
         draftId ? { draft_id: draftId } : undefined,
       );
@@ -417,7 +417,14 @@ function JourneyFlowDiagramReactFlowView({
         message: tJourney("toasts?.savedMessage"),
         variant: "success",
       });
-      window.dispatchEvent(new CustomEvent("journey-version-saved"));
+      window.dispatchEvent(
+        new CustomEvent("journey-version-saved", {
+          detail: {
+            versionId: created.journey_version_id,
+            label: created.label ?? null,
+          },
+        }),
+      );
     } catch (err) {
       console.warn(
         "[JourneyFlowDiagram] Failed to create journey version:",

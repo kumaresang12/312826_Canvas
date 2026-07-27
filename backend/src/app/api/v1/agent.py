@@ -463,15 +463,38 @@ async def build_status_stream(
             if bp.get("step") and bp.get("message"):
                 yield f"data: {json.dumps({'type': 'status', 'step': bp['step'], 'message': bp['message']})}\n\n"
 
+        # Track the last step shown so DB polls don't re-emit the same step.
+        last_step: str = (bp.get("step") if agent else None) or ""
+
         q = build_events.subscribe(agent_id)
         try:
             while True:
                 try:
                     event = await asyncio.wait_for(q.get(), timeout=25.0)
+                    if event.get("step"):
+                        last_step = event["step"]
                     yield f"data: {json.dumps(event)}\n\n"
                     if event.get("type") in ("ready", "failed"):
                         return
                 except asyncio.TimeoutError:
+                    # Poll DB on every heartbeat so progress written by a different
+                    # pod is picked up even without shared in-memory pub/sub.
+                    fresh = await asyncio.to_thread(get_agent_by_id, agent_id=agent_id, tenant_id=tenant_id)
+                    if fresh:
+                        fresh_status = fresh.get("status", "")
+                        if fresh_status in ("PREPARED", "PUBLISHED"):
+                            yield f"data: {json.dumps({'type': 'ready', 'status': 'PREPARED', 'deploy_url': fresh.get('deploy_url')})}\n\n"
+                            return
+                        if fresh_status == "FAILED":
+                            yield f"data: {json.dumps({'type': 'failed', 'status': 'FAILED', 'error': fresh.get('build_error') or 'Build failed'})}\n\n"
+                            return
+                        rc_f = fresh.get("runtime_config") or {}
+                        bp_f = rc_f.get("build_progress") or {}
+                        new_step = bp_f.get("step") or ""
+                        if new_step and new_step != last_step:
+                            last_step = new_step
+                            yield f"data: {json.dumps({'type': 'status', 'step': new_step, 'message': bp_f.get('message', '')})}\n\n"
+                            continue
                     yield f"data: {json.dumps({'type': 'heartbeat'})}\n\n"
         finally:
             build_events.unsubscribe(agent_id, q)

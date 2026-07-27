@@ -14,6 +14,8 @@ const AssignMembers: FC<AssignMembersProps> = ({
   taskMeta,
   onSaveSuccess,
   onRegisterSave,
+  isTemplateReadOnly = false,
+  isTemplateProjectRestricted = false,
 }) => {
   const { t: tProject } = useTranslation('project');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -87,6 +89,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
             <button
               type="button"
               onClick={openCreateProjectConfiguration}
+              disabled={isTemplateReadOnly || isTemplateProjectRestricted}
               className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-helper font-medium text-white transition-opacity hover:opacity-90"
             >
               {tProject('assignMembers?.createProject')}
@@ -110,7 +113,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
             <input
               id={inputId}
               value={query}
-              disabled={isProjectMissing}
+              disabled={isProjectMissing || isTemplateReadOnly}
               onChange={(event) => {
                 if (isProjectMissing) return;
                 setQuery(event.target.value);
