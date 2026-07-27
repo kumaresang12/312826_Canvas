@@ -49,25 +49,6 @@ from app.utils.keycloak import exchange_token_for_access
 logger = logging.getLogger(__name__)
 
 
-def _reuse_creator_chat_for_local_template_approval(
-    *,
-    creator_id: str,
-    approver_id: str | None,
-) -> bool:
-    """Allow one local account to exercise both template review roles.
-
-    This is deliberately limited to a debug server served to localhost.  In
-    deployed environments, creator and approver always retain separate chat
-    sessions, even if their identifiers were incorrectly configured alike.
-    """
-    return bool(
-        approver_id
-        and str(approver_id) == str(creator_id)
-        and settings.debug
-        and "localhost" in (settings.frontend_app_url or "").lower()
-    )
-
-
 def apply_my_templates_scope(
     query,
     template_type: str | None,
@@ -2717,40 +2698,29 @@ def prepare_template_journey(
     # Approver session — type="template-noedit" so the FE renders read-only view.
     approver_chat_id: UUID | None = None
     if approver_id:
-        if _reuse_creator_chat_for_local_template_approval(
-            creator_id=user_id,
-            approver_id=approver_id,
-        ):
-            approver_chat_id = chat_id
-            logger.info(
-                "Local template test: reusing creator chat=%s for approver role on template=%s",
-                chat_id,
-                template_id,
+        try:
+            approver_session = create_chat_session(
+                tenant_id=tenant_id,
+                user_id=approver_id,
+                project_id=resolved_project_id,
+                created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+                session_type="template-noedit",
             )
-        else:
+            approver_chat_id = approver_session["chat_id"]
             try:
-                approver_session = create_chat_session(
-                    tenant_id=tenant_id,
-                    user_id=approver_id,
-                    project_id=resolved_project_id,
-                    created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
-                    session_type="template-noedit",
-                )
-                approver_chat_id = approver_session["chat_id"]
-                try:
-                    update_chat_session_title(str(approver_chat_id), chat_title)
-                except Exception:
-                    logger.exception(
-                        "Failed to set chat title for approver template chat=%s template=%s",
-                        approver_chat_id,
-                        template_id,
-                    )
+                update_chat_session_title(str(approver_chat_id), chat_title)
             except Exception:
                 logger.exception(
-                    "Failed to create approver chat session for template=%s approver=%s",
+                    "Failed to set chat title for approver template chat=%s template=%s",
+                    approver_chat_id,
                     template_id,
-                    approver_id,
                 )
+        except Exception:
+            logger.exception(
+                "Failed to create approver chat session for template=%s approver=%s",
+                template_id,
+                approver_id,
+            )
 
     project_context: dict | None = None
     if resolved_project_id:
@@ -2850,40 +2820,29 @@ def create_template_journey_from_ih(
     # Approver session (public templates) — also read-only preview.
     approver_chat_id: UUID | None = None
     if approver_id:
-        if _reuse_creator_chat_for_local_template_approval(
-            creator_id=user_id,
-            approver_id=approver_id,
-        ):
-            approver_chat_id = chat_id
-            logger.info(
-                "Local template test: reusing creator chat=%s for approver role on template=%s",
-                chat_id,
-                template_id,
+        try:
+            approver_session = create_chat_session(
+                tenant_id=tenant_id,
+                user_id=approver_id,
+                project_id=resolved_project_id,
+                created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
+                session_type="template-noedit",
             )
-        else:
+            approver_chat_id = approver_session["chat_id"]
             try:
-                approver_session = create_chat_session(
-                    tenant_id=tenant_id,
-                    user_id=approver_id,
-                    project_id=resolved_project_id,
-                    created_from=CHAT_CREATED_FROM_TEMPLATE_SAVE,
-                    session_type="template-noedit",
-                )
-                approver_chat_id = approver_session["chat_id"]
-                try:
-                    update_chat_session_title(str(approver_chat_id), chat_title)
-                except Exception:
-                    logger.exception(
-                        "Failed to set chat title for approver template chat=%s template=%s",
-                        approver_chat_id,
-                        template_id,
-                    )
+                update_chat_session_title(str(approver_chat_id), chat_title)
             except Exception:
                 logger.exception(
-                    "Failed to create approver chat session for template=%s approver=%s",
+                    "Failed to set chat title for approver template chat=%s template=%s",
+                    approver_chat_id,
                     template_id,
-                    approver_id,
                 )
+        except Exception:
+            logger.exception(
+                "Failed to create approver chat session for template=%s approver=%s",
+                template_id,
+                approver_id,
+            )
 
     external_ref = {
         "source": EXTERNAL_REF_SOURCE_TEMPLATE,
@@ -2930,7 +2889,7 @@ def create_template_journey_from_ih(
         )
 
     # The approver gets the same initial preview history in their own chat.
-    if approver_chat_id is not None and approver_chat_id != chat_id and approver_id:
+    if approver_chat_id is not None and approver_id:
         try:
             _log_template_journey_history(
                 chat_id=approver_chat_id,
@@ -2977,7 +2936,7 @@ def create_template_journey_from_ih(
         logger.exception("Failed to set no_execute on journey=%s", new_journey_id)
 
     # Link the approver chat to the new journey and update the worklist task.
-    if approver_chat_id is not None and approver_chat_id != chat_id:
+    if approver_chat_id is not None:
         try:
             _link_chat_to_journey(approver_chat_id, new_journey_id)
         except Exception:
