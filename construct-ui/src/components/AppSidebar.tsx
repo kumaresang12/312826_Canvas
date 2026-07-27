@@ -6,8 +6,10 @@ import {
   RecentChatsSection,
   ProjectsSection,
   ArchivedSection,
+  FederatedRemoteNavItems,
   useSidebarData,
   useSidebarActions,
+  useSubSidebar,
   useAuth,
 } from '@riai/canvas-shell';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
@@ -62,6 +64,10 @@ export const AppSidebar: React.FC = () => {
 
   // Web parity: refetch list APIs only when the rail expands (not on collapse).
   useRefreshSidebarOnExpand(refresh);
+
+  // Collapse the main rail to its icon rail while a route's sub-sidebar is active
+  // (e.g. UMP's UmpSubSidebar) — matches the shell's default Sidebar behavior.
+  const forceCollapsed = !!useSubSidebar();
 
   const handleChatClick = useCallback(
     (id: string, title: string | null) => {
@@ -136,12 +142,19 @@ export const AppSidebar: React.FC = () => {
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
+          {/* Connected apps (federated remotes, e.g. UMP) declared in
+              VITE_CANVAS_PLUGINS. In the nav rail so they persist as icons when
+              collapsed and highlight across their routes. The shell handles the
+              lazy load-then-navigate (renders from config, no eager load, no
+              pre-open bleed, no catch-all/404 flash). */}
+          <FederatedRemoteNavItems />
         </>
       }
       user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}
       onSignOut={() => void logout()}
-      onProfileClick={() => navigate('/profile')}
+      onAccountMenuClick={() => navigate('/profile')}
       storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
+      forceCollapsed={forceCollapsed}
     >
       <ProjectsSectionWithParity
         onChatClick={handleChatClick}

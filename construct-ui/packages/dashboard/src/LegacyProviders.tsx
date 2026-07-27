@@ -1,7 +1,6 @@
 import React from 'react';
 import { AuthProvider } from '@/auth/context/AuthProvider';
 import { ThemeProvider } from '@/theme';
-import { ProjectsProvider } from '@/contexts/ProjectsContext';
 
 /**
  * Wraps legacy web/ components with the same providers LegacyApp provides,
@@ -13,14 +12,14 @@ import { ProjectsProvider } from '@/contexts/ProjectsContext';
  *
  * ThemeProvider: web's own tenant-themed CSS variable injection (WorklistView uses useTheme).
  *
- * ProjectsProvider: provides the projects list/selection context used across legacy pages.
+ * Note: ProjectsProvider is intentionally omitted. DashboardGallery does not consume
+ * useProjects(); including it caused a redundant GET /v1/projects on every dashboard mount
+ * alongside the shell's SidebarDataContext fetch.
  */
 export const LegacyProviders: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <AuthProvider>
     <ThemeProvider initialTenant="default" initialMode="light">
-      <ProjectsProvider>
-        {children}
-      </ProjectsProvider>
+      {children}
     </ThemeProvider>
   </AuthProvider>
 );
