@@ -4280,10 +4280,15 @@ def cancel_template_review(
     caller_id: str,
     tenant_id: str,
 ) -> dict:
-    """Creator withdraws a removal request (pending_removal → published).
+    """Creator withdraws an in-flight template review request.
 
-    Only allowed when status == 'pending_removal'. Creators cannot withdraw a
-    pending_approval submission — only the approver can act on that via /deny.
+    Supported transitions:
+    - ``pending_removal → published`` for a removal request.
+    - ``pending_approval → rejected`` when a previously rejected template was
+      re-submitted for review.
+
+    A first-ever pending submission remains a discard-only flow; it must not be
+    converted into a rejected template merely by calling this endpoint.
     """
     try:
         with Session(engine) as session:
@@ -4379,11 +4384,9 @@ def cancel_template_review(
     except (NotFoundError, ValidationError):
         raise
     except Exception as e:
-        logger.error(
-            "Error cancelling removal for template %s: %s", template_id, e, exc_info=True
-        )
+        logger.error("Error cancelling review for template %s: %s", template_id, e, exc_info=True)
         raise DatabaseError(
-            message="Failed to cancel template removal", details=str(e)
+            message="Failed to cancel template review", details=str(e)
         ) from e
 
 

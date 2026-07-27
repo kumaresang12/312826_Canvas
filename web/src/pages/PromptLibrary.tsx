@@ -385,6 +385,13 @@ export const buildMyTemplateMenuActions = (
     ];
   }
 
+  if (prompt.status === "Rejected") {
+    return [
+      viewAction,
+      editAction,
+      commentsAction,
+    ];
+  }
   if (prompt.visibility === "Private") {
     return [];
   }
@@ -1456,17 +1463,20 @@ const PromptLibrary: React.FC = () => {
 
     setIsWithdrawing(true);
     cancelTemplateReview(withdrawDialogTemplate.promptId)
-      .then(() => {
+      .then((result) => {
         handleMyTemplateStatusChange(
           withdrawDialogTemplate.promptId,
-          withdrawDialogTemplate.approverComments ? "Rejected" : "Published",
+          result.status === "rejected" ? "Rejected" : "Published",
         );
         setWithdrawDialogTemplate(null);
-        setIsWithdrawing(false);
         setSuccessToast({
-          title: "Your template removal request has been withdrawn successfully.",
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
           message: "",
         });
+        setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
         console.error("Failed to withdraw removal request:", err);
@@ -1573,6 +1583,7 @@ const PromptLibrary: React.FC = () => {
               sourceChatId: prompt.sourceChatId,
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
               chatSessionType: tempDetails.type,
+              approverComments: asMyTemplate.approverComments,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
@@ -2076,7 +2087,6 @@ const PromptLibrary: React.FC = () => {
             onClose={() => setErrorToast(null)}
           />
         )}
-
         {successToast && (
           <Toast
             title={successToast.title}

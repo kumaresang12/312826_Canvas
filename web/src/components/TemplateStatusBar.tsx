@@ -16,6 +16,8 @@ export interface TemplateContext {
   creatorId?: string | null;
   approverId?: string | null;
   approvedJourneyVersionId?: string | null;
+  /** Immutable template snapshot to render in a worklist review tab. */
+  reviewFlowJson?: Record<string, unknown> | null;
   creatorName?: string;
   createdAt?: string;
   templateDescription?: string;
@@ -106,11 +108,10 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     templateStatus,
     creatorName,
     createdAt,
-    creatorId,
-    approverId,
-    sourceType,
-    approvedJourneyVersionId
-  } = context;
+      creatorId,
+      approverId,
+      sourceType,
+    } = context;
   const chipStyle =
     STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
   const formattedDate = formatDate(createdAt);
