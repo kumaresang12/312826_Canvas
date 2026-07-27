@@ -1,4 +1,7 @@
-import { getCurrentUser } from '../authUtils';
+import { useNavigate } from 'react-router-dom';
+
+import { ROUTE_PATHS } from '../../router/paths';
+import { clearTokens, getCurrentUser } from '../authUtils';
 
 export interface AuthContextValue {
   user: {
@@ -18,16 +21,12 @@ export interface AuthContextValue {
  * getCurrentUser() from localStorage tokens.
  */
 export function useAuth(): AuthContextValue {
+  const navigate = useNavigate();
   const user = getCurrentUser();
 
   const logout = () => {
-    // In a real BFF cookie-based auth, this would call an endpoint
-    // For now, we clear tokens from localStorage
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('id_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('expires_at');
-    window.location.href = '/logout';
+    clearTokens();
+    navigate(ROUTE_PATHS.LOGOUT);
   };
 
   return {

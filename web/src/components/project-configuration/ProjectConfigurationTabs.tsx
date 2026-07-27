@@ -15,6 +15,7 @@ import {
   fetchGetArchiveProjects,
   useCreateBatchContexts,
   useCreateProjectCreate,
+  useDeleteProject,
   useDeleteProjectContext,
   useEditProjectContext,
   useGetAgentSelectionPolicies,
@@ -609,6 +610,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const createProjectCreate = useCreateProjectCreate();
   const createBatchContexts = useCreateBatchContexts();
+  const deleteProject = useDeleteProject();
   const editProjectContext = useEditProjectContext();
   const deleteProjectContext = useDeleteProjectContext();
   const removeChatHistoryProjectContext = useRemoveChatHistoryProjectContext();
@@ -669,7 +671,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [branchName, setBranchName] = useState("");
   const [patToken, setPatToken] = useState("");
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
-  const { addProject, projects, refreshProjects } = useProjects();
+  const { addProject, removeProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
 
   // --- Duplicate name modal state ---
@@ -1681,10 +1683,19 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               files: allFiles,
             });
           } catch (ctxErr) {
-            console.error(
-              "[ProjectConfigurationTabs] POST /v1/projects/context failed:",
-              ctxErr,
-            );
+            // Context upload was blocked by guardrails — roll back the project so
+            // the user does not end up with a half-created project in the system.
+            try {
+              await deleteProject(res.project_id);
+              removeProject(res.project_id);
+            } catch {
+              // best-effort rollback; log but don't mask the real error
+              console.error(
+                "[ProjectConfigurationTabs] Rollback DELETE /v1/projects failed after context block",
+              );
+            }
+            // Re-throw so the outer catch fires setSaveError instead of success events
+            throw ctxErr;
           }
         }
 
@@ -1903,7 +1914,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         </div>
       </div>
       {saveError && (
-        <div className="px-4 py-2 text-xs text-[var(--color-danger)] border-b border-[var(--color-border-default)]">
+        <div className="px-4 py-2 text-xs text-[var(--color-danger)] border-b border-[var(--color-border-default)] whitespace-pre-line">
           {saveError}
         </div>
       )}

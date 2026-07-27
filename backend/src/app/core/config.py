@@ -357,6 +357,24 @@ class Settings(BaseSettings):
     aws_secret_access_key: str = Field(default="", description="AWS secret access key (leave blank to use instance role)")
     aws_role_arn: str = Field(default="", description="IAM role ARN to assume for AWS operations (e.g., arn:aws:iam::ACCOUNT:role/RoleName)")
 
+    # ─── Guardrails Service (external microservice) ──────────────────────────
+    guardrails_service_url: str = Field(
+        default="",
+        description=(
+            "Base URL of the standalone Guardrails Service. "
+            "e.g. http://guardrails-service:8001  "
+            "When empty, guardrails checks are skipped (fail-open)."
+        ),
+    )
+    guardrails_service_api_key: str = Field(
+        default="",
+        description="Deprecated — auth is now Bearer token (Keycloak JWT). Kept to avoid breaking existing .env files.",
+    )
+    guardrails_service_timeout: float = Field(
+        default=30.0,
+        description="HTTP timeout in seconds for calls to the Guardrails Service.",
+    )
+
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
 
@@ -378,6 +396,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = False
+        extra = "ignore"
 
     @classmethod
     def settings_customise_sources(

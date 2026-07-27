@@ -142,6 +142,7 @@ type SessionWorkerActions = Pick<
   | "startUploadStream"
   | "processSSEMessage"
   | "clearUploadStreaming"
+  | "discardUploadStreamingBubble"
   | "failUploadStream"
   | "appendPPTArtifactMessage"
   | "addUserMessageOnly"
@@ -180,6 +181,7 @@ const SessionWorker: React.FC<{
       startUploadStream: worker.startUploadStream,
       processSSEMessage: worker.processSSEMessage,
       clearUploadStreaming: worker.clearUploadStreaming,
+      discardUploadStreamingBubble: worker.discardUploadStreamingBubble,
       failUploadStream: worker.failUploadStream,
       appendPPTArtifactMessage: worker.appendPPTArtifactMessage,
       addUserMessageOnly: worker.addUserMessageOnly,
@@ -206,6 +208,7 @@ const SessionWorker: React.FC<{
     worker.startUploadStream,
     worker.processSSEMessage,
     worker.clearUploadStreaming,
+    worker.discardUploadStreamingBubble,
     worker.failUploadStream,
     worker.appendPPTArtifactMessage,
     worker.addUserMessageOnly,
@@ -386,6 +389,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [workerDataByChat, setWorkerDataByChat] = useState<
     Record<string, SessionWorkerData>
   >({});
+  // Mirror of ``workerDataByChat`` for use inside long-lived closures
+  // (e.g. the project-saved-send-to-chat poller) that need the LATEST
+  // streaming state without re-subscribing on every render.
+  const workerDataByChatRef = useRef<Record<string, SessionWorkerData>>({});
+  useEffect(() => {
+    workerDataByChatRef.current = workerDataByChat;
+  }, [workerDataByChat]);
   const workerActionsByChatRef = useRef<Record<string, SessionWorkerActions>>(
     {},
   );
@@ -1280,6 +1290,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const startUploadStream = activeWorkerActions?.startUploadStream;
   const processSSEMessage = activeWorkerActions?.processSSEMessage;
   const clearUploadStreaming = activeWorkerActions?.clearUploadStreaming;
+  const discardUploadStreamingBubble = activeWorkerActions?.discardUploadStreamingBubble;
   const failUploadStream = activeWorkerActions?.failUploadStream;
   const appendPPTArtifactMessage =
     activeWorkerActions?.appendPPTArtifactMessage;
@@ -2028,7 +2039,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     currentChatIDState,
   ]);
 
-  // When project config is saved, send success message to chat with project context injected.
+  // When project config is saved, send success message to chat (render in UI
+  // + stream API). The auto-message must NOT fire while another stream
+  // (e.g. the user's own "Hello") is in-flight — ``useSSE.startStream``
+  // aborts in-flight requests, which would silently kill the user's
+  // response. We poll the worker's ``activeStreams`` count for the current
+  // chat and only send once it drops to 0 (with a 30s safety cap).
+  // shareProjectContext is intentionally omitted — only the plain confirmation
+  // text is sent to IH; no project name, project ID, or client name is injected.
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (
@@ -2047,21 +2065,37 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       const displayMessage = detail?.message;
       const apiMessage = detail?.ihMessage ?? displayMessage;
-      if (typeof apiMessage === "string" && apiMessage.trim() && sendMessage) {
-        const targetChatId =
-          detail?.chatSessionId ?? currentChatIDState ?? null;
-        const selectedAgent = targetChatId
-          ? useTabUiStore.getState().getSelectedAgent(targetChatId)
-          : null;
-        const isAskMode = selectedAgent === "Ask";
-        sendMessage(apiMessage.trim(), undefined, {
+      if (!(typeof apiMessage === "string" && apiMessage.trim() && sendMessage)) {
+        return;
+      }
+      const trimmedApi = apiMessage.trim();
+      const targetChatId = detail?.chatSessionId ?? currentChatIDState ?? null;
+      const selectedAgent = targetChatId
+        ? useTabUiStore.getState().getSelectedAgent(targetChatId)
+        : null;
+      const isAskMode = selectedAgent === "Ask";
+
+      const sendWhenIdle = (attempt = 0) => {
+        const targetChat = detail?.chatSessionId ?? currentChatIdRef.current;
+        const data = targetChat
+          ? workerDataByChatRef.current[targetChat]
+          : undefined;
+        const isBusy = !!data?.isStreaming || (data?.activeStreams ?? 0) > 0;
+        // Safety cap: ~30s (60 × 500ms). Past that, just send and accept
+        // that the in-flight stream may be aborted — beats hanging silently.
+        if (isBusy && attempt < 60) {
+          setTimeout(() => sendWhenIdle(attempt + 1), 500);
+          return;
+        }
+        sendMessage(trimmedApi, undefined, {
           askMode: isAskMode,
           displayContent: displayMessage?.trim(),
           shareProjectContext: true,
         }).catch((err) => {
           console.warn("[AppShell] project-saved-send-to-chat failed:", err);
         });
-      }
+      };
+      sendWhenIdle();
     };
     window.addEventListener("project-saved-send-to-chat", handler);
     return () =>
@@ -2654,6 +2688,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         onStartUploadStream: startUploadStream,
                         processSSEMessage,
                         clearUploadStreaming,
+                        discardUploadStreamingBubble,
                         onFailUploadStream: failUploadStream,
                         onAppendPPTArtifact: appendPPTArtifactMessage,
                         onAddUserMessageOnly: addUserMessageOnly,

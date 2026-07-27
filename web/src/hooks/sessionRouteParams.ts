@@ -7,7 +7,7 @@ export interface SessionLocationState {
   initialMessage?: string;
   initialFiles?: File[];
   combinedUserMessage?: boolean;
-  chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+  chatInitiator?: 'home' | 'new-tab' | 'journey-page' | 'context-switch-new-chat' | 'project-detail' | 'favorites-project';
   projectId?: string;
   project_id?: string | null;
   projectName?: string;
@@ -17,7 +17,7 @@ export interface SessionLocationState {
   isViewTask?: boolean;
   /** When false, playground renders canvas only — no chat-session or history APIs. */
   chatPanel?: boolean;
-  askMode?: boolean;
+  askMode?: boolean | null;
   model?: string;
   conversationTitle?: string;
   chatType?: string;
@@ -28,6 +28,8 @@ export interface SessionLocationState {
   openDraftChatTab?: boolean;
   /** Canonical per-tab metadata; legacy flags remain for shell renderers. */
   playgroundTab?: PlaygroundTabMetadata;
+  isReadOnly?: boolean;
+  templateId?: string;
 }
 
 /** First journey id from router location state (worklist, notifications, etc.). */

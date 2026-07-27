@@ -1914,8 +1914,28 @@ export function useCreateBatchContexts() {
       });
 
       if (!response.ok) {
-    await parseAndThrowApiError(response);
-  }
+        // Prefer structured error codes (i18n); fall back to detail/reason for guardrails-style payloads.
+        try {
+          const errorData = await response.clone().json();
+          const raw = errorData.detail ?? errorData.message ?? null;
+          if (raw && typeof raw === "object") {
+            const detail = raw as Record<string, unknown>;
+            const reason = typeof detail.reason === "string" ? detail.reason : null;
+            if (reason) {
+              const msg =
+                typeof detail.message === "string"
+                  ? detail.message
+                  : `HTTP error ${response.status}`;
+              throw new Error(`${msg}\nReason: ${reason}`);
+            }
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message.includes("\nReason:")) {
+            throw err;
+          }
+        }
+        await parseAndThrowApiError(response);
+      }
 
       return response.json();
     },

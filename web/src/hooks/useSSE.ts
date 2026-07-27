@@ -15,7 +15,8 @@ export interface SSEMessage {
     | 'upload_complete'
     | 'mcp-ui'
     | 'hitl-mcp-ui'
-    | 'link';
+    | 'link'
+    | 'guardrails_partial_block';
   content?: string;
   error?: string;
   file_name?: string;
@@ -51,7 +52,7 @@ export interface UseSSEReturn {
   startStream: (
     userMessage: string,
     model?: string,
-    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; versionId?: string | null; guardrails_message?: string }
   ) => void;
   stopStream: () => void;
 }
@@ -91,7 +92,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
     async (
       userMessage: string,
       model?: string,
-      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown> }
+      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; versionId?: string | null; guardrails_message?: string }
     ) => {
       // Close any existing stream
       stopStream();
@@ -135,6 +136,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
               ...(options?.askMode === true && { ask_mode: true }),
               ...(options?.shareProjectContext === true && { share_project_context: true }),
               ...(options?.versionId != null && { version_id: options.versionId }),
+              ...(options?.guardrails_message !== undefined && { guardrails_message: options.guardrails_message }),
             });
         const response = await fetch(streamUrl, {
           method: 'POST',

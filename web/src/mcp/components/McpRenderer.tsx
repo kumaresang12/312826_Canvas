@@ -5,7 +5,7 @@ import { API_BASE_URL, usePostCustomAssistantMessage } from "../../api/session-a
 import { authFetch } from "../../api/auth-fetch";
 import { MarkdownRenderer } from "../../components/chat/MarkdownRenderer";
 import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
-import { useMcpParser } from "../hooks/useMcpParser";
+import { useMcpParser, type McpFieldConfig } from "../hooks/useMcpParser";
 import { useMcpValidator } from "../hooks/useMcpValidator";
 import { getMcpFieldKey } from "../utils/fieldKey";
 import { McpForm } from "./McpForm";
@@ -28,8 +28,9 @@ export interface McpHitlMeta {
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
 export interface McpRendererProps {
   response: { type: "MCP_UI"; content?: string };
-  /** Called when user clicks Continue – serialized form data is sent to stream API (same as metadata submit) */
-  onConfirmSubmit?: (responseText: string) => void | Promise<void>;
+  /** Called when user clicks Continue – serialized form data is sent to stream API (same as metadata submit).
+   * opts.guardrails_message: user-typed text only for guardrails check ("" = skip guardrails). */
+  onConfirmSubmit?: (responseText: string, opts?: { guardrails_message?: string }) => void | Promise<void>;
   /**
    * Called when user clicks Continue on a HITL-flagged inputForm. Receives
    * provided_inputs keyed by each field's `name` (not label) so the BFF can
@@ -77,6 +78,25 @@ function serializeFormDataToResponse(
       lines.push(`${label}: ${value.trim()}`);
     }
   });
+  return lines.join("\n");
+}
+
+/** Extract free-text typed by the user (text/password fields only) for guardrails check.
+ * Returns "" when there are no user-typed fields — signals "skip guardrails". */
+function extractUserTypedText(
+  formData: Record<string, unknown>,
+  fields: McpFieldConfig[] | undefined,
+): string {
+  if (!fields) return "";
+  const lines: string[] = [];
+  for (const field of fields) {
+    if (field.type !== "text" && field.type !== "password") continue;
+    const key = getMcpFieldKey(field);
+    const value = formData[key];
+    if (typeof value === "string" && value.trim()) {
+      lines.push(value.trim());
+    }
+  }
   return lines.join("\n");
 }
 
@@ -161,7 +181,8 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
 
     const responseText = serializeFormDataToResponse(formDataRef.current);
     if (onConfirmSubmit && responseText.trim()) {
-      void Promise.resolve(onConfirmSubmit(responseText));
+      const guardrails_message = extractUserTypedText(formDataRef.current, parsed?.fields);
+      void Promise.resolve(onConfirmSubmit(responseText, { guardrails_message }));
     }
   }, [onConfirmSubmit, onHitlSubmit, parsed, validate]);
 

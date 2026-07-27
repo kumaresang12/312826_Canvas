@@ -126,6 +126,7 @@ class ArtifactService:
         access_token: str | None = None,
         ask_mode: bool = False,
         model: str | None = None,
+        reset_context: bool = False,
         prompt_message_id: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Upload one or more documents to MinIO + Enterprise Memory and stream IH.
@@ -260,18 +261,23 @@ class ArtifactService:
             )
 
         # --- Build documents payload covering ALL ingestion_ids for this chat ---
-        # Include historical ingestion_ids so a single follow-up upload still
-        # references previously uploaded documents in the IH context.
-        documents = self.get_documents_for_chat(chat_id)
-        if not any(d.get("ingestion_id") == ingestion_id for d in documents):
-            documents.append(
-                {
-                    "ingestion_id": ingestion_id,
-                    "presigned_urls": [
-                        item["url"] for item in (presigned_urls or []) if item.get("url")
-                    ],
-                }
-            )
+        # By default include historical ingestion_ids so a follow-up upload
+        # still references previously uploaded documents in the IH context.
+        # When ``reset_context`` is True (user explicitly confirmed a context
+        # switch) we drop history and send only this upload. Each document also
+        # carries presigned_urls so IH can fetch the uploaded files.
+        current_doc = {
+            "ingestion_id": ingestion_id,
+            "presigned_urls": [
+                item["url"] for item in (presigned_urls or []) if item.get("url")
+            ],
+        }
+        if reset_context:
+            documents = [current_doc]
+        else:
+            documents = self.get_documents_for_chat(chat_id)
+            if not any(d.get("ingestion_id") == ingestion_id for d in documents):
+                documents.append(current_doc)
 
         escaped_payload = json.dumps({"documents": documents})
         chat_context_block = (
@@ -334,7 +340,10 @@ class ArtifactService:
         elif INGESTION_WAIT_STRATEGY == "poll":
             logger.info("Waiting for ingestion to be ready before starting stream (poll strategy)...")
             try:
-                ready = await wait_for_ingestion_ready_async(
+                # Run poller as a background task so keepalives can be yielded
+                # every 20s to prevent nginx/browser from closing the idle SSE
+                # connection during long EM indexing waits.
+                poller_task = asyncio.create_task(wait_for_ingestion_ready_async(
                     ingestion_id=ingestion_id,
                     em_api_url=settings.em_api_url,
                     em_tenant_id=settings.em_tenant_id,
@@ -346,7 +355,13 @@ class ArtifactService:
                     fixed_attempts=INGESTION_POLL_ATTEMPTS,
                     fixed_interval=INGESTION_POLL_INTERVAL,
                     trace_id=em_trace_id,
-                )
+                ))
+                while not poller_task.done():
+                    try:
+                        await asyncio.wait_for(asyncio.shield(poller_task), timeout=20.0)
+                    except asyncio.TimeoutError:
+                        yield ": keepalive\n\n"
+                ready = poller_task.result()
                 if ready is None:
                     logger.info(
                         "Ingestion %s did not become ready within %ds; continuing",
@@ -441,12 +456,20 @@ class ArtifactService:
         )
 
     @staticmethod
-    def get_documents_for_chat(chat_id: str | UUID) -> list[dict[str, Any]]:
-        """Return all ingestion_ids associated with a chat_id as IH documents.
+    def get_documents_for_chat(
+        chat_id: str | UUID,
+        since: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return all chat ingestion rows formatted for IH + guardrails.
 
-        Returns a list of ``{"ingestion_id": "...", "presigned_urls": [...]}``
-        dicts ordered by upload time (oldest first). Returns an empty list when
-        no ingestions exist or on error.
+        Returns a list of dicts ordered by upload time (oldest first):
+        ``{"ingestion_id": "...", "filenames": ["file1.pdf", ...], "presigned_urls": [...]}``.
+        ``filenames`` is consumed by guardrails; ``presigned_urls`` lets IH fetch
+        the uploaded files. When ``since`` is provided, only rows created strictly
+        after that timestamp are returned — used by callers to scope to messages
+        after the most recent context-reset marker.
+
+        Returns an empty list when no ingestions exist or on error.
         """
         try:
             chat_uuid = chat_id if isinstance(chat_id, UUID) else UUID(str(chat_id))
@@ -461,10 +484,13 @@ class ArtifactService:
                     .where(ChatIngestion.chat_id == chat_uuid)
                     .order_by(ChatIngestion.created_at)
                 )
+                if since is not None:
+                    stmt = stmt.where(ChatIngestion.created_at > since)
                 rows = session.exec(stmt).all()
             return [
                 {
                     "ingestion_id": row.ingestion_id,
+                    "filenames": list(row.filenames or []),
                     "presigned_urls": list(row.presigned_urls or []),
                 }
                 for row in rows

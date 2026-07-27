@@ -41,6 +41,7 @@ import {
   buildHitlSubmissionMap,
   extractFlowNameFromHistory,
   extractMarkdownTitle,
+  extractSnapBackSelectionsFromHistory,
   getConversationTitleFromSessionMessages,
   getLatestHistoryAgentValue,
   getLatestHistoryModelValue,
@@ -55,7 +56,7 @@ import {
   runResumeSession,
   type SessionInitResumeContext,
 } from "./sessionInitResume";
-import { journeyIdFromLocationState } from "./sessionRouteParams";
+import { journeyIdFromLocationState, type SessionLocationState } from "./sessionRouteParams";
 import {
   type SessionSSECompleteContext,
   type SessionStreamingContext,
@@ -186,6 +187,9 @@ export interface SendMessageOptions {
   overrideBody?: Record<string, unknown>;
   /** Override the text shown in the chat bubble (API still receives the `content` argument). */
   displayContent?: string;
+  /** Text to check against guardrails instead of the full message.
+   * "" = system-generated message, skip guardrails. undefined/absent = check full message. */
+  guardrails_message?: string;
 }
 
 interface UseSessionOptions {
@@ -224,7 +228,8 @@ interface UseSessionReturn {
   startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
-  failUploadStream: () => void;
+  discardUploadStreamingBubble: () => void;
+  failUploadStream: (overrideContent?: string) => void;
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
   /** Add a user message to chat without calling stream (e.g. for Generate PPT Yes flow) */
   addUserMessageOnly: (content: string) => void;
@@ -345,21 +350,7 @@ export const useSession = (
   const currentSessionIdRef = useRef<string | undefined>(undefined);
 
   // Extract route params (playground can be keyed by projectId or chatSessionId)
-  const locationState = location.state as {
-    sessionId?: string;
-    initialMessage?: string;
-    initialFiles?: File[];
-    combinedUserMessage?: boolean;
-    chatInitiator?: "home" | "new-tab" | "journey-page";
-    projectId?: string;
-    project_id?: string | null;
-    journey_ids?: string[] | string;
-    isViewTask?: boolean;
-    model?: string;
-    askMode?: boolean | null;
-    isReadOnly?: boolean;
-    templateId?: string;
-  } | null;
+  const locationState = location.state as SessionLocationState | null;
   const journeyId =
     params.journeyId ||
     searchParams.get("journeyId") ||
@@ -864,6 +855,17 @@ export const useSession = (
             });
           }
         });
+
+        const snapBackSelections = extractSnapBackSelectionsFromHistory(
+          historyResponse.messages ?? [],
+        );
+        if (snapBackSelections.length > 0) {
+          window.dispatchEvent(
+            new CustomEvent("context-switch-selections-restored", {
+              detail: { chatSessionId: resumedSession.sessionId, selections: snapBackSelections },
+            }),
+          );
+        }
 
         storeActiveSession({
           sessionId: resumedSession.sessionId,
@@ -1907,6 +1909,9 @@ export const useSession = (
         // Reset first stream accumulation for new stream
         firstStreamChunksRef.current = [];
         streamTimeTakenSecondsRef.current = undefined;
+        // Reset completion flags so content chunks from this stream are not dropped
+        streamEndedRef.current = false;
+        streamCompletionInProgressRef.current = false;
         setSession((prev) => {
           if (!prev) return prev;
           const updated = {
@@ -3017,6 +3022,7 @@ export const useSession = (
     clearUploadStreaming,
     uploadFiles,
     failUploadStream,
+    discardUploadStreamingBubble,
     appendPPTArtifactMessage,
   } = uploadActions;
 
@@ -3228,6 +3234,16 @@ export const useSession = (
       // 2️⃣ Upload API only — single batched request for all files; the
       // backend yields one ingestion_id covering the batch and streams the
       // upload + IH chat completion as a unified SSE response.
+      // When the chat was created via the "Create new project" snap-back
+      // path, carry forward the confidential/context-switch consent so
+      // the user isn't re-prompted on a doc they already approved.
+      const carryConfirmations =
+        chatInitiator === "context-switch-new-chat"
+          ? {
+              guardrailsConfirmed: true,
+              confidentialConfirmed: true,
+            }
+          : undefined;
       startUploadStream();
       (async () => {
         try {
@@ -3238,10 +3254,21 @@ export const useSession = (
             content || undefined,
             initialAskMode ?? false,
             initialModel,
+            carryConfirmations,
           );
         } catch (err) {
+          if (
+            (err as Error & { isGuardrailsConfirmation?: boolean })
+              ?.isGuardrailsConfirmation
+          ) {
+            // 409 confirmation — ChatPanel surfaces the warning card via
+            // the window event. Remove the empty streaming bubble so the
+            // user isn't shown a misleading "File upload failed." message.
+            discardUploadStreamingBubble();
+            return;
+          }
           console.error("Failed to upload initial files:", err);
-          failUploadStream();
+          failUploadStream(err instanceof Error ? err.message : undefined);
         } finally {
           clearUploadStreaming();
         }
@@ -3305,6 +3332,13 @@ export const useSession = (
       const content = "";
       const filesList = files ?? [];
       addFileUploadMessages(filesList, content);
+      const filesOnlyConfirmations =
+        chatInitiator === "context-switch-new-chat"
+          ? {
+              guardrailsConfirmed: true,
+              confidentialConfirmed: true,
+            }
+          : undefined;
       startUploadStream();
       (async () => {
         try {
@@ -3315,8 +3349,17 @@ export const useSession = (
             undefined,
             initialAskMode ?? false,
             initialModel,
+            filesOnlyConfirmations,
           );
         } catch (err) {
+          if (
+            (err as Error & { isGuardrailsConfirmation?: boolean })
+              ?.isGuardrailsConfirmation
+          ) {
+            // 409 confirmation — see explanation in the combined path above.
+            discardUploadStreamingBubble();
+            return;
+          }
           console.error("Failed to upload initial files:", err);
           failUploadStream();
         } finally {
@@ -3335,6 +3378,7 @@ export const useSession = (
     startTextStreamOnly,
     uploadFiles,
     failUploadStream,
+    discardUploadStreamingBubble,
     clearUploadStreaming,
     navigate,
     location.pathname,
@@ -3476,6 +3520,7 @@ export const useSession = (
     startUploadStream,
     processSSEMessage,
     clearUploadStreaming,
+    discardUploadStreamingBubble,
     failUploadStream,
     appendPPTArtifactMessage,
     addUserMessageOnly,

@@ -120,6 +120,11 @@ CLIENT_DROPDOWN_VALUES = [
     {"client_id": 103, "client_name": "Initech"},
     {"client_id": 104, "client_name": "Umbrella Corporation"},
     {"client_id": 105, "client_name": "Stark Industries"},
+    {"client_id": 106, "client_name": "NHS England"},
+    {"client_id": 107, "client_name": "AIG"},
+    {"client_id": 108, "client_name": "Walmart"},
+    {"client_id": 109, "client_name": "HDFC Bank"},
+    {"client_id": 110, "client_name": "Acme Corp"},
 ]
 
 INDUSTRY_DROPDOWN_VALUES = [
@@ -561,6 +566,13 @@ def _humanize_error_detail(detail: object) -> object:
                 if isinstance(msg, str):
                     return msg
 
+        # Upstream services (e.g. Enterprise Memory) return their error
+        # bodies as ``{"detail": "<plain message string>"}``. Surface that
+        # message verbatim instead of falling through to the generic
+        # "Invalid request payload." fallback below.
+        if isinstance(nested_detail, str) and nested_detail.strip():
+            return nested_detail.strip()
+
         message = detail.get("message")
         if isinstance(message, str):
             detail = message
@@ -917,6 +929,144 @@ async def create(
             message="Failed to create project",
             status_code=500,
         ) from e
+
+
+@router.post(
+    "/suggest-name",
+    status_code=status.HTTP_200_OK,
+    summary="Suggest a short project name (2-3 words) from a message",
+)
+async def suggest_project_name_handler(
+    payload: dict,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Generate a short, 2-3 word project name from a user message.
+
+    Used by the guardrails "Create new project" snap-back flow so the
+    derived project doesn't end up named with the entire pivoting message
+    (e.g. ``"how to install python in local system - 202605271313"``).
+
+    Request body: ``{"message": "<the pivoting message>"}``
+    Response:     ``{"project_name": "Python Installation"}``
+
+    On any LLM error we fall back to a sanitized truncation of the message
+    so the caller can still proceed.
+    """
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+    except Exception:
+        # Auth failures still surface as 401 — same as other endpoints.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid credentials",
+        )
+
+    message = ""
+    filenames: list[str] = []
+    if isinstance(payload, dict):
+        raw = payload.get("message")
+        if isinstance(raw, str):
+            message = raw.strip()
+        raw_files = payload.get("filenames")
+        if isinstance(raw_files, list):
+            filenames = [
+                f.strip() for f in raw_files
+                if isinstance(f, str) and f.strip()
+            ]
+
+    # Append a short ``MMDD-HHMMSS`` timestamp to every suggested name so
+    # callers that POST it to /v1/projects (and on to Enterprise Memory)
+    # never collide on a previously-used title. EM remembers names
+    # independently of the local DB, so identical LLM output across
+    # retries would otherwise be rejected as duplicate. The format keeps
+    # the title human-readable and sortable, and stays within the project
+    # name regex (no ``:`` characters, only digits/hyphens).
+    def _append_suffix(name: str) -> str:
+        suffix = datetime.now().strftime("%m%d-%H%M%S")
+        candidate = f"{name} {suffix}"
+        # Keep the total length under the 60-char cap enforced below.
+        if len(candidate) > 60:
+            trimmed = name[: 60 - len(suffix) - 1].rstrip()
+            candidate = f"{trimmed} {suffix}"
+        return candidate
+
+    # Only short-circuit to "New chat" when we have neither a message nor
+    # any filenames — otherwise filenames alone are enough signal for the
+    # LLM to produce a real title.
+    if not message and not filenames:
+        return {"project_name": _append_suffix("New chat")}
+
+    # Heuristic fallback used both on LLM error and as the last resort
+    # when the model returns garbage.
+    def _fallback() -> str:
+        words = re.findall(r"[A-Za-z][A-Za-z0-9-]+", message)
+        stop = {
+            "a", "an", "the", "to", "in", "of", "for", "and", "or", "is",
+            "are", "be", "by", "on", "at", "how", "what", "why", "where",
+            "with", "this", "that", "give", "show", "tell", "do", "can",
+            "you", "i", "me", "my", "we", "they", "us", "from", "your",
+            "please",
+        }
+        kept = [w for w in words if w.lower() not in stop][:3]
+        if not kept:
+            return "New chat"
+        return " ".join(w.capitalize() for w in kept)
+
+    # Try a focused LLM call for a clean title; fall back on error.
+    try:
+        from langchain_openai import ChatOpenAI
+
+        llm = ChatOpenAI(
+            model=settings.llm_model_name,
+            base_url=settings.llm_proxy_url.rstrip("/"),
+            api_key=settings.llm_proxy_api_key,
+            temperature=0.0,
+            max_tokens=20,
+            timeout=10,
+        )
+        # Include uploaded filenames when available — they often carry
+        # the real subject signal (e.g. ``REQUEST FOR PROPOSAL AIG-
+        # public.docx``) while the user message itself is generic
+        # ("analyse this document"). Capped to 3 names so the prompt stays
+        # short.
+        filenames_line = ""
+        if filenames:
+            sample = "; ".join(filenames[:3])
+            filenames_line = f'Attached file names: "{sample[:300]}"\n'
+        prompt = (
+            "Generate a SHORT project name (2 to 3 words, title case) that "
+            "captures the subject of this user's intent. Use the attached "
+            "file names as your primary signal when they are present, "
+            "otherwise infer from the user message. Output ONLY the name "
+            "— no quotes, no trailing punctuation, no extra words.\n\n"
+            f'User message: "{message[:500]}"\n'
+            f"{filenames_line}"
+            "\nName:"
+        )
+        response = await llm.ainvoke(prompt)
+        raw = getattr(response, "content", response)
+        if isinstance(raw, list):
+            raw = "".join(
+                p.get("text", "") if isinstance(p, dict) else str(p)
+                for p in raw
+            )
+        raw = str(raw).strip().strip('"').strip("'")
+        # Sanitize to satisfy the create_project regex
+        # (``^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]*[a-zA-Z0-9._-])?$``).
+        cleaned = re.sub(r"[^A-Za-z0-9._\- ]", " ", raw)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if not cleaned:
+            cleaned = _fallback()
+        # Guard against the LLM returning an entire sentence — cap at ~4 words.
+        words = cleaned.split()
+        if len(words) > 4:
+            cleaned = " ".join(words[:3])
+        if len(cleaned) > 60:
+            cleaned = cleaned[:60].rstrip()
+        return {"project_name": _append_suffix(cleaned)}
+    except Exception:
+        logger.warning("suggest-name LLM call failed; returning heuristic fallback", exc_info=True)
+        return {"project_name": _append_suffix(_fallback())}
 
 
 @router.post(

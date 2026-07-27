@@ -429,7 +429,7 @@
 }
 
 /* HOVER */
-.button-group__option:hover {
+.button-group__option:hover:not(:disabled) {
   background: #e7e9ee;
 }
 
@@ -437,6 +437,13 @@
 .button-group__option.active {
   background: #1e1a44;
   color: #ffffff;
+}
+
+/* DISABLED */
+.button-group__option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 /* TITLE */
