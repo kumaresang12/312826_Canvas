@@ -697,6 +697,15 @@ async def deploy_http_agent_to_lambda(
         "KEYCLOAK_VERIFY_SSL": "true" if settings.keycloak_verify_ssl else "false",
         "AGENT_AUTH_AUDIENCES": ",".join(auth_audiences),
         "GUARDRAIL_ENABLED": "true" if settings.guardrail_enabled else "false",
+        # Audit logging — host shared with canvas; user/password/name are separate.
+        "CANVAS_AGENT_ID": agent_id,
+        "CANVAS_TENANT_ID": tenant_id or "",
+        "AGENT_ENVIRONMENT": "production",
+        "DB_HOST": settings.db_host or "",
+        "DB_PORT": str(settings.db_port or 5432),
+        "AUDIT_DB_NAME": settings.audit_db_name or "agent_registry",
+        "AUDIT_DB_USER": settings.audit_db_user or "",
+        "AUDIT_DB_PASSWORD": settings.audit_db_password or "",
     }
     if settings.guardrail_url:
         env_variables["GUARDRAIL_URL"] = settings.guardrail_url
