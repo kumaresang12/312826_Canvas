@@ -45,7 +45,6 @@ export interface TemplateContext {
   chatSessionType?: string | null;
   sourceType?: string | null;
   approverComments?: string;
-  pendingJourneyVersionId?: string | null;
   /** True only when a previously rejected template is re-submitted for review. */
   isResubmission?: boolean;
   /** True when the template is opened from the worklist approval section (always read-only). */
@@ -145,7 +144,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
 
   const withdrawAction =
     templateStatus === "Pending Approval"
-      ? context.isResubmission || context.approverComments || context.pendingJourneyVersionId
+      ? context.isResubmission || context.approverComments || context.approvedJourneyVersionId
         ? { label: "Withdraw Request", handler: onWithdrawRemoval }
         : { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"

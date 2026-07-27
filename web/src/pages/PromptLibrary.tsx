@@ -324,7 +324,6 @@ export type MyTemplateMenuSource = {
     | "Disabled";
   approverComments?: string;
   approvedJourneyVersionId?: string | null;
-  pendingJourneyVersionId?: string | null;
 };
 
 export type MyTemplateMenuHandlers = {
@@ -355,11 +354,12 @@ export const buildMyTemplateMenuActions = (
   };
 
   if (prompt.status === "Pending Approval") {
-    // pendingJourneyVersionId is only set by publish_template_for_review,
-    // which requires prior status to be "published" or "rejected" — making
-    // it the reliable indicator that this is a re-submission, not a
-    // first-time submission that should be hard-deleted on cancel.
-    const isRepublished = Boolean(prompt.pendingJourneyVersionId);
+    // approvedJourneyVersionId is only set by approve_template (admin approval),
+    // making it the reliable indicator that this template was previously
+    // publicly approved. approverComments covers the rejected re-submission case.
+    // First-time submissions have neither set, so they get "Discard".
+    const isRepublished =
+      Boolean(prompt.approverComments) || Boolean(prompt.approvedJourneyVersionId);
     return [
       viewAction,
       commentsAction,
@@ -1734,7 +1734,6 @@ const PromptLibrary: React.FC = () => {
               })),
               sourceChatId: prompt.sourceChatId,
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
-              pendingJourneyVersionId: tempDetails.pending_journey_version_id,
               chatSessionType: tempDetails.type,
               approverComments: asMyTemplate.approverComments,
             }
@@ -1798,7 +1797,7 @@ const PromptLibrary: React.FC = () => {
         },
         onDiscard: () => {
           if (prompt.status === "Pending Approval") {
-            if (prompt.pendingJourneyVersionId) {
+            if (prompt.approverComments || prompt.approvedJourneyVersionId) {
               openWithdrawDialog(prompt);
             } else {
               setDiscardDialogTemplate(prompt);

@@ -4663,19 +4663,18 @@ def cancel_template_review(
                 restored_status = "rejected"
             elif (
                 previous_status == "pending_approval"
-                and tmpl.pending_journey_version_id is not None
-                and not bool((tmpl.approver_comments or "").strip())
+                and tmpl.approved_journey_version_id is not None
             ):
-                # A previously published template re-submitted for review.
-                # pending_journey_version_id is only set by publish_template_for_review,
-                # which requires the prior status to be "published" or "rejected".
-                # Since approver_comments is empty, the prior status was "published".
-                # Restore to published rather than hard-deleting.
-                pending_version = session.get(
-                    JourneyVersion, tmpl.pending_journey_version_id
-                )
-                if pending_version is not None:
-                    session.delete(pending_version)
+                # A previously publicly-approved template re-submitted for review.
+                # approved_journey_version_id is only set by approve_template,
+                # making it the reliable indicator that this template was already
+                # approved at least once. Restore to published rather than deleting.
+                if tmpl.pending_journey_version_id is not None:
+                    pending_version = session.get(
+                        JourneyVersion, tmpl.pending_journey_version_id
+                    )
+                    if pending_version is not None:
+                        session.delete(pending_version)
                 tmpl.pending_journey_version_id = None
                 tmpl.status = "published"
                 task_category = "template_approval"
