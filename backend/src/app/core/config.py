@@ -128,6 +128,21 @@ class Settings(BaseSettings):
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
     ih_audience: str = Field(default="", description="Audience for Integration Hub access tokens")
+
+    # Control Plane settings
+    control_plane_api_url: str = Field(
+        default="",
+        description="Control Plane API base URL used for workspace and access lookups",
+    )
+    control_plane_audience: str = Field(
+        default="control-plane-backend-core",
+        description="Audience used when exchanging tokens for Control Plane API calls",
+    )
+    control_plane_request_timeout_seconds: float = Field(
+        default=10.0,
+        description="HTTP timeout for outbound Control Plane requests",
+    )
+
     # Docs/OpenAPI protection settings
     valid_api_keys: str = Field(
         default="",
