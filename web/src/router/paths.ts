@@ -25,6 +25,7 @@ export const ROUTE_PATHS = {
   ENTERPRISE_MEMORY_ADMIN: '/enterprise-memory-admin',
   FAVORITES: '/favorites',
   SUPPORT: '/support',
+  CONTROL_PLANE: '/control-plane',
   REVIEW_AND_PUBLISH: '/review-and-publish',
 } as const;
 
