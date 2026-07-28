@@ -544,9 +544,9 @@ def _is_agent_already_deployed(agent_id: str) -> bool:
     try:
         from uuid import UUID
         from sqlmodel import Session
-        from app.db.engine import engine
+        from app.db.audit_engine import audit_engine
         from app.db.models import Agent
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             agent = session.get(Agent, UUID(agent_id))
             return bool(agent and getattr(agent, "deploy_url", None))
     except Exception:

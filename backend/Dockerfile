@@ -33,7 +33,9 @@ WORKDIR /app
 COPY backend/pyproject.toml backend/poetry.lock* ./
 # Copy Alembic config and migrations
 COPY backend/alembic.ini ./
+COPY backend/alembic_audit.ini ./
 COPY backend/migrations ./migrations
+COPY backend/migrations_audit ./migrations_audit
 
 # Install dependencies
 # --without dev: Prod only

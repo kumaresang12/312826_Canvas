@@ -89,7 +89,7 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
     from datetime import datetime, timedelta, timezone
     from uuid import UUID
     from sqlmodel import Session
-    from app.db.engine import engine
+    from app.db.audit_engine import audit_engine
     from app.db.models import Agent as AgentModel
     from botocore.exceptions import ClientError
 
@@ -198,7 +198,7 @@ def _maybe_mark_stale_build_failed(agent: dict) -> None:
             logger.warning("Stale build: Lambda check error for %s (%s) → FAILED", agent_id, exc)
 
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             row = session.get(AgentModel, UUID(agent_id))
             if row and row.status in ("CREATING", "PREPARING", "UPDATING"):
                 row.status = new_status

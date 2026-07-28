@@ -218,6 +218,7 @@ type DocTab = {
   amsInitialChatSessionId?: string;
   isAgentCreation?: boolean;
   isAgents?: boolean;
+  editAgentId?: string;
   /** Canonical tab metadata; legacy flags kept for shell renderers. */
   metadata?: PlaygroundTabMetadata;
 };

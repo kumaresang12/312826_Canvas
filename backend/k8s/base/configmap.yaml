@@ -50,6 +50,9 @@ data:
   DB_USER: "${DB_USER}"
   DB_PASSWORD: "${DB_PASSWORD}"
   DB_SSLMODE: "require"
+  AUDIT_DB_USER: "${AUDIT_DB_USER}"
+  AUDIT_DB_PASSWORD: "${AUDIT_DB_PASSWORD}"
+  AUDIT_DB_NAME: "${AUDIT_DB_NAME}"
 
   # ==========================================================================
   # Keycloak configuration (substituted from SSM during deployment)

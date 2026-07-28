@@ -252,10 +252,15 @@ export const routes: RouteObject[] = [
       bypassLayout: true,
     },
   },
-  // Keep old direct links working, but always render Worklist through the app shell.
+  { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
   {
-    path: ROUTE_PATHS.WORKLIST,
-    element: <Navigate replace to={`${ROUTE_PATHS.HOME}${ROUTE_PATHS.WORKLIST}`} />,
+    path: ROUTE_PATHS.PUBLISH_WIZARD,
+    element: (
+      <ProtectedRoute>
+        <PublishWizard />
+      </ProtectedRoute>
+    ),
+    handle: { bypassLayout: true },
   },
   { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   { path: '*', element: <NotFoundPage /> },

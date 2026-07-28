@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     db_user: str = Field(default="", description="Database user")
     db_password: str = Field(default="", description="Database password")
     db_sslmode: str = Field(default="", description="Database SSL mode")
+    audit_db_name: str = Field(default="agent_registry", description="Audit database name (agent_registry)")
+    audit_db_user: str = Field(default="", description="Dedicated user for the agent_registry DB")
+    audit_db_password: str = Field(default="", description="Password for the agent_registry DB user")
 
     # Keycloak settings
     keycloak_url: str = Field(default="", description="Keycloak server URL")

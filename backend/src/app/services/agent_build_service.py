@@ -10,10 +10,10 @@ from datetime import datetime, timezone
 from sqlmodel import Session, select
 
 from app.core.config import settings
-from app.db.engine import engine
+from app.db.audit_engine import audit_engine
 from app.db.models import Agent, Tenant, User
 from app.models.agent import AgentBuildRequest, AgentUpdateRequest
-from app.helpers.conversation_helpers import ensure_tenant_and_user
+from app.helpers.agent_canvas_helpers import ensure_tenant_and_user_in_canvas
 from app.services import sdk_agent_service, http_agent_service
 
 logger = logging.getLogger(__name__)
@@ -36,8 +36,8 @@ def create_agent_building(
     elif payload.em_config and payload.em_config.ingestion_ids:
         knowledge_files = [{"ingestion_id": iid} for iid in payload.em_config.ingestion_ids]
 
-    with Session(engine) as session:
-        ensure_tenant_and_user(session, tenant_id=tenant_id, user_id=user_id)
+    ensure_tenant_and_user_in_canvas(tenant_id=tenant_id, user_id=user_id)
+    with Session(audit_engine) as session:
         agent = Agent(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -103,7 +103,7 @@ def set_build_progress(agent_id: str, step: str, message: str) -> None:
     writes the final runtime_config on success, or explicitly on reset/rebuild.
     """
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             agent = session.get(Agent, uuid.UUID(agent_id))
             if agent:
                 rc = dict(agent.runtime_config or {})
@@ -130,7 +130,7 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
     from uuid import UUID
     from app.api.exceptions import NotFoundError
 
-    with Session(engine) as session:
+    with Session(audit_engine) as session:
         agent = session.get(Agent, UUID(agent_id))
         if not agent or agent.tenant_id != tenant_id:
             raise NotFoundError(f"Agent {agent_id} not found")
@@ -290,7 +290,7 @@ def delete_agent(agent_id: str, tenant_id: str) -> bool:
     Returns True if the record was found and deleted, False if not found.
     """
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             stmt = select(Agent).where(
                 Agent.agent_id == uuid.UUID(agent_id),
                 Agent.tenant_id == tenant_id,
@@ -387,7 +387,7 @@ def _merge_knowledge_files(existing: list[dict], incoming: list[dict]) -> list[d
 
 def update_agent_fields(agent_id: str, tenant_id: str, payload: AgentUpdateRequest) -> dict | None:
     """Patch editable agent fields and return the updated record."""
-    with Session(engine) as session:
+    with Session(audit_engine) as session:
         agent = session.exec(
             select(Agent).where(
                 Agent.agent_id == uuid.UUID(agent_id),
@@ -464,7 +464,7 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
     manual intervention.
     """
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             stmt = select(Agent).where(
                 Agent.agent_id == uuid.UUID(agent_id),
                 Agent.tenant_id == tenant_id,
@@ -526,7 +526,7 @@ def get_agent_by_id(agent_id: str, tenant_id: str) -> dict | None:
 def _update_agent(agent_id: str, fields: dict) -> None:
     """Partial update to an Agent row; sets updated_at automatically."""
     try:
-        with Session(engine) as session:
+        with Session(audit_engine) as session:
             agent = session.get(Agent, uuid.UUID(agent_id))
             if agent:
                 for key, value in fields.items():
