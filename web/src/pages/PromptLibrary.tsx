@@ -23,6 +23,7 @@ import {
 import { useAuth } from "../auth/hooks/useAuth";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from "../router/paths";
+import { useTabContentStore } from "../stores/useTabContentStore";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -324,6 +325,7 @@ export type MyTemplateMenuSource = {
 
 export type MyTemplateMenuHandlers = {
   onView: () => void;
+  onEdit: () => void;
   onComments: () => void;
   onDisable: () => void;
   onReEnable: () => void;
@@ -337,6 +339,10 @@ export const buildMyTemplateMenuActions = (
   const viewAction = {
     label: "View",
     onClick: handlers.onView,
+  };
+  const editAction = {
+    label: "Edit",
+    onClick: handlers.onEdit,
   };
   const commentsAction = {
     label: "Comments",
@@ -501,6 +507,7 @@ const mapJourneyTemplateToCardItem = (
     createdAt: item.created_at,
     approverName: item.approver_name,
     approverComments: item.approver_comments,
+    approvedJourneyVersionId: item.approved_journey_version_id ?? null,
     promptName,
     prompt,
     mode,
@@ -1623,6 +1630,17 @@ const PromptLibrary: React.FC = () => {
         onView: () => {
           void handlePromptClick(prompt);
         },
+        onEdit: () => {
+          if (prompt.chatId) {
+            useTabContentStore
+              .getState()
+              .setSessionSnapshot(prompt.chatId, { chatType: "template" });
+            sessionStorage.setItem("openPublishTemplateDialog", "1");
+            navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
+              state: { sessionId: prompt.chatId },
+            });
+          }
+        },
         onComments: () => {
           if (prompt.approverComments) {
             setCommentsDialogTemplate(prompt);
@@ -1664,6 +1682,7 @@ const PromptLibrary: React.FC = () => {
       handleMyTemplateStatusChange,
       handlePromptClick,
       handleReEnableTemplate,
+      navigate,
       openDisableTemplateDialog,
       refreshTemplateList,
       openWithdrawDialog,

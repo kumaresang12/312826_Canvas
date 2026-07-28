@@ -3812,6 +3812,16 @@ def get_journey_template_for_user(
                     "approver_name": template.approver_name,
                     "created_at": template.created_at,
                     "approver_comments": template.approver_comments,
+                    "approved_journey_version_id": (
+                        str(template.approved_journey_version_id)
+                        if template.approved_journey_version_id
+                        else None
+                    ),
+                    "pending_journey_version_id": (
+                        str(template.pending_journey_version_id)
+                        if template.pending_journey_version_id
+                        else None
+                    ),
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
                     "source_type": journey_source_type_map.get(
