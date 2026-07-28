@@ -5,6 +5,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { shouldReplacePlaygroundCommit } from './playgroundNavCommit';
 import {
+  clearDraftChatIntent,
+  markDraftChatIntent,
+} from './draftChatIntent';
+import {
   noteUserOpenedPlaygroundChat,
   resetUserOpenedPlaygroundChatForTests,
   rewritePlaygroundNavigate,
@@ -56,6 +60,28 @@ describe('shouldReplacePlaygroundCommit', () => {
         draftIntentActive: false,
       }),
     ).toBe(false);
+  });
+
+  it('forces PUSH when draft intent leaves an existing chat tab for bare /playground', () => {
+    expect(
+      shouldReplacePlaygroundCommit({
+        currentPathname: `/playground/${RECENT}`,
+        nextPathname: '/playground',
+        rewrittenPreferReplace: true,
+        draftIntentActive: true,
+      }),
+    ).toBe(false);
+  });
+
+  it('still replaces when stripping state on bare /playground (same path)', () => {
+    expect(
+      shouldReplacePlaygroundCommit({
+        currentPathname: '/playground',
+        nextPathname: '/playground',
+        rewrittenPreferReplace: false,
+        draftIntentActive: true,
+      }),
+    ).toBe(true);
   });
 });
 
@@ -119,6 +145,7 @@ describe('rewritePlaygroundNavigate', () => {
 describe('shouldDropStalePlaygroundNavigation', () => {
   beforeEach(() => {
     resetUserOpenedPlaygroundChatForTests();
+    clearDraftChatIntent();
   });
 
   it('drops AMS consume REPLACE that targets SN after user already opened recent', () => {
@@ -140,6 +167,32 @@ describe('shouldDropStalePlaygroundNavigation', () => {
         to: '/playground',
         state: { sessionId: COLLAB, chatType: 'collab-chat' },
         currentPathname: `/playground/${SN}`,
+        method: 'replace',
+      }),
+    ).toBe(false);
+  });
+
+  it('while draft intent is active, drops late REPLACE back to the chat the user left', () => {
+    noteUserOpenedPlaygroundChat(RECENT);
+    markDraftChatIntent();
+    expect(
+      shouldDropStalePlaygroundNavigation({
+        to: '/playground',
+        state: { sessionId: RECENT },
+        currentPathname: '/playground',
+        method: 'replace',
+      }),
+    ).toBe(true);
+  });
+
+  it('while draft intent is active, still allows first-message upgrade to a NEW session id', () => {
+    noteUserOpenedPlaygroundChat(RECENT);
+    markDraftChatIntent();
+    expect(
+      shouldDropStalePlaygroundNavigation({
+        to: '/playground',
+        state: { sessionId: COLLAB, chatInitiator: 'new-tab' },
+        currentPathname: '/playground',
         method: 'replace',
       }),
     ).toBe(false);

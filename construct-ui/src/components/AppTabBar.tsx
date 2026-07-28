@@ -9,6 +9,7 @@ import {
   openRegularChat,
   openServiceNowChat,
 } from '../sidebar/openChatNavigation';
+import './app-tab-bar.css';
 
 /**
  * Extract chatId from a playground tab path.
@@ -114,12 +115,14 @@ export const AppTabBar: React.FC = () => {
   if (tabs.length === 0) return null;
 
   return (
-    <TabBar
-      tabs={tabs}
-      activeTabId={activeTabId}
-      onActivate={handleActivate}
-      onClose={closeTab}
-      onNew={handleNewTab}
-    />
+    <div className="riai-shell-tab-bar">
+      <TabBar
+        tabs={tabs}
+        activeTabId={activeTabId}
+        onActivate={handleActivate}
+        onClose={closeTab}
+        onNew={handleNewTab}
+      />
+    </div>
   );
 };

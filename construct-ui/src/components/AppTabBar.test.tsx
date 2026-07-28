@@ -16,9 +16,15 @@ const mockNavigate = vi.fn();
 // IDs use only hex chars + dashes to satisfy extractChatIdFromPath's [a-f0-9-] regex.
 let mockTabs: Array<{ id: string; path: string; label: string }> = [];
 
+// Mutable location shared by the mock — reset in beforeEach.
+let mockLocation: { pathname: string; state: unknown } = {
+  pathname: '/playground/aaaa-0001',
+  state: null,
+};
+
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
-  useLocation: () => ({ pathname: '/playground/aaaa-0001' }),
+  useLocation: () => mockLocation,
 }));
 
 vi.mock('@riai/canvas-contracts', () => ({
@@ -60,6 +66,7 @@ function resetStore() {
 beforeEach(() => {
   vi.clearAllMocks();
   resetStore();
+  mockLocation = { pathname: `/playground/${CHAT_1}`, state: null };
   mockTabs = [
     { id: 'tab-1', path: `/playground/${CHAT_1}`, label: 'Chat One' },
     { id: 'tab-2', path: `/playground/${CHAT_2}`, label: 'Chat Two' },

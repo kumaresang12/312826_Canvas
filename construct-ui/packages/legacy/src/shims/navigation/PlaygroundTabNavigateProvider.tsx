@@ -41,12 +41,18 @@ export function PlaygroundTabNavigateProvider({ children }: { children: ReactNod
       // flips useTabManager into PUSH mode, and can leave the outlet blank.
       // Stay on the same path → REPLACE (update state only).
       // Navigator opts are typed inconsistently across RR versions (often unknown).
+      // NavLink draft opens pass openDraftChatTab in state — count as draft intent
+      // so chat→/playground still PUSHes (leavingChatForDraft / useTabManager).
+      const draftFromState =
+        !!state &&
+        typeof state === 'object' &&
+        (state as { openDraftChatTab?: unknown }).openDraftChatTab === true;
       if (
         shouldReplacePlaygroundCommit({
           currentPathname: pathnameRef.current,
           nextPathname: nextPath,
           rewrittenPreferReplace,
-          draftIntentActive: isDraftChatIntentActive(),
+          draftIntentActive: isDraftChatIntentActive() || draftFromState,
         })
       ) {
         navigator.replace(to, state, opts as never);

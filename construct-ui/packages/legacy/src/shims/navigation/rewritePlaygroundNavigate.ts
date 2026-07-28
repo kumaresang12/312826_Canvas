@@ -1,4 +1,5 @@
 import type { To } from 'react-router-dom';
+import { isDraftChatIntentActive } from './draftChatIntent';
 
 export type PlaygroundNavRewrite = {
   to: To;
@@ -104,6 +105,18 @@ export function shouldDropStalePlaygroundNavigation(args: {
   const pathId = extractPlaygroundChatId(targetPath);
   const targetId = pathId ?? (targetPath === '/playground' ? stateId || null : null);
   if (!targetId) return false;
+
+  // Draft New chat: drop late JourneyPage REPLACE that re-binds the chat the
+  // user just left (in-flight init). First-message upgrade uses a NEW id.
+  if (
+    isDraftChatIntentActive() &&
+    method === 'replace' &&
+    lastUserOpenedPlaygroundChatId &&
+    targetId === lastUserOpenedPlaygroundChatId &&
+    asRecord(state)?.openDraftChatTab !== true
+  ) {
+    return true;
+  }
 
   // Always allow navigations that finish opening the chat the user just clicked.
   if (lastUserOpenedPlaygroundChatId && targetId === lastUserOpenedPlaygroundChatId) {
