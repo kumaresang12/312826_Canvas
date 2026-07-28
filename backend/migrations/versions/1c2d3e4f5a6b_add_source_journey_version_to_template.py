@@ -18,24 +18,45 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "journey_template",
-        sa.Column("source_journey_version_id", sa.UUID(), nullable=True),
+    op.execute(
+        sa.text(
+            "ALTER TABLE journey_template "
+            "ADD COLUMN IF NOT EXISTS source_journey_version_id UUID"
+        )
     )
-    op.create_foreign_key(
-        "fk_journey_template_source_journey_version_id",
-        "journey_template",
-        "journey_version",
-        ["source_journey_version_id"],
-        ["journey_version_id"],
-        ondelete="SET NULL",
+    op.execute(
+        sa.text(
+            """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM pg_constraint
+                    WHERE conname = 'fk_journey_template_source_journey_version_id'
+                      AND conrelid = 'journey_template'::regclass
+                ) THEN
+                    ALTER TABLE journey_template
+                        ADD CONSTRAINT fk_journey_template_source_journey_version_id
+                        FOREIGN KEY (source_journey_version_id)
+                        REFERENCES journey_version (journey_version_id)
+                        ON DELETE SET NULL;
+                END IF;
+            END$$;
+            """
+        )
     )
 
 
 def downgrade() -> None:
-    op.drop_constraint(
-        "fk_journey_template_source_journey_version_id",
-        "journey_template",
-        type_="foreignkey",
+    op.execute(
+        sa.text(
+            "ALTER TABLE journey_template "
+            "DROP CONSTRAINT IF EXISTS fk_journey_template_source_journey_version_id"
+        )
     )
-    op.drop_column("journey_template", "source_journey_version_id")
+    op.execute(
+        sa.text(
+            "ALTER TABLE journey_template "
+            "DROP COLUMN IF EXISTS source_journey_version_id"
+        )
+    )
