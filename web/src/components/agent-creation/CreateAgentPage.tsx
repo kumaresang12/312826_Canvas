@@ -15,6 +15,8 @@ import CreateAgentCatalog from "./CreateAgentCatalog";
 import CreateAgentROI from "./CreateAgentROI";
 import { buildAgent, rebuildAgent, streamBuildStatus, getAgentStatus, publishAgent, getEmConfig, updateAgent, pingAgentWarmup, type BuildStatusEvent, type EnterpriseMemoryConfig, type AgentStatusResponse } from "../../api/agent-api";
 import { fetchIhModels, type ModelItemFromApi } from "../../api/session-api";
+import { useWorkspaceAllowedActions } from "../../hooks/useWorkspaceAllowedActions";
+import { ACTION_NAMES } from "../../workspace/actionScopeMapping";
 import "./agent-creation.scss";
 
 interface CreateAgentPageProps {
@@ -128,6 +130,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   initialAgent,
 }) => {
   const isHydrated = Boolean(initialAgent);
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canCreateAgent = workspaceAllowedActions.has(ACTION_NAMES.CAN_CREATE_AGENT);
+  const canEditAgent = workspaceAllowedActions.has(ACTION_NAMES.CAN_EDIT_AGENT);
+  const canPublishAgentPermission = workspaceAllowedActions.has(ACTION_NAMES.CAN_PUBLISH_AGENT);
 
   const [currentStep, setCurrentStep] = useState<AgentCreationStep>(
     isHydrated ? "preview" : "identity",
@@ -340,6 +346,9 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   const handleSave = async () => {
     if (!previewAgentId || saveStatus === "saving") return;
+    if (!canEditAgent) {
+      return;
+    }
     setSaveStatus("saving");
     try {
       const successfulFiles = (agentState.knowledgeFiles ?? []).filter(
@@ -520,6 +529,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
 
   const handlePublish = async () => {
     if (!previewAgentId) return;
+    if (!canPublishAgentPermission) {
+      setPublishError("You do not have permission to publish agents.");
+      return;
+    }
     setPublishStatus("publishing");
     setPublishError(null);
     try {
@@ -543,6 +556,11 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
   };
 
   const handleNext = () => {
+    if (!previewAgentId && !canCreateAgent) {
+      setPublishError("You do not have permission to create agents.");
+      return;
+    }
+
     setCompletedSteps((prev) => new Set([...prev, currentStep]));
 
     // Persist any edits to DB if agent already exists
@@ -702,7 +720,10 @@ const CreateAgentPage: React.FC<CreateAgentPageProps> = ({
       : true;
 
   // Publish button is disabled while publishing or if agent isn't ready yet
-  const canPublish = previewBuildStatus === "ready" && publishStatus === "idle";
+  const canPublish =
+    previewBuildStatus === "ready" &&
+    publishStatus === "idle" &&
+    canPublishAgentPermission;
 
   if (publishStatus === "published") {
     return (

@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom';
 
 import { listAgents, deleteAgent, type AgentStatusResponse } from '../api/agent-api';
 import TransparentSection from '../components/TransparentSection';
+import { useWorkspaceAllowedActions } from '../hooks/useWorkspaceAllowedActions';
 import noActivityLogIcon from '../icons/No_activity_log.svg';
 import SearchSvg from '../icons/search.svg';
 import agentIcon from '../icons/bot.svg';
 import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import { ROUTE_PATHS } from '../router/paths';
 import { img } from '../utils/assets';
+import { ACTION_NAMES } from '../workspace/actionScopeMapping';
 
 type StatusFilter = 'all' | 'ready' | 'published' | 'failed';
 
@@ -44,6 +46,9 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function AgentsPage() {
   const navigate = useNavigate();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canCreateAgent = workspaceAllowedActions.has(ACTION_NAMES.CAN_CREATE_AGENT);
+  const canDeleteAgent = workspaceAllowedActions.has(ACTION_NAMES.CAN_DELETE_AGENT);
   const [agents, setAgents] = useState<AgentStatusResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +110,7 @@ export default function AgentsPage() {
   const handleDelete = async (agentId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    if (!canDeleteAgent) return;
     setDeletingId(agentId);
     try {
       await deleteAgent(agentId);
@@ -134,6 +140,8 @@ export default function AgentsPage() {
         <button
           className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90"
           style={{ background: 'var(--gradient-reinvent)' }}
+          disabled={!canCreateAgent}
+          title={canCreateAgent ? undefined : 'You do not have permission to create agents'}
           onClick={() => navigate(ROUTE_PATHS.STRATEGY, { state: { openAgentCreation: true } })}
         >
           <img src={agentIcon} className="w-4 h-4 brightness-0 invert" alt="agent" />
@@ -263,7 +271,8 @@ export default function AgentsPage() {
                           <button
                             type="button"
                             className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-red-500 transition-colors hover:bg-bg-muted"
-                            disabled={deletingId === agent.agent_id}
+                            disabled={deletingId === agent.agent_id || !canDeleteAgent}
+                            title={canDeleteAgent ? undefined : 'You do not have permission to delete agents'}
                             onClick={(e) => void handleDelete(agent.agent_id, e)}
                           >
                             {deletingId === agent.agent_id ? 'Deleting...' : 'Delete'}

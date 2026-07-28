@@ -3,7 +3,9 @@ import {
   useInviteStepCollaborators,
 } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
+import { useWorkspaceAllowedActions } from '../hooks/useWorkspaceAllowedActions';
 import { useNotificationStore } from '../stores/notificationStore';
+import { ACTION_NAMES } from '../workspace/actionScopeMapping';
 import '../styles/InviteTeamDropdown.scss';
 
 type Collaborator = {
@@ -40,6 +42,10 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   onInviteSent,
 }) => {
   const { user: currentUser } = useAuth();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canManageChatMembers = workspaceAllowedActions.has(
+    ACTION_NAMES.CAN_MANAGE_CHAT_MEMBERS,
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<Set<string>>(new Set());
   const [isSending, setIsSending] = useState(false);
@@ -111,6 +117,15 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
   }, [selectableMemberIds, selectedMembers]);
 
   const handleSendInvites = useCallback(async () => {
+    if (!canManageChatMembers) {
+      setInviteResponseToast({
+        title: 'You do not have permission to invite members',
+        message: '',
+        variant: 'error',
+      });
+      return;
+    }
+
     const selectedUserIds = Array.from(selectedMembers).filter((id) => id.trim().length > 0);
     if (selectedUserIds.length === 0) return;
 
@@ -149,6 +164,7 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
     selectedMembers,
     stepId,
     inviteStepCollaborators,
+    canManageChatMembers,
     setInviteResponseToast,
     onInviteSent,
     onClose,
@@ -326,7 +342,12 @@ const InviteTeamDropdown: React.FC<InviteTeamDropdownProps> = ({
             type="button"
             className="invite-team-dropdown__button invite-team-dropdown__button--send"
             onClick={handleSendInvites}
-            disabled={isLoading || isSending || selectedMembers.size === 0}
+            disabled={
+              isLoading ||
+              isSending ||
+              selectedMembers.size === 0 ||
+              !canManageChatMembers
+            }
           >
             {isSending
               ? 'Sending...'

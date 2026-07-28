@@ -3,9 +3,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useGetFavorites, useUnfavorite, type UnfavoritePayload } from '../api/session-api';
 import { useOpenFavoriteNavigation } from '../hooks/useOpenFavoriteNavigation';
+import { useWorkspaceAllowedActions } from '../hooks/useWorkspaceAllowedActions';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 import SearchIcon from '../icons/search.svg';
+import { ACTION_NAMES } from '../workspace/actionScopeMapping';
 
 //type FavoriteKind = 'project' | 'chat_session' | 'marketplace';
 type FavoriteKind = 'project' | 'chat_session' | 'marketplace' | 'agent' | 'tool';
@@ -169,6 +171,10 @@ function getMetadataBadges(
 
 const FavoritesPage: React.FC = () => {
   const { openFavorite } = useOpenFavoriteNavigation();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canRemoveFavorites = workspaceAllowedActions.has(
+    ACTION_NAMES.CAN_REMOVE_FAVORITES,
+  );
   const [activeTab, setActiveTab] = useState<FavoritesTab>('all');
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<FavoritesSortOption | null>(null);
@@ -283,6 +289,15 @@ const FavoritesPage: React.FC = () => {
   }, [getFavorites, projectSyncVersion, chatSyncVersion]);
 
   const removeFavorite = async (item: FavoriteItem) => {
+    if (!canRemoveFavorites) {
+      setRemoveToast({
+        title: 'Insufficient permission',
+        message: 'You do not have permission to remove favorites.',
+        variant: 'error',
+      });
+      return;
+    }
+
     const labelByEntityType: Record<FavoriteKind, string> = {
       project: 'Project',
       chat_session: 'Chat session',
@@ -597,6 +612,8 @@ const FavoritesPage: React.FC = () => {
         <button
           type="button"
           className="inline-flex items-center justify-center rounded-md p-1.5 text-accent-teal hover:bg-bg-muted transition-colors"
+          disabled={!canRemoveFavorites}
+          title={canRemoveFavorites ? undefined : 'You do not have permission to remove favorites'}
           aria-label="Remove from favorites"
           onClick={(event) => {
             event.stopPropagation();

@@ -35,7 +35,9 @@ import {
 import noActivityLogIcon from '../icons/No_activity_log.svg';
 import { ROUTE_PATHS } from '../router/paths';
 import { useTheme } from '../contexts/ThemeProvider';
+import { useWorkspaceAllowedActions } from '../hooks/useWorkspaceAllowedActions';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
+import { ACTION_NAMES } from '../workspace/actionScopeMapping';
 import TemplateRemovalDialog from './TemplateRemovalDialog';
 import { useNotificationStore } from '../stores/notificationStore';
 
@@ -321,6 +323,17 @@ export default function WorklistView() {
   const patchWorklistTask = useUpdateWorklistTask();
   const [hasNewApprovals, setHasNewApprovals] = useState(false);
   const lastNotificationCountRef = useRef(0);
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canManageTaskTemplates = workspaceAllowedActions.has(
+    ACTION_NAMES.CAN_MANAGE_TASK_TEMPLATES,
+  );
+
+  const notifyTemplatePermissionDenied = useCallback(() => {
+    setToastMessage({
+      title: 'You do not have permission to manage templates.',
+      visible: true,
+    });
+  }, []);
 
   useEffect(() => {
     setActiveSection(
@@ -724,6 +737,10 @@ export default function WorklistView() {
   };
 
   const openApproveModal = (item: TemplateApprovalItem) => {
+    if (!canManageTaskTemplates) {
+      notifyTemplatePermissionDenied();
+      return;
+    }
     if (!item.templateId || !isPendingApprovalStatus(item.status)) {
       return;
     }
@@ -733,6 +750,10 @@ export default function WorklistView() {
   };
 
   const openRejectModal = (item: TemplateApprovalItem) => {
+    if (!canManageTaskTemplates) {
+      notifyTemplatePermissionDenied();
+      return;
+    }
     if (!item.templateId) return;
     
     // Handle pending_removal with shared TemplateRemovalDialog
@@ -769,6 +790,10 @@ export default function WorklistView() {
   };
 
   const openActionModal = (item: TemplateApprovalItem, type: ApprovalActionType) => {
+    if (!canManageTaskTemplates) {
+      notifyTemplatePermissionDenied();
+      return;
+    }
     if (!item.templateId) return;
     setActionModalItem(item);
     setActionModalType(type);
@@ -792,6 +817,10 @@ export default function WorklistView() {
   };
 
   const handleRemovalDialogConfirm = async (reason: string) => {
+    if (!canManageTaskTemplates) {
+      notifyTemplatePermissionDenied();
+      return;
+    }
     if (!removalDialogItem?.templateId) return;
 
     setIsSubmittingRemovalDialog(true);
@@ -837,6 +866,10 @@ export default function WorklistView() {
   };
 
   const submitTemplateApproval = async () => {
+    if (!canManageTaskTemplates) {
+      notifyTemplatePermissionDenied();
+      return;
+    }
     if (!approvalModalItem?.templateId) {
       return;
     }
@@ -873,6 +906,10 @@ export default function WorklistView() {
   };
 
   const submitTemplateRejection = async () => {
+    if (!canManageTaskTemplates) {
+      notifyTemplatePermissionDenied();
+      return;
+    }
     if (!rejectModalItem?.templateId) {
       return;
     }
@@ -914,6 +951,10 @@ export default function WorklistView() {
   };
 
   const submitStatusAction = async () => {
+    if (!canManageTaskTemplates) {
+      notifyTemplatePermissionDenied();
+      return;
+    }
     if (!actionModalItem?.templateId || !actionModalType) {
       return;
     }
@@ -2312,7 +2353,7 @@ export default function WorklistView() {
                               type="button"
                               className={getApprovalIconButtonClassName(item.status, true)}
                               aria-label={`Approve ${item.templateName}`}
-                              disabled={!item.templateId}
+                              disabled={!item.templateId || !canManageTaskTemplates}
                               onClick={() => openApproveModal(item)}
                             >
                               <LuCheck size={14} />
@@ -2324,7 +2365,7 @@ export default function WorklistView() {
                               type="button"
                               className={getApprovalIconButtonClassName(item.status, true)}
                               aria-label={`Approve removal for ${item.templateName}`}
-                              disabled={!item.templateId}
+                              disabled={!item.templateId || !canManageTaskTemplates}
                               onClick={() => openActionModal(item, 'approve_removal')}
                             >
                               <LuCheck size={14} />
@@ -2358,6 +2399,7 @@ export default function WorklistView() {
                               type="button"
                               className={getApprovalIconButtonClassName(item.status, true)}
                               aria-label={`Re-enable ${item.templateName}`}
+                              disabled={!canManageTaskTemplates}
                               onClick={() => openActionModal(item, 're_enable')}
                             >
                               <LuRefreshCw size={14} />
@@ -2463,7 +2505,7 @@ export default function WorklistView() {
                 <button
                   type="button"
                   onClick={submitTemplateApproval}
-                  disabled={isApprovingTemplate}
+                  disabled={isApprovingTemplate || !canManageTaskTemplates}
                   className="rounded-md bg-reinvent-gradient px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
                 >
                   {isApprovingTemplate ? 'Approving...' : 'Proceed to Approval'}
@@ -2525,7 +2567,11 @@ export default function WorklistView() {
                 <button
                   type="button"
                   onClick={submitTemplateRejection}
-                  disabled={isRejectingTemplate || !rejectComment.trim()}
+                  disabled={
+                    isRejectingTemplate ||
+                    !rejectComment.trim() ||
+                    !canManageTaskTemplates
+                  }
                   className="rounded-md bg-reinvent-gradient px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-40"
                 >
                   {isRejectingTemplate ? 'Processing...' : 'Proceed to Rejection'}
@@ -2730,7 +2776,7 @@ export default function WorklistView() {
                 <button
                   type="button"
                   onClick={submitStatusAction}
-                  disabled={isSubmittingAction}
+                  disabled={isSubmittingAction || !canManageTaskTemplates}
                   className="rounded-md bg-reinvent-gradient px-4 py-2 text-sm font-medium text-text-inverse transition hover:opacity-90 disabled:opacity-40"
                 >
                   {isSubmittingAction
@@ -2801,6 +2847,7 @@ export default function WorklistView() {
                 <button
                   type="button"
                   className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  disabled={!canManageTaskTemplates}
                   onClick={() => openApproveModal(approvalMenuItem)}
                 >
                   Approve
@@ -2808,6 +2855,7 @@ export default function WorklistView() {
                 <button
                   type="button"
                   className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  disabled={!canManageTaskTemplates}
                   onClick={() => openRejectModal(approvalMenuItem)}
                 >
                   Reject
@@ -2827,6 +2875,7 @@ export default function WorklistView() {
                 <button
                   type="button"
                   className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  disabled={!canManageTaskTemplates}
                   onClick={() => openActionModal(approvalMenuItem, 'disable')}
                 >
                   Disable
@@ -2853,6 +2902,7 @@ export default function WorklistView() {
                 <button
                   type="button"
                   className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  disabled={!canManageTaskTemplates}
                   onClick={() => openActionModal(approvalMenuItem, 'approve_removal')}
                 >
                   Approve removal
@@ -2860,6 +2910,7 @@ export default function WorklistView() {
                 <button
                   type="button"
                   className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  disabled={!canManageTaskTemplates}
                   onClick={() => openRejectModal(approvalMenuItem)}
                 >
                   Reject
@@ -2919,6 +2970,7 @@ export default function WorklistView() {
                 <button
                   type="button"
                   className="flex w-full items-center px-3 py-2 text-left text-xs text-text-secondary transition hover:bg-bg-muted hover:text-text-primary"
+                  disabled={!canManageTaskTemplates}
                   onClick={() => openActionModal(approvalMenuItem, 're_enable')}
                 >
                   Enable

@@ -32,6 +32,7 @@ import {
   type ProjectTypeOption,
 } from "../../api/session-api";
 import { useAuth } from "../../auth/hooks/useAuth";
+import { useWorkspaceAllowedActions } from "../../hooks/useWorkspaceAllowedActions";
 import type { User } from "../../auth/types";
 import DuplicateProjectNameDialog from "../../components/DuplicateProjectNameDialog";
 import { useProjects } from "../../contexts/ProjectsContext";
@@ -57,6 +58,7 @@ import type { ProjectPropertiesData } from "./ProjectProperties";
 import ProjectProperties from "./ProjectProperties";
 import ProjectTeamMembers from "./ProjectTeamMembers";
 import { emitCustomChatMessage } from "@/utils/customMessageUtils";
+import { ACTION_NAMES } from "../../workspace/actionScopeMapping";
 
 type TabId =
   | "general"
@@ -660,6 +662,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
   const { addProject, projects, refreshProjects } = useProjects();
   const { user } = useAuth();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canCreateProject = workspaceAllowedActions.has(ACTION_NAMES.CAN_CREATE_PROJECT);
+  const canEditProject = workspaceAllowedActions.has(ACTION_NAMES.CAN_EDIT_PROJECT);
 
   // --- Duplicate name modal state ---
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
@@ -1275,6 +1280,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
   const handleSaveClick = async () => {
     if (isSaving) return;
+
+    const hasWorkspacePermission = isEditMode ? canEditProject : canCreateProject;
+    if (!hasWorkspacePermission) {
+      setSaveError(
+        isEditMode
+          ? "You do not have permission to update this project."
+          : "You do not have permission to create a project."
+      );
+      return;
+    }
+
     setSaveError(null);
     if (!validate()) return;
 
@@ -1854,7 +1870,20 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           <button
             type="button"
             onClick={handleSaveClick}
-            disabled={loadingProject || isSaving}
+            disabled={
+              loadingProject ||
+              isSaving ||
+              (isEditMode ? !canEditProject : !canCreateProject)
+            }
+            title={
+              isEditMode
+                ? canEditProject
+                  ? undefined
+                  : "You do not have permission to update this project"
+                : canCreateProject
+                  ? undefined
+                  : "You do not have permission to create a project"
+            }
             aria-label={isEditMode ? "Update project" : "Save project"}
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >

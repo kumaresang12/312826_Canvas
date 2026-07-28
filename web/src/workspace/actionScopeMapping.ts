@@ -178,6 +178,7 @@ const WORKLIST_SCOPE_TO_UI_ACTIONS: Record<string, string[]> = {
   // Template operations
   'worklist.template.view': ['can_view_task_templates'],
   'worklist.template.use': ['can_use_task_templates'],
+  'worklist.template.manage': ['can_manage_task_templates'],
 };
 
 /**
@@ -354,6 +355,7 @@ export const ACTION_NAMES = {
   CAN_MANAGE_TASK_FILTERS: 'can_manage_task_filters',
   CAN_VIEW_TASK_TEMPLATES: 'can_view_task_templates',
   CAN_USE_TASK_TEMPLATES: 'can_use_task_templates',
+  CAN_MANAGE_TASK_TEMPLATES: 'can_manage_task_templates',
 
   // ═══════════════════════════════════════════════════════════════
   // CHAT Module Actions

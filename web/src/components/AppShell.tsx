@@ -30,6 +30,7 @@ import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
+import { useWorkspaceAllowedActions } from "../hooks/useWorkspaceAllowedActions";
 import { ROUTE_PATHS } from "../router/paths";
 import { getConfig } from "../config/runtime";
 import {
@@ -75,6 +76,7 @@ import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
 import UserMenu from "./UserMenu";
 import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
 import TemplateRemovalDialog from "./TemplateRemovalDialog";
+import { ACTION_NAMES } from "../workspace/actionScopeMapping";
 
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
@@ -365,6 +367,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const { logout, user } = useAuth();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canCreateChatSession = workspaceAllowedActions.has(
+    ACTION_NAMES.CAN_CREATE_CHAT_SESSION,
+  );
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -1195,6 +1201,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   /** Creates the real session then queues the message so it fires once the worker is ready. */
   const handleFirstMessageOnDraftTab = useCallback(
     async (content: string, model?: string, options?: SendMessageOptions) => {
+      if (!canCreateChatSession) {
+        console.warn("[AppShell] blocked chat session creation: missing permission");
+        return;
+      }
       if (creatingChatSessionRef.current) return;
       creatingChatSessionRef.current = true;
       setIsCreatingChatSession(true);
@@ -1258,6 +1268,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
     },
     [
+      canCreateChatSession,
       createChatSession,
       ensureTabContent,
       getTabSessionSnapshot,
