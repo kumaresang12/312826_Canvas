@@ -26,6 +26,9 @@ export interface AssignMembersProps {
   taskMeta?: Record<string, unknown>;
   onSaveSuccess?: () => void;
   onRegisterSave?: (saveFn: () => Promise<void>) => void;
+  isTemplateReadOnly?: boolean;
+  /** Templates never get a project context, even when their creator may edit the journey. */
+  isTemplateProjectRestricted?: boolean;
 }
 
 export const ROLE_OPTIONS: DropdownOption[] = [

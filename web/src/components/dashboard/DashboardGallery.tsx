@@ -19,7 +19,8 @@ export type DashboardOpenEvent =
   | 'open-worklist'
   | 'open-legacy-dashboard'
   | 'open-enterprise-memory-admin'
-  | 'open-talent-acquisition';
+  | 'open-talent-acquisition'
+  | 'open-controlplane-superadmin';
 
 export type DashboardGalleryItem = {
   id: string;

@@ -31,7 +31,8 @@ interface PromptCardProps {
   onClick: () => void;
   disabled?: boolean;
   disabledReason?: string;
-  emVersionNo?: number | null;
+  version?: number | null;
+  sourceType?: string | null;
 }
 
 const toText = (value: unknown, fallback = ""): string => {
@@ -42,6 +43,17 @@ const toText = (value: unknown, fallback = ""): string => {
     if (typeof v.value === "string") return v.value;
   }
   return fallback;
+};
+
+const formatSourceType = (sourceType?: string | null): string | null => {
+  const value = sourceType?.trim();
+  if (!value) return null;
+
+  const normalized = value.toLowerCase().replace(/[\s_]+/g, "-");
+  if (normalized === "ai-generated") return "AI-generated";
+  if (normalized === "user-created") return "User-created";
+
+  return value;
 };
 
 const PromptCard: React.FC<PromptCardProps> = ({
@@ -56,7 +68,8 @@ const PromptCard: React.FC<PromptCardProps> = ({
   onClick,
   disabled = false,
   disabledReason,
-  emVersionNo,
+  version,
+  sourceType,
 }) => {
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [isTemplateMenuOpen, setIsTemplateMenuOpen] = React.useState(false);
@@ -73,6 +86,8 @@ const PromptCard: React.FC<PromptCardProps> = ({
   const visibleChips = chips.slice(0, visibleChipCount);
   const hiddenChips = chips.slice(visibleChipCount);
   const extraChipCount = Math.max(chips.length - visibleChips.length, 0);
+  const sourceTypeLabel =
+    variant === "journey" ? formatSourceType(sourceType) : null;
   const normalizedTitle = toText(title);
   const headerTitle =
     normalizedTitle.trim() ||
@@ -436,10 +451,22 @@ const PromptCard: React.FC<PromptCardProps> = ({
                 className="prompt-card-visibility-divider"
                 aria-hidden="true"
               />
-              {emVersionNo && (
-                <span className={`prompt-card-status`}>V{emVersionNo}</span>
-              )}
             </>
+          )}
+          {variant === "journey" && version !== null && version !== undefined && (
+            <span className="prompt-card-status">V{version}</span>
+          )}
+          {variant === "journey" &&
+            version !== null &&
+            version !== undefined &&
+            sourceTypeLabel && (
+              <span
+                className="prompt-card-visibility-divider"
+                aria-hidden="true"
+              />
+            )}
+          {sourceTypeLabel && (
+            <span className="prompt-card-source-type">{sourceTypeLabel}</span>
           )}
           <div
             ref={chipRowRef}

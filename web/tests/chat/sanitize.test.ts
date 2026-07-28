@@ -54,9 +54,34 @@ describe('sanitizeHtml', () => {
     expect(result).toContain('safe text');
   });
 
+  it('enforces allow-list by removing non-allowed tags and attributes', () => {
+    const result = sanitizeHtml('<img src="x" alt="x"><svg><g>icon</g></svg><p style="color:red">ok</p>');
+    expect(result).not.toContain('<img');
+    expect(result).not.toContain('<svg');
+    expect(result).not.toContain('style=');
+    expect(result).toContain('<p>ok</p>');
+  });
+
   it('removes javascript: URLs from href attributes', () => {
     const result = sanitizeHtml('<a href="javascript:alert(1)">click</a>');
     expect(result).not.toContain('javascript:');
+  });
+
+  it('removes data: URLs from href attributes', () => {
+    const result = sanitizeHtml('<a href="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">click</a>');
+    expect(result).not.toContain('data:');
+  });
+
+  it('removes vbscript: URLs from href attributes', () => {
+    const result = sanitizeHtml('<a href="vbscript:msgbox(1)">click</a>');
+    expect(result).not.toContain('vbscript:');
+  });
+
+  it('removes non-allowlisted attributes from allowed tags', () => {
+    const result = sanitizeHtml('<a href="https://example.com" title="x" rel="noopener">link</a>');
+    expect(result).toContain('<a href="https://example.com">link</a>');
+    expect(result).not.toContain('title=');
+    expect(result).not.toContain('rel=');
   });
 
   it('returns empty string for empty input', () => {
@@ -68,9 +93,34 @@ describe('sanitizeHtml', () => {
     expect(result).toBe('Hello, world!');
   });
 
+  it('does not alter protocol-like substrings in plain text', () => {
+    const result = sanitizeHtml('metadata: keep this; javascript: appears as plain text');
+    expect(result).toContain('metadata:');
+    expect(result).toContain('javascript:');
+  });
+
   it('strips <script> injected within an attribute value', () => {
     const result = sanitizeHtml('<a href="x" title="<script>alert(1)</script>">link</a>');
     expect(result).not.toContain('<script>');
+  });
+
+  it('removes re-emergent HTML comment markers after repeated replacement', () => {
+    const result = sanitizeHtml('<!<!--- comment --->>');
+    expect(result).not.toContain('<!--');
+    expect(result).not.toContain('-->');
+  });
+
+  it('removes re-emergent script tags from nested script payloads', () => {
+    const result = sanitizeHtml('<scrip<script>is removed</script>t>alert(123)</script>');
+    expect(result).not.toContain('<script');
+    expect(result).not.toContain('</script>');
+    expect(result).not.toContain('alert(123)');
+  });
+
+  it('removes script blocks closed with parser-error attributes', () => {
+    const result = sanitizeHtml('<script>alert(1)</script foo="bar">');
+    expect(result).not.toContain('<script');
+    expect(result).not.toContain('alert(1)');
   });
 });
 
@@ -113,5 +163,11 @@ describe('sanitizeMarkdownContent', () => {
     const result = sanitizeMarkdownContent('<p>Text</p><style>.x{content:"xss"}</style>');
     expect(result).not.toContain('<style>');
     expect(result).toContain('<p>Text</p>');
+  });
+
+  it('removes data: and vbscript: URLs in markdown HTML attributes', () => {
+    const result = sanitizeMarkdownContent('<a href="data:text/html,hi">d</a><a href="vbscript:msgbox(1)">v</a>');
+    expect(result).not.toContain('data:');
+    expect(result).not.toContain('vbscript:');
   });
 });

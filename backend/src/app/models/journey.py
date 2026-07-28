@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Optional
 from uuid import UUID
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 class JourneyStatus(str, Enum):
     DRAFT = "DRAFT"
@@ -50,6 +50,8 @@ class JourneyDraftResponse(BaseModel):
     locked_by: str | None = None
     lock_expires_at: datetime | None = None
     updated_at: datetime
+    draft_number: int | None = None
+    is_latest: bool = False
 
 class JourneyUpdateDraftRequest(BaseModel):
     flow_json: dict[str, Any] | None = None
@@ -88,17 +90,24 @@ class JourneyUpdateDraftRequiredRequest(BaseModel):
 
 class JourneyVersionCreateRequest(BaseModel):
     draft_id: UUID | None = None
+    label: str | None = None
+    source_version_id: UUID | None = None
 
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
-    draft_id: UUID
-    version_number: int
+    draft_id: UUID | None = None
+    version_seq: int
     execution_payload: dict[str, Any]
     snapshot_json: dict[str, Any]
     parent_version_id: UUID | None = None
     created_by: str | None = None
+    tenant_id: str | None = None
     created_at: datetime
+    label: str | None = None
+    anchor_msg_seq: int | None = None
+    anchor_message_id: UUID | None = None
+    active_version_id: UUID | None = None
 
 class JourneyTemplateBuyerPersonaItem(BaseModel):
     group: str
@@ -186,14 +195,53 @@ class JourneyTemplateDraftRequest(BaseModel):
     model: str | None = None
 
 
-class PromptTemplateSeedResponse(BaseModel):
-    source_path: str
+# class PromptTemplateSeedResponse(BaseModel):
+#     source_path: str
+#     total: int
+#     inserted: int
+#     skipped: int
+#     skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
+#     dry_run: bool
+#     message: str
+
+
+SUPPORTED_PROMPT_LANGUAGES = {"en", "es", "fr", "de", "it", "pt", "ja", "zh"}
+
+
+class StaticPromptSeedItem(BaseModel):
+    prompt_key: str = Field(..., min_length=1)
+    template_title: str = Field(..., min_length=1)
+    template_description: Optional[str] = None
+    template_prompt: str = Field(..., min_length=1)
+    mode: TemplateMode = TemplateMode.ASK
+    role: list[str] = Field(default_factory=list)
+    buyer_persona: list[JourneyTemplateBuyerPersonaItem] = Field(default_factory=list)
+    industry: list[str] = Field(default_factory=list)
+    language: str = Field(..., min_length=1)
+
+    @field_validator("language")
+    @classmethod
+    def normalize_language(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in SUPPORTED_PROMPT_LANGUAGES:
+            raise ValueError(f"Unsupported language: {value}")
+        return normalized
+
+    @field_validator("prompt_key")
+    @classmethod
+    def normalize_prompt_key(cls, value: str) -> str:
+        return value.strip()
+
+
+class StaticPromptSeedResponse(BaseModel):
     total: int
     inserted: int
+    updated: int
     skipped: int
     skipped_objects: list[dict[str, Any]] = Field(default_factory=list)
     dry_run: bool
     message: str
+
 
 class JourneyStepExecutionRequest(BaseModel):
     chat_id: UUID

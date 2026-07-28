@@ -62,7 +62,11 @@ import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
 import { useCanvasStore } from "../../stores/useCanvasStore";
 import { useFlowKindStore } from "../../stores/useFlowKindStore";
-import { getAccessToken, getCurrentUser, getStoredUserData } from "../../auth/authUtils";
+import {
+  getAccessToken,
+  getCurrentUser,
+  getStoredUserData,
+} from "../../auth/authUtils";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { HitlActionModal } from "./HitlActionModal";
 import {
@@ -298,6 +302,7 @@ interface PhaseCardProps {
 interface JourneyLocationState {
   isViewTask?: boolean;
   step_id?: string;
+  openPublishDialog?: boolean;
 }
 
 interface SubPhaseCardProps {
@@ -735,7 +740,7 @@ export const PHASE_COLORS = [
 ] as const;
 
 const ICON_FILTER_TRANSITION = "filter 0.2s ease-in-out";
-const DUPLICATE_BLOCK_THRESHOLD = 95;
+const DUPLICATE_BLOCK_THRESHOLD = 90;
 
 // Duplicate blocking should use top candidate similarity score, not response threshold.
 const getTopCandidateSimilarityScore = (
@@ -2092,7 +2097,7 @@ const StepItem: React.FC<StepItemProps> = ({
   const handleStepClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     setIsStepSelected(true);
-    if (!isTemplatePreview) onStepClick?.(step, subPhase, phase);
+    onStepClick?.(step, subPhase, phase);
   };
 
   // Local sub-steps added by the user in this session
@@ -2542,7 +2547,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 phaseStyles={phaseStyles}
                 onSelect={() => {
                   setSelectedSubStepId(subStep.id);
-                  if (!isTemplatePreview) onSubStepClick?.(subStep, step);
+                  onSubStepClick?.(subStep, step);
                 }}
                 onMenuAction={handleSubStepMenuAction}
                 menuTriggerRef={(el) => {
@@ -3420,8 +3425,8 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
               hasUnsubmittedJourneyChanges === false
                 ? "Make a journey change before re-publishing for review."
                 : !isRunOrRerunEnabled
-                ? "Approve the journey plan to enable Re-publishing."
-                : ""
+                  ? "Approve the journey plan to enable Re-publishing."
+                  : ""
             }
             multiline={true}
           >
@@ -3529,29 +3534,21 @@ interface PublishTemplateDialogProps {
   isCheckingDuplicate?: boolean;
   onClose: () => void;
   onChange: (next: Partial<PublishTemplateFormState>) => void;
-  onBack: () => void;
-  onNext: () => void;
   onPublish: () => void;
-  duplicateApiErrorMessage: boolean;
+  showTemplateError: {
+    show: boolean;
+    errorType: "none" | "error" | "warning";
+    errorMsg: string;
+  };
 }
 
 interface PublishTemplateSuccessDialogProps {
   isOpen: boolean;
-  templateName: string;
   onClose: () => void;
+  isPrivate: boolean;
+  templateName: string;
+  onGoToMyTemplates: () => void;
 }
-
-// Options will be populated from API — empty until endpoint is implemented
-const PUBLISH_TEMPLATE_TICKET_TYPE_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_TOWER_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_SUB_TYPE_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_TECH_CLUSTER_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_COMPLIANCE_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_ENVIRONMENT_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_SUPPORT_TIER_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_CRITICALITY_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_GEOGRAPHY_OPTIONS: string[] = [];
-const PUBLISH_TEMPLATE_AUTONOMY_GATE_OPTIONS: string[] = [];
 
 const PUBLISH_TEMPLATE_STEPS: PublishTemplateStep[] = [
   "description",
@@ -3582,10 +3579,8 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
   isCheckingDuplicate = false,
   onClose,
   onChange,
-  onBack,
-  onNext,
   onPublish,
-  duplicateApiErrorMessage,
+  showTemplateError,
 }) => {
   const displayForm: PublishTemplateFormState =
     readOnly && readOnlyData
@@ -3645,6 +3640,13 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     autonomy_gate: [],
   });
   const [isLoadingOptions, setIsLoadingOptions] = useState(false);
+  const [visibleStep, setVisibleStep] = useState<PublishTemplateStep>(
+    PUBLISH_TEMPLATE_STEPS[0],
+  );
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const sectionRefs = useRef<
+    Partial<Record<PublishTemplateStep, HTMLDivElement | null>>
+  >({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -3655,11 +3657,11 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         setIsLoadingOptions(true);
         console.log(
           "[BusinessContext] Fetching options from:",
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
         );
 
         const response = await authFetch(
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
         );
 
         console.log("[BusinessContext] Response status:", response.status);
@@ -3748,7 +3750,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
       try {
         setIsLoadingOptions(true);
         const response = await authFetch(
-          `${API_BASE_URL}/v1/journeys/template/business-context/all`,
+          `${API_BASE_URL}/v1/template/business-context/all`,
           {
             method: "GET",
           },
@@ -3797,11 +3799,40 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
     fetchBusinessContextOptions();
   }, [isOpen]);
 
+  useEffect(() => {
+    if (isOpen) {
+      setVisibleStep(PUBLISH_TEMPLATE_STEPS[0]);
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const stepIndex = PUBLISH_TEMPLATE_STEPS.indexOf(step);
-  const isFirstStep = stepIndex <= 0;
-  const isLastStep = stepIndex === PUBLISH_TEMPLATE_STEPS.length - 1;
+  const handleScrollStep = () => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const isAtBottom =
+      container.scrollTop + container.clientHeight >=
+      container.scrollHeight - 8;
+    if (isAtBottom) {
+      setVisibleStep(PUBLISH_TEMPLATE_STEPS[PUBLISH_TEMPLATE_STEPS.length - 1]);
+      return;
+    }
+    const containerTop = container.getBoundingClientRect().top;
+    const threshold = container.clientHeight * 0.45;
+    let activeS: PublishTemplateStep = PUBLISH_TEMPLATE_STEPS[0];
+    for (const s of PUBLISH_TEMPLATE_STEPS) {
+      const el = sectionRefs.current[s];
+      if (!el) continue;
+      const elTop = el.getBoundingClientRect().top - containerTop;
+      if (elTop <= threshold) {
+        activeS = s;
+      }
+    }
+    setVisibleStep(activeS);
+  };
 
   const renderDropdownMultiSelect = (
     field: PublishTemplateMultiSelectField,
@@ -4079,12 +4110,10 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         </header>
 
         <div className="flex flex-1 overflow-hidden">
-          <aside className="w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
+          <aside className="side-bar w-[220px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5">
             <div className="space-y-4">
-              {PUBLISH_TEMPLATE_STEPS.map((candidateStep, idx) => {
-                const candidateIdx = idx;
-                const completed = candidateIdx < stepIndex;
-                const active = candidateStep === step;
+              {PUBLISH_TEMPLATE_STEPS.map((candidateStep) => {
+                const active = candidateStep === visibleStep;
                 return (
                   <div
                     key={candidateStep}
@@ -4092,7 +4121,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                   >
                     <span
                       className={`inline-flex h-3 w-3 items-center justify-center rounded-full border ${
-                        completed || active
+                        active
                           ? "border-[#46AFB8] bg-[#46AFB8]"
                           : "border-[var(--color-border-default)] bg-transparent"
                       }`}
@@ -4114,36 +4143,28 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
           <section className="flex min-w-0 flex-1 flex-col">
             {/* Error and warning banner */}
-            {!isCheckingDuplicate && emDuplicateCheck?.duplicate_found && (
+            {!isCheckingDuplicate && showTemplateError.show && (
               <div
-                className={`mx-6 mt-4 flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm ${duplicateBlocked ? "bg-[#FF000408] text-[#D60D0D]" : "bg-[#B2812114] text-[#826429]"}`}
+                className={`mx-6 mt-4 flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm ${showTemplateError.errorType === "warning" ? "bg-[#B2812114] text-[#826429]" : "bg-[#FF000408] text-[#D60D0D]"}`}
               >
                 <RiErrorWarningLine
-                  color={duplicateBlocked ? "#D60D0D" : "#826429"}
+                  color={
+                    showTemplateError.errorType === "warning"
+                      ? "#826429"
+                      : "#D60D0D"
+                  }
                 />
                 <span
-                  className={`text-sm ${duplicateBlocked ? "text-[#D60D0D]" : "text-[#826429]"}`}
+                  className={`text-sm ${showTemplateError.errorType === "warning" ? "text-[#826429]" : "text-[#D60D0D]"}`}
                 >
-                  A similar template already exists. Please review it before
-                  publishing.
+                  {showTemplateError.errorMsg}
                 </span>
               </div>
             )}
-            {!isCheckingDuplicate &&
-              duplicateApiErrorMessage &&
-              !duplicateBlocked && (
-                <div
-                  className={`mx-6 mt-4 flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm bg-[#FF000408] text-[#D60D0D]`}
-                >
-                  <RiErrorWarningLine color="#D60D0D" />
-                  <span className={`text-sm text-[#D60D0D]`}>
-                    Something went wrong while checking for duplicate templates.
-                    Please try again in a few moments.
-                  </span>
-                </div>
-              )}
             <div
+              ref={scrollContainerRef}
               className="flex-1 overflow-auto px-6 py-5"
+              onScroll={handleScrollStep}
               onClick={(e) => {
                 if (openDropdown !== null) {
                   const target = e.target as HTMLElement;
@@ -4153,91 +4174,99 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 }
               }}
             >
-              {step === "description" && (
-                <div className="space-y-4">
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-medium text-[var(--color-text-muted)]">
-                      Name *
-                    </label>
-                    <input
-                      type="text"
-                      readOnly={readOnly}
-                      className={`h-11 rounded-lg border px-3 text-sm ${
-                        !readOnly &&
-                        existingTemplateNames.some(
-                          (n) =>
-                            n.toLowerCase() ===
-                            displayForm.templateName.trim().toLowerCase(),
-                        )
-                          ? "border-red-400"
-                          : "border-[var(--color-border-default)]"
-                      }`}
-                      value={displayForm.templateName}
-                      onChange={(event) =>
-                        onChange({ templateName: event.target.value })
-                      }
-                    />
-                    {!readOnly &&
+              <div
+                ref={(el) => {
+                  sectionRefs.current["description"] = el;
+                }}
+                className="space-y-4"
+              >
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                    Name *
+                  </label>
+                  <input
+                    type="text"
+                    readOnly={readOnly}
+                    className={`h-11 rounded-lg border px-3 text-sm ${
+                      !readOnly &&
                       existingTemplateNames.some(
                         (n) =>
                           n.toLowerCase() ===
                           displayForm.templateName.trim().toLowerCase(),
-                      ) && (
-                        <div className="flex items-center gap-1.5 text-xs text-red-500">
-                          <span>⊘</span>
-                          <span>
-                            Template already exists. Rename and save as a new
-                            template.
-                          </span>
-                        </div>
-                      )}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-medium text-[var(--color-text-muted)]">
-                      Description *
-                    </label>
-                    <textarea
-                      readOnly={readOnly}
-                      className="min-h-[110px] rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm"
-                      value={displayForm.templateDescription}
-                      onChange={(event) =>
-                        onChange({ templateDescription: event.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-xs font-medium text-[var(--color-text-muted)]">
-                      Source Type
-                    </label>
-                    <input
-                      type="text"
-                      readOnly
-                      className="h-11 rounded-lg border border-[var(--color-border-default)] bg-[#f8fafc] px-3 text-sm cursor-default"
-                      value={sourceType ?? ""}
-                    />
-                  </div>
-                  {displayForm.tags.length > 0 && (
-                    <div className="flex flex-col gap-2">
-                      <label className="text-xs font-medium text-[var(--color-text-muted)]">
-                        Tags
-                      </label>
-                      <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-[var(--color-border-default)] bg-[#f8fafc] px-3 py-2">
-                        {displayForm.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-flex rounded-md bg-[#eceff3] px-2 py-1 text-xs text-[#2f3552]"
-                          >
-                            {tag}
-                          </span>
-                        ))}
+                      )
+                        ? "border-red-400"
+                        : "border-[var(--color-border-default)]"
+                    }`}
+                    value={displayForm.templateName}
+                    onChange={(event) =>
+                      onChange({ templateName: event.target.value })
+                    }
+                  />
+                  {!readOnly &&
+                    existingTemplateNames.some(
+                      (n) =>
+                        n.toLowerCase() ===
+                        displayForm.templateName.trim().toLowerCase(),
+                    ) && (
+                      <div className="flex items-center gap-1.5 text-xs text-red-500">
+                        <span>⊘</span>
+                        <span>
+                          Template already exists. Rename and save as a new
+                          template.
+                        </span>
                       </div>
-                    </div>
-                  )}
+                    )}
                 </div>
-              )}
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                    Description *
+                  </label>
+                  <textarea
+                    readOnly={readOnly}
+                    className="min-h-[110px] rounded-lg border border-[var(--color-border-default)] px-3 py-2 text-sm"
+                    value={displayForm.templateDescription}
+                    onChange={(event) =>
+                      onChange({ templateDescription: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                    Source Type
+                  </label>
+                  <input
+                    type="text"
+                    readOnly
+                    className="h-11 rounded-lg border border-[var(--color-border-default)] bg-[#f8fafc] px-3 text-sm cursor-default"
+                    value={sourceType ?? ""}
+                  />
+                </div>
+                {displayForm.tags.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <label className="text-xs font-medium text-[var(--color-text-muted)]">
+                      Tags
+                    </label>
+                    <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-[var(--color-border-default)] bg-[#f8fafc] px-3 py-2">
+                      {displayForm.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex rounded-md bg-[#eceff3] px-2 py-1 text-xs text-[#2f3552]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
-              {!duplicateTemplateError && step === "visibility" && (
-                <div className="space-y-4">
+              {!duplicateTemplateError && (
+                <div
+                  ref={(el) => {
+                    sectionRefs.current["visibility"] = el;
+                  }}
+                  className="space-y-4 mt-20"
+                >
                   <div className="flex flex-col gap-2">
                     <label className="text-xs font-medium text-[var(--color-text-muted)]">
                       Publish to
@@ -4337,8 +4366,13 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
                 </div>
               )}
 
-              {!duplicateTemplateError && step === "context" && (
-                <div className="space-y-4">
+              {!duplicateTemplateError && (
+                <div
+                  ref={(el) => {
+                    sectionRefs.current["context"] = el;
+                  }}
+                  className="space-y-4 mt-20"
+                >
                   {renderDropdownMultiSelect(
                     "ticket_type",
                     "Ticket Type",
@@ -4399,49 +4433,31 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
         </div>
 
         <footer className="flex shrink-0 flex-col border-t border-[var(--color-border-default)] px-6 py-4 gap-2">
-          <div className="flex items-center justify-between gap-4">
-            <button
-              type="button"
-              className="rounded-md border border-[var(--color-border-default)] px-4 py-2 text-sm text-[var(--color-text-default)] disabled:opacity-40"
-              onClick={onBack}
-              disabled={isFirstStep || isPublishing}
-            >
-              Back
-            </button>
+          <div className="flex items-center justify-end gap-4">
             {isCheckingDuplicate && (
               <p className="flex-1 flex flex-row gap-1 items-center text-[13px] text-[var(--color-text-muted)]">
                 <RiErrorWarningLine color="#74777A" /> Checking for similar
                 templates. This may take a few seconds.
               </p>
             )}
-            {isLastStep ? (
-              !readOnly && (
-                <button
-                  type="button"
-                  className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
-                  onClick={onPublish}
-                  disabled={
-                    isPublishing || isCheckingDuplicate || duplicateBlocked
-                  }
-                >
-                  {isCheckingDuplicate
-                    ? "Checking..."
-                    : !isCheckingDuplicate &&
-                        emDuplicateCheck?.duplicate_found &&
-                        !duplicateBlocked
-                      ? "Publish Anyway"
-                      : isPublishing
-                        ? "Publishing..."
-                        : "Publish"}
-                </button>
-              )
-            ) : (
+            {!readOnly && (
               <button
                 type="button"
-                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white"
-                onClick={onNext}
+                className="rounded-md bg-[#46AFB8] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+                onClick={onPublish}
+                disabled={
+                  isPublishing || isCheckingDuplicate || duplicateBlocked
+                }
               >
-                Next
+                {isCheckingDuplicate
+                  ? "Checking..."
+                  : !isCheckingDuplicate &&
+                      emDuplicateCheck?.duplicate_found &&
+                      !duplicateBlocked
+                    ? "Publish Anyway"
+                    : isPublishing
+                      ? "Publishing..."
+                      : "Publish"}
               </button>
             )}
           </div>
@@ -4454,7 +4470,7 @@ const PublishTemplateDialog: React.FC<PublishTemplateDialogProps> = ({
 
 const PublishTemplateSuccessDialog: React.FC<
   PublishTemplateSuccessDialogProps
-> = ({ isOpen, templateName, onClose }) => {
+> = ({ isOpen, onClose, isPrivate, templateName, onGoToMyTemplates }) => {
   useEffect(() => {
     if (!isOpen) return;
     const onEscape = (event: KeyboardEvent) => {
@@ -4472,7 +4488,7 @@ const PublishTemplateSuccessDialog: React.FC<
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Template submitting"
+      aria-label={isPrivate ? "Template published" : "Template submitting"}
     >
       <div
         className="relative w-full max-w-[540px] rounded-2xl bg-white px-10 py-12 text-center shadow-2xl"
@@ -4487,69 +4503,117 @@ const PublishTemplateSuccessDialog: React.FC<
           ×
         </button>
 
-        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center">
-          <div className="relative h-20 w-20">
-            {/* spinning arc */}
-            <svg
-              className="absolute inset-0 animate-spin"
-              style={{ animationDuration: "1.4s" }}
-              width="80"
-              height="80"
-              viewBox="0 0 80 80"
-              fill="none"
-            >
-              <circle cx="40" cy="40" r="36" stroke="#e0f4f5" strokeWidth="4" />
-              <circle
-                cx="40"
-                cy="40"
-                r="36"
-                stroke="#46AFB8"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray="160"
-                strokeDashoffset="60"
-              />
-            </svg>
-            {/* static hourglass in centre */}
-            <div className="absolute inset-0 flex items-center justify-center text-[#46AFB8]">
-              <svg
-                width="32"
-                height="32"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+        {isPrivate ? (
+          <>
+            <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center">
+              <div
+                className="flex h-20 w-20 items-center justify-center rounded-full"
+                style={{
+                  background: "linear-gradient(135deg, #46AFB8 0%, #DFA93C 100%)",
+                }}
               >
-                <path d="M5 22h14" />
-                <path d="M5 2h14" />
-                <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
-                <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
-              </svg>
+                <svg
+                  width="36"
+                  height="36"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="white"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <h3 className="text-2xl font-semibold text-[var(--color-text-default)]">
-          Submitting Template
-        </h3>
-        <p className="mx-auto mt-4 max-w-[420px] text-sm leading-6 text-[var(--color-text-muted)]">
-          Your template is being processed in the background. You can continue
-          working while we complete the submission. It will appear in{" "}
-          <strong className="text-[var(--color-text-default)]">
-            My Templates
-          </strong>{" "}
-          once it&apos;s ready.
-        </p>
+            <h3 className="text-2xl font-semibold text-[var(--color-text-default)]">
+              Template Published! 🎉
+            </h3>
+            <p className="mx-auto mt-4 max-w-[420px] text-sm leading-6 text-[var(--color-text-muted)]">
+              Your{" "}
+              <strong className="text-[var(--color-text-default)]">
+                {templateName}
+              </strong>{" "}
+              template has been published and saved to My Templates. The template
+              is currently private and available only to you.
+            </p>
 
-        <button
-          type="button"
-          className="mt-8 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
-          onClick={onClose}
-        >
-          Continue Working
-        </button>
+            <button
+              type="button"
+              className="mt-8 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
+              onClick={onGoToMyTemplates}
+            >
+              Go to My Templates
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center">
+              <div className="relative h-20 w-20">
+                {/* spinning arc */}
+                <svg
+                  className="absolute inset-0 animate-spin"
+                  style={{ animationDuration: "1.4s" }}
+                  width="80"
+                  height="80"
+                  viewBox="0 0 80 80"
+                  fill="none"
+                >
+                  <circle cx="40" cy="40" r="36" stroke="#e0f4f5" strokeWidth="4" />
+                  <circle
+                    cx="40"
+                    cy="40"
+                    r="36"
+                    stroke="#46AFB8"
+                    strokeWidth="4"
+                    strokeLinecap="round"
+                    strokeDasharray="160"
+                    strokeDashoffset="60"
+                  />
+                </svg>
+                {/* static hourglass in centre */}
+                <div className="absolute inset-0 flex items-center justify-center text-[#46AFB8]">
+                  <svg
+                    width="32"
+                    height="32"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M5 22h14" />
+                    <path d="M5 2h14" />
+                    <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+                    <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <h3 className="text-2xl font-semibold text-[var(--color-text-default)]">
+              Submitting Template
+            </h3>
+            <p className="mx-auto mt-4 max-w-[420px] text-sm leading-6 text-[var(--color-text-muted)]">
+              Your template is being processed in the background. You can continue
+              working while we complete the submission. It will appear in{" "}
+              <strong className="text-[var(--color-text-default)]">
+                My Templates
+              </strong>{" "}
+              once it&apos;s ready.
+            </p>
+
+            <button
+              type="button"
+              className="mt-8 rounded-lg bg-gradient-to-r from-[#46AFB8] to-[#DFA93C] px-8 py-3 text-sm font-medium text-white"
+              onClick={onClose}
+            >
+              Continue Working
+            </button>
+          </>
+        )}
       </div>
     </div>,
     document.body,
@@ -4873,7 +4937,6 @@ interface JourneySectionReactFlowViewProps {
   onRunStep?: (step: StrategyFlowStep) => void | Promise<void>;
   liveStatusByStepId: Map<string, string>;
   isAddActivityDisabled?: boolean;
-  duplicateApiErrorMessage: boolean;
   onSelectedStepCountChange?: (count: number) => void;
   onSelectedStepIdsChange?: (stepIds: string[]) => void;
 }
@@ -4899,7 +4962,6 @@ const JourneySectionReactFlowView: React.FC<
   onRunStep,
   liveStatusByStepId,
   isAddActivityDisabled = false,
-  duplicateApiErrorMessage,
   onSelectedStepCountChange,
   onSelectedStepIdsChange,
 }) => {
@@ -5802,6 +5864,8 @@ const HierarchicalJourneyFlowView: React.FC<
     isPublishTemplateSuccessDialogOpen,
     setIsPublishTemplateSuccessDialogOpen,
   ] = useState(false);
+  const [isPrivatePublishSuccess, setIsPrivatePublishSuccess] =
+    useState(false);
   const [duplicateTemplateError, setDuplicateTemplateError] = useState<{
     id: string;
     name: string;
@@ -5810,7 +5874,6 @@ const HierarchicalJourneyFlowView: React.FC<
     import("../../api/session-api").TemplateDuplicateCheckResult | null
   >(null);
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
-  const [publishedTemplateName, setPublishedTemplateName] = useState("");
   const [publishTemplateStep, setPublishTemplateStep] =
     useState<PublishTemplateStep>("description");
   const [adminUsers, setAdminUsers] = useState<UserItem[]>([]);
@@ -5836,9 +5899,12 @@ const HierarchicalJourneyFlowView: React.FC<
       autonomy_gate: [],
       adminUserId: "",
     });
-  const [duplicateApiErrorMessage, setDuplicateApiErrorMessage] =
-    useState<boolean>(false);
   const moreOptionsButtonRef = useRef<HTMLButtonElement>(null);
+  const [showTemplateError, setShowTemplateError] = useState<{
+    show: boolean;
+    errorType: "none" | "warning" | "error";
+    errorMsg: string;
+  }>({ show: false, errorType: "none", errorMsg: "" });
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -5873,6 +5939,10 @@ const HierarchicalJourneyFlowView: React.FC<
       setReadOnlyTemplateContext(ctx ?? null);
       setIsTemplateDetailsReadOnly(true);
       setPublishTemplateStep("description");
+      setEmDuplicateCheck(null);
+      setIsCheckingDuplicate(false);
+      setShowTemplateError({ show: false, errorType: "none", errorMsg: "" });
+      setDuplicateTemplateError(null);
       setIsPublishTemplateDialogOpen(true);
     };
     window.addEventListener("open-template-details-dialog", handler);
@@ -5942,6 +6012,7 @@ const HierarchicalJourneyFlowView: React.FC<
     setDuplicateTemplateError(null);
     setEmDuplicateCheck(null);
     setIsCheckingDuplicate(false);
+    setShowTemplateError({ show: false, errorType: "none", errorMsg: "" });
     setIsTemplateDetailsReadOnly(false);
     setReadOnlyTemplateContext(null);
     setIsPublishTemplateDialogOpen(true);
@@ -5955,14 +6026,14 @@ const HierarchicalJourneyFlowView: React.FC<
   ]);
 
   const handlePublishTemplate = useCallback(async () => {
-    setDuplicateApiErrorMessage(false);
+    setShowTemplateError({ show: false, errorType: "none", errorMsg: "" });
     if (isPublishingRef.current) return;
     if (isDraftPutInFlight) {
-      onShowNotificationToast?.({
-        title: "Please wait",
-        message:
+      setShowTemplateError({
+        show: true,
+        errorType: "warning",
+        errorMsg:
           "Journey changes are still being saved. Publish is available once save finishes.",
-        variant: "info",
       });
       return;
     }
@@ -5972,11 +6043,11 @@ const HierarchicalJourneyFlowView: React.FC<
       try {
         await getJourneyDraft(journeyId);
       } catch {
-        onShowNotificationToast?.({
-          title: "Publish blocked",
-          message:
+        setShowTemplateError({
+          show: true,
+          errorType: "error",
+          errorMsg:
             "Unable to refresh latest draft. Please retry once the draft is loaded.",
-          variant: "error",
         });
         return;
       }
@@ -5984,10 +6055,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
     const latestDraftId = useCanvasSessionStore.getState().draftId ?? draftId;
     if (!latestDraftId) {
-      onShowNotificationToast?.({
-        title: "Publish failed",
-        message: "Draft ID is not available yet. Please save and try again.",
-        variant: "error",
+      setShowTemplateError({
+        show: true,
+        errorType: "error",
+        errorMsg: "Draft ID is not available yet. Please save and try again.",
       });
       return;
     }
@@ -5997,10 +6068,10 @@ const HierarchicalJourneyFlowView: React.FC<
     const templateDescription = publishTemplateForm.templateDescription.trim();
 
     if (!templateName || !templateDescription) {
-      onShowNotificationToast?.({
-        title: "Publish failed",
-        message: "Template name and description are required.",
-        variant: "error",
+      setShowTemplateError({
+        show: true,
+        errorType: "error",
+        errorMsg: "Template name and description are required.",
       });
       return;
     }
@@ -6010,11 +6081,11 @@ const HierarchicalJourneyFlowView: React.FC<
         (n) => n.toLowerCase() === templateName.toLowerCase(),
       )
     ) {
-      onShowNotificationToast?.({
-        title: "Duplicate template name",
-        message:
+      setShowTemplateError({
+        show: true,
+        errorType: "error",
+        errorMsg:
           "A template with this name already exists. Please rename it and try again.",
-        variant: "error",
       });
       return;
     }
@@ -6023,10 +6094,10 @@ const HierarchicalJourneyFlowView: React.FC<
       publishTemplateForm.visibility === "public" &&
       !publishTemplateForm.adminUserId
     ) {
-      onShowNotificationToast?.({
-        title: "Publish failed",
-        message: "Select an Admin User to publish a public template.",
-        variant: "error",
+      setShowTemplateError({
+        show: true,
+        errorType: "error",
+        errorMsg: "Select an Admin User to publish a public template.",
       });
       return;
     }
@@ -6066,11 +6137,11 @@ const HierarchicalJourneyFlowView: React.FC<
           try {
             await getJourneyDraft(journeyId);
           } catch {
-            onShowNotificationToast?.({
-              title: "Publish blocked",
-              message:
+            setShowTemplateError({
+              show: true,
+              errorType: "error",
+              errorMsg:
                 "Unable to refresh latest draft after duplicate check. Please retry.",
-              variant: "error",
             });
             setIsCheckingDuplicate(false);
             return;
@@ -6080,25 +6151,30 @@ const HierarchicalJourneyFlowView: React.FC<
         setEmDuplicateCheck(dupResult);
         setIsCheckingDuplicate(false);
         if (dupResult.duplicate_found) {
+          setShowTemplateError({
+            show: true,
+            errorType: isDuplicateBlocked(dupResult) ? "error" : "warning",
+            errorMsg:
+              "A similar template already exists. Please review it before publishing.",
+          });
           // First click only performs duplicate check. For warn-only thresholds,
           // user must click Publish again to confirm and proceed.
           if (isDuplicateBlocked(dupResult)) {
-            // Block publish — warning is shown in the footer
+            // Block publish — warning is shown
             return;
           }
           return;
         }
       } catch (error) {
         setIsCheckingDuplicate(false);
-        setDuplicateApiErrorMessage(true);
-        // onShowNotificationToast?.({
-        //   title: "Duplicate check failed",
-        //   message:
-        //     error instanceof Error
-        //       ? error.message
-        //       : "Unable to check for duplicate templates. Please try again.",
-        //   variant: "error",
-        // });
+        setShowTemplateError({
+          show: true,
+          errorType: "error",
+          errorMsg:
+            error instanceof Error
+              ? error.message
+              : "Something went wrong while checking for duplicate templates. Please try again in a few moments.",
+        });
         return;
       }
     } else if (isDuplicateBlocked(emDuplicateCheck)) {
@@ -6108,10 +6184,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
     const publishDraftId = useCanvasSessionStore.getState().draftId ?? draftId;
     if (!publishDraftId) {
-      onShowNotificationToast?.({
-        title: "Publish failed",
-        message: "Draft ID is not available yet. Please save and try again.",
-        variant: "error",
+      setShowTemplateError({
+        show: true,
+        errorType: "error",
+        errorMsg: "Draft ID is not available yet. Please save and try again.",
       });
       return;
     }
@@ -6166,7 +6242,7 @@ const HierarchicalJourneyFlowView: React.FC<
       const result = await saveJourneyTemplate(payload);
       const templateId = result.template_id;
       setIsPublishTemplateDialogOpen(false);
-      setPublishedTemplateName(templateName);
+      setIsPrivatePublishSuccess(publishTemplateForm.visibility === "private");
       setIsPublishTemplateSuccessDialogOpen(true);
 
       window.dispatchEvent(
@@ -6183,6 +6259,7 @@ const HierarchicalJourneyFlowView: React.FC<
         }),
       );
     } catch (error) {
+      console.log(error);
       if (error instanceof DuplicateJourneyTemplateError) {
         setIsPublishTemplateDialogOpen(false);
         onShowNotificationToast?.({
@@ -6191,13 +6268,13 @@ const HierarchicalJourneyFlowView: React.FC<
           variant: "error",
         });
       } else {
-        onShowNotificationToast?.({
-          title: "Publish failed",
-          message:
+        setShowTemplateError({
+          show: true,
+          errorType: "error",
+          errorMsg:
             error instanceof Error
               ? error.message
               : "Could not publish template. Please try again.",
-          variant: "error",
         });
       }
     } finally {
@@ -6229,33 +6306,16 @@ const HierarchicalJourneyFlowView: React.FC<
     [],
   );
 
-  const handlePublishTemplateNextStep = useCallback(() => {
-    const currentIndex = PUBLISH_TEMPLATE_STEPS.indexOf(publishTemplateStep);
-    if (currentIndex >= PUBLISH_TEMPLATE_STEPS.length - 1) return;
-    setPublishTemplateStep(PUBLISH_TEMPLATE_STEPS[currentIndex + 1]);
-    setEmDuplicateCheck(null);
-    setIsCheckingDuplicate(false);
-  }, [publishTemplateStep]);
-
-  const isOnLastPublishStep =
-    publishTemplateStep ===
-    PUBLISH_TEMPLATE_STEPS[PUBLISH_TEMPLATE_STEPS.length - 1];
-
-  const handlePublishTemplateBackStep = useCallback(() => {
-    const currentIndex = PUBLISH_TEMPLATE_STEPS.indexOf(publishTemplateStep);
-    if (currentIndex <= 0) return;
-    setPublishTemplateStep(PUBLISH_TEMPLATE_STEPS[currentIndex - 1]);
-  }, [publishTemplateStep]);
-
   const onRepublishTemplate = useCallback(async () => {
-    const templateName =
-      publishTemplateForm.templateName.trim() || journeyTitle?.trim();
     setIsPublishingTemplate(true);
     try {
       const result = await republishJourneyTemplate(currTemplateId);
       const templateId = result.template_id;
-      setPublishedTemplateName(templateName ?? "");
-      setIsPublishTemplateSuccessDialogOpen(true);
+      onShowNotificationToast?.({
+        title: "Template submitted",
+        message: "Your template has been sent for approval successfully.",
+        variant: "success",
+      });
 
       window.dispatchEvent(
         new CustomEvent("canvas-template-published", {
@@ -6304,37 +6364,39 @@ const HierarchicalJourneyFlowView: React.FC<
     listUsers()
       .then((users) => {
         if (!cancelled) {
-          // Get current user ID to filter from admin users list
-          const currentUser = authUser || getCurrentUser();
-          const currentUserId = currentUser?.id;
-          const currentUserEmail = currentUser?.email?.toLowerCase();
-
-          if (!currentUserId && !currentUserEmail) {
-            // If we can't identify the current user, show all users
+          // // Get current user ID to filter from admin users list
+          // const currentUser = authUser || getCurrentUser();
+          // const currentUserId = currentUser?.id;
+          // const currentUserEmail = currentUser?.email?.toLowerCase();
+          // if (!currentUserId && !currentUserEmail) {
+          //   // If we can't identify the current user, show all users
             setAdminUsers(users);
-          } else {
-            // Filter out the current user (template creator) from the admin users list
-            const filteredUsers = users.filter((user) => {
-              const userIdLower = user.user_id?.toLowerCase();
-              const userEmailLower = user.email?.toLowerCase();
-              const requesterIdLower = currentUserId?.toLowerCase();
-              const requesterEmailLower = currentUserEmail;
+          // } else {
+          //   // Filter out the current user (template creator) from the admin users list
+          //   const filteredUsers = users.filter((user) => {
+          //     const userIdLower = user.user_id?.toLowerCase();
+          //     const userEmailLower = user.email?.toLowerCase();
+          //     const requesterIdLower = currentUserId?.toLowerCase();
+          //     const requesterEmailLower = currentUserEmail;
 
-              // Exclude if user ID matches
-              if (requesterIdLower && userIdLower === requesterIdLower) {
-                return false;
-              }
+          //     // Exclude if user ID matches
+          //     if (requesterIdLower && userIdLower === requesterIdLower) {
+          //       return false;
+          //     }
 
-              // Exclude if email matches (case-insensitive)
-              if (requesterEmailLower && userEmailLower === requesterEmailLower) {
-                return false;
-              }
+          //     // Exclude if email matches (case-insensitive)
+          //     if (
+          //       requesterEmailLower &&
+          //       userEmailLower === requesterEmailLower
+          //     ) {
+          //       return false;
+          //     }
 
-              return true;
-            });
+          //     return true;
+          //   });
 
-            setAdminUsers(filteredUsers);
-          }
+          //   setAdminUsers(filteredUsers);
+          // }
         }
       })
       .catch((error) => {
@@ -6380,7 +6442,12 @@ const HierarchicalJourneyFlowView: React.FC<
     return () => {
       cancelled = true;
     };
-  }, [isPublishTemplateDialogOpen, listUsers, onShowNotificationToast, authUser]);
+  }, [
+    isPublishTemplateDialogOpen,
+    listUsers,
+    onShowNotificationToast,
+    authUser,
+  ]);
 
   useEffect(() => {
     setHasReceivedSystemStreamResponse(false);
@@ -7005,6 +7072,13 @@ const HierarchicalJourneyFlowView: React.FC<
     typeof locationState?.step_id === "string"
       ? locationState.step_id
       : undefined;
+
+  useEffect(() => {
+    if (locationState?.openPublishDialog) {
+      openPublishTemplateDialog();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const focusedTaskLocation = useMemo(() => {
     if (!isViewTask || !targetStepId) {
@@ -9064,8 +9138,8 @@ const HierarchicalJourneyFlowView: React.FC<
               document={currentDocument}
               journeyId={journeyId}
               journeyTiming={journeyTiming}
-              onStepClick={isJourneyReadOnly ? undefined : onStepClick}
-              onSubStepClick={isJourneyReadOnly ? undefined : onSubStepClick}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
               onAddStep={isJourneyReadOnly ? undefined : handleAddStep}
               onExitMode={() => {
                 setIsJourneyModeView(false);
@@ -9094,8 +9168,8 @@ const HierarchicalJourneyFlowView: React.FC<
               fitViewRequest={sectionFitViewRequest}
               phaseCardRefs={phaseCardRefs}
               onToggleExpand={togglePhaseExpand}
-              onStepClick={isJourneyReadOnly ? undefined : onStepClick}
-              onSubStepClick={isJourneyReadOnly ? undefined : onSubStepClick}
+              onStepClick={onStepClick}
+              onSubStepClick={onSubStepClick}
               onDeleteStep={isJourneyReadOnly ? undefined : handleDeleteStep}
               onAddStep={isJourneyReadOnly ? undefined : handleAddStep}
               onRunStep={isJourneyReadOnly ? undefined : handleRunSingleStep}
@@ -9104,7 +9178,6 @@ const HierarchicalJourneyFlowView: React.FC<
                 isJourneyReadOnly || isJourneyInExecutionMode || isCollabChat
               }
               onSelectedStepIdsChange={setSelectedGroupedStepIds}
-              duplicateApiErrorMessage={duplicateApiErrorMessage}
             />
           ) : null}
 
@@ -9258,16 +9331,22 @@ const HierarchicalJourneyFlowView: React.FC<
               setReadOnlyTemplateContext(null);
             }}
             onChange={handlePublishTemplateFormChange}
-            onBack={handlePublishTemplateBackStep}
-            onNext={handlePublishTemplateNextStep}
             onPublish={handlePublishTemplate}
-            duplicateApiErrorMessage={duplicateApiErrorMessage}
+            showTemplateError={showTemplateError}
           />
 
           <PublishTemplateSuccessDialog
             isOpen={isPublishTemplateSuccessDialogOpen}
-            templateName={publishedTemplateName}
             onClose={() => setIsPublishTemplateSuccessDialogOpen(false)}
+            isPrivate={isPrivatePublishSuccess}
+            templateName={
+              publishTemplateForm.templateName.trim() || journeyTitle?.trim() || ""
+            }
+            onGoToMyTemplates={() => {
+              setIsPublishTemplateSuccessDialogOpen(false);
+              setIsRepublishSuccess(false);
+              navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?tab=journey&view=my`);
+            }}
           />
 
           {/* Journey Elapsed Timer – hidden in template preview */}

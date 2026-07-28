@@ -367,6 +367,12 @@ body:has(.prompt-library-page) {
   flex: 0 0 auto;
   white-space: nowrap;
   margin-left: auto;
+
+  &.is-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+    cursor: default;
+  }
 }
 
 .prompt-library-view-toggle-label {
@@ -383,7 +389,7 @@ body:has(.prompt-library-page) {
 
 .prompt-library-view-toggle-label.is-active {
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .prompt-library-view-switch {
@@ -1008,10 +1014,10 @@ body:has(.prompt-library-page) {
 }
 
 .prompt-card-visibility-divider {
-  width: 2px;
+  width: 1px;
   height: 18px;
   flex: 0 0 auto;
-  background: var(--color-border-light);
+  background: #d1d5db;
 }
 
 .prompt-card-chip-row {
@@ -1035,6 +1041,19 @@ body:has(.prompt-library-page) {
   white-space: nowrap;
   color: var(--color-text-primary);
   background: var(--color-notification-priority-high-bg);
+}
+
+.prompt-card-source-type {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-tag-label);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  background: var(--color-notification-priority-low-bg);
 }
 
 .prompt-card-shell.is-journey .prompt-card-chip {
@@ -1221,6 +1240,7 @@ body:has(.prompt-library-page) {
     rgba(255, 255, 255, 0) 100%
   );
 }
+
 
 .prompt-template-dialog-backdrop {
   position: fixed;

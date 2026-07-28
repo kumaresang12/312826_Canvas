@@ -6,11 +6,11 @@ import threading
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urljoin
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import requests
 
-from sqlalchemy import desc, func, or_, update
+from sqlalchemy import and_, desc, func, or_, update
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
@@ -29,6 +29,9 @@ from app.db.models import (
     JourneyStepExecution,
     JourneyTemplate,
     JourneyVersion,
+    JourneyVersionBranch,
+    ConversationHistory,
+    StaticPromptTemplate,
     User,
 )
 from app.helpers.authorization_helpers import (
@@ -37,7 +40,7 @@ from app.helpers.authorization_helpers import (
 )
 from app.helpers.journey_helpers import append_or_create_draft
 from app.helpers.servicenow_helpers import EXTERNAL_REF_SOURCE_SERVICENOW
-from app.models.journey import JourneyTemplateRequest, JourneyStatus, TemplateType
+from app.models.journey import JourneyTemplateRequest, JourneyStatus, StaticPromptSeedItem, TemplateType
 from app.services.ih_service import get_ih_journey_status, get_ih_step_output
 from app.services.visualization_service import VisualizationService
 from app.utils.keycloak import exchange_token_for_access
@@ -47,16 +50,41 @@ logger = logging.getLogger(__name__)
 
 def apply_my_templates_scope(
     query,
+    template_type: str | None,
     creator_id: str | None,
+    all_templates_filter,
     creator_filter,
     public_filter,
     published_filter,
+    private_filter,
+    journey_creator_status_filter,
 ):
-    """Apply creator/non-creator visibility rules for My Templates listing."""
+    """Apply listing scope rules by template type and my-templates context.
+
+    Rules:
+    - all (no template_type) + template library: prompts + public journeys + requester's private journeys
+    - all (no template_type) + my templates: creator-owned rows
+    - journey + template library: public + published, pending_removal, or a
+      republish that still has a previously approved version
+    - journey + my templates: creator-owned rows
+    - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
+    """
+    if template_type is None:
+        if creator_id is not None:
+            return query.where(creator_filter)
+
+        return query.where(all_templates_filter)
+
+    if template_type == "journey":
+        if creator_id is not None:
+            return query.where(creator_filter)
+
+        return query.where(public_filter).where(published_filter)
+
     if creator_id is not None:
         return query.where(creator_filter)
 
-    return query.where(public_filter).where(published_filter)
+    return query
 
 
 def resolve_request_removal_status(
@@ -705,6 +733,102 @@ def validate_journey_access_for_user(
         ) from e
 
 
+def get_active_version_draft_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+    version_id: str | None = None,
+    is_draft: bool | None = None,
+) -> dict | None:
+    """Return the newest matching draft on a version's ancestry.
+
+    The explicitly requested version is used when supplied; otherwise the
+    journey's active version is used. Each ``parent_version_id`` is checked
+    until a matching row is found or the lineage ends. ``is_draft=None``
+    includes both draft and committed rows.
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            _, _, chat_title = _resolve_journey_draft_access_context(
+                session,
+                journey_uuid,
+                tenant_id,
+                user_id,
+            )
+
+            journey = session.exec(
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            ).first()
+            current_version_id = (
+                UUID(version_id)
+                if version_id is not None
+                else (journey.active_version_id if journey else None)
+            )
+            visited: set[UUID] = set()
+
+            while current_version_id is not None:
+                if current_version_id in visited:
+                    logger.warning(
+                        "Cycle detected in journey version ancestry at %s",
+                        current_version_id,
+                    )
+                    return None
+                visited.add(current_version_id)
+
+                version = session.exec(
+                    select(JourneyVersion)
+                    .where(
+                        JourneyVersion.journey_version_id == current_version_id
+                    )
+                    .where(JourneyVersion.journey_id == journey_uuid)
+                ).first()
+                if version is None:
+                    return None
+
+                draft_statement = (
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .where(JourneyDraft.version_id == current_version_id)
+                    .order_by(
+                        desc(JourneyDraft.created_at).nulls_last(),
+                        desc(JourneyDraft.draft_id),
+                    )
+                )
+                if is_draft is not None:
+                    draft_statement = draft_statement.where(
+                        JourneyDraft.is_draft == is_draft
+                    )
+                draft = session.exec(draft_statement).first()
+                if draft is not None:
+                    result = draft.model_dump(mode="json")
+                    result["journey_title"] = chat_title
+                    return result
+
+                current_version_id = version.parent_version_id
+
+            return None
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error fetching active-version draft for journey %s "
+            "(tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch active-version journey draft",
+            details=str(e),
+        ) from e
+
+
 def get_journey_draft_for_user(
     journey_id: str,
     tenant_id: str,
@@ -741,6 +865,7 @@ def get_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1241,6 +1366,7 @@ def update_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1277,6 +1403,7 @@ def update_journey_draft_for_user(
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(
+                    desc(JourneyDraft.is_latest),
                     desc(getattr(JourneyDraft, "updated_at")),
                     desc(JourneyDraft.draft_id),
                 )
@@ -1320,8 +1447,8 @@ def get_journey_draft_context_for_user(
     journey_id: str,
     tenant_id: str,
     user_id: str,
-) -> tuple[UUID, UUID | None, dict]:
-    """Return (chat_id, project_id, current_flow_json) for a journey."""
+) -> tuple[UUID, UUID | None, dict, UUID | None]:
+    """Return chat/project/current-flow/active-version context for draft updates."""
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
@@ -1332,16 +1459,62 @@ def get_journey_draft_context_for_user(
                 user_id,
             )
 
-            statement = (
-                select(JourneyDraft)
-                .where(JourneyDraft.journey_id == journey_uuid)
-                .order_by(
-                    desc(getattr(JourneyDraft, "updated_at")),
-                    desc(JourneyDraft.draft_id),
-                )
-            )
-            result = session.exec(statement)
-            draft = result.first()
+            journey = session.exec(
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            ).first()
+            active_version_id = journey.active_version_id if journey else None
+
+            # Match GET /draft semantics: when a version is active, use the
+            # newest draft on that version's ancestry as the IH diff baseline.
+            draft = None
+            current_version_id = active_version_id
+            visited: set[UUID] = set()
+            while current_version_id is not None:
+                if current_version_id in visited:
+                    logger.warning(
+                        "Cycle detected in journey version ancestry at %s",
+                        current_version_id,
+                    )
+                    break
+                visited.add(current_version_id)
+
+                version = session.exec(
+                    select(JourneyVersion)
+                    .where(
+                        JourneyVersion.journey_version_id == current_version_id
+                    )
+                    .where(JourneyVersion.journey_id == journey_uuid)
+                ).first()
+                if version is None:
+                    break
+
+                draft = session.exec(
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .where(JourneyDraft.version_id == current_version_id)
+                    .order_by(
+                        desc(JourneyDraft.created_at).nulls_last(),
+                        desc(JourneyDraft.draft_id),
+                    )
+                ).first()
+                if draft is not None:
+                    break
+                current_version_id = version.parent_version_id
+
+            # Preserve the existing OC/general fallback when no active-version
+            # lineage draft is available.
+            if draft is None:
+                draft = session.exec(
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .order_by(
+                        desc(JourneyDraft.is_latest),
+                        desc(getattr(JourneyDraft, "updated_at")),
+                        desc(JourneyDraft.draft_id),
+                    )
+                ).first()
 
             current_flow = (
                 draft.flow_json if draft and draft.flow_json else {"steps": []}
@@ -1351,6 +1524,7 @@ def get_journey_draft_context_for_user(
                 chat_id,
                 project_id,
                 current_flow,
+                active_version_id,
             )
 
     except NotFoundError:
@@ -1370,19 +1544,78 @@ def get_journey_draft_context_for_user(
         ) from e
 
 
+def _promote_baseline_messages_to_version(
+    session: Session,
+    *,
+    chat_id: UUID,
+    version_id: UUID,
+    version_tag: str,
+    anchor_msg_seq: int,
+) -> None:
+    """Attach OC baseline messages through the anchor to the first version."""
+    if anchor_msg_seq <= 0:
+        return
+
+    session.exec(
+        update(ConversationHistory)
+        .where(ConversationHistory.chat_id == chat_id)
+        .where(ConversationHistory.version_id == None)  # noqa: E711
+        .where(ConversationHistory.is_deleted == False)  # noqa: E712
+        .where(ConversationHistory.msg_seq <= anchor_msg_seq)
+        .values(
+            version_id=version_id,
+            is_draft=False,
+            version_tag=version_tag,
+        )
+    )
+
+
+def _resolve_version_parent(
+    session: Session,
+    *,
+    journey_id: UUID,
+    requested_source_version_id: str | None,
+    active_version_id: UUID | None,
+) -> tuple[UUID | None, JourneyVersion | None]:
+    """Resolve and validate an explicit or active parent journey version."""
+    source_version_id = (
+        UUID(requested_source_version_id)
+        if requested_source_version_id
+        else active_version_id
+    )
+    if source_version_id is None:
+        return None, None
+
+    source_version = session.get(JourneyVersion, source_version_id)
+    if source_version is None or source_version.journey_id != journey_id:
+        raise NotFoundError(
+            message=f"Source version {source_version_id} not found",
+            resource="journey_version",
+        )
+    return source_version_id, source_version
+
+
 def create_journey_version_for_user(
     journey_id: str,
     tenant_id: str,
     user_id: str,
     draft_id: str | None = None,
+    label: str | None = None,
+    source_version_id: str | None = None,
 ) -> dict:
-    """Create a JourneyVersion from a draft snapshot."""
+    """Create a JourneyVersion from a draft snapshot.
+
+    If ``source_version_id`` is provided, the version is branched from that
+    version. Otherwise the journey's active version is used; when no active
+    version exists, the new version is branched from OC.
+    """
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
-            _get_journey_link_and_chat_session(
+            journey_link, chat_session = _get_journey_link_and_chat_session(
                 session, journey_uuid, tenant_id, user_id
             )
+            chat_id = chat_session.chat_id
 
             journey_statement = (
                 select(Journey)
@@ -1390,7 +1623,8 @@ def create_journey_version_for_user(
                 .with_for_update()
             )
             journey_result = session.exec(journey_statement)
-            if not journey_result.first():
+            journey_row = journey_result.first()
+            if not journey_row:
                 raise NotFoundError(
                     message=f"Journey {journey_id} not found",
                     resource="journey",
@@ -1407,6 +1641,7 @@ def create_journey_version_for_user(
                     select(JourneyDraft)
                     .where(JourneyDraft.journey_id == journey_uuid)
                     .order_by(
+                        desc(JourneyDraft.is_latest),
                         desc(getattr(JourneyDraft, "updated_at")),
                         desc(JourneyDraft.draft_id),
                     )
@@ -1424,17 +1659,22 @@ def create_journey_version_for_user(
             latest_version_statement = (
                 select(JourneyVersion)
                 .where(JourneyVersion.journey_id == journey_uuid)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             )
             latest_version_result = session.exec(latest_version_statement)
             latest_version = latest_version_result.first()
 
-            next_version_number = (
-                1 if not latest_version else latest_version.version_number + 1
+            next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
+
+            # Resolve parent: an explicit source takes precedence; otherwise
+            # branch from the journey's currently active version.
+            source_uuid, source_version = _resolve_version_parent(
+                session,
+                journey_id=journey_uuid,
+                requested_source_version_id=source_version_id,
+                active_version_id=journey_row.active_version_id,
             )
-            parent_version_id = (
-                latest_version.journey_version_id if latest_version else None
-            )
+            parent_version_id = source_uuid  # None means branched from OC
 
             created_by = None
             try:
@@ -1445,22 +1685,109 @@ def create_journey_version_for_user(
             except Exception:
                 created_by = None
 
+            # Resolve anchor: MAX(msg_seq) in the chat at publish time
+            anchor_row = session.exec(
+                select(ConversationHistory.message_id, ConversationHistory.msg_seq)
+                .where(ConversationHistory.chat_id == chat_id)
+                .where(ConversationHistory.is_deleted == False)  # noqa: E712
+                .order_by(desc(ConversationHistory.msg_seq))
+                .limit(1)
+            ).first()
+            anchor_msg_seq = (anchor_row.msg_seq if anchor_row and anchor_row.msg_seq is not None else 0)
+            anchor_message_id = anchor_row.message_id if anchor_row else None
+
             journey_version = JourneyVersion(
                 journey_id=journey_uuid,
-                draft_id=UUID(draft_id),
-                version_number=next_version_number,
+                draft_id=UUID(draft_id) if draft_id else draft.draft_id,
+                version_seq=next_version_seq,
                 snapshot_json=draft.flow_json,
+                execution_payload=draft.execution_payload or {},
+                anchor_msg_seq=anchor_msg_seq,
+                anchor_message_id=anchor_message_id,
                 parent_version_id=parent_version_id,
                 created_by=created_by,
+                tenant_id=tenant_id,
+                label=label,
             )
 
             session.add(journey_version)
+            session.flush()  # ensure journey_version_id is available
+
+            # The selected OC/orphan draft is now the committed snapshot for this
+            # version. Subsequent edits create separate version-draft rows.
+            draft.version_id = journey_version.journey_version_id
+            draft.is_draft = False
+            draft.version_tag = f"v{next_version_seq}"
+            session.add(draft)
+
+            if latest_version is None:
+                _promote_baseline_messages_to_version(
+                    session,
+                    chat_id=chat_id,
+                    version_id=journey_version.journey_version_id,
+                    version_tag=f"v{next_version_seq}",
+                    anchor_msg_seq=anchor_msg_seq,
+                )
+            elif source_uuid is not None:
+                from app.services.journey_version_service import (
+                    _promote_version_draft_rows,
+                )
+
+                _promote_version_draft_rows(
+                    session,
+                    journey_id=journey_uuid,
+                    source_version_id=source_uuid,
+                    destination_version_id=journey_version.journey_version_id,
+                    destination_version_tag=f"v{next_version_seq}",
+                )
+
+            # Insert JourneyVersionBranch — always, even when source is OC (source fields = null)
+            branch = JourneyVersionBranch(
+                journey_id=journey_uuid,
+                chat_id=chat_id,
+                source_version_id=source_uuid,
+                source_version_seq=source_version.version_seq if source_version else None,
+                source_version_label=source_version.label if source_version else None,
+                destination_version_id=journey_version.journey_version_id,
+                destination_version_seq=next_version_seq,
+                destination_version_label=label,
+            )
+            session.add(branch)
+
+            # Set the newly created version as the journey's active version.
+            journey_row.active_version_id = journey_version.journey_version_id
+            journey_row.active_version_label = journey_version.label
+            session.add(journey_row)
+
             session.commit()
             session.refresh(journey_version)
 
+            try:
+                from app.services.journey_version_service import _bootstrap_version_summary
+                parent_tag = (
+                    f"v{source_version.version_seq}"
+                    if source_version is not None
+                    else None
+                )
+                _bootstrap_version_summary(
+                    chat_id=chat_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    new_version_id=journey_version.journey_version_id,
+                    new_version_tag=f"v{next_version_seq}",
+                    parent_version_id=source_uuid,
+                    parent_version_tag=parent_tag,
+                    anchor_msg_seq=anchor_msg_seq,
+                )
+            except Exception as _bs_exc:
+                logger.warning(
+                    "Bootstrap summary failed for new version (non-fatal): %s", _bs_exc
+                )
+
             return {
                 **journey_version.model_dump(mode="json"),
-                "execution_payload": draft.execution_payload or {},
+                "execution_payload": journey_version.execution_payload or {},
+                "chat_id": str(chat_id),
             }
 
     except NotFoundError:
@@ -1501,7 +1828,7 @@ def list_journey_versions_for_user(
                     isouter=True,
                 )
                 .where(JourneyVersion.journey_id == journey_uuid)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             )
             result = session.exec(statement)
             versions = result.all()
@@ -1509,9 +1836,11 @@ def list_journey_versions_for_user(
             return [
                 {
                     **version.model_dump(mode="json"),
-                    "execution_payload": execution_payload or {},
+                    "execution_payload": version.execution_payload
+                                         or execution_payload_from_draft
+                                         or {},
                 }
-                for version, execution_payload in versions
+                for version, execution_payload_from_draft in versions
             ]
 
     except NotFoundError:
@@ -1565,11 +1894,18 @@ def get_journey_version_for_user(
                     resource="journey_version",
                 )
 
-            version, execution_payload = version_row
+            version, execution_payload_from_draft = version_row
+
+            # Fetch journey's active_version_id so callers know which version is active
+            journey = session.get(Journey, journey_uuid)
+            active_version_id = journey.active_version_id if journey else None
 
             return {
                 **version.model_dump(mode="json"),
-                "execution_payload": execution_payload or {},
+                "execution_payload": version.execution_payload
+                                     or execution_payload_from_draft
+                                     or {},
+                "active_version_id": active_version_id,
             }
     except NotFoundError:
         raise
@@ -1630,11 +1966,19 @@ def _strip_runtime_fields_from_step(step: dict[str, Any]) -> dict[str, Any]:
     # otherwise default to "defined" so the template doesn't show "draft".
     if "definitionStatus" in cleaned:
         cleaned["definitionStatus"] = _STEP_RESET_DEFINITION_STATUS
+    if isinstance(cleaned.get("subSteps"), list):
+        cleaned["subSteps"] = [
+            _strip_runtime_fields_from_step(child)
+            for child in cleaned["subSteps"]
+            if isinstance(child, dict)
+        ]
     return cleaned
 
 
 def _strip_runtime_fields_from_flow_json(
     flow_json: dict[str, Any] | None,
+    *,
+    remap_ids: bool = True,
 ) -> dict[str, Any]:
     """Return a deep-cleaned copy of *flow_json* ready for template storage.
 
@@ -1643,6 +1987,9 @@ def _strip_runtime_fields_from_flow_json(
     - User assignments are removed from steps.
     - The top-level journey execution block is cleared.
     - Step status is reset to 'pending' so using the template starts fresh.
+    - IDs are regenerated only when creating a template copy.  State
+      comparisons must preserve IDs, otherwise two identical flows appear
+      different on every comparison.
     """
     if not isinstance(flow_json, dict):
         return {}
@@ -1668,9 +2015,11 @@ def _strip_runtime_fields_from_flow_json(
         for phase in cleaned["phases"]:
             if not isinstance(phase, dict):
                 continue
+            phase.pop("status", None)
             for sub_phase in phase.get("subPhases", []):
                 if not isinstance(sub_phase, dict):
                     continue
+                sub_phase.pop("status", None)
                 if isinstance(sub_phase.get("steps"), list):
                     sub_phase["steps"] = [
                         _strip_runtime_fields_from_step(s)
@@ -1678,7 +2027,100 @@ def _strip_runtime_fields_from_flow_json(
                         if isinstance(s, dict)
                     ]
 
-    return cleaned
+    return _remap_template_flow_ids(cleaned) if remap_ids else cleaned
+
+
+def _remap_template_flow_ids(flow_json: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a template clone's IDs and repair all internal references.
+
+    Match the normal journey flow contract: phase and subphase identifiers are
+    deterministic (``phase-N`` / ``subphase-N-M``), while every step receives
+    a new UUID.  The fresh step UUIDs isolate template worklist/runtime data
+    from the source journey; the deterministic container IDs keep the cloned
+    document in the same format produced from an IH execution payload.
+    """
+    id_map: dict[str, str] = {}
+
+    def remapped_id(value: Any) -> str:
+        old_id = str(value)
+        return id_map.setdefault(old_id, str(uuid4()))
+
+    def register_step(step: dict[str, Any]) -> None:
+        if step.get("id") is not None:
+            remapped_id(step["id"])
+        for child in step.get("subSteps", []):
+            if isinstance(child, dict):
+                register_step(child)
+
+    # First pass: collect every node identity.  Normal journey creation uses
+    # deterministic phase/subphase identifiers, so do the same for templates.
+    # Flat ``steps`` and nested steps deliberately share a map so mirrored step
+    # representations stay aligned.
+    for phase_index, phase in enumerate(flow_json.get("phases", []), start=1):
+        if not isinstance(phase, dict):
+            continue
+        if phase.get("id") is not None:
+            id_map[str(phase["id"])] = f"phase-{phase_index}"
+        for sub_phase_index, sub_phase in enumerate(
+            phase.get("subPhases", []), start=1
+        ):
+            if not isinstance(sub_phase, dict):
+                continue
+            if sub_phase.get("id") is not None:
+                id_map[str(sub_phase["id"])] = (
+                    f"subphase-{phase_index}-{sub_phase_index}"
+                )
+            for step in sub_phase.get("steps", []):
+                if isinstance(step, dict):
+                    register_step(step)
+    for step in flow_json.get("steps", []):
+        if isinstance(step, dict):
+            register_step(step)
+
+    reference_keys = {
+        "phaseId", "subPhaseId", "parentPhaseId", "parentStepId", "mapStepId",
+    }
+
+    def replace_references(value: Any) -> None:
+        if isinstance(value, list):
+            for item in value:
+                replace_references(item)
+            return
+        if not isinstance(value, dict):
+            return
+
+        if value.get("id") is not None and str(value["id"]) in id_map:
+            value["id"] = id_map[str(value["id"])]
+        for key in reference_keys:
+            if value.get(key) is not None and str(value[key]) in id_map:
+                value[key] = id_map[str(value[key])]
+        if isinstance(value.get("dependsOn"), list):
+            value["dependsOn"] = [
+                id_map.get(str(dependency), dependency)
+                for dependency in value["dependsOn"]
+            ]
+        for nested in value.values():
+            replace_references(nested)
+
+    replace_references(flow_json)
+
+    # Edges are topology records, not workflow identities. Generate fresh edge
+    # IDs while keeping their already-remapped source/target references.
+    if isinstance(flow_json.get("edges"), list):
+        for edge in flow_json["edges"]:
+            if isinstance(edge, dict):
+                if edge.get("source") is not None:
+                    edge["source"] = id_map.get(
+                        str(edge["source"]), edge["source"]
+                    )
+                if edge.get("target") is not None:
+                    edge["target"] = id_map.get(
+                        str(edge["target"]), edge["target"]
+                    )
+                edge["id"] = f"e-{uuid4()}"
+
+    return flow_json
+
 
 
 def create_journey_template_for_user(
@@ -2641,8 +3083,9 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
                 journey_version = JourneyVersion(
                     journey_id=new_journey_id,
                     draft_id=draft.draft_id,
-                    version_number=1,
+                    version_seq=1,
                     snapshot_json=draft.flow_json or {},
+                    execution_payload=draft.execution_payload or {},
                     tenant_id=journey_tenant_id,
                     created_by=tmpl.creator_id,
                     created_at=now,
@@ -3021,138 +3464,422 @@ def _save_prompt_template(
     return template, True, False
 
 
-def seed_prompt_templates_from_json_content(
-    json_content: str,
-    source_name: str,
+# def seed_prompt_templates_from_json_content(
+#     json_content: str,
+#     source_name: str,
+#     dry_run: bool = False,
+# ) -> dict[str, Any]:
+#     """Insert prompt templates from uploaded JSON content."""
+
+#     try:
+#         payload = json.loads(json_content)
+#     except Exception as e:
+#         raise DatabaseError(
+#             message="Failed to load prompt template seed data",
+#             details=str(e),
+#         ) from e
+
+#     if not isinstance(payload, list):
+#         raise DatabaseError(
+#             message="Prompt template seed data must be a JSON array",
+#             details=f"source={source_name}",
+#         )
+
+#     inserted = 0
+#     skipped = 0
+#     skipped_objects: list[dict[str, Any]] = []
+#     valid_records: list[tuple[int, dict[str, Any], JourneyTemplateRequest]] = []
+
+#     try:
+#         for index, item in enumerate(payload):
+#             if not isinstance(item, dict):
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": "Record is not a JSON object",
+#                     }
+#                 )
+#                 continue
+
+#             try:
+#                 validated = JourneyTemplateRequest.model_validate(item)
+#             except Exception as e:
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": f"Schema validation failed: {e}",
+#                     }
+#                 )
+#                 continue
+
+#             if validated.template_type != TemplateType.PROMPT:
+#                 skipped += 1
+#                 skipped_objects.append(
+#                     {
+#                         "index": index,
+#                         "object": item,
+#                         "reason": "template_type must be 'prompt'",
+#                     }
+#                 )
+#                 continue
+
+#             valid_records.append((index, item, validated))
+
+#         with Session(engine) as session:
+#             for index, item, validated in valid_records:
+#                 try:
+#                     template = JourneyTemplate(
+#                         template_name=validated.template_name,
+#                         template_description=validated.template_description,
+#                         mode=validated.mode.value,
+#                         role=validated.role,
+#                         buyer_persona=[
+#                             persona.model_dump() for persona in validated.buyer_persona
+#                         ],
+#                         industry=validated.industry,
+#                         template_type=validated.template_type.value,
+#                     )
+#                     session.add(template)
+#                     inserted += 1
+
+#                 except Exception as e:
+#                     skipped += 1
+#                     skipped_objects.append(
+#                         {
+#                             "index": index,
+#                             "object": item,
+#                             "reason": f"Insert failed: {e}",
+#                         }
+#                     )
+#                     continue
+
+#             if dry_run:
+#                 session.rollback()
+#             else:
+#                 session.commit()
+
+#     except NotFoundError:
+#         raise
+#     except DatabaseError:
+#         raise
+#     except Exception as e:
+#         logger.error(
+#             "Error seeding prompt templates from uploaded source %s: %s",
+#             source_name,
+#             e,
+#             exc_info=True,
+#         )
+#         raise DatabaseError(
+#             message="Failed to seed prompt templates",
+#             details=str(e),
+#         ) from e
+
+#     no_valid_records = inserted == 0 and skipped == len(payload)
+
+#     if dry_run:
+#         message = "Dry run completed. No records were inserted."
+#     elif no_valid_records:
+#         message = "No valid prompt templates to insert."
+#     else:
+#         message = "Prompt templates inserted successfully."
+
+#     return {
+#         "source_path": source_name,
+#         "total": len(payload),
+#         "inserted": inserted,
+#         "skipped": skipped,
+#         "skipped_objects": skipped_objects,
+#         "dry_run": dry_run,
+#         "message": message,
+#     }
+
+
+def seed_static_prompts(
+    records: list[dict[str, Any]],
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Insert prompt templates from uploaded JSON content."""
+    """Insert static prompt templates. Existing (prompt_key, language) rows are skipped."""
 
-    try:
-        payload = json.loads(json_content)
-    except Exception as e:
+    if not isinstance(records, list):
         raise DatabaseError(
-            message="Failed to load prompt template seed data",
-            details=str(e),
-        ) from e
-
-    if not isinstance(payload, list):
-        raise DatabaseError(
-            message="Prompt template seed data must be a JSON array",
-            details=f"source={source_name}",
+            message="Static prompt seed data must be a JSON array",
+            details="payload is not a list",
         )
 
     inserted = 0
     skipped = 0
     skipped_objects: list[dict[str, Any]] = []
-    valid_records: list[tuple[int, dict[str, Any], JourneyTemplateRequest]] = []
+    valid_records: list[tuple[int, StaticPromptSeedItem]] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    for index, item in enumerate(records):
+        if not isinstance(item, dict):
+            skipped += 1
+            skipped_objects.append({"index": index, "reason": "Record is not a JSON object"})
+            continue
+
+        try:
+            validated = StaticPromptSeedItem.model_validate(item)
+        except Exception as e:
+            skipped += 1
+            skipped_objects.append({"index": index, "reason": f"Schema validation failed: {e}"})
+            continue
+
+        key = (validated.prompt_key, validated.language)
+        if key in seen_keys:
+            skipped += 1
+            skipped_objects.append(
+                {
+                    "index": index,
+                    "reason": f"Duplicate prompt_key+language in payload: {key[0]}/{key[1]}",
+                }
+            )
+            continue
+        seen_keys.add(key)
+
+        valid_records.append((index, validated))
 
     try:
-        for index, item in enumerate(payload):
-            if not isinstance(item, dict):
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": "Record is not a JSON object",
-                    }
-                )
-                continue
-
-            try:
-                validated = JourneyTemplateRequest.model_validate(item)
-            except Exception as e:
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": f"Schema validation failed: {e}",
-                    }
-                )
-                continue
-
-            if validated.template_type != TemplateType.PROMPT:
-                skipped += 1
-                skipped_objects.append(
-                    {
-                        "index": index,
-                        "object": item,
-                        "reason": "template_type must be 'prompt'",
-                    }
-                )
-                continue
-
-            valid_records.append((index, item, validated))
-
         with Session(engine) as session:
-            for index, item, validated in valid_records:
-                try:
-                    template = JourneyTemplate(
-                        template_name=validated.template_name,
-                        template_description=validated.template_description,
-                        mode=validated.mode.value,
-                        role=validated.role,
-                        buyer_persona=[
-                            persona.model_dump() for persona in validated.buyer_persona
-                        ],
-                        industry=validated.industry,
-                        template_type=validated.template_type.value,
+            for index, validated in valid_records:
+                existing = session.exec(
+                    select(StaticPromptTemplate).where(
+                        StaticPromptTemplate.prompt_key == validated.prompt_key,
+                        StaticPromptTemplate.language == validated.language,
                     )
-                    session.add(template)
-                    inserted += 1
+                ).first()
 
-                except Exception as e:
+                if existing is not None:
                     skipped += 1
                     skipped_objects.append(
                         {
                             "index": index,
-                            "object": item,
-                            "reason": f"Insert failed: {e}",
+                            "reason": (
+                                f"Prompt already exists for prompt_key="
+                                f"'{validated.prompt_key}' language='{validated.language}'"
+                            ),
                         }
                     )
                     continue
+
+                template = StaticPromptTemplate(
+                    prompt_key=validated.prompt_key,
+                    template_title=validated.template_title,
+                    template_description=validated.template_description,
+                    template_prompt=validated.template_prompt,
+                    mode=validated.mode.value,
+                    role=validated.role,
+                    buyer_persona=[persona.model_dump() for persona in validated.buyer_persona],
+                    industry=validated.industry,
+                    language=validated.language,
+                )
+                session.add(template)
+                inserted += 1
 
             if dry_run:
                 session.rollback()
             else:
                 session.commit()
 
-    except NotFoundError:
-        raise
-    except DatabaseError:
-        raise
     except Exception as e:
-        logger.error(
-            "Error seeding prompt templates from uploaded source %s: %s",
-            source_name,
-            e,
-            exc_info=True,
-        )
+        logger.error("Error seeding static prompt templates: %s", e, exc_info=True)
         raise DatabaseError(
-            message="Failed to seed prompt templates",
+            message="Failed to seed static prompt templates",
             details=str(e),
         ) from e
 
-    no_valid_records = inserted == 0 and skipped == len(payload)
-
     if dry_run:
         message = "Dry run completed. No records were inserted."
-    elif no_valid_records:
-        message = "No valid prompt templates to insert."
+    elif inserted == 0:
+        message = "No new static prompt templates were inserted."
     else:
-        message = "Prompt templates inserted successfully."
+        message = "Static prompt templates inserted successfully."
 
     return {
-        "source_path": source_name,
-        "total": len(payload),
+        "total": len(records),
         "inserted": inserted,
+        "updated": 0,
         "skipped": skipped,
         "skipped_objects": skipped_objects,
         "dry_run": dry_run,
         "message": message,
     }
+
+
+def get_static_prompts(
+    page: int = 1,
+    page_size: int = 20,
+    language: str | None = None,
+    mode: str | None = None,
+    role: list[str] | None = None,
+    industry: list[str] | None = None,
+    buyer_persona_group: list[str] | None = None,
+    cxo_level: list[str] | None = None,
+    vp_level: list[str] | None = None,
+    search: str | None = None,
+) -> dict[str, Any]:
+    """Retrieve paginated static prompt templates with optional filtering."""
+
+    try:
+        with Session(engine) as session:
+
+            def _normalize_values(values: list[str] | None) -> list[str]:
+                if not values:
+                    return []
+                normalized: list[str] = []
+                for value in values:
+                    trimmed = value.strip()
+                    if trimmed and trimmed not in normalized:
+                        normalized.append(trimmed)
+                return normalized
+
+            normalized_buyer_persona_groups = _normalize_values(buyer_persona_group)
+            normalized_cxo_levels = _normalize_values(cxo_level)
+            normalized_vp_levels = _normalize_values(vp_level)
+
+            def _apply_filters(query):
+                if language:
+                    query = query.where(StaticPromptTemplate.language == language)
+                if mode:
+                    query = query.where(StaticPromptTemplate.mode == mode)
+                if role:
+                    query = query.where(StaticPromptTemplate.role.contains(role))
+                if industry:
+                    query = query.where(StaticPromptTemplate.industry.contains(industry))
+
+                if (
+                    normalized_buyer_persona_groups
+                    or normalized_cxo_levels
+                    or normalized_vp_levels
+                ):
+                    persona_conditions = []
+
+                    if (
+                        normalized_buyer_persona_groups
+                        and not normalized_cxo_levels
+                        and not normalized_vp_levels
+                    ):
+                        for group_name in normalized_buyer_persona_groups:
+                            persona_conditions.append(
+                                StaticPromptTemplate.buyer_persona.contains(
+                                    [{"group": group_name}]
+                                )
+                            )
+
+                    if normalized_buyer_persona_groups and normalized_cxo_levels:
+                        for group_name in normalized_buyer_persona_groups:
+                            for cxo_value in normalized_cxo_levels:
+                                persona_conditions.append(
+                                    StaticPromptTemplate.buyer_persona.contains(
+                                        [{"group": group_name, "cxo_level": [cxo_value]}]
+                                    )
+                                )
+                    elif normalized_cxo_levels:
+                        for cxo_value in normalized_cxo_levels:
+                            persona_conditions.append(
+                                StaticPromptTemplate.buyer_persona.contains(
+                                    [{"cxo_level": [cxo_value]}]
+                                )
+                            )
+
+                    if normalized_buyer_persona_groups and normalized_vp_levels:
+                        for group_name in normalized_buyer_persona_groups:
+                            for vp_value in normalized_vp_levels:
+                                persona_conditions.append(
+                                    StaticPromptTemplate.buyer_persona.contains(
+                                        [{"group": group_name, "vp_level": [vp_value]}]
+                                    )
+                                )
+                    elif normalized_vp_levels:
+                        for vp_value in normalized_vp_levels:
+                            persona_conditions.append(
+                                StaticPromptTemplate.buyer_persona.contains(
+                                    [{"vp_level": [vp_value]}]
+                                )
+                            )
+
+                    if persona_conditions:
+                        query = query.where(or_(*persona_conditions))
+
+                if search and search.strip():
+                    trimmed_search = search.strip()
+                    query = query.where(
+                        or_(
+                            StaticPromptTemplate.template_title.ilike(f"%{trimmed_search}%"),
+                            StaticPromptTemplate.template_description.ilike(
+                                f"%{trimmed_search}%"
+                            ),
+                            StaticPromptTemplate.template_prompt.ilike(f"%{trimmed_search}%"),
+                        )
+                    )
+
+                return query
+
+            total_statement = select(func.count()).select_from(StaticPromptTemplate)
+            total_statement = _apply_filters(total_statement)
+            total = session.exec(total_statement).one()
+
+            offset = (page - 1) * page_size
+            prompt_statement = (
+                select(StaticPromptTemplate)
+                .order_by(
+                    desc(StaticPromptTemplate.updated_at),
+                    desc(StaticPromptTemplate.prompt_template_id),
+                )
+                .offset(offset)
+                .limit(page_size)
+            )
+            prompt_statement = _apply_filters(prompt_statement)
+            prompts = session.exec(prompt_statement).all()
+
+            items = [
+                {
+                    "prompt_template_id": prompt.prompt_template_id,
+                    "prompt_key": prompt.prompt_key,
+                    "template_title": prompt.template_title,
+                    "template_description": prompt.template_description,
+                    "template_prompt": prompt.template_prompt,
+                    "mode": prompt.mode,
+                    "role": prompt.role,
+                    "buyer_persona": prompt.buyer_persona,
+                    "industry": prompt.industry,
+                    "language": prompt.language,
+                    "created_at": prompt.created_at,
+                    "updated_at": prompt.updated_at,
+                }
+                for prompt in prompts
+            ]
+
+            total_pages = (total + page_size - 1) // page_size if total else 0
+
+            return {
+                "items": items,
+                "page": page,
+                "page_size": page_size,
+                "total": total,
+                "total_pages": total_pages,
+                "applied_filters": {
+                    "language": language,
+                    "mode": mode,
+                    "role": role,
+                    "industry": industry,
+                    "buyer_persona_group": normalized_buyer_persona_groups,
+                    "cxo_level": normalized_cxo_levels,
+                    "vp_level": normalized_vp_levels,
+                    "search": search,
+                },
+            }
+
+    except Exception as e:
+        logger.error("Error retrieving static prompt templates: %s", e, exc_info=True)
+        raise DatabaseError(
+            message="Failed to retrieve static prompt templates",
+            details=str(e),
+        ) from e
 
 
 def get_journey_template_for_user(
@@ -3281,12 +4008,34 @@ def get_journey_template_for_user(
                             f"%{description.strip()}%"
                         )
                     )
+                
                 return apply_my_templates_scope(
                     query,
+                    template_type,
                     creator_id,
+                    or_(
+                        JourneyTemplate.template_type == "prompt",
+                        and_(
+                            JourneyTemplate.template_type == "journey",
+                            JourneyTemplate.visibility == "public",
+                        ),
+                        and_(
+                            JourneyTemplate.template_type == "journey",
+                            JourneyTemplate.visibility == "private",
+                            JourneyTemplate.creator_id == requester_user_id,
+                        ),
+                    ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
-                    JourneyTemplate.status == "published",
+                    or_(
+                        JourneyTemplate.status.in_(["published", "pending_removal"]),
+                        and_(
+                            JourneyTemplate.status == "pending_approval",
+                            JourneyTemplate.approved_journey_version_id.is_not(None),
+                        ),
+                    ),
+                    JourneyTemplate.visibility == "private",
+                    JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
 
             # Count total matching records
@@ -3310,6 +4059,10 @@ def get_journey_template_for_user(
             templates = template_result.all()
 
             # Resolve the linked preview chat for the authenticated requester.
+            # Template Library is a shared-view surface. Only the creator is
+            # given a linked chat here; approvers resolve review and removal
+            # tasks through Worklist, while their library view remains
+            # read-only like every other shared viewer.
             new_journey_ids = [
                 t.new_journey_id for t in templates if t.new_journey_id is not None
             ]
@@ -3320,23 +4073,34 @@ def get_journey_template_for_user(
                 set([str(j) for j in new_journey_ids] + [str(j) for j in source_journey_ids])
             )
 
+            # The template itself does not own provenance.  Its copied journey
+            # preserves the authored journey's source type, so use that for the
+            # card and fall back to the source journey for older copies.
+            journey_source_type_map: dict[str, str] = {}
+            if all_journey_ids:
+                journey_source_rows = session.exec(
+                    select(Journey.journey_id, Journey.source_type).where(
+                        Journey.journey_id.in_(all_journey_ids)
+                    )
+                ).all()
+                journey_source_type_map = {
+                    str(journey_id): str(source_type).strip()
+                    for journey_id, source_type in journey_source_rows
+                    if source_type is not None and str(source_type).strip()
+                }
+
             requester_user = str(requester_user_id) if requester_user_id else None
 
             requested_role_user_ids: set[str] = set()
             selected_user_by_template_id: dict[str, str] = {}
             for template in templates:
-                approver_user = (
-                    str(template.approver_id).strip()
-                    if template.approver_id is not None
-                    else None
-                )
                 creator_user = (
                     str(template.creator_id).strip()
                     if template.creator_id is not None
                     else None
                 )
 
-                if requester_user and requester_user in {creator_user, approver_user}:
+                if requester_user and requester_user == creator_user:
                     selected_user_by_template_id[str(template.template_id)] = requester_user
                     requested_role_user_ids.add(requester_user)
 
@@ -3381,6 +4145,10 @@ def get_journey_template_for_user(
                     "approver_comments": template.approver_comments,
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
+                    "source_type": journey_source_type_map.get(
+                        str(template.new_journey_id or template.source_journey_id),
+                        "User-created",
+                    ),
                     "em_template_id": template.em_template_id,
                     "em_version_no": template.em_version_no,
                     "chat_id": (
@@ -3569,7 +4337,8 @@ def has_unsubmitted_template_journey_changes(
                 # Ignore execution/runtime-only flow changes when deciding
                 # whether the author changed the reviewable journey content.
                 "flow_json": _strip_runtime_fields_from_flow_json(
-                    flow_json if isinstance(flow_json, dict) else {}
+                    flow_json if isinstance(flow_json, dict) else {},
+                    remap_ids=False,
                 ),
                 "execution_payload": (
                     execution_payload if isinstance(execution_payload, dict) else {}
@@ -3691,10 +4460,10 @@ def publish_template_for_review(
             latest_version = session.exec(
                 select(JourneyVersion)
                 .where(JourneyVersion.journey_id == backing_journey_id)
-                .order_by(desc(JourneyVersion.version_number))
+                .order_by(desc(JourneyVersion.version_seq))
             ).first()
 
-            next_version_number = 1 if not latest_version else latest_version.version_number + 1
+            next_version_seq = 1 if not latest_version else latest_version.version_seq + 1
             parent_version_id = (
                 latest_version.journey_version_id if latest_version else None
             )
@@ -3702,8 +4471,9 @@ def publish_template_for_review(
             journey_version = JourneyVersion(
                 journey_id=backing_journey_id,
                 draft_id=draft.draft_id,
-                version_number=next_version_number,
+                version_seq=next_version_seq,
                 snapshot_json=draft.flow_json,
+                execution_payload=draft.execution_payload or {},
                 parent_version_id=parent_version_id,
                 tenant_id=tenant_id,
                 created_by=caller_id,
@@ -4281,7 +5051,22 @@ def approve_template(
 
             if tmpl.status == "pending_approval":
                 if tmpl.pending_journey_version_id:
+                    pending_version = session.get(
+                        JourneyVersion, tmpl.pending_journey_version_id
+                    )
                     tmpl.approved_journey_version_id = tmpl.pending_journey_version_id
+                    # The template-card version is a separate, denormalized
+                    # display value. Keep it aligned with the JourneyVersion
+                    # that has just been approved, rather than advancing it
+                    # when a review is merely submitted.
+                    if pending_version is not None:
+                        tmpl.version = pending_version.version_seq
+                    else:
+                        logger.warning(
+                            "Pending JourneyVersion %s was not found while approving template %s",
+                            tmpl.pending_journey_version_id,
+                            template_id,
+                        )
                 tmpl.pending_journey_version_id = None
                 tmpl.status = "published"
             elif tmpl.status == "pending_removal":

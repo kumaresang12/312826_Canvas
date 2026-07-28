@@ -1,10 +1,10 @@
 import { loadPlugin } from '@riai/canvas-federation/runtime';
-import type { ComponentType } from 'react';
+import React, { type ComponentType } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { DashboardGalleryItem } from '../components/dashboard/DashboardGallery';
 
-export type MicroFrontendId = 'enterprise-memory-admin' | 'talent-acquisition';
+export type MicroFrontendId = 'enterprise-memory-admin' | 'talent-acquisition' | 'controlplane-superadmin';
 
 export type MicroFrontendOpenEvent = `open-${MicroFrontendId}`;
 
@@ -12,18 +12,23 @@ export type MicroFrontendAppConfig = {
   id: MicroFrontendId;
   /** Module Federation v2 remote name — matches the `name` in createPluginConfig(). */
   remoteId: string;
-  remoteName: string; // For Module Federation, must match remoteId
-  /** Entry URL for the remote — VITE_EM_REMOTE_URL is baked at build time; falls back to same-origin path resolved at runtime. */
+  /** Federation alias used in vite.config.ts remotes map and optimizeDeps.exclude. */
+  remoteName: string;
+  /** Entry URL for the remote — VITE_*_REMOTE_URL is baked at build time; falls back to same-origin path resolved at runtime. */
   remoteEntry: string;
   /** Path from `web/` to the cloned remote package (for error messages). */
   packagePath: string;
   tabTitle: string;
   openEvent: MicroFrontendOpenEvent;
   route?: string;
+  /** Dev-server proxy configuration — drives buildMicroFrontendDevProxy() and buildFederationRemotes() in vite.config.ts. */
   dev: {
-    proxyPath: string; // e.g. /riai/canvas-em-web/
-    remoteEntryPath: string; // e.g. assets/remoteEntry.js
-    previewOrigin: string; // e.g. http://localhost:5173
+    /** Vite proxy path prefix, e.g. '/__em_remote'. No trailing slash. */
+    proxyPath: string;
+    /** Path appended to proxyPath to form the remote entry URL, e.g. '/remoteEntry.js'. */
+    remoteEntryPath: string;
+    /** Local dev server the proxy forwards to, e.g. 'http://localhost:5174'. */
+    previewOrigin: string;
   };
   gallery?: {
     title: string;
@@ -41,7 +46,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
   {
     id: 'enterprise-memory-admin',
     remoteId: 'enterprise-memory-admin',
-    remoteName: 'enterprise-memory-admin',
+    remoteName: 'canvasEmWeb',
     // VITE_EM_REMOTE_URL overrides the default same-origin path for non-standard deployments.
     remoteEntry:
       (import.meta.env.VITE_EM_REMOTE_URL as string | undefined)?.trim() ||
@@ -51,8 +56,9 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
     openEvent: 'open-enterprise-memory-admin',
     route: '/home/enterprise-memory-admin',
     dev: {
-      proxyPath: '/riai/canvas-em-web/',
-      remoteEntryPath: 'assets/remoteEntry.js',
+      proxyPath: '/__em_remote',
+      remoteEntryPath: '/remoteEntry.js',
+      previewOrigin: 'http://localhost:5174',
     },
     gallery: {
       title: 'Enterprise Memory Admin',
@@ -81,6 +87,23 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       title: 'Talent Acquisition',
       thumbnailKind: 'talent-acquisition',
       group: 'recent',
+    },
+  },
+  {
+    id: 'controlplane-superadmin',
+    remoteId: 'controlplane-superadmin',
+    remoteName: 'cpSuperadmin',
+    remoteEntry:
+      (import.meta.env.VITE_CP_REMOTE_URL as string | undefined)?.trim() ||
+      'https://dev01.riai-le.accenture.com/riai/cp-superadmin-web/remoteEntry.js',
+    packagePath: '../../312826_controlplane-superadmin/web',
+    tabTitle: 'Control Plane',
+    openEvent: 'open-controlplane-superadmin',
+    route: '/home/control-plane',
+    dev: {
+      proxyPath: '/__cp_remote',
+      remoteEntryPath: '/remoteEntry.js',
+      previewOrigin: 'http://localhost:5175',
     },
   },
 ];
@@ -125,6 +148,14 @@ export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader
     const app = getMicroFrontendApp('talent-acquisition');
     const component = await loadPlugin(app.remoteId, app.remoteEntry);
     return { default: component };
+  },
+  'controlplane-superadmin': async () => {
+    const app = getMicroFrontendApp('controlplane-superadmin');
+    const RemoteLazy = await loadPlugin(app.remoteId, app.remoteEntry) as React.ComponentType;
+    // loadPlugin extracts routes[0].component which is already React.lazy() in the CP plugin.
+    // MicroFrontendHost wraps our loader in lazy() itself — returning RemoteLazy directly
+    // causes double-lazy. Wrap in a plain function component so only one lazy() layer exists.
+    return { default: () => React.createElement(RemoteLazy) };
   },
 };
 
