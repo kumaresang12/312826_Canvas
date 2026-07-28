@@ -5745,6 +5745,8 @@ export interface JourneyTemplateItem {
   created_at?: string;
   approver_name?: string;
   approver_comments?: string;
+  approved_journey_version_id?: string | null;
+  pending_journey_version_id?: string | null;
   em_version_no?: number | null;
 }
 
@@ -5799,12 +5801,15 @@ export interface JourneyTemplateDetailsResponse {
   approver_name?: string | null;
   approver_comments?: string | null;
   approved_journey_version_id?: string | null;
+  pending_journey_version_id?: string | null;
   source_journey_id?: string | null;
   source_type?: string | null;
   chat_id?: string | null;
   journey_id?: string | null;
   /** Immutable flow snapshot for the currently approved template version. */
   approved_flow_json?: Record<string, unknown> | null;
+  /** Immutable flow snapshot currently submitted for template approval. */
+  pending_flow_json?: Record<string, unknown> | null;
   flow_json?: Record<string, unknown>;
   execution_payload?: Record<string, unknown>;
   type?: string | null;
@@ -6425,7 +6430,14 @@ export async function republishJourneyTemplate(
   return responseBody as unknown as SaveJourneyTemplateResponse;
 }
 
-export async function cancelTemplateReview(templateId: string): Promise<void> {
+export interface CancelTemplateReviewResponse {
+  template_id: string;
+  status: "published" | "rejected";
+}
+
+export async function cancelTemplateReview(
+  templateId: string,
+): Promise<CancelTemplateReviewResponse> {
   const response = await authFetch(
     `${API_BASE_URL}/v1/template/${templateId}/cancel-review`,
     { method: "POST", headers: { Accept: "application/json" } },
@@ -6441,13 +6453,15 @@ export async function cancelTemplateReview(templateId: string): Promise<void> {
         : `Failed to cancel review (HTTP ${response.status})`;
     throw new Error(message);
   }
+
+  return (await response.json()) as CancelTemplateReviewResponse;
 }
 
 export function useCancelTemplateReview() {
   const { user } = useAuth();
 
   return useCallback(
-    async (templateId: string): Promise<void> => {
+    async (templateId: string): Promise<CancelTemplateReviewResponse> => {
       if (!user) {
         // BFF auth: backend validates cookie-backed session.
       }
