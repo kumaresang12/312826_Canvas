@@ -1159,6 +1159,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "Recopilando contexto",
+    "agent_activity.context_gathered": "Contexto listo",
+    "agent_activity.plan_ready": "Plan listo",
+    "agent_activity.approved": "Plan aprobado",
+    "agent_activity.executing": "Ejecutando",
+    "agent_activity.executed": "Hecho",
+    "agent_activity.complete": "Completado",
     "collabPlaceholder": "La mensajería está deshabilitada para el chat de colaboración",
     "askAnything": "Pregunte lo que quiera",
     "invalidDate": "Fecha no válida",

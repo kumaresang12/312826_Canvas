@@ -1219,6 +1219,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "コンテキストを収集中",
+    "agent_activity.context_gathered": "コンテキストの準備完了",
+    "agent_activity.plan_ready": "プランの準備完了",
+    "agent_activity.approved": "プラン承認済み",
+    "agent_activity.executing": "実行中",
+    "agent_activity.executed": "完了",
+    "agent_activity.complete": "完了済み",
     "collabPlaceholder": "コラボレーション チャットのメッセージングが無効になっています",
     "askAnything": "何でも質問してください",
     "invalidDate": "日付が無効です",

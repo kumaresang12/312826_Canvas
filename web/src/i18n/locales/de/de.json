@@ -1219,6 +1219,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "Kontext wird erfasst",
+    "agent_activity.context_gathered": "Kontext bereit",
+    "agent_activity.plan_ready": "Plan bereit",
+    "agent_activity.approved": "Plan genehmigt",
+    "agent_activity.executing": "Wird ausgeführt",
+    "agent_activity.executed": "Fertig",
+    "agent_activity.complete": "Abgeschlossen",
     "collabPlaceholder": "Nachrichten sind im Kollaborations-Chat deaktiviert",
     "askAnything": "Fragen Sie alles",
     "invalidDate": "Ungültiges Datum",

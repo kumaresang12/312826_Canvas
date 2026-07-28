@@ -1219,6 +1219,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "Coletando contexto",
+    "agent_activity.context_gathered": "Contexto pronto",
+    "agent_activity.plan_ready": "Plano pronto",
+    "agent_activity.approved": "Plano aprovado",
+    "agent_activity.executing": "Executando",
+    "agent_activity.executed": "Feito",
+    "agent_activity.complete": "Concluído",
     "collabPlaceholder": "As mensagens estão desativadas para o chat de colaboração",
     "askAnything": "Pergunte qualquer coisa",
     "invalidDate": "Data inválida",

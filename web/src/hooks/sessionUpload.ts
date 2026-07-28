@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 
 import { API_BASE_URL } from "../api/session-api";
 import { parseAndThrowApiError } from "../errors";
+import { applyLocaleHeaders } from "../i18n/requestLocale";
 import type { MetadataDetectionState } from "../llm-form-engine/streamMetadataDetector";
 import { resetMetadataDetector } from "../llm-form-engine/streamMetadataDetector";
 import { resolveChatModelForSession } from "../utils/resolveChatModel";
@@ -217,10 +218,13 @@ export function createSessionUploadActions(
     if (confirmations?.guardrailsConfirmed) params.set("guardrails_confirmed", "true");
     if (confirmations?.confidentialConfirmed) params.set("confidential_confirmed", "true");
     const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
+    const headers = new Headers();
+    applyLocaleHeaders(headers);
     const res = await fetch(url, {
       method: "POST",
       body: formData,
       credentials: "include",
+      headers,
     });
 
     if (!res.ok) {

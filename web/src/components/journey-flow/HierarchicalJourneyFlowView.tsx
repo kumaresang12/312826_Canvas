@@ -6691,7 +6691,7 @@ const HierarchicalJourneyFlowView: React.FC<
       .map((segment) => encodeURIComponent(segment))
       .join("/")}?ref=${encodeURIComponent(ref)}`;
 
-    const response = await fetch(endpoint, {
+    const response = await authFetch(endpoint, {
       method: "GET",
       headers: {
         Accept: "application/json",
@@ -6786,7 +6786,7 @@ const HierarchicalJourneyFlowView: React.FC<
           DIFF_REPO_NAME,
         )}/commits/${encodeURIComponent(commitShas.previous_commit_sha)}`;
 
-        const baseResponse = await fetch(baseEndpoint, {
+        const baseResponse = await authFetch(baseEndpoint, {
           method: "GET",
           headers: {
             Accept: "application/json",
@@ -6807,7 +6807,7 @@ const HierarchicalJourneyFlowView: React.FC<
           DIFF_REPO_NAME,
         )}/commits/${encodeURIComponent(commitShas.current_commit_sha)}`;
 
-        const headResponse = await fetch(headEndpoint, {
+        const headResponse = await authFetch(headEndpoint, {
           method: "GET",
           headers: {
             Accept: "application/json",
@@ -6888,7 +6888,7 @@ const HierarchicalJourneyFlowView: React.FC<
       DIFF_BRANCH_NAME,
     )}`;
 
-    const response = await fetch(endpoint, {
+    const response = await authFetch(endpoint, {
       method: "GET",
       headers: {
         Accept: "application/json",

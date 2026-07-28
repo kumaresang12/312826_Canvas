@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { redirectToLoginDueToAuthFailure } from '../auth/redirectToLoginDueToAuthFailure';
 import { getConfig } from '../config/runtime';
 import { buildApiError } from '../errors';
+import { applyLocaleHeaders } from '../i18n/requestLocale';
 import { resolveChatModel } from '../utils/resolveChatModel';
 
 export interface SSEMessage {
@@ -138,12 +139,14 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
               ...(options?.versionId != null && { version_id: options.versionId }),
               ...(options?.guardrails_message !== undefined && { guardrails_message: options.guardrails_message }),
             });
+        const headers = new Headers({
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        });
+        applyLocaleHeaders(headers);
         const response = await fetch(streamUrl, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'text/event-stream',
-          },
+          headers,
           credentials: 'include',
           body: requestBody,
           signal: controller.signal,

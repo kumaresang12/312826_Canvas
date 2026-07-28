@@ -1219,6 +1219,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "Kontextus gyűjtése",
+    "agent_activity.context_gathered": "Kontextus kész",
+    "agent_activity.plan_ready": "Terv kész",
+    "agent_activity.approved": "Terv jóváhagyva",
+    "agent_activity.executing": "Végrehajtás",
+    "agent_activity.executed": "Kész",
+    "agent_activity.complete": "Befejezve",
     "collabPlaceholder": "Az üzenetküldés le van tiltva az együttműködési csevegésnél",
     "askAnything": "Kérdezzen bármit",
     "invalidDate": "Érvénytelen dátum",

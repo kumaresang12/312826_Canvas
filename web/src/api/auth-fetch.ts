@@ -1,5 +1,6 @@
 import { redirectToLoginDueToAuthFailure } from '../auth/redirectToLoginDueToAuthFailure';
 import { getConfig } from '../config/runtime';
+import { applyLocaleHeaders } from '../i18n/requestLocale';
 
 export const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 
@@ -23,9 +24,8 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
   const headers = new Headers(init.headers ?? undefined);
   // BFF flow keeps tokens server-side. Ignore stale Bearer headers in legacy calls.
   headers.delete('Authorization');
-  if (!headers.has('Accept-Language')) {
-    headers.set('Accept-Language', 'en');
-  }
+  // Always override browser/default headers with the current header-picker locale.
+  applyLocaleHeaders(headers);
 
   const skipSsoRedirect = headers.get('X-Skip-Sso-Redirect') === '1';
   headers.delete('X-Skip-Sso-Redirect');
