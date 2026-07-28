@@ -2489,7 +2489,7 @@ async def stream_and_log_chat_completion(
 
                                             _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
-                                            journey_id, journey_message_id = await handleIHResponse(
+                                            journey_id, journey_message_id, _ih_translated_flow = await handleIHResponse(
                                                 chatResponse=chat_response_for_persist,
                                                 journeyJson=_stream_state.get("journeyJson", ""),
                                                 raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
@@ -2522,6 +2522,8 @@ async def stream_and_log_chat_completion(
                                                 external_ref=_stream_context.get("external_ref"),
                                                 preferred_language=preferred_language,
                                             )
+                                            if _ih_translated_flow and not _stream_state.get("translated_flow"):
+                                                _stream_state["translated_flow"] = _ih_translated_flow
 
                                             if journey_id:
                                                 system_event = {
@@ -2746,7 +2748,7 @@ async def stream_and_log_chat_completion(
 
                     _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
-                    journey_id, journey_message_id = await handleIHResponse(
+                    journey_id, journey_message_id, _ih_translated_flow = await handleIHResponse(
                         chatResponse=chat_response_for_persist,
                         journeyJson=_stream_state.get("journeyJson", ""),
                         raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
@@ -2777,6 +2779,8 @@ async def stream_and_log_chat_completion(
                         external_ref=_stream_context.get("external_ref"),
                         preferred_language=preferred_language,
                     )
+                    if _ih_translated_flow and not _stream_state.get("translated_flow"):
+                        _stream_state["translated_flow"] = _ih_translated_flow
 
                     # If a journey was created, emit a system event to the client
                     if journey_id:
@@ -3152,7 +3156,7 @@ async def handleIHResponse(
     ih_workflow_id: str | None = None,
     external_ref: dict | None = None,
     preferred_language: str | None = None,
-) -> tuple[UUID | None, str | None]:
+) -> tuple[UUID | None, str | None, dict | None]:
     """Handle the accumulated response from Integration Hub.
 
     This function processes the chat response and journey JSON,
@@ -3173,10 +3177,12 @@ async def handleIHResponse(
         ask_mode: Whether Ask mode is enabled for this stream request
 
     Returns:
-        Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
+        Tuple of (journey_id, journey_message_id, translated_flow). translated_flow is the
+        language-translated flow dict for the SSE (DB keeps English); None when no translation.
     """
     journey_id = None
     journey_message_id = None
+    _raw_path_translated_flow: dict | None = None
 
     if journey_run_content and journey_run_content.strip():
         try:
@@ -3453,6 +3459,30 @@ async def handleIHResponse(
             try:
                 flow = build_flow_json_from_execution_payload(exec_payload)
 
+                # Translate descriptions for the SSE payload (DB keeps English flow).
+                if preferred_language:
+                    try:
+                        from app.helpers.translation_helpers import (  # noqa: PLC0415
+                            is_english_language,
+                            translate_execution_payload_descriptions,
+                        )
+                        if not is_english_language(preferred_language):
+                            _translated_exec = await translate_execution_payload_descriptions(
+                                exec_payload, preferred_language
+                            )
+                            _raw_path_translated_flow = build_flow_json_from_execution_payload(
+                                _translated_exec
+                            )
+                            logger.info(
+                                "handleIHResponse: translated raw EXECUTION_PAYLOAD flow to %s",
+                                preferred_language,
+                            )
+                    except Exception:
+                        logger.exception(
+                            "handleIHResponse: translation failed for language=%s; using English flow",
+                            preferred_language,
+                        )
+
                 # Attach marketplaceInfo into the flow JSON so it is saved inside drafts
                 if marketplace_info is not None:
                     try:
@@ -3655,7 +3685,7 @@ async def handleIHResponse(
     except Exception:
         logger.debug("Error in journey_description/title patch block", exc_info=True)
 
-    return journey_id, journey_message_id
+    return journey_id, journey_message_id, _raw_path_translated_flow
 
 def rename_chat_session_title(
     chat_id: str,

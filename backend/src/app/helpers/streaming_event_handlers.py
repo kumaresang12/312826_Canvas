@@ -2712,14 +2712,21 @@ async def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, conte
     a `flow_json` with `steps` and persist it via `persist_flow_json_and_emit_event`.
     """
     events: List[str] = []
+    logger.info(
+        "handle_agentic_metadata CALLED: ask_mode=%s preferred_language=%s has_execution_payload=%s",
+        state.get("ask_mode"),
+        context.get("preferred_language"),
+        "execution_payload" in event_data,
+    )
     try:
         # Ask-mode streams never create journeys — skip entirely.
         if state.get("ask_mode"):
+            logger.info("handle_agentic_metadata: skipped — ask_mode=True")
             return events, state
 
         exec_payload = event_data.get("execution_payload")
         if exec_payload is None:
-            logger.info("Ignoring event as execution_payload is None")
+            logger.info("handle_agentic_metadata: skipped — execution_payload is None")
             return events, state
 
         if not isinstance(exec_payload, dict):
