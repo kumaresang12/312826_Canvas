@@ -2535,15 +2535,29 @@ async def stream_and_log_chat_completion(
                                                 # Update the journey message with system_event data
                                                 if journey_message_id:
                                                     try:
+                                                        # DB always stores English system_event (no translated flow)
                                                         update_conversation_system_event(journey_message_id, system_event)
                                                     except Exception:
                                                         logger.exception("Failed to update conversation system event")
 
+                                                # Attach translated flow for the SSE sent to UI (DB stays English)
+                                                _translated_flow = _stream_state.get("translated_flow")
+                                                if _translated_flow:
+                                                    logger.info(
+                                                        "stream_and_log: mid-stream path — attaching translated_flow"
+                                                        " to journey_created SSE (language=%s)",
+                                                        preferred_language,
+                                                    )
+                                                    sse_event = dict(system_event)
+                                                    sse_event["metadata"] = dict(sse_event.get("metadata") or {})
+                                                    sse_event["metadata"]["flow"] = _translated_flow
+                                                else:
+                                                    sse_event = system_event
                                                 _record_summary_trigger_for_sse_event(
-                                                    "data: " + json.dumps(system_event) + "\n\n",
+                                                    "data: " + json.dumps(sse_event) + "\n\n",
                                                     _stream_state,
                                                 )
-                                                yield "data: " + json.dumps(system_event) + "\n\n"
+                                                yield "data: " + json.dumps(sse_event) + "\n\n"
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
                                         finally:
@@ -2777,6 +2791,7 @@ async def stream_and_log_chat_completion(
                         try:
                             if journey_message_id:
                                 try:
+                                    # DB always stores English system_event (no translated flow)
                                     update_conversation_system_event(
                                         journey_message_id, system_event
                                     )
@@ -2784,11 +2799,24 @@ async def stream_and_log_chat_completion(
                                     logger.exception(
                                         "Failed to update conversation system event (finally path)"
                                     )
+                            # Attach translated flow for the SSE sent to the UI (DB stays English)
+                            _translated_flow = _stream_state.get("translated_flow")
+                            if _translated_flow:
+                                logger.info(
+                                    "stream_and_log: finally path — attaching translated_flow to"
+                                    " journey_created SSE (language=%s)",
+                                    preferred_language,
+                                )
+                                sse_event = dict(system_event)
+                                sse_event["metadata"] = dict(sse_event.get("metadata") or {})
+                                sse_event["metadata"]["flow"] = _translated_flow
+                            else:
+                                sse_event = system_event
                             _record_summary_trigger_for_sse_event(
-                                "data: " + json.dumps(system_event) + "\n\n",
+                                "data: " + json.dumps(sse_event) + "\n\n",
                                 _stream_state,
                             )
-                            yield "data: " + json.dumps(system_event) + "\n\n"
+                            yield "data: " + json.dumps(sse_event) + "\n\n"
                         except Exception:
                             logger.exception("Failed to yield post-stream journey_created event")
 

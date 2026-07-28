@@ -2803,27 +2803,58 @@ async def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, conte
                 except Exception:
                     pass
 
-            if sys_event:
-                preferred_language = context.get("preferred_language")
-                if preferred_language:
-                    try:
-                        from app.helpers.translation_helpers import (  # noqa: PLC0415
-                            is_english_language,
-                            translate_execution_payload_descriptions,
+            preferred_language = context.get("preferred_language")
+            if not sys_event:
+                logger.warning(
+                    "handle_agentic_metadata: no sys_event from persist (journey_id=%s, language=%s)"
+                    " — journey_created SSE will emit via finally path",
+                    jid,
+                    preferred_language,
+                )
+
+            if preferred_language:
+                try:
+                    from app.helpers.translation_helpers import (  # noqa: PLC0415
+                        is_english_language,
+                        translate_execution_payload_descriptions,
+                    )
+                    if not is_english_language(preferred_language):
+                        logger.info(
+                            "handle_agentic_metadata: translating execution_payload to language=%s",
+                            preferred_language,
                         )
-                        if not is_english_language(preferred_language):
-                            translated_exec = await translate_execution_payload_descriptions(
-                                exec_payload, preferred_language
-                            )
-                            translated_flow = build_flow_json_from_execution_payload(translated_exec)
+                        translated_exec = await translate_execution_payload_descriptions(
+                            exec_payload, preferred_language
+                        )
+                        translated_flow = build_flow_json_from_execution_payload(translated_exec)
+                        logger.info(
+                            "handle_agentic_metadata: translation complete; storing translated_flow in state"
+                            " (language=%s, phases=%d)",
+                            preferred_language,
+                            len(translated_flow.get("phases", [])) if isinstance(translated_flow, dict) else -1,
+                        )
+                        try:
+                            state["translated_flow"] = translated_flow
+                        except Exception:
+                            pass
+                        if sys_event:
                             sys_event = dict(sys_event)
                             sys_event["metadata"] = dict(sys_event.get("metadata") or {})
                             sys_event["metadata"]["flow"] = translated_flow
-                    except Exception:
-                        logger.exception(
-                            "handle_agentic_metadata: translation failed for language=%s; emitting English flow",
+                    else:
+                        logger.info(
+                            "handle_agentic_metadata: preferred_language=%s resolves to English — skip translation",
                             preferred_language,
                         )
+                except Exception:
+                    logger.exception(
+                        "handle_agentic_metadata: translation failed for language=%s; emitting English flow",
+                        preferred_language,
+                    )
+            else:
+                logger.debug("handle_agentic_metadata: no preferred_language in context — skip translation")
+
+            if sys_event:
                 events.append(_make_sse(sys_event))
                 try:
                     state["journey_created_event_received"] = True
