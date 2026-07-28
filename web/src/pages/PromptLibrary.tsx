@@ -24,8 +24,10 @@ import {
 } from "../api/session-api";
 import { useAuth } from "../auth/hooks/useAuth";
 import PromptCard from "../components/PromptCard";
+import { useWorkspaceAllowedActions } from "../hooks/useWorkspaceAllowedActions";
 import { ROUTE_PATHS } from "../router/paths";
 import { useTabContentStore } from "../stores/useTabContentStore";
+import { ACTION_NAMES } from "../workspace/actionScopeMapping";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -1004,6 +1006,10 @@ const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+    const workspaceAllowedActions = useWorkspaceAllowedActions();
+    const canManageTaskTemplates = workspaceAllowedActions.has(
+      ACTION_NAMES.CAN_MANAGE_TASK_TEMPLATES,
+    );
   const createChatSession = useCreateChatSession();
   const approveTemplate = useApproveJourneyTemplate();
   const [activeLibraryView, setActiveLibraryView] = React.useState<LibraryView>(
@@ -1496,6 +1502,7 @@ const PromptLibrary: React.FC = () => {
 
   const handleReEnableTemplate = React.useCallback(
     (prompt: MyTemplateCardItem): void => {
+      if (!canManageTaskTemplates) return;
       approveTemplate(prompt.promptId, {
         comment: undefined,
       })
@@ -1514,6 +1521,7 @@ const PromptLibrary: React.FC = () => {
 
   const openDisableTemplateDialog = React.useCallback(
     (prompt: MyTemplateCardItem): void => {
+      if (!canManageTaskTemplates) return;
       if (prompt.visibility === "Private") {
         requestTemplateRemoval(prompt.promptId)
           .then((response) => {
@@ -1548,6 +1556,9 @@ const PromptLibrary: React.FC = () => {
   }, []);
 
   const confirmDisableTemplate = React.useCallback((): void => {
+    if (!canManageTaskTemplates) {
+      return;
+    }
     if (!disableDialogTemplate) {
       return;
     }
@@ -1749,8 +1760,8 @@ const PromptLibrary: React.FC = () => {
   };
 
   const getMyTemplateMenuActions = React.useCallback(
-    (prompt: MyTemplateCardItem) =>
-      buildMyTemplateMenuActions(prompt, {
+    (prompt: MyTemplateCardItem) => {
+      const actions = buildMyTemplateMenuActions(prompt, {
         onView: () => {
           void handlePromptClick(prompt);
         },
@@ -1775,6 +1786,7 @@ const PromptLibrary: React.FC = () => {
           handleReEnableTemplate(prompt);
         },
         onDiscard: () => {
+          if (!canManageTaskTemplates) return;
           if (prompt.status === "Pending Approval") {
             setDiscardDialogTemplate(prompt);
             return;
@@ -1797,8 +1809,26 @@ const PromptLibrary: React.FC = () => {
               console.error("Failed to request template removal:", err);
             });
         },
-      }),
+      });
+
+      if (canManageTaskTemplates) {
+        return actions;
+      }
+
+      const mutatingLabels = new Set([
+        'Disable',
+        'Enable Template',
+        'Withdraw Request',
+        'Discard',
+      ]);
+      return actions.map((action) =>
+        mutatingLabels.has(action.label)
+          ? { ...action, disabled: true }
+          : action,
+      );
+    },
     [
+      canManageTaskTemplates,
       handleMyTemplateStatusChange,
       handlePromptClick,
       handleReEnableTemplate,

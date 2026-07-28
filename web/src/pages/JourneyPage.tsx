@@ -4,8 +4,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import { useCreateChatSession } from "../api/session-api";
 import AppShell from "../components/AppShell";
+import { useWorkspaceAllowedActions } from "../hooks/useWorkspaceAllowedActions";
 import TemplatePreviewPage from "./TemplatePreviewPage";
 import { ROUTE_PATHS } from "../router/paths";
+import { ACTION_NAMES } from "../workspace/actionScopeMapping";
 import {
   useCanvasSessionStore,
   getChatIdsFromPersistedTabs,
@@ -33,6 +35,10 @@ const CANVAS_EMPTY_DRAFT_RELOAD_REDIRECT_KEY =
 const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const workspaceAllowedActions = useWorkspaceAllowedActions();
+  const canCreateChatSession = workspaceAllowedActions.has(
+    ACTION_NAMES.CAN_CREATE_CHAT_SESSION,
+  );
   const createChatSession = useCreateChatSession();
   const sharedTemplatePreviewId = (
     location.state as { sharedTemplatePreview?: { templateId?: string } } | null
@@ -92,6 +98,7 @@ const JourneyPage: React.FC = () => {
 
   const locationStateRef = useRef(location.state);
   const createChatSessionRef = useRef(createChatSession);
+  const canCreateChatSessionRef = useRef(canCreateChatSession);
   const navigateRef = useRef(navigate);
   const dashboardModeRef = useRef(
     isDashboardIntent || playgroundBootstrap.dashboardOnly,
@@ -159,6 +166,10 @@ const JourneyPage: React.FC = () => {
   useEffect(() => {
     createChatSessionRef.current = createChatSession;
   }, [createChatSession]);
+
+  useEffect(() => {
+    canCreateChatSessionRef.current = canCreateChatSession;
+  }, [canCreateChatSession]);
 
   useEffect(() => {
     navigateRef.current = navigate;
@@ -463,6 +474,9 @@ const JourneyPage: React.FC = () => {
           requestedSessionId || currentChatID || createdSessionIdRef.current;
 
         if (!resolvedSessionId) {
+          if (!canCreateChatSessionRef.current) {
+            throw new Error("You do not have permission to create chat sessions");
+          }
           const stateProjectId = (
             locationStateRef.current as { projectId?: string } | null
           )?.projectId;
