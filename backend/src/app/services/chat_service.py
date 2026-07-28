@@ -52,6 +52,7 @@ from app.helpers.streaming_event_handlers import (
     _PROJECT_ALREADY_EXISTS_CANNED_RESPONSE,
     _PROJECT_CONFIRMATION_RE,
     _PROJECT_SAVE_CANNED_RESPONSE,
+    _build_flow_with_translation,
     _is_project_save_intent_llm,
     build_ask_mode_canvas_sse,
     build_flow_json_from_execution_payload,
@@ -2537,12 +2538,12 @@ async def stream_and_log_chat_completion(
                                                 # Update the journey message with system_event data
                                                 if journey_message_id:
                                                     try:
-                                                        # DB always stores English system_event (no translated flow)
+                                                        # system_event stored without flow payload (journey_draft.flow_json is the canonical store)
                                                         update_conversation_system_event(journey_message_id, system_event)
                                                     except Exception:
                                                         logger.exception("Failed to update conversation system event")
 
-                                                # Attach translated flow for the SSE sent to UI (DB stays English)
+                                                # Attach translated flow to the SSE for live rendering
                                                 _translated_flow = _stream_state.get("translated_flow")
                                                 if _translated_flow:
                                                     logger.info(
@@ -2795,7 +2796,7 @@ async def stream_and_log_chat_completion(
                         try:
                             if journey_message_id:
                                 try:
-                                    # DB always stores English system_event (no translated flow)
+                                    # system_event stored without flow payload (journey_draft.flow_json is the canonical store)
                                     update_conversation_system_event(
                                         journey_message_id, system_event
                                     )
@@ -2803,7 +2804,7 @@ async def stream_and_log_chat_completion(
                                     logger.exception(
                                         "Failed to update conversation system event (finally path)"
                                     )
-                            # Attach translated flow for the SSE sent to the UI (DB stays English)
+                            # Attach translated flow to the SSE for live rendering
                             _translated_flow = _stream_state.get("translated_flow")
                             if _translated_flow:
                                 logger.info(
@@ -3457,50 +3458,31 @@ async def handleIHResponse(
         matches = exec_payload.get("matches") if isinstance(exec_payload, dict) else None
         if isinstance(matches, list) and len(matches) > 0:
             try:
-                flow = build_flow_json_from_execution_payload(exec_payload)
-
-                # Translate descriptions for the SSE payload (DB keeps English flow).
-                if preferred_language:
-                    try:
-                        from app.helpers.translation_helpers import (  # noqa: PLC0415
-                            is_english_language,
-                            translate_execution_payload_descriptions,
-                        )
-                        if not is_english_language(preferred_language):
-                            _translated_exec = await translate_execution_payload_descriptions(
-                                exec_payload, preferred_language
-                            )
-                            _raw_path_translated_flow = build_flow_json_from_execution_payload(
-                                _translated_exec
-                            )
-                            logger.info(
-                                "handleIHResponse: translated raw EXECUTION_PAYLOAD flow to %s",
-                                preferred_language,
-                            )
-                    except Exception:
-                        logger.exception(
-                            "handleIHResponse: translation failed for language=%s; using English flow",
-                            preferred_language,
-                        )
+                # Translate before persisting so journey_draft.flow_json stores the target language.
+                flow_for_db, _was_translated = await _build_flow_with_translation(
+                    exec_payload, preferred_language
+                )
+                _raw_path_translated_flow = flow_for_db if _was_translated else None
 
                 # Attach marketplaceInfo into the flow JSON so it is saved inside drafts
                 if marketplace_info is not None:
                     try:
-                        if isinstance(flow, dict):
-                            flow = dict(flow)
-                            flow["marketplaceInfo"] = marketplace_info
+                        if isinstance(flow_for_db, dict):
+                            flow_for_db = {**flow_for_db, "marketplaceInfo": marketplace_info}
                     except Exception:
                         logger.debug("Failed to attach marketplaceInfo to flow_json", exc_info=True)
 
                 # Attach LLM-generated journey description if available from this stream
-                if journey_description and isinstance(flow, dict):
-                    flow = dict(flow)
-                    flow["journey_description"] = journey_description
+                if journey_description and isinstance(flow_for_db, dict):
+                    flow_for_db = {**flow_for_db, "journey_description": journey_description}
 
                 # Attach journey title if available from this stream
-                if journey_title and isinstance(flow, dict):
-                    flow = dict(flow)
-                    flow["journey_title"] = journey_title
+                if journey_title and isinstance(flow_for_db, dict):
+                    flow_for_db = {**flow_for_db, "journey_title": journey_title}
+
+                # When translated, the SSE flow (with metadata injected) matches the DB flow.
+                if _was_translated:
+                    _raw_path_translated_flow = flow_for_db
 
                 existing_jid = None
                 if isinstance(draft_update_context, dict):
@@ -3514,7 +3496,7 @@ async def handleIHResponse(
                 res = persist_flow_json_and_emit_event(
                     chat_id=chat_id,
                     project_id=project_id,
-                    flow_json=flow,
+                    flow_json=flow_for_db,
                     execution_payload=exec_payload,
                     existing_journey_id=existing_jid,
                     draft_update_context=draft_update_context,
