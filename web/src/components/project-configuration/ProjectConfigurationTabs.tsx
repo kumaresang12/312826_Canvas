@@ -649,6 +649,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     pendingAttachmentsRef.current = [];
   }, [existingProjectId]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [currentUserProjectRole, setCurrentUserProjectRole] = useState<string | null>(null);
   const [propertiesData, setPropertiesData] = useState<ProjectPropertiesData>({
     models: "",
     agentSelectionPolicy: "",
@@ -949,6 +950,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           user,
         );
         setTeamMembers(resolvedTeamMembers);
+        setCurrentUserProjectRole(project.permissions?.role ?? null);
         setPropertiesData({
           models: firstStringValue(project.models),
           agentSelectionPolicy: firstStringValue(
@@ -1031,6 +1033,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       contexts: [],
     });
     setTeamMembers([]);
+    setCurrentUserProjectRole(null);
     setPropertiesData({
       models: "",
       agentSelectionPolicy: "",
@@ -1506,6 +1509,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           contexts: refreshedContexts,
         });
         setTeamMembers(refreshedTeamMembers);
+        setCurrentUserProjectRole(refreshedProject.permissions?.role ?? null);
         setPropertiesData({
           models: firstStringValue(refreshedProject.models),
           agentSelectionPolicy: firstStringValue(
@@ -2007,6 +2011,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               <ProjectTeamMembers
                 teamMembers={teamMembers}
                 onTeamMembersChange={setTeamMembers}
+                currentUserProjectRole={currentUserProjectRole}
               />
             )}
             {activeTab === "properties" && (
