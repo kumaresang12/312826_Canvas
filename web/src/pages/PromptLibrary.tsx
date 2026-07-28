@@ -23,6 +23,7 @@ import {
 import { useAuth } from "../auth/hooks/useAuth";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from "../router/paths";
+import { useTabContentStore } from "../stores/useTabContentStore";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -319,10 +320,12 @@ export type MyTemplateMenuSource = {
     | "Rejected"
     | "Disabled";
   approverComments?: string;
+  approvedJourneyVersionId?: string | null;
 };
 
 export type MyTemplateMenuHandlers = {
   onView: () => void;
+  onEdit: () => void;
   onComments: () => void;
   onDisable: () => void;
   onReEnable: () => void;
@@ -337,6 +340,10 @@ export const buildMyTemplateMenuActions = (
     label: "View",
     onClick: handlers.onView,
   };
+  const editAction = {
+    label: "Edit",
+    onClick: handlers.onEdit,
+  };
   const commentsAction = {
     label: "Comments",
     onClick: handlers.onComments,
@@ -344,11 +351,17 @@ export const buildMyTemplateMenuActions = (
   };
 
   if (prompt.status === "Pending Approval") {
+    // approvedJourneyVersionId is only set by approve_template (admin approval),
+    // making it the reliable indicator that this template was previously
+    // publicly approved. approverComments covers the rejected re-submission case.
+    // First-time submissions have neither set, so they get "Discard".
+    const isRepublished =
+      Boolean(prompt.approverComments) || Boolean(prompt.approvedJourneyVersionId);
     return [
       viewAction,
       commentsAction,
       {
-        label: "Discard",
+        label: isRepublished ? "Withdraw Request" : "Discard",
         onClick: handlers.onDiscard,
       },
     ];
@@ -378,6 +391,13 @@ export const buildMyTemplateMenuActions = (
     ];
   }
 
+  if (prompt.status === "Rejected") {
+    return [
+      viewAction,
+      editAction,
+      commentsAction,
+    ];
+  }
   if (prompt.visibility === "Private") {
     return [];
   }
@@ -487,6 +507,7 @@ const mapJourneyTemplateToCardItem = (
     createdAt: item.created_at,
     approverName: item.approver_name,
     approverComments: item.approver_comments,
+    approvedJourneyVersionId: item.approved_journey_version_id ?? null,
     promptName,
     prompt,
     mode,
@@ -976,8 +997,15 @@ const PromptLibrary: React.FC = () => {
     title: string;
     message: string;
   } | null>(null);
-  const [apiResponse, setApiResponse] =
-    React.useState<JourneyTemplatesResponse | null>(null);
+  const [successToast, setSuccessToast] = React.useState<{
+    title: string;
+    message: string;
+  } | null>(null);
+  const [apiResponse, setApiResponse] = React.useState<{
+    page: number;
+    total: number;
+    total_pages: number;
+  } | null>(null);
   const [allPrompts, setAllPrompts] = React.useState<PromptLibraryCardItem[]>(
     [],
   );
@@ -1442,17 +1470,28 @@ const PromptLibrary: React.FC = () => {
 
     setIsWithdrawing(true);
     cancelTemplateReview(withdrawDialogTemplate.promptId)
-      .then(() => {
+      .then((result) => {
         handleMyTemplateStatusChange(
           withdrawDialogTemplate.promptId,
-          "Published",
+          result.status === "rejected" ? "Rejected" : "Published",
         );
         setWithdrawDialogTemplate(null);
+        setSuccessToast({
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
+          message: "",
+        });
         setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
         console.error("Failed to withdraw removal request:", err);
         setIsWithdrawing(false);
+        setErrorToast({
+          title: "Withdrawal Failed",
+          message: "Unable to withdraw the request. Please try again.",
+        });
       });
   }, [withdrawDialogTemplate, handleMyTemplateStatusChange]);
 
@@ -1551,6 +1590,7 @@ const PromptLibrary: React.FC = () => {
               sourceChatId: prompt.sourceChatId,
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
               chatSessionType: tempDetails.type,
+              approverComments: asMyTemplate.approverComments,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
@@ -1590,6 +1630,17 @@ const PromptLibrary: React.FC = () => {
         onView: () => {
           void handlePromptClick(prompt);
         },
+        onEdit: () => {
+          if (prompt.chatId) {
+            useTabContentStore
+              .getState()
+              .setSessionSnapshot(prompt.chatId, { chatType: "template" });
+            sessionStorage.setItem("openPublishTemplateDialog", "1");
+            navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
+              state: { sessionId: prompt.chatId },
+            });
+          }
+        },
         onComments: () => {
           if (prompt.approverComments) {
             setCommentsDialogTemplate(prompt);
@@ -1601,7 +1652,11 @@ const PromptLibrary: React.FC = () => {
         },
         onDiscard: () => {
           if (prompt.status === "Pending Approval") {
-            setDiscardDialogTemplate(prompt);
+            if (prompt.approverComments || prompt.approvedJourneyVersionId) {
+              openWithdrawDialog(prompt);
+            } else {
+              setDiscardDialogTemplate(prompt);
+            }
             return;
           }
 
@@ -1627,6 +1682,7 @@ const PromptLibrary: React.FC = () => {
       handleMyTemplateStatusChange,
       handlePromptClick,
       handleReEnableTemplate,
+      navigate,
       openDisableTemplateDialog,
       refreshTemplateList,
       openWithdrawDialog,
@@ -2048,6 +2104,15 @@ const PromptLibrary: React.FC = () => {
             message={errorToast.message}
             variant="error"
             onClose={() => setErrorToast(null)}
+          />
+        )}
+        {successToast && (
+          <Toast
+            title={successToast.title}
+            message={successToast.message}
+            variant="success"
+            position="bottom-left"
+            onClose={() => setSuccessToast(null)}
           />
         )}
 
