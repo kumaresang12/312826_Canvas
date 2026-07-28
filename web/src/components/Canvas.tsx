@@ -4860,6 +4860,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                         }
                                         isTemplateReadOnly={
                                           effectiveIsReadOnly ||
+                                          isVersionViewModeForHierarchicalLoad ||
                                           (isTemplateOpened === "template-noedit" &&
                                             templateStatus !== "Published")
                                         }
