@@ -30,11 +30,11 @@ importers:
         specifier: 0.1.0
         version: 0.1.0(@vitejs/plugin-react@4.7.0(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@6.4.3(@types/node@22.19.15)(jiti@2.7.0)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4))
       '@riai/canvas-shell':
-        specifier: 0.5.0-alpha.5
-        version: 0.5.0-alpha.5(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)(typescript@5.9.3)
+        specifier: 0.6.0-alpha.0
+        version: 0.6.0-alpha.0(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)(typescript@5.9.3)
       '@riai/canvas-ui':
-        specifier: 0.5.0-alpha.5
-        version: 0.5.0-alpha.5(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-i18next@17.0.11(i18next@26.3.6(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
+        specifier: 0.6.0-alpha.0
+        version: 0.6.0-alpha.0(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-i18next@17.0.11(i18next@26.3.6(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
       '@untitledui/icons':
         specifier: ^0.0.22
         version: 0.0.22(react@18.3.1)
@@ -356,7 +356,7 @@ importers:
         version: 3.4.19(tsx@4.22.4)
       tsup:
         specifier: ^8.3.5
-        version: 8.5.1(jiti@2.7.0)(postcss@8.5.8)(tsx@4.22.4)(typescript@5.9.3)
+        version: 8.5.1(jiti@1.21.7)(postcss@8.5.8)(tsx@4.22.4)(typescript@5.9.3)
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
@@ -1439,6 +1439,11 @@ packages:
     peerDependencies:
       react: ^18.0.0
 
+  '@riai/canvas-contracts@0.6.0-alpha.0':
+    resolution: {integrity: sha512-tu9vYts6Y97UsHZjQx6VW3wIiXOLwV/b7r3EtRZE6/gPglr1pqhhDi5ib0sYkpVp5qdgBNlEaQ4yP9Y1W1kicw==}
+    peerDependencies:
+      react: ^18.0.0
+
   '@riai/canvas-federation@0.0.2-alpha.1':
     resolution: {integrity: sha512-/8HzxlJOgRVySeiLQQy1Y0ef22/hj+ao7l6e4RWEIamiRBMD4+GWUFc+uy61YrLtM0KDzSLoN47bgJfdCaPcPw==}
     peerDependencies:
@@ -1455,15 +1460,15 @@ packages:
       react-dom: '>=18.0.0'
       vite: '>=5.0.0'
 
-  '@riai/canvas-shell@0.5.0-alpha.5':
-    resolution: {integrity: sha512-noF1A0ML/9kPjhHuFwsNM2C8r6G8OL3yN1ZoeXugKW1TqH+ym3jxQm6ilnZwyshyiaSkivch3aSwBkPZf4WwkA==}
+  '@riai/canvas-shell@0.6.0-alpha.0':
+    resolution: {integrity: sha512-zKKhSF1ByH2lOeGZbtMyaQb3yflxnQVdZyk7vMD2ZyPAwLYV7VKCoEyBpB5gs+adcRbPMoWbj6cTB7NGbve1lw==}
     peerDependencies:
       react: ^18.3.1
       react-dom: ^18.3.1
       react-router-dom: ^6.28.0
 
-  '@riai/canvas-ui@0.5.0-alpha.5':
-    resolution: {integrity: sha512-FMjoQ73cF5FskcQ8FKifqa/DymjCuP0k7hy9u/LM9wAN8L32kXQvDAKFTUT93P5z55qEl+vgon3EbgB9bssMEQ==}
+  '@riai/canvas-ui@0.6.0-alpha.0':
+    resolution: {integrity: sha512-b/4FFeQfMNpXFRuECx/Q4009vGjdXf+ULTOHT/DlgaLRcNd+j5hSaaIFkojCMkXJa6YLiSA7hDmhc+bulWSycQ==}
     peerDependencies:
       react: ^18.0.0
       react-dom: ^18.0.0
@@ -5940,6 +5945,10 @@ snapshots:
     dependencies:
       react: 18.3.1
 
+  '@riai/canvas-contracts@0.6.0-alpha.0(react@18.3.1)':
+    dependencies:
+      react: 18.3.1
+
   '@riai/canvas-federation@0.0.2-alpha.1(@vitejs/plugin-react@4.7.0(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0))':
     dependencies:
       '@module-federation/runtime': 2.6.0
@@ -5972,11 +5981,11 @@ snapshots:
       - utf-8-validate
       - vue-tsc
 
-  '@riai/canvas-shell@0.5.0-alpha.5(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)(typescript@5.9.3)':
+  '@riai/canvas-shell@0.6.0-alpha.0(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-is@17.0.2)(react-router-dom@6.30.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react@18.3.1)(redux@5.0.1)(typescript@5.9.3)':
     dependencies:
       '@module-federation/runtime': 2.6.0
-      '@riai/canvas-contracts': 0.5.0-alpha.5(react@18.3.1)
-      '@riai/canvas-ui': 0.5.0-alpha.5(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-i18next@17.0.11(i18next@26.3.6(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
+      '@riai/canvas-contracts': 0.6.0-alpha.0(react@18.3.1)
+      '@riai/canvas-ui': 0.6.0-alpha.0(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-i18next@17.0.11(i18next@26.3.6(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)
       i18next: 26.3.6(typescript@5.9.3)
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
@@ -5992,7 +6001,7 @@ snapshots:
       - redux
       - typescript
 
-  '@riai/canvas-ui@0.5.0-alpha.5(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-i18next@17.0.11(i18next@26.3.6(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)':
+  '@riai/canvas-ui@0.6.0-alpha.0(@react-spectrum/provider@3.11.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.28)(react-dom@18.3.1(react@18.3.1))(react-i18next@17.0.11(i18next@26.3.6(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3))(react-is@17.0.2)(react@18.3.1)(redux@5.0.1)':
     dependencies:
       '@internationalized/date': 3.12.2
       '@react-aria/utils': 3.34.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -9000,14 +9009,6 @@ snapshots:
       postcss: 8.5.15
       tsx: 4.22.4
 
-  postcss-load-config@6.0.1(jiti@2.7.0)(postcss@8.5.8)(tsx@4.22.4):
-    dependencies:
-      lilconfig: 3.1.3
-    optionalDependencies:
-      jiti: 2.7.0
-      postcss: 8.5.8
-      tsx: 4.22.4
-
   postcss-nested@6.2.0(postcss@8.5.8):
     dependencies:
       postcss: 8.5.8
@@ -9707,6 +9708,34 @@ snapshots:
 
   tslib@2.8.1: {}
 
+  tsup@8.5.1(jiti@1.21.7)(postcss@8.5.8)(tsx@4.22.4)(typescript@5.9.3):
+    dependencies:
+      bundle-require: 5.1.0(esbuild@0.27.4)
+      cac: 6.7.14
+      chokidar: 4.0.3
+      consola: 3.4.2
+      debug: 4.4.3
+      esbuild: 0.27.4
+      fix-dts-default-cjs-exports: 1.0.1
+      joycon: 3.1.1
+      picocolors: 1.1.1
+      postcss-load-config: 6.0.1(jiti@1.21.7)(postcss@8.5.8)(tsx@4.22.4)
+      resolve-from: 5.0.0
+      rollup: 4.60.0
+      source-map: 0.7.6
+      sucrase: 3.35.1
+      tinyexec: 0.3.2
+      tinyglobby: 0.2.15
+      tree-kill: 1.2.2
+    optionalDependencies:
+      postcss: 8.5.8
+      typescript: 5.9.3
+    transitivePeerDependencies:
+      - jiti
+      - supports-color
+      - tsx
+      - yaml
+
   tsup@8.5.1(jiti@2.7.0)(postcss@8.5.15)(tsx@4.22.4)(typescript@5.9.3):
     dependencies:
       bundle-require: 5.1.0(esbuild@0.27.4)
@@ -9728,34 +9757,6 @@ snapshots:
       tree-kill: 1.2.2
     optionalDependencies:
       postcss: 8.5.15
-      typescript: 5.9.3
-    transitivePeerDependencies:
-      - jiti
-      - supports-color
-      - tsx
-      - yaml
-
-  tsup@8.5.1(jiti@2.7.0)(postcss@8.5.8)(tsx@4.22.4)(typescript@5.9.3):
-    dependencies:
-      bundle-require: 5.1.0(esbuild@0.27.4)
-      cac: 6.7.14
-      chokidar: 4.0.3
-      consola: 3.4.2
-      debug: 4.4.3
-      esbuild: 0.27.4
-      fix-dts-default-cjs-exports: 1.0.1
-      joycon: 3.1.1
-      picocolors: 1.1.1
-      postcss-load-config: 6.0.1(jiti@2.7.0)(postcss@8.5.8)(tsx@4.22.4)
-      resolve-from: 5.0.0
-      rollup: 4.60.0
-      source-map: 0.7.6
-      sucrase: 3.35.1
-      tinyexec: 0.3.2
-      tinyglobby: 0.2.15
-      tree-kill: 1.2.2
-    optionalDependencies:
-      postcss: 8.5.8
       typescript: 5.9.3
     transitivePeerDependencies:
       - jiti
