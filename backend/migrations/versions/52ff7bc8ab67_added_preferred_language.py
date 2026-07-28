@@ -1,7 +1,7 @@
 """added preferred_language to chat_session
 
 Revision ID: 52ff7bc8ab67
-Revises: 0b997933d735
+Revises: 1c2d3e4f5a6b
 Create Date: 2026-07-27 17:26:49.446824
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "52ff7bc8ab67"
-down_revision: Union[str, Sequence[str], None] = "0b997933d735"
+down_revision: Union[str, Sequence[str], None] = "1c2d3e4f5a6b"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
