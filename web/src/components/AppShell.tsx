@@ -27,6 +27,7 @@ import {
   normalizeToJourneyEventPayload,
 } from "../constants/journeyEvents";
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
+import { useLegacyChromeContext } from "../contexts/LegacyChromeContext";
 import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
@@ -360,6 +361,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const navigate = useNavigate();
   // user is needed for TemplateStatusBar ownership checks; UserMenu lives in construct-ui shell.
   const { user } = useAuth();
+  // When construct-ui owns chrome, NotificationCenter mounts at AppLayout — avoid a second
+  // instance (duplicate portals / realtime) inside playground AppShell.
+  const { hideLegacyChrome } = useLegacyChromeContext();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -2348,12 +2352,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
-          <NotificationCenter />
+          {!hideLegacyChrome && <NotificationCenter />}
           {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
           <div
             ref={mainContentRef}
             className="app-shell__main"
-            style={isExpanded ? { display: "none" } : undefined}
+            style={isExpanded && !hideLegacyChrome ? { display: "none" } : undefined}
           >
             <div
               style={{
@@ -2672,13 +2676,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
               )}
             </div>
           </div>
-          {/* Slot for expanded notification view (NotificationCenter portals into here). */}
-          <div
-            id="notification-expanded-root"
-            className="app-shell__notification-expanded"
-            style={!isExpanded ? { display: "none" } : undefined}
-            aria-hidden={!isExpanded}
-          />
+          {/* Slot for expanded notification view (NotificationCenter portals into here).
+              Skipped when construct-ui AppLayout owns the shell-level expanded root. */}
+          {!hideLegacyChrome && (
+            <div
+              id="notification-expanded-root"
+              className="app-shell__notification-expanded"
+              style={!isExpanded ? { display: "none" } : undefined}
+              aria-hidden={!isExpanded}
+            />
+          )}
         </div>
         {isChatPanelCollapsed && !isCanvasFullscreen && isJourneyTabActive && (
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />

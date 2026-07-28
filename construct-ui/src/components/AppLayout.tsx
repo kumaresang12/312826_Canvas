@@ -4,6 +4,8 @@ import { Layout } from '@riai/canvas-shell';
 import { AppHeader } from './AppHeader';
 import { AppSidebar } from './AppSidebar';
 import { AppTabBar } from './AppTabBar';
+import { AppNotificationHost } from './AppNotificationHost';
+import { useNotificationStore } from '@/stores/notificationStore';
 
 /**
  * RIAI-specific shell layout. Decides the chrome template per route:
@@ -33,13 +35,27 @@ function isTabularContext(pathname: string): boolean {
 export const AppLayout: React.FC = () => {
   const { pathname } = useLocation();
   const isTabular = isTabularContext(pathname);
+  const isExpanded = useNotificationStore((s) => s.isExpanded);
 
   return (
-    <Layout
-      header={AppHeader}
-      sidebar={AppSidebar}
-      tabBar={AppTabBar}
-      contentChrome={isTabular ? 'tabular' : 'page'}
-    />
+    <>
+      <AppNotificationHost />
+      {/* Keep Layout mounted while expanded so playground/session state is preserved. */}
+      <div
+        style={{
+          display: isExpanded ? 'none' : 'contents',
+        }}
+        aria-hidden={isExpanded}
+      >
+        <Layout
+          header={AppHeader}
+          sidebar={AppSidebar}
+          tabBar={AppTabBar}
+          contentChrome={isTabular ? 'tabular' : 'page'}
+        />
+      </div>
+      {/* When expanded, keep the shell header so minimize/close stay reachable. */}
+      {isExpanded ? <AppHeader /> : null}
+    </>
   );
 };
