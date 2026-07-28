@@ -1159,6 +1159,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "جارٍ جمع السياق",
+    "agent_activity.context_gathered": "السياق جاهز",
+    "agent_activity.plan_ready": "الخطة جاهزة",
+    "agent_activity.approved": "تمت الموافقة على الخطة",
+    "agent_activity.executing": "جارٍ التنفيذ",
+    "agent_activity.executed": "تم",
+    "agent_activity.complete": "مكتمل",
     "collabPlaceholder": "تم تعطيل المراسلة للدردشة التعاونية",
     "askAnything": "اسأل أي شيء",
     "invalidDate": "تاريخ غير صالح",

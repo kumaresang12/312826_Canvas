@@ -1219,6 +1219,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "Shromažďování kontextu",
+    "agent_activity.context_gathered": "Kontext připraven",
+    "agent_activity.plan_ready": "Plán připraven",
+    "agent_activity.approved": "Plán schválen",
+    "agent_activity.executing": "Probíhá provádění",
+    "agent_activity.executed": "Hotovo",
+    "agent_activity.complete": "Dokončeno",
     "collabPlaceholder": "Zasílání zpráv je pro chat spolupráce zakázáno",
     "askAnything": "Zeptejte se na cokoliv",
     "invalidDate": "Neplatné datum",

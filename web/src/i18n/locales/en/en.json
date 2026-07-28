@@ -1219,6 +1219,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "Gathering context",
+    "agent_activity.context_gathered": "Context ready",
+    "agent_activity.plan_ready": "Plan ready",
+    "agent_activity.approved": "Plan approved",
+    "agent_activity.executing": "Executing",
+    "agent_activity.executed": "Done",
+    "agent_activity.complete": "Complete",
     "collabPlaceholder": "Messaging is disabled for collaboration chat",
     "askAnything": "Ask anything",
     "invalidDate": "Invalid date",

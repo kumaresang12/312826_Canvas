@@ -7,6 +7,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { authFetch } from '../api/auth-fetch';
 import { API_BASE_URL } from '../api/session-api';
 import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { parseAndThrowApiError } from '../errors';
@@ -285,9 +286,8 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             params.set('chat_id', chatSessionId);
             if (projectId) params.set('project_id', projectId);
             const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
-            const response = await fetch(url, {
+            const response = await authFetch(url, {
               method: 'POST',
-              credentials: 'include',
             });
             if (!response.ok) {
               await parseAndThrowApiError(response);

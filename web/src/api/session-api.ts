@@ -9,7 +9,7 @@ import { getAccessToken, getCurrentUser } from "../auth/authUtils";
 import { useAuth } from "../auth/hooks/useAuth";
 import { getConfig } from "../config/runtime";
 import { parseAndThrowApiError } from "../errors";
-import { API_BASE_URL, authFetch as baseAuthFetch } from "./auth-fetch";
+import { API_BASE_URL, authFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
@@ -33,17 +33,6 @@ import {
 } from "../utils/publishedCodeExplorer";
 
 export { API_BASE_URL };
-
-const authFetch = (
-  input: RequestInfo | URL,
-  init: RequestInit = {},
-): Promise<Response> => {
-  const headers = new Headers(init.headers ?? undefined);
-  if (!headers.has("Accept-Language")) {
-    headers.set("Accept-Language", "en");
-  }
-  return baseAuthFetch(input, { ...init, headers });
-};
 
 const publishedCodeTreeResponseCache = new Map<
   string,
@@ -5323,7 +5312,6 @@ export async function getJourneyTemplateDetails(
       method: "GET",
       headers: {
         Accept: "application/json",
-        "Accept-Language": "en",
       },
     },
   );
@@ -5493,7 +5481,6 @@ export async function fetchJourneyTemplates(
       method: "GET",
       headers: {
         Accept: "application/json",
-        "Accept-Language": "en",
         Authorization: `Bearer ${token}`,
       },
     },

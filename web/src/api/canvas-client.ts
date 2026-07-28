@@ -4,6 +4,7 @@
 
 import type { CanvasDocument, CreateCanvasRequest, UpdateCanvasRequest, CanvasListResponse } from '@reinvention-ai/canvas-core';
 import { parseAndThrowApiError } from '../errors';
+import { applyLocaleHeaders } from '../i18n/requestLocale';
 
 export interface CanvasClientConfig {
   baseUrl: string;
@@ -23,15 +24,15 @@ export class CanvasClient {
     path: string,
     options: RequestInit = {}
   ): Promise<T> {
-    const headers: Record<string, string> = {
+    const headers = new Headers({
       'Content-Type': 'application/json',
-      'Accept-Language': 'en',
       ...(options.headers as Record<string, string>),
-    };
+    });
+    applyLocaleHeaders(headers);
 
     const token = this.getAuthToken?.();
     if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+      headers.set('Authorization', `Bearer ${token}`);
     }
 
     const response = await fetch(`${this.baseUrl}${path}`, {

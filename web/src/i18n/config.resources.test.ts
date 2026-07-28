@@ -29,6 +29,16 @@ const resources = {
   zh,
 } as const;
 
+const agentActivityKeys = [
+  'agent_activity.context_gathering',
+  'agent_activity.context_gathered',
+  'agent_activity.plan_ready',
+  'agent_activity.approved',
+  'agent_activity.executing',
+  'agent_activity.executed',
+  'agent_activity.complete',
+] as const;
+
 describe('i18n locale resources', () => {
   it('exports every expected namespace for each language file', () => {
     for (const [locale, resource] of Object.entries(resources)) {
@@ -43,5 +53,15 @@ describe('i18n locale resources', () => {
   it('keeps English common and chat namespaces non-empty', () => {
     expect(Object.keys(en.common).length).toBeGreaterThan(0);
     expect(Object.keys(en.chat).length).toBeGreaterThan(0);
+  });
+
+  it('provides translated agent activity messages for every locale', () => {
+    for (const [locale, resource] of Object.entries(resources)) {
+      for (const key of agentActivityKeys) {
+        const value = (resource.chat as Record<string, unknown>)[key];
+        expect(value, `${locale} missing chat message ${key}`).toBeTypeOf('string');
+        expect(String(value).trim()).not.toBe('');
+      }
+    }
   });
 });

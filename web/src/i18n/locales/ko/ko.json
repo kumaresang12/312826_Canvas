@@ -1159,6 +1159,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "컨텍스트 수집 중",
+    "agent_activity.context_gathered": "컨텍스트 준비 완료",
+    "agent_activity.plan_ready": "계획 준비 완료",
+    "agent_activity.approved": "계획 승인됨",
+    "agent_activity.executing": "실행 중",
+    "agent_activity.executed": "완료",
+    "agent_activity.complete": "완료됨",
     "collabPlaceholder": "협업 채팅 메시지가 비활성화되었습니다",
     "askAnything": "무엇이든 물어보세요",
     "invalidDate": "날짜가 잘못되었습니다",

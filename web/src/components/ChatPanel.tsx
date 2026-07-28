@@ -1401,17 +1401,29 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, []);
 
   const formatThinkingLoaderLabel = useCallback(
-    (eventStatus: unknown): string => {
-      if (typeof eventStatus !== "string" || !eventStatus.trim()) {
+    (message: unknown): string => {
+      if (typeof message !== "string" || !message.trim()) {
         return tChat("thinkingLoader");
       }
-      const t = eventStatus.trim();
+      const t = message.trim();
       if (t.endsWith("...") || t.endsWith("…")) {
         return t;
       }
       return `${t}...`;
     },
-    [],
+    [tChat],
+  );
+
+  const translateAgentActivityMessage = useCallback(
+    (message: unknown): string => {
+      if (typeof message !== "string" || !message.trim()) {
+        return tChat("thinkingLoader");
+      }
+
+      const rawMessage = message.trim();
+      return tChat(rawMessage, { defaultValue: rawMessage });
+    },
+    [tChat],
   );
 
   useEffect(() => {
@@ -1421,6 +1433,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           chatSessionId?: string;
           event?: string;
           eventStatus?: string;
+          message?: string;
         }
       >;
       const d = ev.detail;
@@ -1469,7 +1482,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       if (d.event !== "agent_activity") return;
       if (isDocExportThinking) return;
-      const label = formatThinkingLoaderLabel(d.eventStatus);
+      const label = formatThinkingLoaderLabel(
+        translateAgentActivityMessage(d.message),
+      );
       // Only store executing-style labels (not paused/idle) for resume restore.
       if (!isJourneyExecutionPaused) {
         lastExecutingLabelRef.current = label;
@@ -1483,6 +1498,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     formatThinkingLoaderLabel,
     isDocExportThinking,
     isJourneyExecutionPaused,
+    translateAgentActivityMessage,
   ]);
 
   useEffect(() => {

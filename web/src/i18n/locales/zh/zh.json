@@ -1219,6 +1219,13 @@
     }
   },
   "chat": {
+    "agent_activity.context_gathering": "正在收集上下文",
+    "agent_activity.context_gathered": "上下文已就绪",
+    "agent_activity.plan_ready": "计划已就绪",
+    "agent_activity.approved": "计划已批准",
+    "agent_activity.executing": "正在执行",
+    "agent_activity.executed": "完成",
+    "agent_activity.complete": "已完成",
     "collabPlaceholder": "协作对话已禁用消息发送",
     "askAnything": "随便问点什么",
     "invalidDate": "无效日期",
