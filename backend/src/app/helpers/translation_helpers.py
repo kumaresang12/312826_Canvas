@@ -84,6 +84,38 @@ with translated string values only.
 
 _ENGLISH_LOCALES = frozenset({"en", "en-us", "en-gb", "eng", "english"})
 
+# Primary language tags supported for translation.
+SUPPORTED_LANGUAGES: frozenset[str] = frozenset({"en", "de", "fr", "pt", "cs", "hu", "zh", "it", "ja"})
+
+
+def _primary_tag(language: str) -> str:
+    """Return the primary subtag of a BCP-47 code in lower-case (e.g. 'de-DE' → 'de')."""
+    return language.split("-")[0].split("_")[0].casefold().strip()
+
+
+def is_supported_language(language: str | None) -> bool:
+    """True when *language* maps to a supported locale."""
+    if not language:
+        return False
+    return _primary_tag(language) in SUPPORTED_LANGUAGES
+
+
+def validate_language_code(language: str | None) -> str | None:
+    """Validate that *language* is a supported locale code.
+
+    Returns the value unchanged when valid or None.
+    Raises ValueError with a descriptive message when unsupported so Pydantic
+    field validators surface a clean 422 to API callers.
+    """
+    if language is None:
+        return None
+    if not is_supported_language(language):
+        supported = ", ".join(sorted(SUPPORTED_LANGUAGES))
+        raise ValueError(
+            f"Unsupported language '{language}'. Supported languages are: {supported}."
+        )
+    return language
+
 
 def resolve_language(language: str | None) -> str:
     """Normalize *language*; fall back to English when missing/blank."""
@@ -100,11 +132,14 @@ def parse_accept_language(accept_language: str | None) -> str | None:
 
     Returns ``None`` when the header is absent, empty, or unparseable so that
     callers can fall through to the next source in the preference chain.
+    Returns ``None`` for unsupported languages so the caller falls back to English.
     """
     if not accept_language:
         return None
     first = accept_language.split(",")[0].split(";")[0].strip()
-    return first or None
+    if not first:
+        return None
+    return first if is_supported_language(first) else None
 
 
 def is_english_language(language: str | None) -> bool:
