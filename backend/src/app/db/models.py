@@ -1447,6 +1447,10 @@ class Agent(SQLModel, table=True):
         sa_column=Column(JSONB, nullable=True),
     )
 
+    # EM Collection
+    collection_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    collection_status: Optional[str] = Field(default=None, sa_column=Column(String(50), nullable=True))
+
     # External build reference
     build_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
 
@@ -1480,4 +1484,26 @@ class Agent(SQLModel, table=True):
     is_deleted: bool = Field(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default="false"),
+    )
+
+
+class AgentFile(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "agent_files"
+
+    file_id: Optional[str] = Field(default=None, sa_column=Column(String(255), primary_key=True))
+    collection_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    agent_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), ForeignKey("agent.agent_id"), nullable=True),
+    )
+    status: Optional[str] = Field(default="Draft", sa_column=Column(String(50), nullable=True, server_default="Draft"))
+    failure_reason: Optional[str] = Field(default=None, sa_column=Column(Text, nullable=True))
+    file_name: Optional[str] = Field(default=None, sa_column=Column(String(500), nullable=True))
+    file_size: Optional[int] = Field(default=None, sa_column=Column(Integer, nullable=True))
+    content_type: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
     )

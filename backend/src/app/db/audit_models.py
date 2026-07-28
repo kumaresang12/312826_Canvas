@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Column,
+    ForeignKey,
     Index,
     Integer,
     MetaData,
@@ -79,6 +80,10 @@ class AgentAudit(AuditBase):
     knowledge_files: Optional[list] = Column(JSONB, nullable=True)
     tools: Optional[list] = Column(JSONB, nullable=True)
 
+    # EM Collection
+    collection_id: Optional[str] = Column(String(255), nullable=True)
+    collection_status: Optional[str] = Column(String(50), nullable=True)
+
     # Build reference
     build_id: Optional[str] = Column(String(255), nullable=True)
 
@@ -144,3 +149,21 @@ class AgentAuditEvents(AuditBase):
     reasoning: Optional[str] = Column(Text, nullable=True)
     artifact_hash: Optional[str] = Column(Text, nullable=True)
     previous_hash: Optional[str] = Column(Text, nullable=True)
+
+
+class AgentFileAudit(AuditBase):
+    """Tracks files uploaded to EM collections for an agent."""
+
+    __tablename__ = "agent_files"
+
+    file_id: str = Column(String(255), primary_key=True)
+    collection_id: Optional[str] = Column(String(255), nullable=True)
+    agent_id: Optional[uuid.UUID] = Column(
+        UUID(as_uuid=True), ForeignKey("agent.agent_id"), nullable=True
+    )
+    status: Optional[str] = Column(String(50), nullable=True, server_default="Draft")
+    failure_reason: Optional[str] = Column(Text, nullable=True)
+    file_name: Optional[str] = Column(String(500), nullable=True)
+    file_size: Optional[int] = Column(Integer, nullable=True)
+    content_type: Optional[str] = Column(String(255), nullable=True)
+    created_at: datetime = Column(TIMESTAMP(timezone=True), nullable=False)

@@ -111,33 +111,35 @@ def _em_collections_base_url() -> str:
     return f"{parsed.scheme}://{parsed.netloc}/riai/canvas-em-backend"
 
 
-def build_collection_name(agent_name: str | None, filename: str) -> str:
-    """Derive a collection name from the agent name or filename.
+def build_collection_name(agent_id: str, agent_name: str | None) -> str:
+    """Derive a collection name from agent_id and optional agent_name.
 
-    - agent_name provided  → "<hyphenated-agent-name>-collection"
-    - agent_name absent    → "<hyphenated-file-stem>-collection-<8-char-uuid>"
+    - agent_name provided  → "<agent_id>-<hyphenated-agent-name>-collection"
+    - agent_name absent    → "<agent_id>-collection"
     """
     if agent_name and agent_name.strip():
-        return re.sub(r"\s+", "-", agent_name.strip()) + "-collection"
-    stem = Path(filename).stem or "kb"
-    safe_stem = re.sub(r"\s+", "-", stem.strip()) or "kb"
-    return f"{safe_stem}-collection-{uuid4().hex[:8]}"
+        hyphenated = re.sub(r"\s+", "-", agent_name.strip())
+        return f"{agent_id}-{hyphenated}-collection"
+    return f"{agent_id}-collection"
 
 
 async def create_em_collection(
     cookie: str,
+    agent_id: str,
     agent_name: str | None,
     filename: str,
+    policy_ids: list[str] | None = None,
 ) -> str:
     """Create an EM collection and return its id."""
     base_url = _em_collections_base_url()
     doc_type = Path(filename).suffix.lstrip(".").lower() or "txt"
-    name = build_collection_name(agent_name, filename)
+    name = build_collection_name(agent_id, agent_name)
     body = {
         "name": name,
-        "description": f"Knowledge base collection for {agent_name or filename}",
+        "description": f"Knowledge base collection for agent {agent_id}" + (f" ({agent_name})" if agent_name else ""),
         "visibility": "private",
         "document_types": [doc_type],
+        "policy_ids": policy_ids or [],
     }
     async with httpx.AsyncClient(timeout=30.0) as client:
         resp = await client.post(
@@ -160,11 +162,12 @@ async def upload_files_to_em_collection(
     cookie: str,
     collection_id: str,
     files: list[tuple[io.IOBase, str, str]],
-) -> None:
+) -> dict:
     """Upload one or more files to an existing EM collection in a single request.
 
     ``files`` is a list of ``(file_obj, filename, content_type)`` tuples.
     Raises ValueError if the response does not indicate upload_status='processing'.
+    Returns the full response dict (includes files[] array for DB writes).
     """
     base_url = _em_collections_base_url()
     files_param = [
@@ -187,6 +190,7 @@ async def upload_files_to_em_collection(
         "Files uploaded to EM collection %s: count=%d upload_status=processing",
         collection_id, len(files),
     )
+    return data
 
 
 # Localized ingestion wait configuration (kept in-file intentionally)

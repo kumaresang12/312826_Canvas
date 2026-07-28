@@ -1,5 +1,6 @@
 from datetime import datetime
 from uuid import UUID
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -244,6 +245,40 @@ class AgentResponse(BaseModel):
     test_result: dict | None = None
     build_error: str | None = None
     catalog_config: dict | None = None
+    # EM Collection
+    collection_id: str | None = None
+    collection_status: str | None = None
     status: str
     created_at: datetime
     updated_at: datetime | None = None
+
+
+class AgentFileResponse(BaseModel):
+    file_id: str | None = None
+    collection_id: str | None = None
+    agent_id: str | None = None
+    status: str | None = None
+    failure_reason: str | None = None
+    file_name: str | None = None
+    file_size: int | None = None
+    content_type: str | None = None
+    created_at: datetime
+
+
+class KnowledgeFileUploadFileMeta(BaseModel):
+    file_name: str
+    object_path: str
+    size: int
+    content_type: str
+    file_id: str | None = None
+    status: str | None = None
+    failure_reason: str | None = None
+
+
+class KnowledgeFileUploadResponse(BaseModel):
+    ingestion_id: str
+    collection_id: str
+    agent_id: str
+    collection_status: str
+    bucket: str
+    files: list[KnowledgeFileUploadFileMeta]

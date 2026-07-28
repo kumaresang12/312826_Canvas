@@ -96,10 +96,9 @@ target_metadata = SQLModel.metadata
 # Autogenerate scope — only touch tables defined in our models
 # ---------------------------------------------------------------------------
 
-# Exclude "agent" — it lives in agent_registry (audit DB), not canvas_db.
-# Without this, autogenerate would see the FK-less model vs the live canvas_db
-# schema (which still has FKs) and generate a spurious ALTER TABLE migration.
-_CANVAS_TABLES = frozenset(target_metadata.tables.keys()) - {"agent"}
+# Exclude tables that live in agent_registry (audit DB), not canvas_db.
+# Without this, autogenerate would try to create/alter these tables in the wrong DB.
+_CANVAS_TABLES = frozenset(target_metadata.tables.keys()) - {"agent", "agent_files"}
 
 
 def _include_object(obj, name, type_, reflected, compare_to):

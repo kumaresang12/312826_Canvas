@@ -936,7 +936,9 @@ def list_agents(
 async def upload_knowledge_file(
     request: Request,
     file: list[UploadFile] = File(..., description="One or more knowledge files to upload"),
+    agent_id: str = Form(..., description="Agent ID used to derive the EM collection name"),
     agent_name: str | None = Form(None, description="Agent name used to derive the EM collection name"),
+    policy_ids: str = Form(default="[]", description="JSON-encoded array of policy IDs e.g. ['pol_abc123']"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Upload one or more knowledge files for an agent without needing a chat context.
@@ -1018,32 +1020,89 @@ async def upload_knowledge_file(
 
             cookie = request.headers.get("cookie", "")
 
+            try:
+                parsed_policy_ids: list[str] = json.loads(policy_ids) if policy_ids else []
+                if not isinstance(parsed_policy_ids, list):
+                    raise ValueError("policy_ids must be a JSON array")
+            except (json.JSONDecodeError, ValueError) as e:
+                raise ValueError(f"Invalid policy_ids: {e}") from e
+
             collection_id = await create_em_collection(
                 cookie=cookie,
+                agent_id=agent_id,
                 agent_name=agent_name,
                 filename=file_metas[0]["file_name"],
+                policy_ids=parsed_policy_ids,
             )
+
+            from uuid import UUID as _UUID
+            from sqlmodel import Session as _Session
+            from app.db.audit_engine import audit_engine as _audit_engine
+            from app.db.models import Agent as _AgentModel, AgentFile as _AgentFile
+
+            try:
+                with _Session(_audit_engine) as _session:
+                    _agent_row = _session.get(_AgentModel, _UUID(agent_id))
+                    if _agent_row:
+                        _agent_row.collection_id = collection_id
+                        _agent_row.collection_status = "Created"
+                        _session.add(_agent_row)
+                        _session.commit()
+            except Exception as _db_exc:
+                logger.warning("Failed to update Agent after collection creation: %s", _db_exc)
 
             em_files = [
                 (tmp_files[i], file_metas[i]["file_name"], file_metas[i]["content_type"])
                 for i in range(len(file_metas))
             ]
-            await upload_files_to_em_collection(
+            upload_data = await upload_files_to_em_collection(
                 cookie=cookie,
                 collection_id=collection_id,
                 files=em_files,
             )
+
+            try:
+                with _Session(_audit_engine) as _session:
+                    for _f in upload_data.get("files", []):
+                        _agent_file = _AgentFile(
+                            file_id=_f.get("id"),
+                            collection_id=collection_id,
+                            agent_id=_UUID(agent_id),
+                            status="Draft",
+                            failure_reason=_f.get("failure_reason"),
+                            file_name=_f.get("file_name"),
+                            file_size=_f.get("file_size"),
+                            content_type=_f.get("content_type"),
+                        )
+                        _session.add(_agent_file)
+                    _agent_row = _session.get(_AgentModel, _UUID(agent_id))
+                    if _agent_row:
+                        _agent_row.collection_status = "Processing"
+                        _session.add(_agent_row)
+                    _session.commit()
+            except Exception as _db_exc:
+                logger.warning("Failed to update Agent/AgentFile after file upload: %s", _db_exc)
 
             logger.info(
                 "Knowledge files uploaded successfully: %s -> collection_id=%s",
                 [m["file_name"] for m in file_metas], collection_id,
             )
 
+            em_file_by_name = {f.get("file_name"): f for f in upload_data.get("files", [])}
+
             return {
                 "ingestion_id": collection_id,
+                "collection_id": collection_id,
+                "agent_id": agent_id,
+                "collection_status": "Processing",
                 "bucket": artifact_service.bucket_name,
                 "files": [
-                    {k: v for k, v in m.items() if k != "presigned_url"}
+                    {
+                        **{k: v for k, v in m.items() if k != "presigned_url"},
+                        "file_id": em_file_by_name.get(m["file_name"], {}).get("id"),
+                        "status": "Draft",
+                        "failure_reason": em_file_by_name.get(m["file_name"], {}).get("failure_reason"),
+                    }
                     for m in file_metas
                 ],
             }
