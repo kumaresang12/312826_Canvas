@@ -296,6 +296,7 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
+  pendingJourneyVersionId?: string | null;
   version?: number | null;
   sourceType?: string | null;
 };
@@ -322,6 +323,7 @@ export type MyTemplateMenuSource = {
     | "Rejected"
     | "Disabled";
   approverComments?: string;
+  approvedJourneyVersionId?: string | null;
 };
 
 export type MyTemplateMenuHandlers = {
@@ -352,7 +354,12 @@ export const buildMyTemplateMenuActions = (
   };
 
   if (prompt.status === "Pending Approval") {
-    const isRepublished = Boolean(prompt.approverComments);
+    // approvedJourneyVersionId is only set by approve_template (admin approval),
+    // making it the reliable indicator that this template was previously
+    // publicly approved. approverComments covers the rejected re-submission case.
+    // First-time submissions have neither set, so they get "Discard".
+    const isRepublished =
+      Boolean(prompt.approverComments) || Boolean(prompt.approvedJourneyVersionId);
     return [
       viewAction,
       commentsAction,
@@ -504,6 +511,8 @@ const mapJourneyTemplateToCardItem = (
     createdAt: item.created_at,
     approverName: item.approver_name,
     approverComments: item.approver_comments,
+    approvedJourneyVersionId: item.approved_journey_version_id ?? null,
+    pendingJourneyVersionId: item.pending_journey_version_id ?? null,
     promptName,
     prompt,
     mode,
@@ -1788,7 +1797,7 @@ const PromptLibrary: React.FC = () => {
         },
         onDiscard: () => {
           if (prompt.status === "Pending Approval") {
-            if (prompt.approverComments) {
+            if (prompt.approverComments || prompt.approvedJourneyVersionId) {
               openWithdrawDialog(prompt);
             } else {
               setDiscardDialogTemplate(prompt);

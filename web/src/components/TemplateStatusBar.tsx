@@ -144,7 +144,7 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
 
   const withdrawAction =
     templateStatus === "Pending Approval"
-      ? context.isResubmission || context.approverComments
+      ? context.isResubmission || context.approverComments || context.approvedJourneyVersionId
         ? { label: "Withdraw Request", handler: onWithdrawRemoval }
         : { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"

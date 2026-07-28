@@ -5745,6 +5745,8 @@ export interface JourneyTemplateItem {
   created_at?: string;
   approver_name?: string;
   approver_comments?: string;
+  approved_journey_version_id?: string | null;
+  pending_journey_version_id?: string | null;
   em_version_no?: number | null;
 }
 
@@ -5799,6 +5801,7 @@ export interface JourneyTemplateDetailsResponse {
   approver_name?: string | null;
   approver_comments?: string | null;
   approved_journey_version_id?: string | null;
+  pending_journey_version_id?: string | null;
   source_journey_id?: string | null;
   source_type?: string | null;
   chat_id?: string | null;

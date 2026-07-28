@@ -2609,7 +2609,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     onWithdrawRemoval={
                       activeTemplateContext.templateStatus === "Pending Removal" ||
                       (activeTemplateContext.templateStatus === "Pending Approval" &&
-                        Boolean(activeTemplateContext.approverComments))
+                        (Boolean(activeTemplateContext.approverComments) ||
+                          Boolean(activeTemplateContext.approvedJourneyVersionId)))
                         ? () => setWithdrawDialogTemplate(true)
                         : undefined
                     }
