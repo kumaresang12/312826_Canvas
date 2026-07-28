@@ -1,19 +1,47 @@
-# Canvas Web - API to Web Action Mapping for Control Plane
+# Canvas Web - Single Source of Truth for Scope, Action, and API Mapping
 
-**Complete mapping of web actions to API endpoints. Use this to configure authorization rules in Control Plane.**
+This file is the canonical authorization handoff for Canvas Web and Control Plane.
 
----
+It consolidates all required details in one place:
+- Scope catalog usage (`scopes-definition.json`)
+- Scope to UI action model (`actionScopeMapping.ts`)
+- UI action to backend API endpoint mapping (this file)
+- Integration behavior expectations for CP and backend enforcement
 
-## Overview
+## How To Use This File
 
-This document maps every Canvas web action to its corresponding API endpoints. Each action shows:
-- **Web Action Name** — What the UI action is called
-- **API Endpoints** — Which endpoints the action calls
-- **HTTP Method** — GET, POST, PATCH, DELETE
-- **Path** — Full endpoint path
-- **Path Parameters** — Dynamic segments like {id}
-- **Query Parameters** — Optional query string parameters
-- **Required Scope** — The scope that should grant this permission
+1. Define and manage scopes in Control Plane using `scopes-definition.json`.
+2. Map CP-returned scopes to frontend actions via `actionScopeMapping.ts`.
+3. Configure CP and OPA policy decisions using the endpoint mappings below.
+4. Keep this file updated whenever a web action starts calling a new endpoint.
+
+## Response Contract Expected from CP
+
+Frontend permission gating is driven by CP `/my-access` response:
+
+```json
+{
+	"user_roles": [{"role_id": "...", "role_name": "..."}],
+	"scopes": {
+		"construct": [
+			"project.metadata.view",
+			"project.metadata.edit"
+		]
+	}
+}
+```
+
+## Mapping Conventions
+
+Each action section below includes:
+- Endpoint
+- HTTP method
+- API path
+- Path params
+- Query params
+- Required scope
+
+This is the authoritative mapping CP/OPA should use for policy configuration.
 
 ---
 
