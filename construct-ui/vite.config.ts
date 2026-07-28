@@ -76,6 +76,14 @@ const federationPlugin = federation({
       format: 'esm',
       from: 'vite',
     },
+    'talent-acquisition': {
+      external:
+        process.env.VITE_MF_TALENT_ACQUISITION_REMOTE_URL ||
+        '/riai/canvas-ta-web/assets/remoteEntry.js',
+      externalType: 'url',
+      format: 'esm',
+      from: 'vite',
+    },
   },
   shared: {
     react: { singleton: true, requiredVersion: '^18.3.0', eager: true },
@@ -255,6 +263,14 @@ export default defineConfig(({ mode }) => {
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
         '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
+        // Proxy child plugin remotes — strips the deploy-path prefix so the local preview
+        // server (which serves at base '/') can serve remoteEntry.js and its chunks.
+        '/riai/canvas-em-web/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/riai\/canvas-em-web/, '') }),
+        '/riai/canvas-ta-web/': silenced({ target: 'http://localhost:5173', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/riai\/canvas-ta-web/, '') }),
+        // Proxy TA backend API calls made by the TA micro-frontend when embedded in Canvas.
+        // TA's apiClient uses relative URLs (baseURL=''), so calls to /riai/ta-backend hit
+        // the Canvas dev server and are forwarded here to the shared BFF on dev01.
+        '/riai/ta-backend': silenced({ target: 'https://dev01.riai-le.accenture.com', changeOrigin: true }),
         // Proxy Control Plane remote — same-origin so @module-federation/runtime can import it.
         // VITE_CP_REMOTE_URL should point to http://localhost:3000/__cp_remote/remoteEntry.js
         '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_remote/, '') }),

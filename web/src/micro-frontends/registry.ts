@@ -4,7 +4,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { DashboardGalleryItem } from '../components/dashboard/DashboardGallery';
 
-export type MicroFrontendId = 'enterprise-memory-admin' | 'controlplane-superadmin';
+export type MicroFrontendId = 'enterprise-memory-admin' | 'talent-acquisition' | 'controlplane-superadmin';
 
 export type MicroFrontendOpenEvent = `open-${MicroFrontendId}`;
 
@@ -67,6 +67,29 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
     },
   },
   {
+    id: 'talent-acquisition',
+    remoteId: 'talent-acquisition',
+    remoteName: 'talent-acquisition',
+    // VITE_TA_REMOTE_URL overrides the default same-origin path for non-standard deployments.
+    remoteEntry:
+      (import.meta.env.VITE_TA_REMOTE_URL as string | undefined)?.trim() ||
+      `${typeof window !== 'undefined' ? window.location.origin : ''}/riai/canvas-ta-web/remoteEntry.js`,
+    packagePath: '../../312826_talent-acquisition/thr-ta-ui',
+    tabTitle: 'Talent Acquisition',
+    openEvent: 'open-talent-acquisition',
+    route: '/home/talent-acquisition',
+    dev: {
+      proxyPath: '/riai/canvas-ta-web/',
+      remoteEntryPath: 'assets/remoteEntry.js',
+      previewOrigin: 'http://localhost:5173',
+    },
+    gallery: {
+      title: 'Talent Acquisition',
+      thumbnailKind: 'talent-acquisition',
+      group: 'recent',
+    },
+  },
+  {
     id: 'controlplane-superadmin',
     remoteId: 'controlplane-superadmin',
     remoteName: 'cpSuperadmin',
@@ -118,6 +141,11 @@ type MicroFrontendLoader = () => Promise<{ default: ComponentType }>;
 export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader> = {
   'enterprise-memory-admin': async () => {
     const app = getMicroFrontendApp('enterprise-memory-admin');
+    const component = await loadPlugin(app.remoteId, app.remoteEntry);
+    return { default: component };
+  },
+  'talent-acquisition': async () => {
+    const app = getMicroFrontendApp('talent-acquisition');
     const component = await loadPlugin(app.remoteId, app.remoteEntry);
     return { default: component };
   },

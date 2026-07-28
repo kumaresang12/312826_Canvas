@@ -25,6 +25,7 @@ export const AppSidebar: React.FC = () => {
           <SidebarNavItem to="/dashboard" label="Dashboard" icon="dashboard" />
           <SidebarNavItem to="/marketplace" label="Marketplace" icon="grid" />
           <SidebarNavItem to="/agents" label="Agents" icon="bot" />
+          <SidebarNavItem to="/home/talent-acquisition" label="Talent Acquisition" icon="users" />
         </>
       }
       user={{ name: user?.name, email: user?.email }}
