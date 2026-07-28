@@ -1,0 +1,54 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+exporters:
+  # Traces + logs → HyperDX ClickStack collector (OpAMP-configured).
+  # 24317 is occupied by Colima's SSH multiplexer; 14317 is the remapped port.
+  # Authorization key is the HyperDX team ingestion key (Team Settings → API & Agents).
+  otlp:
+    endpoint: host.docker.internal:14317
+    tls:
+      insecure: true
+    headers:
+      Authorization: "501707dc-3383-404e-961a-9be78a62ac9c"
+
+  # Metrics → ClickHouse directly. ClickStack's OTLP gRPC receiver has no MetricsService handler.
+  # create_schema: false — tables already exist (created by ClickStack on first startup).
+  clickhouse:
+    endpoint: tcp://host.docker.internal:9000
+    database: default
+    username: default
+    password: ""
+    create_schema: false
+    metrics_table_name: otel_metrics
+    compress: lz4
+
+  logging:
+    loglevel: info
+
+processors:
+  batch:
+    timeout: 10s
+    send_batch_size: 1024
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp, logging]
+
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [clickhouse]
+
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp, logging]

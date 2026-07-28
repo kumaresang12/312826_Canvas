@@ -40,6 +40,9 @@ COPY backend/migrations ./migrations
 # --no-root: Don't install the project package itself yet, just dependencies
 RUN poetry lock --no-update && poetry install --without dev --no-root
 
+# Auto-detect installed frameworks and install matching OTel instrumentation libs
+RUN opentelemetry-bootstrap -a install
+
 # Copy application code
 COPY backend/src ./src
 # Copy static assets used for ask-mode icons

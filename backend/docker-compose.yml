@@ -6,7 +6,7 @@ services:
     image: reinvention-ai/canvas-backend:latest
     container_name: canvas-backend
     ports:
-      - '8000:8000'
+      - '8001:8000'   # host:8000 taken by IH
     env_file:
       - .env
     depends_on:
@@ -44,7 +44,7 @@ services:
     image: postgres:15-alpine
     container_name: canvas-postgres
     ports:
-      - '5432:5432'
+      - '5436:5432'   # 5432=IH, 5433=temporal, 5434=litellm, 5435=EM
     env_file:
       - .env
     volumes:
@@ -63,8 +63,8 @@ services:
     command: server /data --console-address ":9001"
     container_name: canvas-minio
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '9004:9000'   # host:9000/9002/9003 taken; 9004 is free
+      - '9005:9001'
     env_file:
       - .env
     volumes:
