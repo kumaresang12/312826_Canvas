@@ -1,45 +1,22 @@
-import React from 'react';
-import { NotificationCenter } from '@/components/NotificationCenter';
-import { useNotificationStore } from '@/stores/notificationStore';
-
-const NOTIFICATION_EXPANDED_ROOT_ID = 'notification-expanded-root';
+import { NotificationCenter } from '../../../web/src/components/NotificationCenter';
+import { AuthProvider } from '../../packages/legacy/src/shims/auth/AuthProvider';
 
 /**
- * Shell-level notification host.
+ * Hosts the legacy NotificationCenter at shell layout level so the panel works
+ * on every route (not only when the legacy plugin tree is mounted).
  *
- * Framework Header bell is inert; AppHeader wires it to `notificationStore`.
- * This mounts NotificationCenter once for all shell routes (home, marketplace,
- * playground, …) and provides the expanded-view portal target.
+ * The expanded portal target (`#notification-expanded-root`) lives in AppLayout
+ * so it can sit in the flex column under the header with correct sizing.
  *
- * Expanded view sits below the shell header so chrome (logo / bell) stays visible.
+ * Must wrap NotificationCenter in the legacy AuthProvider shim —
+ * useNotificationRealtime → useAuth requires that context. AppLayout sits
+ * under CanvasProvider, so the shim can read shell auth; without this wrap
+ * /home crashes with "useAuth must be used within an AuthProvider".
  */
-export const AppNotificationHost: React.FC = () => {
-  const isExpanded = useNotificationStore((s) => s.isExpanded);
-
+export function AppNotificationHost() {
   return (
-    <>
+    <AuthProvider>
       <NotificationCenter />
-      <div
-        id={NOTIFICATION_EXPANDED_ROOT_ID}
-        className="app-shell__notification-expanded"
-        style={{
-          display: isExpanded ? 'flex' : 'none',
-          position: 'fixed',
-          top: 'var(--size-header-height, 56px)',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          zIndex: 40,
-          minHeight: 0,
-          flexDirection: 'column',
-          overflow: 'hidden',
-          paddingLeft: 32,
-          paddingRight: 32,
-          paddingBottom: 16,
-          boxSizing: 'border-box',
-        }}
-        aria-hidden={!isExpanded}
-      />
-    </>
+    </AuthProvider>
   );
-};
+}
