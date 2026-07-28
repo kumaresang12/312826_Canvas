@@ -75,6 +75,8 @@ export const AppSidebar: React.FC = () => {
           </span>
           <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
           <SidebarNavItem to="/home/marketplace" label="Marketplace" icon="marketplace" />
+          {/* Projects comes from the Framework @riai/canvas-projects plugin, mounted at
+              /home/projects (createProjectsPlugin basePath), consumed from @riai/canvas-shell. */}
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />

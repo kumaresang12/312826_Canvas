@@ -4,7 +4,15 @@
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
 import '@riai/canvas-ui/tokens';
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import {
+  AppRoutes,
+  CanvasProvider,
+  createProjectsPlugin,
+  DevPanel,
+  pluginRegistry,
+  projects,
+  sidebar,
+} from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
@@ -33,9 +41,13 @@ const devBase =
   import.meta.env.VITE_CANVAS_AUTH === 'bff-cookie'
     ? (import.meta.env.VITE_CANVAS_API_URL ?? '')
     : '';
+const apiBaseUrl = import.meta.env.DEV ? devBase : (import.meta.env.VITE_API_BASE_URL ?? '');
+
+// Sidebar keeps a custom adapter — it carries product-specific tab-sync callbacks
+// (onChatRenamed/onChatDeleted). Projects needs no custom adapter: the framework's
+// default PlatformProjectAdapter honours VITE_CANVAS_API_URL, so projects() just works.
 const sidebarAdapter = new RiaiSidebarAdapter({
-  baseUrl: import.meta.env.DEV ? devBase : (import.meta.env.VITE_API_BASE_URL ?? ''),
-  // Wire sidebar mutations to chatSyncStore for tab sync
+  baseUrl: apiBaseUrl,
   onChatRenamed: (chatId, title) => useChatSyncStore.getState().setTitle(chatId, title),
   onChatDeleted: (chatId) => useChatSyncStore.getState().markDeleted(chatId),
 });
@@ -44,8 +56,25 @@ const sidebarAdapter = new RiaiSidebarAdapter({
 // would create new object references every render and break CanvasProvider's memoization.
 const SIDEBAR_CONFIG = {
   adapter: sidebarAdapter,
-  sections: { favorites: false },          // favorites is a nav link in RIAI, not a data section
+  sections: { favorites: false }, // favorites is a nav link in RIAI, not a data section
 } as const;
+
+// Data capabilities the shell mounts. `projects()` uses the framework default adapter
+// (shared /v1/projects BFF) — no RIAI-specific adapter needed.
+const CAPABILITIES = [sidebar(SIDEBAR_CONFIG), projects()];
+
+// Mount the Framework projects plugin at /home/projects (RIAI's route convention);
+// its specific routes beat the legacy catch-all and render via the shell.
+const projectsPlugin = createProjectsPlugin({ basePath: '/home/projects' });
+pluginRegistry.registerStatic(
+  {
+    id: projectsPlugin.id,
+    name: 'Projects',
+    version: '0.0.1',
+    metadata: { author: 'RIAI Canvas', description: 'Framework projects plugin' },
+  },
+  projectsPlugin,
+);
 
 const AUTH_CONFIG = {
   autoLogin: false,
@@ -72,7 +101,7 @@ export function App() {
         branding={{ appName: 'Reinvention AI', support: { href: '/home/support' } }}
         splash={<></>}
         auth={AUTH_CONFIG}
-        sidebar={SIDEBAR_CONFIG}
+        capabilities={CAPABILITIES}
       >
         <CanvasAuthBridge />
         <FloatingVideoPreview />
