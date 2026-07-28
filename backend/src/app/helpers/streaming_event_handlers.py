@@ -2705,7 +2705,7 @@ def handle_save_project(event_data: Dict[str, Any], state: Dict, context: Dict) 
     return events, state
 
 
-def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+async def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Handle agentic_metadata events which include an execution_payload with matches.
 
     This will transform the incoming matches (which include agentMetadata) into
@@ -2804,6 +2804,26 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                     pass
 
             if sys_event:
+                preferred_language = context.get("preferred_language")
+                if preferred_language:
+                    try:
+                        from app.helpers.translation_helpers import (  # noqa: PLC0415
+                            is_english_language,
+                            translate_execution_payload_descriptions,
+                        )
+                        if not is_english_language(preferred_language):
+                            translated_exec = await translate_execution_payload_descriptions(
+                                exec_payload, preferred_language
+                            )
+                            translated_flow = build_flow_json_from_execution_payload(translated_exec)
+                            sys_event = dict(sys_event)
+                            sys_event["metadata"] = dict(sys_event.get("metadata") or {})
+                            sys_event["metadata"]["flow"] = translated_flow
+                    except Exception:
+                        logger.exception(
+                            "handle_agentic_metadata: translation failed for language=%s; emitting English flow",
+                            preferred_language,
+                        )
                 events.append(_make_sse(sys_event))
                 try:
                     state["journey_created_event_received"] = True
@@ -3322,7 +3342,7 @@ async def handle_stream_event(event_type: str, event_data: Dict[str, Any], state
         # if caller explicitly prefers journey_building_context, skip agentic
         if context.get("prefer_agentic_metadata") is False and work_data.get("prefer_agentic_metadata") is False:
             return [], state
-        return handle_agentic_metadata(work_data, state, context)
+        return await handle_agentic_metadata(work_data, state, context)
 
     if event_name_str == "journey_run_completed":
         return handle_journey_run_completed(work_data, state, context)

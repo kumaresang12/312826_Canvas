@@ -2250,6 +2250,7 @@ async def stream_and_log_chat_completion(
         "itsm_mode": itsm_mode,
         "incident_id": (external_ref or {}).get("incident_id", "") if itsm_mode else "",
         "execution_source": "chatpanel",
+        "preferred_language": preferred_language,
         "version_id": version_id,
         "is_draft": version_id is not None,
         "version_tag": _version_tag_draft,
