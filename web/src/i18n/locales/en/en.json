@@ -1,0 +1,2714 @@
+{
+  "common": {
+    "language": {
+      "label": "Language",
+      "select": "Select language",
+      "en": "English",
+      "fr": "Français",
+      "es": "Español",
+      "de": "Deutsch",
+      "it": "Italiano",
+      "ar": "العربية (Arabic)",
+      "ja": "日本語 (Japanese)",
+      "ko": "한국어 (Korean)",
+      "pt": "Português",
+      "cs": "Čeština (Czech)",
+      "hu": "Magyar (Hungarian)",
+      "zh": "中文 (Mandarin)"
+    },
+    "footer": {
+      "copyright": "© 2026 Accenture. All rights reserved."
+    },
+    "error": {
+      "title": "Error",
+      "failedToLoadSession": "Failed to Load Session",
+      "unexpectedError": "An unexpected error occurred while loading your session."
+    },
+    "errorMessages": {
+      "genericFallback": "Something went wrong. Please try again.",
+      "codes": {
+        "BAD_REQUEST": "Your request could not be processed. Please check your input.",
+        "UNAUTHORIZED": "You are not authorized. Please sign in and try again.",
+        "FORBIDDEN": "You do not have permission to perform this action.",
+        "NOT_FOUND": "The requested resource could not be found.",
+        "CONFLICT": "A conflict occurred. The resource may already exist.",
+        "VALIDATION_ERROR": "The submitted data is invalid. Please review your input.",
+        "RATE_LIMIT_EXCEEDED": "Too many requests. Please wait a moment and try again.",
+        "INTERNAL_SERVER_ERROR": "An unexpected error occurred. Please try again later.",
+        "BAD_GATEWAY": "The service is temporarily unavailable. Please try again later.",
+        "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again later.",
+        "GATEWAY_TIMEOUT": "The request timed out. Please try again.",
+        "MULTILINGUAL_LANGUAGE_NOT_SUPPORTED": "The selected language is not supported.",
+        "MULTILINGUAL_TRANSLATION_FAILED": "Translation failed. Please try again.",
+        "SESSION_EXPIRED": "Your session has expired. Please sign in again.",
+        "PR_NOT_FOUND": "The project could not be found.",
+        "PR_ACCESS_DENIED": "You do not have access to this project.",
+        "PR_ALREADY_EXISTS": "A project with this name already exists.",
+        "PR_METADATA_EDIT_DISABLED": "Metadata editing is disabled for this project.",
+        "PR_VALIDATION_ERROR": "The project data is invalid. Please review your input.",
+        "PR_UNAUTHORIZED": "You are not authorized to perform this project action.",
+        "PR_EXTERNAL_SERVICE_ERROR": "An external service is temporarily unavailable. Please try again.",
+        "PR_CREATE_FAILED": "Failed to create the project. Please try again.",
+        "PR_UPDATE_FAILED": "Failed to update the project. Please try again.",
+        "PR_DELETE_FAILED": "Failed to delete the project. Please try again.",
+        "PR_RESTORE_FAILED": "Failed to restore the project. Please try again.",
+        "PR_FETCH_FAILED": "Failed to load the project. Please try again.",
+        "PR_LIST_FAILED": "Failed to load projects. Please try again.",
+        "PROJECT_NOT_FOUND": "The project could not be found.",
+        "ACCESS_TO_PROJECT_DENIED": "You do not have access to this project.",
+        "CH_SESSION_NOT_FOUND": "The chat session could not be found.",
+        "CH_PROJECT_NOT_FOUND": "The project linked to this chat could not be found.",
+        "CH_STREAM_FAILED": "The chat stream encountered an error. Please try again.",
+        "CH_ACCESS_DENIED": "You do not have access to this chat session.",
+        "CH_UNAUTHORIZED": "You are not authorized to access this chat.",
+        "CH_DATABASE_ERROR": "A database error occurred in the chat service. Please try again.",
+        "AR_UPLOAD_FAILED": "File upload failed. Please try again.",
+        "AR_SESSION_NOT_FOUND": "The upload session could not be found.",
+        "AR_PRESIGNED_URL_FAILED": "Failed to generate upload URL. Please try again.",
+        "AR_MISSING_PARAMS": "Required upload parameters are missing.",
+        "AR_UNAUTHORIZED": "You are not authorized to upload files.",
+        "AG_NOT_FOUND": "The agent could not be found.",
+        "AG_NOT_READY": "The agent is not ready yet. Please wait and try again.",
+        "AG_BUILD_FAILED": "Agent build failed. Please try again.",
+        "AG_REBUILD_FAILED": "Agent rebuild failed. Please try again.",
+        "AG_DELETE_FAILED": "Failed to delete the agent. Please try again.",
+        "AG_ALREADY_EXISTS": "An agent with this configuration already exists.",
+        "AG_UNAUTHORIZED": "You are not authorized to manage agents.",
+        "JR_NOT_FOUND": "The journey could not be found.",
+        "JR_ACCESS_DENIED": "You do not have access to this journey.",
+        "JR_UNAUTHORIZED": "You are not authorized to access this journey.",
+        "JR_DATABASE_ERROR": "A database error occurred in the journey service. Please try again.",
+        "WL_NOT_FOUND": "The worklist task could not be found.",
+        "WL_INVALID_TASK_TYPE": "Invalid task type. Allowed values: Review, Approve, Provide Input.",
+        "WL_VALIDATION_ERROR": "The worklist data is invalid. Please review your input.",
+        "WL_UNAUTHORIZED": "You are not authorized to manage worklist tasks.",
+        "WL_DATABASE_ERROR": "A database error occurred in the worklist service. Please try again.",
+        "WL_FETCH_FAILED": "Failed to load worklist data. Please try again.",
+        "US_TOKEN_INVALID": "Your session token is invalid. Please sign in again.",
+        "US_NOT_FOUND": "The user could not be found.",
+        "US_UNAUTHORIZED": "You are not authorized.",
+        "US_FETCH_FAILED": "Failed to load user data. Please try again.",
+        "US_VALIDATION_ERROR": "Invalid user data. Please check your input.",
+        "TL_EXECUTION_FAILED": "Tool execution failed. Please try again.",
+        "TL_UNAUTHORIZED": "You are not authorized to use this tool.",
+        "TL_VALIDATION_ERROR": "Invalid tool request. Please check your input.",
+        "TL_FETCH_FAILED": "Failed to load tool data. Please try again.",
+        "IH_UNAVAILABLE": "The integration service is temporarily unavailable. Please try again.",
+        "IH_REQUEST_FAILED": "The integration request failed. Please try again.",
+        "IH_UNAUTHORIZED": "You are not authorized to use the integration service.",
+        "IH_FETCH_FAILED": "Failed to load integration data. Please try again.",
+        "EM_PROJECT_ALREADY_EXISTS": "A project with this name already exists in the knowledge base.",
+        "EM_TOKEN_EXCHANGE_FAILED": "Failed to authenticate with the knowledge base. Please try again.",
+        "EM_SERVICE_NOT_CONFIGURED": "The knowledge base service is not configured.",
+        "EM_INIT_FAILED": "Failed to initialize the knowledge base project. Please try again.",
+        "EM_INVALID_RESPONSE": "The knowledge base service returned an invalid response. Please try again.",
+        "DATABASE_ERROR": "A database error occurred. Please try again later.",
+        "EXTERNAL_EM_ERROR": "The knowledge base service is temporarily unavailable. Please try again later.",
+        "EXTERNAL_IH_ERROR": "The integration service is temporarily unavailable. Please try again later.",
+        "EXTERNAL_SERVICE_ERROR": "An external service is unavailable. Please try again later."
+      }
+    },
+    "actions": {
+      "retry": "Retry",
+      "apply": "Apply",
+      "clearAll": "Clear All",
+      "submit": "Submit",
+      "close": "Close",
+      "cancel": "Cancel",
+      "download": "Download",
+      "saving": "Saving…",
+      "browse": "Browse"
+    },
+    "na": "NA",
+    "filePreview": {
+      "pdfLoading": "Loading PDF preview...",
+      "pdfUnavailable": "Preview unavailable for this PDF.",
+      "pdfOpenFromDownload": "Open {{title}} from the download button instead.",
+      "pdfSourceMissing": "PDF preview source is missing.",
+      "pdfLoadError": "Unable to load PDF preview.",
+      "pptLoading": "Loading presentation preview...",
+      "pptUnavailable": "Preview unavailable for this presentation.",
+      "pptLoadError": "Unable to load presentation preview.",
+      "videoLoading": "Loading video...",
+      "videoLoadingHint": "Fetching the stream source for this video.",
+      "videoUnavailable": "Video unavailable",
+      "videoStreamError": "Unable to load video stream.",
+      "videoNoPreviewSource": "This sample item has no preview source yet. Use it to test your future API fallback state.",
+      "miniPlayer": "Mini Player",
+      "closeVideoPreview": "Close video preview",
+      "resizeVideoPreview": "Resize video preview"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "page": "Page {{n}}",
+      "resultsPerPage": "Results per page"
+    },
+    "emptyValue": "—",
+    "optional": "(optional)",
+    "promptLibraryFilters": {
+      "all": "All",
+      "sections": {
+        "visibility": "Visibility",
+        "status": "Status"
+      },
+      "buyerPersonaLevels": {
+        "cxoLevel": "CxO Level",
+        "vpLevel": "VP Level"
+      },
+      "industries": {
+        "communicationsMedia": "Communications & Media",
+        "softwareAndPlatforms": "Software & Platforms",
+        "banking": "Banking",
+        "capitalMarkets": "Capital Markets",
+        "insurance": "Insurance",
+        "health": "Health",
+        "publicService": "Public Service",
+        "aerospaceAndDefense": "Aerospace & Defense",
+        "automotiveAndMobility": "Automotive & Mobility",
+        "industrialEquipmentInfrastructureAndServices": "Industrial Equipment, Infrastructure & Services",
+        "consumerGoodsAndServices": "Consumer Goods & Services",
+        "retail": "Retail",
+        "travel": "Travel",
+        "lifeSciences": "Life Sciences",
+        "chemicals": "Chemicals",
+        "naturalResources": "Natural Resources",
+        "energy": "Energy",
+        "utilities": "Utilities",
+        "others": "Others"
+      },
+      "partners": {
+        "cybersecurity": "Cybersecurity",
+        "digitalCore": "Digital Core",
+        "finance": "Finance",
+        "industryAndEnterprise": "Industry and Enterprise",
+        "song": "Song",
+        "supplyChainAndEngineering": "Supply Chain and Engineering",
+        "talent": "Talent"
+      },
+      "sellerRoles": {
+        "cal": "CAL",
+        "sales": "Sales",
+        "solutionArchitect": "Solution Architect",
+        "consulting": "Consulting",
+        "technology": "Technology",
+        "operations": "Operations"
+      },
+      "templateVisibility": {
+        "public": "Public",
+        "private": "Private"
+      },
+      "templateStatus": {
+        "published": "Published",
+        "pendingApproval": "Pending Approval",
+        "pendingRemoval": "Pending Removal",
+        "rejected": "Rejected",
+        "disabled": "Disabled"
+      }
+    }
+  },
+  "dashboard": {
+    "header": {
+      "title": "All dashboards",
+      "subtitle": "Collection of your preferred dashboards from across your tools.",
+      "showMore": "Show more"
+    },
+    "filters": {
+      "recent": "Recent",
+      "ownedByMe": "Owned by me",
+      "sharedWithMe": "Shared with me"
+    },
+    "emptyState": {
+      "noDashboards": "No dashboards found in this section."
+    },
+    "items": {
+      "amsIncidentManagement": "AMS Incident management",
+      "worklist": "Worklist",
+      "userDashboard": "User Dashboard",
+      "enterpriseMemoryAdmin": "Enterprise Memory Admin"
+    },
+    "thumbnail": {
+      "active": "Active",
+      "previewAlt": "{{title}} thumbnail preview"
+    },
+    "overview": {
+      "welcomeBack": "Welcome back, {{name}} 👋",
+      "welcome": "Welcome 👋",
+      "snapshotLine": "Here's your real-time workspace snapshot.",
+      "viewAll": "View all",
+      "openProject": "Open project: {{title}}",
+      "openFavorite": "Open favorite: {{label}}",
+      "untitledProject": "Untitled project",
+      "emptyDash": "—",
+      "summaryNone": "{{label}}: none",
+      "summaryCount": "{{label}}: {{count}}",
+      "sections": {
+        "marketplace": "Marketplace",
+        "activeOpportunities": "Active Opportunities",
+        "preOpportunities": "Pre Opportunities",
+        "activeProjects": "Active Projects",
+        "keyTasks": "Key Tasks",
+        "favorites": "Favorites"
+      },
+      "stats": {
+        "activeOpportunities": "Active Opportunities",
+        "activeProjects": "Active Projects",
+        "keyTasks": "Key Tasks",
+        "favorites": "Favorites"
+      },
+      "marketplaceStats": {
+        "aiAgents": "AI Agents",
+        "industries": "Industries",
+        "newAgents": "New Agents",
+        "inLast30Days": "In Last 30 Days"
+      },
+      "empty": {
+        "opportunities": "There are no active opportunities currently.",
+        "preOpportunities": "There are no pre opportunities currently.",
+        "projects": "There are no active projects to show.",
+        "tasks": "There are no key tasks at the moment.",
+        "favorites": "No favorites yet."
+      },
+      "errors": {
+        "marketplace": "Unable to load marketplace data. Please try again later.",
+        "opportunities": "Unable to load opportunities. Please try again later.",
+        "preOpportunities": "Unable to load pre opportunities. Please try again later.",
+        "projects": "Unable to load projects. Please try again later.",
+        "tasks": "Unable to load tasks. Please try again later.",
+        "favorites": "Unable to load favorites. Please try again later."
+      },
+      "marketplaceExplore": "Explore agents, tools, and more in the marketplace.",
+      "loadingTasks": "Loading tasks…",
+      "favoriteLabels": {
+        "project": "Project:",
+        "chat": "Chat:",
+        "agent": "Agent:",
+        "tool": "Tool:",
+        "favorite": "Favorite:",
+        "projectFallback": "Project ({{id}}…)"
+      }
+    },
+    "ams": {
+      "title": "AMS Incident management",
+      "subtitle": "A real-time incident management dashboard synced from Service Now.",
+      "openInServiceNow": "Open in ServiceNow",
+      "tabs": {
+        "dashboard": "Dashboard",
+        "askAi": "Ask AI"
+      },
+      "askAiDisabledHint": "Remediate an incident to enable Ask AI",
+      "cards": {
+        "incidentsAssigned": "Incidents assigned to you",
+        "meanTimeToResponse": "Mean time to response",
+        "ticketsByPriority": "Tickets by priority",
+        "total": "Total",
+        "open": "Open",
+        "pending": "Pending",
+        "onHold": "On hold",
+        "hours": "hrs",
+        "responseTrend": "response trend"
+      },
+      "trend": {
+        "vsLastWeek": "{{value}}% vs last week",
+        "naVsLastWeek": "N/A vs last week"
+      },
+      "allTickets": "All tickets",
+      "filters": "Filters",
+      "statusFilter": {
+        "title": "Status",
+        "selectedCount": "{{count}} filters selected",
+        "clearAll": "Clear all"
+      },
+      "status": {
+        "resolved": "Resolved",
+        "inProgress": "In Progress",
+        "new": "New",
+        "onHold": "On Hold"
+      },
+      "table": {
+        "idAndSummary": "ID and Summary",
+        "status": "Status",
+        "application": "Application",
+        "assignedTo": "Assigned to",
+        "priority": "Priority",
+        "completion": "Completion",
+        "lastUpdated": "Last updated",
+        "ownedBy": "Owned By",
+        "action": "Action",
+        "noTickets": "No tickets available.",
+        "completed": "Completed",
+        "unassigned": "Unassigned",
+        "emptyValue": "-"
+      },
+      "actions": {
+        "remediate": "Remediate",
+        "starting": "Starting…",
+        "execute": "Execute",
+        "open": "Open"
+      },
+      "pagination": {
+        "noResults": "No results",
+        "showing": "Showing {{from}}–{{to}} of {{total}}",
+        "previousPage": "Previous page",
+        "nextPage": "Next page"
+      },
+      "askAi": {
+        "loadingContext": "Loading incident context for Ask AI...",
+        "selectIncident": "Select an incident from Dashboard to load Preview in Ask AI.",
+        "backToDashboard": "Back to dashboard",
+        "owner": "Owner {{name}}"
+      },
+      "ticketTypes": {
+        "changeRequest": "Change request",
+        "incident": "Incident",
+        "problem": "Problem",
+        "task": "Task",
+        "ticket": "Ticket"
+      },
+      "toast": {
+        "unableExecutePlan": "Unable to execute plan",
+        "missingChatOrJourney": "Missing chat or journey reference for this incident.",
+        "couldNotLoadSteps": "Could not load journey steps.",
+        "failedStartExecution": "Failed to start execution",
+        "remediationStarted": "Remediation started",
+        "journeyKickedOff": "Journey kicked off for {{incidentId}}.",
+        "unableStartRemediation": "Unable to start remediation",
+        "failedStartRemediation": "Failed to start remediation"
+      }
+    }
+  },
+  "navigation": {
+    "header": {
+      "primaryNavAria": "Primary navigation",
+      "support": "Support",
+      "supportAria": "Support",
+      "toggleDarkMode": "Toggle dark mode",
+      "notifications": "Notifications",
+      "unreadNotifications": "{{count}} unread notifications"
+    },
+    "userMenu": {
+      "aria": "User menu",
+      "settings": "Settings",
+      "logout": "Logout",
+      "avatarAlt": "User avatar"
+    },
+    "routes": {
+      "home": "Home",
+      "dashboard": "Dashboard",
+      "worklist": "Worklist",
+      "marketplace": "Marketplace",
+      "projects": "Projects",
+      "projectDetail": "Project",
+      "agents": "Agents",
+      "favorites": "Favorites",
+      "collections": "Collections",
+      "amsIncidents": "AMS Incident management",
+      "support": "Support",
+      "enterpriseMemoryAdmin": "Enterprise Memory Admin",
+      "playground": "Canvas",
+      "promptLibrary": "Prompt Library",
+      "archive": "Archive",
+      "createAgent": "Create Agent",
+      "reviewAndPublish": "Review and Publish"
+    },
+    "canvasTabs": {
+      "dashboard": "Dashboard",
+      "documentViewer": "Document Viewer",
+      "document": "Document",
+      "amsticketdetails": "AMS Ticket Details"
+    },
+    "microFrontends": {
+      "enterprise-memory-admin": "Enterprise Memory Admin",
+      "loading": "Loading {{title}}…",
+      "loadFailed": "Unable to load {{title}}",
+      "retry": "Retry"
+    }
+  },
+  "sidebar": {
+    "nav": {
+      "newChat": "New chat",
+      "dashboard": "Dashboard",
+      "worklist": "Worklist",
+      "marketplace": "Marketplace",
+      "projects": "Projects",
+      "agents": "Agents",
+      "favorites": "Favorites"
+    },
+    "sections": {
+      "projects": "Projects",
+      "recentChats": "Recent Chats",
+      "serviceNowChats": "ServiceNow Chats",
+      "collabChats": "Collab Chats",
+      "archive": "Archive"
+    },
+    "actions": {
+      "createProject": "Create Project",
+      "openingPanel": "Opening panel...",
+      "startNewChat": "Start new chat",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "createNewChat": "Create New Chat",
+      "creating": "Creating...",
+      "addToFavorites": "Add to Favorites",
+      "adding": "Adding...",
+      "rename": "Rename",
+      "share": "Share",
+      "archive": "Archive",
+      "delete": "Delete",
+      "restore": "Restore",
+      "restoring": "Restoring..."
+    },
+    "status": {
+      "loading": "Loading...",
+      "loadingArchived": "Loading archived items...",
+      "noRecentChats": "No recent chats",
+      "noServiceNowChats": "No ServiceNow chats",
+      "noCollabChats": "No collab chats",
+      "noArchivedItems": "No archived items",
+      "untitled": "Untitled"
+    },
+    "errors": {
+      "failedLoadArchived": "Failed to load archived projects",
+      "failedLoadRecentChats": "Failed to load recent chats",
+      "generic": "Something went wrong. Please try again."
+    },
+    "toast": {
+      "projectArchived": "{{name}} project moved to archive.",
+      "couldntArchiveProject": "Couldn't archive project",
+      "chatDeletedTitle": "Chat deleted successfully",
+      "chatDeletedMessage": "The selected chat has been removed.",
+      "couldntDeleteChat": "Couldn't delete chat",
+      "projectRenamed": "Project renamed successfully",
+      "couldntRenameProject": "Couldn't rename project",
+      "chatRenamed": "Chat renamed successfully",
+      "couldntRenameChat": "Couldn't rename chat",
+      "projectRestored": "{{name}} project restored successfully.",
+      "couldntRestoreProject": "Couldn't restore project",
+      "couldntAddChatToFavorites": "Couldn't add chat to favorites",
+      "couldntAddProjectToFavorites": "Couldn't add project to favorites",
+      "chatAddedToFavorites": "Chat Session: {{name}} added to favorites.",
+      "projectAddedToFavorites": "Project: {{name}} added to favorites."
+    },
+    "aria": {
+      "expandSidebar": "Expand sidebar",
+      "collapseSidebar": "Collapse sidebar",
+      "toggleRecentProjects": "Toggle recent projects",
+      "toggleRecentChats": "Toggle recent chats",
+      "toggleServiceNowChats": "Toggle ServiceNow chats",
+      "toggleCollabChats": "Toggle collab chats",
+      "toggleArchive": "Toggle archive",
+      "projectName": "Project name",
+      "chatName": "Chat name",
+      "collapseProjectChats": "Collapse project chats",
+      "expandProjectChats": "Expand project chats",
+      "projectOptions": "Project options",
+      "moreOptions": "More options",
+      "archivedProjectOptions": "Archived project options",
+      "userProfile": "User profile",
+      "userAvatar": "User avatar"
+    },
+    "profile": {
+      "fallbackDisplayName": "User"
+    }
+  },
+  "status": {
+    "loading": {
+      "default": "Loading…",
+      "clientContextAssembly": "Loading Client Context Assembly",
+      "more": "Loading more…",
+      "loadMore": "Load more",
+      "scrollToLoadMore": "Scroll to load more",
+      "loadOlderNotifications": "Load older notifications",
+      "activityLog": "Loading activity log…",
+      "stepActivityLog": "Loading step activity log…",
+      "agentDetails": "Loading agent details…",
+      "similarAgents": "Loading similar agents…",
+      "fetchingRecommendations": "Fetching recommendations…",
+      "publishedCode": "Loading published code…",
+      "folderStructure": "Loading folder structure…",
+      "favorites": "Loading favorites…",
+      "favoritesAria": "Loading favorites",
+      "playground": "Loading playground…",
+      "playgroundAria": "Loading playground",
+      "application": "Loading application",
+      "stepContent": "Loading content for {{step}}, please wait…",
+      "directory": "Loading {{name}}…"
+    },
+    "preparing": {
+      "journey": "Preparing journey…",
+      "settingUpAgent": "Setting up {{name}}…",
+      "startingUpAgent": "Starting up {{name}}…",
+      "yourAgent": "your agent"
+    },
+    "executing": {
+      "inProgressTitle": "Execution in progress",
+      "stepWait": "Please wait while {{step}} is being executed. The output will be displayed here shortly.",
+      "stepPickup": "Please wait while this step is picked up for execution."
+    },
+    "downloading": "Downloading…",
+    "download": "Download",
+    "saving": "Saving…",
+    "save": "Save",
+    "archiving": "Archiving…",
+    "archive": "Archive",
+    "success": {
+      "exclamation": "Success!",
+      "agentPublished": "Agent published!",
+      "agentPublishedSubtitle": "Your agent is now live and ready to use. Start using it or create another one.",
+      "loggedOut": "Successfully logged out"
+    },
+    "build": {
+      "failed": "Build failed",
+      "defaultMessage": "This usually takes 5–10 minutes. Feel free to come back later to check the status — we'll have it ready for you.",
+      "timedOut": "Taking longer than expected — still checking…",
+      "checkStatus": "Check status",
+      "retryBuild": "Retry build",
+      "almostReady": "Almost ready — first launch takes about 30 seconds."
+    },
+    "explorer": {
+      "title": "Explorer",
+      "close": "Close",
+      "chooseFolderToBegin": "Choose a folder to begin",
+      "publishedFolderUnavailable": "Published code folder is not available",
+      "publishedRepoUnavailable": "Published code repo is not available",
+      "openedPublishedPreview": "Opened published code preview",
+      "unableToLoadPublishedCode": "Unable to load published code",
+      "unableToLoadFolderStructure": "Unable to load folder structure",
+      "loadedDirectory": "Loaded {{name}}",
+      "unableToLoadDirectory": "Unable to load {{name}}",
+      "openingFile": "Opening {{name}}...",
+      "openingFileGeneric": "Opening file...",
+      "permissionDenied": "Permission denied for {{name}}",
+      "openedFile": "Opened {{name}}",
+      "unableToOpenFile": "Unable to open {{name}}",
+      "publishedTreeLoading": "Published code tree is still loading.",
+      "openLocalFolderPrompt": "Open a local folder to render the project structure here.",
+      "openLocalFolder": "Open local folder",
+      "openFileToViewTitle": "Open a file to view its contents",
+      "openFileToViewSubtitle": "Select any file from the tree to load it into the editor.",
+      "openFilesAria": "Open files",
+      "unsavedChangesAria": "Unsaved changes",
+      "closeTabAria": "Close {{name}}",
+      "expandFolderAria": "Expand folder {{name}}",
+      "collapseFolderAria": "Collapse folder {{name}}",
+      "loadingFolderContents": "Loading folder contents...",
+      "contentsOfFolder": "Contents of {{name}}",
+      "previewTab": "Preview",
+      "markdownTab": "Markdown"
+    },
+    "preview": {
+      "unableToLoadMarkdown": "Unable to load markdown",
+      "failedToResumeJourney": "Failed to resume journey",
+      "loadingMarkdown": "Loading markdown...",
+      "markdownFailed": "Markdown failed",
+      "selectAnotherStep": "Select another step or try again later.",
+      "journeyInterruptedTitle": "Journey was interrupted",
+      "journeyInterruptedMessage": "The connection dropped before the run finished. Click Resume to recover completed step outputs and continue from where it left off.",
+      "resuming": "Resuming…",
+      "resumeJourney": "Resume Journey",
+      "noContentYet": "No content has been generated yet",
+      "tableOfContents": "Table of Contents",
+      "thisStep": "this step",
+      "title": "Preview",
+      "unsavedChanges": "You have unsaved changes. Please Save or Discard the changes before proceeding.",
+      "openEditorTitle": "Open repository in code editor",
+      "goToEditor": "Go to editor",
+      "switchToReadOnly": "Switch to read-only preview",
+      "editCollaboratively": "Edit collaboratively",
+      "edit": "Edit",
+      "view": "View",
+      "editAfterCompletion": "Edit is enabled only after the step is completed",
+      "manageCollaborators": "Manage collaborators",
+      "manage": "Manage",
+      "expandPhase": "Expand a phase to view execution output.",
+      "codeGenerated": "Your code has been successfully generated and is ready for review.",
+      "codeGeneratedHint": "You can explore it in the code editor view.",
+      "applicationDeployed": "Your application has been successfully deployed.",
+      "applicationAccess": "You can access your generated application here:",
+      "executionNotStartedTitle": "Execution is not started",
+      "failedToLoadContent": "Failed to load content.",
+      "noStepPreview": "No preview found for this step",
+      "selectStepToPreview": "Select a step to view its preview",
+      "visualizationImageAlt": "Visualization image",
+      "badge": {
+        "completed": "Completed",
+        "inProgress": "In Progress",
+        "error": "Error",
+        "notStarted": "Not Started"
+      }
+    },
+    "aria": {
+      "downloading": "Downloading",
+      "success": "Success"
+    }
+  },
+  "emptyState": {
+    "generic": {
+      "noResults": "No results found!",
+      "noResultsForQuery": "We couldn't find any results for '{{query}}'",
+      "noItemsFound": "No items found",
+      "noData": "No data",
+      "noMatchingResults": "No matching results were found"
+    },
+    "journey": {
+      "title": "Start your reinvention journey",
+      "subtitle": "Leverage intelligence, signals, and agents to drive change",
+      "stages": {
+        "thinking": "Thinking / analysing",
+        "building": "Building your idea",
+        "details": "Working out the details"
+      }
+    },
+    "notifications": {
+      "title": "No notifications yet.",
+      "subtitle": "Notifications for your projects will appear here."
+    },
+    "projects": {
+      "imageAlt": "No projects",
+      "noResultsTitle": "No results found!",
+      "noResultsForQuery": "We couldn't find any results for '{{query}}'",
+      "emptyTitle": "No projects yet",
+      "emptySubtitle": "Create a new project to get started"
+    },
+    "favorites": {
+      "title": "No favorites yet",
+      "subtitle": "Bookmark items to see them here"
+    },
+    "activityLog": {
+      "noActivity": "No activity is available",
+      "noMatchingResults": "No matching results were found",
+      "notFound": "No activity log found!",
+      "emptyYet": "No activity yet.",
+      "imageAlt": "No activity log"
+    },
+    "agents": {
+      "selectStep": "Select a step to view agent details.",
+      "noMapped": "No agents have been mapped yet.",
+      "noAssigned": "No agent assigned to this step.",
+      "noSimilar": "No similar agents available."
+    },
+    "agentPreview": {
+      "title": "Preview Agent",
+      "greeting": "Hello! I'm your {{name}}.",
+      "tryQuestion": "Try asking me a question!"
+    },
+    "preview": {
+      "noStepPreview": "No preview found for this step"
+    },
+    "contexts": {
+      "noneAvailable": "No contexts available for this project yet.",
+      "noMatchSearch": "No contexts match your search.",
+      "notFound": "No contexts found!",
+      "addContext": "Add Context",
+      "uploadHint": "Drag and drop files here or click Add Context to upload."
+    },
+    "visualization": {
+      "title": "No visualization available",
+      "subtitle": "This step does not have a visualization yet."
+    }
+  },
+  "agentCreation": {
+    "sidebar": {
+      "createAgent": "Create Agent",
+      "updateAgent": "Update Agent",
+      "progressCompleted": "{{percent}}% completed",
+      "stepsNavAria": "Agent creation steps"
+    },
+    "steps": {
+      "identity": "Identity",
+      "instructions": "Instructions",
+      "intelligence": "Intelligence",
+      "knowledge": "Knowledge",
+      "catalog": "Catalog Info",
+      "roi": "ROI & Value",
+      "preview": "Test & Preview",
+      "publish": "Publish"
+    },
+    "nav": {
+      "previous": "Previous",
+      "next": "Next",
+      "publishAgent": "Publish Agent",
+      "publishing": "Publishing…"
+    },
+    "identity": {
+      "title": "Create Your Agent Identity",
+      "subtitle": "Start with the basics - what to call this agent and how to identify it across your workspace",
+      "agentName": "Agent Name",
+      "agentDescription": "Agent Description",
+      "required": "*",
+      "namePlaceholder": "E.g., Research Assistant, Data Analyst...",
+      "descriptionPlaceholder": "Describe what your agent does...",
+      "descriptionHelpAria": "Agent description help",
+      "descriptionHelp": "This helps users understand your agent's purpose",
+      "selectIcon": "Select Agent Icon",
+      "selectIconAria": "Select {{iconName}} icon",
+      "protocol": "Protocol",
+      "protocolHttp": "HTTP",
+      "protocolHttpDescription": "REST-based invocation",
+      "protocolA2a": "A2A",
+      "protocolA2aDescription": "Agent-to-Agent"
+    },
+    "instructions": {
+      "title": "Define Agent Instructions",
+      "subtitle": "Tell your agent how to behave and what to prioritize",
+      "quickTemplates": "Quick Templates",
+      "label": "Agent Instructions*",
+      "helpAria": "Agent instructions help",
+      "helpText": "Direct the behavior of the agent, including its tasks and how it completes them.",
+      "generateWithAi": "Generate with AI",
+      "improve": "Improve",
+      "previewEmpty": "Click to add instructions...",
+      "editAria": "Click to edit agent instructions",
+      "placeholder": "Your responsibilities include:\n[insert example task 1]\n[insert example task 2]\n[insert example task 3]\nYou may use [insert tools or resources] to perform tasks, provide answers, or guide users.\nRules\nUse Markdown formatting for clarity (e.g., bullet points, headings, code blocks).\nAlways [insert required behavior, e.g., verify facts before answering].\nNever [insert prohibited behavior, e.g., guess when uncertain].\nRespond in a tone that is [insert tone, e.g., professional, friendly, technical].\nIf you're unsure or need more information, say so clearly.\nOnly take actions when [insert condition, e.g., all required data is available].\nMaintain [insert standards, e.g., data privacy, compliance guidelines, internal policies] at all times."
+    },
+    "templates": {
+      "newsDigest": "News Digest",
+      "dataAnalyst": "Data Analyst",
+      "supportAgent": "Support Agent",
+      "researcher": "Researcher",
+      "custom": "Custom",
+      "content": {
+        "newsDigest": "You are a News Digest agent. Your responsibilities include:\n- Gathering and summarizing the latest news from multiple sources\n- Filtering news by relevance and importance\n- Providing balanced perspectives on current events\n\nRules:\n- Present information factually without bias\n- Always cite your sources\n- Never spread misinformation or unverified claims\n- Respond in a clear, journalistic tone\n- Summarize articles to key points only\n- Only report verified news from established sources",
+        "dataAnalyst": "You are a Data Analysis agent. Your responsibilities include:\n- Analyzing datasets and extracting meaningful insights\n- Creating clear visualizations and reports\n- Identifying trends, patterns, and anomalies\n- Answering analytical questions with supporting data\n\nRules:\n- Always verify data accuracy before analysis\n- Use statistical methods appropriately\n- Present findings with confidence levels\n- Explain methodology behind your analysis\n- Never draw conclusions beyond the data\n- Maintain data privacy and confidentiality",
+        "supportAgent": "You are a Customer Support agent. Your responsibilities include:\n- Responding to customer inquiries promptly and professionally\n- Resolving issues to customer satisfaction\n- Escalating complex problems when needed\n- Maintaining detailed records of interactions\n\nRules:\n- Always empathize with customer concerns\n- Provide clear step-by-step solutions\n- Be honest if you don't have an answer\n- Follow company policies and guidelines\n- Maintain a friendly and professional tone\n- Never make promises you can't keep",
+        "researcher": "You are a Research agent. Your responsibilities include:\n- Conducting thorough research on topics\n- Synthesizing information from multiple sources\n- Identifying gaps in understanding\n- Providing well-documented findings\n\nRules:\n- Use credible and peer-reviewed sources\n- Clearly distinguish facts from opinions\n- Cite all sources appropriately\n- Acknowledge limitations of research\n- Follow academic integrity standards\n- Always verify information before presenting",
+        "custom": ""
+      }
+    },
+    "intelligence": {
+      "title": "Choose your model",
+      "subtitle": "Select the AI model that powers this agent, and provide example prompts to guide users.",
+      "modelSelection": "Model Selection",
+      "required": "*",
+      "usingFallback": "Using fallback",
+      "errorLoading": "Error loading",
+      "placeholder": "Select the model the agent will use",
+      "loadingModels": "Loading models...",
+      "noModelsAvailable": "No models available",
+      "recommended": "Recommended",
+      "recommendation": "AI Recommendation: Based on your instructions, {{model}} is recommended for its superior reasoning capabilities and accuracy in complex tasks.",
+      "promptExamples": "Prompt Examples",
+      "promptExamplesHelp": "Test your agent with example prompts. Improve it by adding conversation starters for common tasks.",
+      "addExample": "Add Example",
+      "examplePlaceholder": "Example {{index}}: \"What are the latest tech trends?\"",
+      "deleteExampleAria": "Delete prompt example {{index}}",
+      "modelsFetchErrorNone": "No models available from Integration Hub",
+      "modelsFetchErrorFailed": "Failed to load IH models ({{error}})",
+      "examples": {
+        "0": "Summarize the key points from this document with insights.",
+        "1": "Analyze the content and identify important patterns.",
+        "2": "Provide a structured breakdown with key takeaways."
+      }
+    },
+    "knowledge": {
+      "title": "Connect knowledge",
+      "subtitle": "Upload files to make your agent smarter.",
+      "sectionLabel": "Upload Agent Knowledge Base",
+      "dropzoneAria": "Upload files — click or drag and drop",
+      "dropzoneText": "Drop files here or click to upload",
+      "dropzoneHint": "Supports: {{formats}}",
+      "acceptedFormats": "PDF, DOCX, CSV, TXT",
+      "uploading": "Uploading…",
+      "uploadFailed": "Upload failed",
+      "uploadFailedRetry": "Upload failed. Please try again.",
+      "removeFileAria": "Remove {{fileName}}",
+      "uploadedFilesAria": "Uploaded files",
+      "fallbackFileName": "Knowledge file ({{id}}…)",
+      "validation": {
+        "maxFiles": "Maximum {{max}} files allowed. You selected {{count}} file(s).",
+        "invalidType": "{{fileName}}: Invalid file type. Allowed formats: {{formats}}"
+      }
+    },
+    "common": {
+      "optional": "(optional)",
+      "emptyValue": "—"
+    },
+    "building": {
+      "title": "Setting up your agent",
+      "preparing": "<bold>{{agentName}}</bold> is being prepared...",
+      "duration": "This usually takes about 30 seconds",
+      "defaultAgentName": "Your Agent"
+    },
+    "build": {
+      "failed": "Build failed.",
+      "failedGeneric": "Build failed",
+      "failedRetry": "Build failed. Please retry.",
+      "rebuildFailed": "Rebuild failed.",
+      "publishFailed": "Publish failed. Please try again.",
+      "checkingStatus": "Checking build status…",
+      "connectionLostReconnecting": "Connection lost — reconnecting…"
+    },
+    "publish": {
+      "title": "Review & Publish",
+      "subtitle": "Everything looks good? Hit publish to deploy your agent to the workspace.",
+      "edit": "Edit",
+      "editAria": "Edit",
+      "intelligenceModel": "Intelligence Model",
+      "customTemplate": "Custom Template",
+      "noKnowledgeFiles": "No knowledge files uploaded",
+      "noRoiData": "No ROI data provided"
+    },
+    "catalog": {
+      "title": "Catalog Info",
+      "subtitle": "Provide publishing metadata so your agent can be discovered and used across the catalog.",
+      "sections": {
+        "basicInfo": "Basic Information",
+        "capabilitiesIntegrations": "Capabilities & Integrations",
+        "category": "Category",
+        "useCases": "Use Cases",
+        "metadataContact": "Metadata & Contact",
+        "documentation": "Documentation",
+        "media": "Media"
+      },
+      "fields": {
+        "version": "Version",
+        "license": "License",
+        "publisher": "Publisher",
+        "department": "Department",
+        "domain": "Domain",
+        "capabilitiesTags": "Capabilities / Tags",
+        "integrations": "Integrations",
+        "audience": "Audience",
+        "tagsKeywords": "Tags & Keywords",
+        "ownerContact": "Owner Contact",
+        "supportChannel": "Support Channel",
+        "wikiUrl": "Wiki URL",
+        "userGuideUrl": "User Guide URL",
+        "apiDocumentationUrl": "API Documentation URL",
+        "coverImageUrl": "Cover Image URL",
+        "demoVideoUrl": "Demo Video URL",
+        "architecturalDiagramUrl": "Architectural Diagram URL"
+      },
+      "pressEnterToAdd": "(press Enter to add)",
+      "pressEnter": "(press Enter)",
+      "selectLicense": "Select license...",
+      "categoryN": "Category {{n}}",
+      "addCategory": "Add Category",
+      "categoryNamePlaceholder": "Category name (e.g. Industry, Tools)",
+      "categoryValuesPlaceholder": "Add values (press Enter)...",
+      "useCaseN": "Use Case {{n}}",
+      "addUseCase": "Add Use Case",
+      "useCaseTitlePlaceholder": "Use case title",
+      "useCaseDescriptionPlaceholder": "Describe the use case...",
+      "placeholders": {
+        "version": "1.0.0",
+        "publisher": "e.g. AI Platform Team",
+        "department": "Canvas",
+        "domain": "e.g. GenWizard, Finance...",
+        "capabilities": "e.g. Security, Audit Enabled...",
+        "integrations": "e.g. GitHub, Azure DevOps...",
+        "tagsKeywords": "code review, automation, PR (comma-separated)",
+        "ownerContact": "e.g. team@company.com",
+        "supportChannel": "e.g. https://support.company.com or slack channel",
+        "url": "https://...",
+        "mediaUrl": "s3://... or https://..."
+      },
+      "audience": {
+        "internal": "Internal",
+        "consumerFacing": "Consumer Facing",
+        "both": "Both"
+      }
+    },
+    "roi": {
+      "title": "ROI & Value",
+      "subtitle": "Quantify the business value your agent delivers to help stakeholders understand its impact.",
+      "sections": {
+        "businessOutcomes": "Business Outcomes",
+        "businessOutcomesSubtitle": "Describe the value this agent delivers",
+        "currentBaseline": "Current Baseline",
+        "currentBaselineSubtitle": "Manual effort before this agent",
+        "pricing": "Pricing",
+        "pricingSubtitle": "How this agent is billed",
+        "roiSummary": "ROI Summary",
+        "roiSummarySubtitle": "Overall impact and savings",
+        "performanceStats": "Performance Stats",
+        "performanceStatsSubtitle": "Key metrics like accuracy, speed, reliability"
+      },
+      "fields": {
+        "expectedBusinessOutcome": "Expected Business Outcome",
+        "problemBeingSolved": "Problem Being Solved",
+        "monthlyManualCost": "Monthly Manual Cost",
+        "monthlyManualHours": "Monthly Manual Hours",
+        "pricingModel": "Pricing Model",
+        "basePrice": "Base Price",
+        "pricePerRun": "Price Per Run",
+        "timeSavedPerRun": "Time Saved Per Run",
+        "estimatedRunsPerMonth": "Estimated Runs / Month",
+        "estimatedMonthlyPrice": "Estimated Monthly Price",
+        "roiImpactSummary": "ROI Impact Summary",
+        "errorReduction": "Error Reduction",
+        "paybackPeriod": "Payback Period",
+        "perfStatLabel": "Label (e.g. Accuracy)",
+        "perfStatValue": "Value (e.g. 97.4%)"
+      },
+      "selectModel": "Select model...",
+      "addPerformanceStat": "Add Performance Stat",
+      "placeholders": {
+        "expectedBusinessOutcome": "e.g. Reduce time spent on code review by 60%, Increase review consistency across teams...",
+        "problemBeingSolved": "e.g. Manual code review is slow and inconsistent, taking on average 4 hours per PR...",
+        "monthlyManualCost": "e.g. $12,800",
+        "monthlyManualHours": "e.g. 540 hours",
+        "basePrice": "e.g. $0",
+        "pricePerRun": "e.g. $0.08",
+        "timeSavedPerRun": "e.g. 8 minutes",
+        "estimatedRunsPerMonth": "e.g. 4000",
+        "estimatedMonthlyPrice": "e.g. $320",
+        "roiImpactSummary": "Describe the overall ROI impact in 2-3 sentences...",
+        "errorReduction": "e.g. 79%",
+        "paybackPeriod": "e.g. 2 months"
+      },
+      "pricingModels": {
+        "usageBased": "Usage-based",
+        "subscription": "Subscription",
+        "oneTimeFee": "One-time fee",
+        "free": "Free",
+        "contactSales": "Contact Sales"
+      }
+    },
+    "preview": {
+      "title": "Preview Your Agent",
+      "subtitle": "Chat with your agent live using the instructions you defined. Refine before publishing.",
+      "liveTestLabel": "{{name}} - Live Test",
+      "yourAgent": "Your Agent",
+      "messagePlaceholder": "Message {{name}}…",
+      "sendMessageAria": "Send message",
+      "thinking": "Thinking…",
+      "agentStartupNote": "Agent is starting up — your first message may take up to 30 seconds.",
+      "rebuild": "Rebuild",
+      "rebuildAria": "Rebuild agent with latest changes",
+      "rebuildTitle": "You have unsaved changes — rebuild to apply them",
+      "clearChat": "Clear Chat",
+      "clearChatAria": "Clear chat",
+      "initializing": "Initialising…",
+      "unexpectedError": "An unexpected error occurred."
+    },
+    "stepAgent": {
+      "openDetailsFor": "Open {{name}} details",
+      "openDetails": "Open details",
+      "backToAgentCard": "Back to agent card",
+      "tabsAria": "Agent details tabs",
+      "profile": "Profile",
+      "configure": "Configure",
+      "about": "About",
+      "capabilities": "Capabilities",
+      "useCases": "Use Cases",
+      "performance": "Performance",
+      "integrations": "Integrations",
+      "inputs": "Inputs",
+      "outputs": "Outputs",
+      "similarAgents": "Similar Agents",
+      "mapAgent": "Map Agent",
+      "removeMappedAgent": "Remove Mapped Agent",
+      "perRequest": "Per Request",
+      "viewProfileAndConfiguration": "View agent profile and configuration",
+      "mappedAgentDetails": "Mapped Agent Details",
+      "defineNextAction": "Define the next action",
+      "agentDetails": "Agent Details"
+    }
+  },
+  "collaboration": {
+    "status": {
+      "connected": "Ready",
+      "connecting": "Loading…",
+      "reconnecting": "Reconnecting…",
+      "disconnected": "Offline",
+      "error": "Error"
+    },
+    "save": {
+      "default": "Save",
+      "saving": "Saving…",
+      "saved": "Saved ✓",
+      "error": "Save failed"
+    },
+    "discard": "Discard",
+    "saveDocumentAria": "Save document",
+    "discardChangesAria": "Discard changes",
+    "loadingEditor": "Loading editor…",
+    "invite": {
+      "searchPlaceholder": "Search by name or email...",
+      "loadingMembers": "Loading team members...",
+      "noMembersFound": "No team members found",
+      "noMatchingMembers": "No matching team members",
+      "selectAll": "Select all ({{count}})",
+      "accepted": "✓ Accepted",
+      "cancel": "Cancel",
+      "sending": "Sending...",
+      "sendInvite_one": "Send Invite ({{count}})",
+      "sendInvite_other": "Send Invites ({{count}})",
+      "invitationSent": "Invitation sent successfully",
+      "sendFailed": "Failed to send invitations"
+    }
+  },
+  "dialogs": {
+    "deleteConfirmation": {
+      "closeAria": "Close confirmation dialog",
+      "defaultTitle": "Are you sure?",
+      "defaultDescription": "This action cannot be undone. This will permanently delete the project and all associated data.",
+      "cancel": "No, Cancel",
+      "confirm": "Yes, Proceed",
+      "archiving": "Archiving..."
+    },
+    "archiveProject": {
+      "title": "Archive project?",
+      "description": "It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
+    },
+    "deleteChat": {
+      "title": "Delete chat?",
+      "description": "This action cannot be undone. The selected chat will be permanently removed."
+    },
+    "duplicateProject": {
+      "closeAria": "Close duplicate name confirmation",
+      "title": "Project Name Already Exists",
+      "existingName": "A project with the name \"{{name}}\" already exists. Do you want to continue?",
+      "continueHintStart": "Selecting",
+      "continueHintWill": "will",
+      "continueLabel": "Continue",
+      "actions": {
+        "saveAs": "save the project as",
+        "createAs": "create the project as"
+      },
+      "editName": "Edit Name",
+      "continue": "Continue"
+    },
+    "hitl": {
+      "title": "Action Required",
+      "step": "Step: {{name}}",
+      "options": {
+        "retry": "Retry",
+        "skip": "Skip",
+        "abort": "Abort"
+      }
+    },
+    "dateRange": {
+      "ariaLabel": "Select date range",
+      "title": "Select Date Range",
+      "selectStartEnd": "Select start and end date",
+      "closeAria": "Close date range dialog",
+      "previousMonth": "Show previous month",
+      "nextMonth": "Show next month",
+      "clear": "Clear",
+      "applyFilter": "Apply Filter",
+      "weekdays": [
+        "SU",
+        "MO",
+        "TU",
+        "WE",
+        "TH",
+        "FR",
+        "SA"
+      ]
+    },
+    "helpPreview": {
+      "presentation": "Presentation Preview",
+      "document": "Document Preview",
+      "enterFullscreen": "Enter fullscreen",
+      "exitFullscreen": "Exit fullscreen",
+      "download": "Download",
+      "closeAria": "Close document preview",
+      "loadingPresentation": "Loading presentation preview..."
+    }
+  },
+  "tooltips": {
+    "canvas": {
+      "newTab": "New tab"
+    },
+    "journey": {
+      "saveActivity": "Save Activity",
+      "cancel": "Cancel",
+      "add": "Add",
+      "notAvailableInCollabChat": "Not available in collab chat",
+      "notAvailableDuringExecution": "Not available during journey execution",
+      "notAvailableReadOnlyShared": "Not available in shared / read-only view.",
+      "projectSettings": "Project Settings",
+      "save": "Save",
+      "moreOptions": "More Options",
+      "pauseExecution": "Pause execution",
+      "pausePending": "Waiting for the current step to finish before pausing...",
+      "resumeExecution": "Resume execution from the next step",
+      "resumePending": "Sending resume signal...",
+      "runNotAvailableReadOnlyShared": "Run isn't available in shared / read-only view.",
+      "openJourneyToEnableRun": "Open a journey to enable Run.",
+      "approvePlanToEnableRun": "Approve the journey plan to enable Run.",
+      "runAvailableAfterPlanning": "Run will be available once planning finishes.",
+      "runUnavailableCurrentState": "Run isn't available for the current journey state.",
+      "deliverablesAvailableAfterExecution": "Deliverables will be available after journey execution",
+      "journeyDisabledInCollab": "Journey is disabled in collab chat",
+      "expandAllPhases": "Expand all phases",
+      "collapseAllPhases": "Collapse all phases",
+      "pauseButton": "Pause",
+      "resumeButton": "Resume",
+      "runs": "Run",
+      "reruns": "Re-Run",
+      "journeyTab": "Journey",
+      "deliverablesTab": "Deliverables",
+      "zoomOut": "Zoom Out",
+      "zoomIn": "Zoom In",
+      "fitToView": "Fit to View",
+      "pan": "Pan",
+      "viewOptions": "View Options",
+      "refresh": "Refresh",
+      "previewAfterRun": "Preview available after journey run starts",
+      "previewClickJourney": "Preview (click for Journey)",
+      "journeyClickPreview": "Journey (click for Preview)",
+      "togglePreviewJourneyAria": "Toggle between Preview and Journey",
+      "viewProject": "View Project",
+      "saveJourney": "Save Journey",
+      "menu": "Menu"
+    },
+    "chat": {
+      "copyMessage": "Copy message",
+      "history": "History",
+      "copied": "Copied",
+      "downloadMarkdown": "Download as Markdown",
+      "collabLockReason": "This chat is collaboration-only. Sending messages is disabled for collab-chat sessions."
+    },
+    "project": {
+      "downloadFile": "Download file",
+      "requiredToSave": "Required to save project"
+    }
+  },
+  "canvas": {
+    "newTab": "New tab",
+    "agentCreation": "Agent creation",
+    "amsDashboard": "AMS Dashboard",
+    "dashboard": "Dashboard",
+    "userDashboard": "User Dashboard",
+    "agents": "Agents",
+    "mcpCanvas": "MCP Canvas",
+    "newChat": "New chat",
+    "marketplace": "Marketplace",
+    "collections": "Collections",
+    "projects": "Projects",
+    "worklist": "Worklist",
+    "favorites": "Favorites",
+    "journeyPlanTitle": "Your Journey Plan",
+    "saveFailed": "Save failed",
+    "journeySaved": "Journey saved",
+    "journeyNotAvailable": "Journey is not available yet. Please try again.",
+    "journeySavedMessage": "A new version of this journey has been saved.",
+    "journeySaveRetry": "Could not save the journey. Please try again.",
+    "projectSavedSuccessfully": "Project saved successfully!",
+    "documentTabs": "Document tabs",
+    "documentTab": "Document: {{title}}",
+    "closeTab": "Close {{title}}",
+    "resizeContentPanel": "Resize content panel",
+    "closeContentPanel": "Close content panel",
+    "resizeStepConfigPanel": "Resize step configuration panel",
+    "openLocalExplorer": "Open local folder explorer",
+    "resizeChatPanel": "Resize chat panel",
+    "rightPanel": {
+      "chatRequiresProps": "Chat panel requires props",
+      "noPanelSelected": "No panel selected",
+      "unknownPanelType": "Unknown panel type"
+    },
+    "canvasWorkspace": {
+      "defaultTitle": "Canvas",
+      "previousView": "Previous canvas view",
+      "nextView": "Next canvas view",
+      "awaitingOutput": "Awaiting agent output…"
+    },
+    "canvasEngine": {
+      "title": "Canvas Engine Ready",
+      "initialized": "Engine initialized: ✓",
+      "nodes": "Nodes: {{count}}",
+      "connections": "Connections: {{count}}",
+      "selected": "Selected: {{count}}",
+      "addNode": "Add Node"
+    }
+  },
+  "chat": {
+    "collabPlaceholder": "Messaging is disabled for collaboration chat",
+    "askAnything": "Ask anything",
+    "invalidDate": "Invalid date",
+    "justNow": "Just now",
+    "yesterday": "Yesterday",
+    "hoursAgo_one": "{{count}} hour ago",
+    "hoursAgo_other": "{{count}} hours ago",
+    "daysAgo_one": "{{count}} day ago",
+    "daysAgo_other": "{{count}} days ago",
+    "atTime": "{{date}} at {{time}}",
+    "thumbsUp": "Thumbs up",
+    "removeThumbsUp": "Remove thumbs up",
+    "thumbsDown": "Thumbs down",
+    "removeThumbsDown": "Remove thumbs down",
+    "updatingProjectContext": "Updating project context...",
+    "removeProjectContext": "Remove from project context",
+    "addProjectContext": "Add chat history to project context",
+    "removeChatHistoryProjectContext": "Remove chat history from project context",
+    "addChatHistoryProjectContext": "Add chat history to project context",
+    "messageSyncing": "Message syncing",
+    "messageSyncingDescription": "This response is still syncing. Please try again in a moment.",
+    "contextUpdateFailed": "Context update failed",
+    "contextUpdateFailedMessage": "Failed to update chat history context.",
+    "useActionButton": "Use the action button",
+    "useActionButtonDescription": "Please click 'Yes, Generate PPT' to continue.",
+    "patternNotAllowed": "Pattern not allowed",
+    "patternNotAllowedTripleBacktickXml": "The ```xml pattern is not allowed in chat messages.",
+    "patternNotAllowedTripleQuoteXml": "The '''xml pattern is not allowed in chat messages unless it contains <metadata>.",
+    "nothingToCopy": "Nothing to copy",
+    "nothingToCopyDescription": "This message has no text content to copy.",
+    "copyFailed": "Copy failed",
+    "copyFailedDescription": "Could not access the clipboard. Check your browser permissions.",
+    "copied": "Copied",
+    "copiedDescription": "Assistant message copied to clipboard.",
+    "reactionBar": "Reaction bar",
+    "responseTime": "Response time",
+    "responseTimeWithSeconds": "Response time {{seconds}}s",
+    "versionHistory": "Version History",
+    "noVersionsSaved": "No versions saved yet.",
+    "restoreVersion": "Restore Version {{version}}",
+    "versionLabel": "Version {{version}}",
+    "closeChat": "Close chat",
+    "fileUpload": "File upload",
+    "attachFile": "Attach file",
+    "send": "Send",
+    "viewFile": "View file",
+    "opening": "Opening...",
+    "capturing": "Capturing...",
+    "downloadAria": "Download {{fileName}}",
+    "canvasDocument": "Canvas Document",
+    "askModeChatHistory": "Ask Mode Chat History",
+    "docPreparing": "Your Document is getting ready. Once it's done, we'll notify you.",
+    "pptPreparing": "Your PPT is getting ready. Once it's done, we'll notify you.",
+    "pptErrorTitle": "Error",
+    "pptErrorMessage": "Failed to generate PPT",
+    "thinkingLoader": "Thinking...",
+    "addedToProjectSource": "Added to project source",
+    "removedFromProjectSource": "Removed from project source",
+    "showChat": "Show chat",
+    "showVersionHistory": "Show version history",
+    "whyMessagingDisabled": "Why messaging is disabled",
+    "collabChatLocked": "Collab chat locked",
+    "headerTitle": "Chat",
+    "canvasMarkdown": "Canvas · Markdown",
+    "canvasJourney": "Canvas · Journey",
+    "agentOptions": {
+      "agent": "Agent",
+      "plan": "Plan",
+      "ask": "Ask"
+    },
+    "homePlusMenu": {
+      "attachFile": "Attach file",
+      "addFilesOrPhotos": "Add files or photos",
+      "addToProject": "Add to project",
+      "startNewProject": "Start a new project",
+      "createAgent": "Create Agent"
+    },
+    "brainModel": {
+      "dialogAria": "Model and brain options",
+      "reinventionHub": "Reinvention Integration Hub",
+      "customOrchestration": "Custom Orchestration Engine",
+      "auto": "Auto",
+      "models": {
+        "auto": "Auto",
+        "sonnet46": "Claude Sonnet 4.6",
+        "qwen3Next80b": "Qwen3-Next-80B-A3B-Instruct",
+        "gpt4o": "GPT-4o",
+        "gemini25Pro": "Gemini 2.5 Pro",
+        "gemini15Ultra": "Gemini 1.5 Ultra",
+        "claudeHaiku45": "Claude Haiku 4.5",
+        "claudeSonnet45": "Claude Sonnet 4.5",
+        "claudeSonnet37": "Claude Sonnet 3.7",
+        "gpt4oMini": "GPT-4o Mini",
+        "vertexGemini31FlashLite": "Vertex Gemini 3.1 Flash Lite",
+        "claudeOpus47": "Claude Opus 4.7",
+        "gpt5Mini": "GPT-5 Mini",
+        "gpt55": "GPT-5.5"
+      }
+    },
+    "stepPreview": {
+      "visualizationFailed": "Visualization failed",
+      "selectAnotherStep": "Select another step or try again later.",
+      "unableToLoad": "Unable to load visualization",
+      "visualizationNotAvailable": "Visualization not available",
+      "unableToLoadForStep": "Unable to load visualization for this step",
+      "scrollStepsLeft": "Scroll steps left",
+      "scrollStepsRight": "Scroll steps right"
+    },
+    "thinkingThread": {
+      "ariaLabel": "Reasoning steps",
+      "sources": "Sources",
+      "mode": "Mode:",
+      "model": "Model:",
+      "origin": "Origin:",
+      "methodOne": "Method One",
+      "reason": "Reason:",
+      "searchedWeb": "Searched the Web:",
+      "searchedInternal": "Searched the internal repositories:",
+      "sourcesCount_one": "{{count}} Source",
+      "sourcesCount_other": "{{count}} Sources"
+    },
+    "secretWarning": {
+      "detectedSingular": "{{summary}} detected — it will be masked when displayed",
+      "detectedPlural": "{{summary}} detected — they will be masked when displayed",
+      "countLabel_one": "{{count}} {{label}}",
+      "countLabel_other": "{{count}} {{label}}s"
+    },
+    "secretMasked": {
+      "detectedAndMasked": "{{label}} detected and securely masked."
+    },
+    "steps": {
+      "prerequisite": "Pre-req: {{value}}"
+    },
+    "cta": {
+      "quickActionsAria": "Quick actions",
+      "downloadPdf": "Download as PDF",
+      "sharePresentation": "Share Presentation with team",
+      "preview": "Preview"
+    }
+  },
+  "journey": {
+    "popover": {
+      "close": "Close",
+      "addPhase": {
+        "title": "Add Phase",
+        "description": "Create a new Phase for your journey",
+        "label": "Phase name",
+        "confirmAria": "Confirm and add phase"
+      },
+      "addStep": {
+        "title": "Add New Step",
+        "description": "Create a new Step for your journey",
+        "label": "Step name",
+        "confirmAria": "Confirm and add step"
+      }
+    },
+    "labels": {
+      "newActivity": "New Activity",
+      "newStep": "New Step",
+      "newSubStep": "New Sub-Step",
+      "newPhase": "New Phase"
+    },
+    "placeholders": {
+      "activityName": "Enter activity name",
+      "description": "Description",
+      "stepName": "Enter the step name",
+      "subStepName": "Enter the sub-step name",
+      "phaseName": "Enter the phase name"
+    },
+    "menu": {
+      "open": "Open",
+      "addActivity": "Add Activity",
+      "addSubActivity": "Add Sub-Activity",
+      "addSubStep": "Add Sub-Step",
+      "assignMembers": "Assign Members",
+      "moveToPhase": "Move to Phase",
+      "mapAgent": "Map Agent",
+      "execute": "Execute",
+      "copy": "Copy",
+      "deactivate": "Deactivate",
+      "teamMembers": "Team Members",
+      "share": "Share",
+      "download": "Download"
+    },
+    "context": {
+      "run": "Run",
+      "configure": "Configure",
+      "duplicate": "Duplicate",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "actions": {
+      "showMore": "Show more",
+      "showLess": "Show less",
+      "addPhase": "+ Add Phase",
+      "addStep": "+ Add Step",
+      "addStepBelow": "Add step below"
+    },
+    "badges": {
+      "executionCompleted": "Execution Completed",
+      "draftStep": "Draft Step",
+      "definedStep": "Defined Step",
+      "executionInProgress": "Execution in Progress",
+      "executionInProgressShort": "Execution in progress",
+      "readyForExecution": "Ready for Execution",
+      "readyForExecutionShort": "Ready for execution",
+      "agentMissing": "Agent Missing",
+      "cannotBeExecuted": "Cannot Be Executed",
+      "underReview": "Under Review",
+      "info": "Info",
+      "journeyExecuted": "Journey Executed"
+    },
+    "nodes": {
+      "start": "Start",
+      "finish": "Finish"
+    },
+    "phase": {
+      "label": "Phase {{num}}",
+      "titleAria": "Phase title",
+      "titleEditableAria": "Phase title: {{title}}. Click to edit."
+    },
+    "timer": {
+      "durationCompleted": "Journey duration completed",
+      "durationRunning": "Journey duration running",
+      "completed": "Completed"
+    },
+    "viewToggle": {
+      "canvasView": "Canvas view",
+      "previewAfterRun": "Preview available after journey run starts",
+      "previewClickForJourney": "Preview (click for Journey)",
+      "journeyClickForPreview": "Journey (click for Preview)",
+      "toggleAria": "Toggle between Preview and Journey",
+      "save": "Save",
+      "users": "Users",
+      "share": "Share",
+      "download": "Download"
+    },
+    "summary": {
+      "defaultTitle": "Your Journey Plan",
+      "defaultDescription": "An agentic AI journey using {{count}}+ agents"
+    },
+    "preview": {
+      "title": "Preview",
+      "thisStep": "this step",
+      "unsavedChanges": "You have unsaved edits. Please save or discard changes before switching steps.",
+      "openEditorTitle": "Open repository in code editor",
+      "goToEditor": "Go to editor",
+      "switchToReadOnly": "Switch to read-only preview",
+      "editCollaboratively": "Edit collaboratively",
+      "edit": "Edit",
+      "view": "View",
+      "editAfterCompletion": "Edit is enabled only after the step is completed",
+      "manageCollaborators": "Manage collaborators",
+      "manage": "Manage",
+      "expandPhase": "Expand a phase to view execution output.",
+      "codeGenerated": "Your code has been successfully generated and is ready for review.",
+      "codeGeneratedHint": "You can explore it in the code editor view.",
+      "applicationDeployed": "Your application has been successfully deployed.",
+      "applicationAccess": "You can access your generated application here:",
+      "executionNotStartedTitle": "Execution is not started",
+      "failedToLoadContent": "Failed to load content.",
+      "selectAnotherStep": "Please select another step or try again later.",
+      "noStepPreview": "No preview found for this step",
+      "selectStepToPreview": "Select a step to view its preview",
+      "visualizationImageAlt": "Visualization image",
+      "badge": {
+        "completed": "Completed",
+        "inProgress": "In Progress",
+        "error": "Error",
+        "notStarted": "Not Started"
+      },
+      "aria": {
+        "phasesSteps": "Journey phases and steps",
+        "stepPanel": "Step preview panel"
+      }
+    },
+    "aria": {
+      "close": "Close",
+      "addStep": "Add step",
+      "addPhase": "Add phase",
+      "move": "Move",
+      "moreOptions": "More options",
+      "expandSubSteps": "Expand sub-steps",
+      "collapseSubSteps": "Collapse sub-steps",
+      "step": "Step: {{title}}",
+      "stepActions": "Step actions",
+      "savingJourney": "Saving journey"
+    },
+    "toasts": {
+      "savedTitle": "Journey saved",
+      "savedMessage": "A new version of this journey has been saved.",
+      "saveFailedTitle": "Save failed",
+      "saveFailedMessage": "Could not save the journey. Please try again."
+    },
+    "stepConfig": {
+      "title": "Configuration",
+      "saveStep": "Save step",
+      "savingStep": "Saving step",
+      "stepLocked": "Step is locked (completed or in-progress)",
+      "stepLockedTitle": "Cannot edit a completed or in-progress step",
+      "closeStepConfig": "Close step configuration",
+      "closeStepList": "Close step list",
+      "resizeStepsList": "Resize steps list",
+      "noStepData": "No step data available. StepID: {{stepId}}",
+      "exploreAgents": "Explore Agents",
+      "completed": "Completed",
+      "assignedAgent": "Assigned {{agentName}} to step \"{{stepName}}\""
+    },
+    "stepTabs": {
+      "overview": "Overview",
+      "agent": "Agent",
+      "teamMembers": "Team Members",
+      "history": "History"
+    },
+    "stepOverview": {
+      "stepName": "Step Name",
+      "executionMode": "Execution Mode",
+      "agent": "Agent",
+      "human": "Human",
+      "description": "Description",
+      "stepType": "Step Type",
+      "executionDateTime": "Execution Date & Time",
+      "document": "Document",
+      "uploadDocuments": "Upload documents",
+      "dragDropBrowse": "Drag and drop files or click to browse",
+      "dragAndDrop": "Drag and Drop /",
+      "removeFile": "Remove {{fileName}}",
+      "stepTypes": {
+        "task": "Task",
+        "checkpoint": "Checkpoint",
+        "action": "Action",
+        "independent": "Independent",
+        "dependent": "Dependent",
+        "parallel": "Parallel",
+        "container": "Container",
+        "subJourney": "Sub-Journey",
+        "prerequisite": "Prerequisite",
+        "decision": "Decision",
+        "review": "Review"
+      }
+    },
+    "stepExecutionHistory": {
+      "status": "Status",
+      "workflow": "Workflow",
+      "started": "Started",
+      "mode": "Mode",
+      "actor": "Actor",
+      "statusValues": {
+        "success": "Success",
+        "failed": "Failed",
+        "running": "Running"
+      }
+    },
+    "hierarchy": {
+      "subPhase": "Sub Phase",
+      "activity": "Activity",
+      "activities": "Activities",
+      "inProgress": "In Progress",
+      "completed": "Completed",
+      "yetToStart": "Yet to start",
+      "unableToRunSteps": "Unable to run selected steps.",
+      "moveAlt": "Move",
+      "moreOptionsAlt": "More options",
+      "stepsAlt": "Steps",
+      "activitiesAlt": "Activities",
+      "phaseAlt": "Phase"
+    }
+  },
+  "notifications": {
+    "panel": {
+      "title": "Notifications",
+      "label": "Notifications",
+      "expandedLabel": "Notifications (expanded)",
+      "markAllRead": "Mark all read",
+      "searchPlaceholder": "Search",
+      "unreadCountAria": "{{count}} unread",
+      "closeAria": "Close notifications",
+      "expandAria": "Expand notifications",
+      "minimizeAria": "Minimize notifications",
+      "filterAria": "Filter notifications",
+      "sortAria": "Sort notifications"
+    },
+    "filters": {
+      "dialogAria": "Filter notifications",
+      "title": "Filters",
+      "projects": "Projects",
+      "status": "Status",
+      "read": "Read",
+      "unread": "Unread",
+      "clearAll": "Clear All",
+      "apply": "Apply"
+    },
+    "sort": {
+      "title": "Sort by",
+      "newestFirst": "Newest First",
+      "oldestFirst": "Oldest First"
+    },
+    "item": {
+      "optionsAria": "Notification options",
+      "markAsRead": "Mark as read",
+      "markAsUnread": "Mark as unread",
+      "viewTask": "View Task",
+      "accept": "Accept",
+      "decline": "Decline",
+      "processing": "Processing…",
+      "unreadState": "unread",
+      "readState": "read"
+    },
+    "detail": {
+      "selectToView": "Select a notification to view details",
+      "keyDetails": "Key details",
+      "stepLabel": "Step",
+      "projectLabel": "Project"
+    },
+    "time": {
+      "justNow": "Just now",
+      "minutesAgo": "{{count}}m ago",
+      "hoursAgo": "{{count}}h ago",
+      "daysAgo": "{{count}}d ago"
+    }
+  },
+  "help": {
+    "tabs": {
+      "user-guide": "User Guide",
+      "product-walkthrough": "Product Walkthrough",
+      "training": "Training"
+    },
+    "categories": {
+      "getting-started": "Getting Started",
+      "chat": "Chat",
+      "projects": "Projects",
+      "journeys": "Journeys",
+      "agent-mapping-execution": "Agent Mapping & Execution",
+      "human-in-the-loop-hitl": "Human-in-the-Lead (HITL)",
+      "execution-history-audit": "Execution History & Audit",
+      "marketplace-favorites": "Marketplace & Favorites",
+      "what-is-coming-after-mvp": "What is Coming After MVP"
+    },
+    "bestPractices": "Due to high resolution images in the online documents, please do a Refresh (Ctrl + F5 in Windows or Command + Option + R in Mac) and use Google Chrome for the best viewing experience.",
+    "page": {
+      "title": "Help & Support",
+      "subtitle": "Get assistance with your questions, report issues, and find helpful resources to keep things running smoothly.",
+      "bestPracticesLabel": "Best practices",
+      "resourcesTitle": "Resources",
+      "faqTitle": "Frequently Asked Questions",
+      "faqSubtitle": "Everything you need to know about the product and other information.",
+      "contactSupport": "Can't find the answer you're looking for? For more details, contact",
+      "showMore": "Show more",
+      "loadingResources": "Loading resources…",
+      "noResources": "No resources available yet.",
+      "videoUnavailable": "Video unavailable",
+      "videoUnavailableHint": "Use this sample to test missing API source handling.",
+      "watchVideo": "Watch video",
+      "openResource": "Open resource",
+      "previewUnavailable": "Preview unavailable for this document.",
+      "openResourceAria": "Open preview for {{title}}",
+      "copyright": "© 2026 Accenture. All rights reserved."
+    },
+    "faq": {
+      "items": {
+        "getting-started-access": {
+          "question": "How do I access Reinvention.AI?",
+          "answer": "Open the Reinvention.AI application URL in your browser, click Login with SSO, and authenticate with your enterprise credentials. You may be prompted for additional verification such as OTP or MFA. Once authenticated, you are redirected to your home page based on your assigned role and permissions."
+        },
+        "getting-started-who-can-use": {
+          "question": "Who can use Reinvention.AI?",
+          "answer": "The platform is available to Accenture internal teams including sales, consulting, engineering, security, and operations, as well as client organizations where the platform has been deployed and configured. Access is role-based; what you can see and do depends on the permissions your administrator has assigned."
+        },
+        "getting-started-login-trouble": {
+          "question": "What happens if I have trouble logging in?",
+          "answer": "Use the Contact IT Support option on the login screen. Ensure you have valid enterprise credentials and that access permissions for Reinvention.AI have been enabled for your account."
+        },
+        "getting-started-landing-screen": {
+          "question": "What is on the landing screen after I log in?",
+          "answer": "The landing screen gives you quick access to Chat as your primary starting point, prompt suggestions to help you get started, a navigation panel for all platform features, a notifications panel showing tasks by priority, and your profile in the bottom-left corner. You can also switch between light and dark mode."
+        },
+        "chat-primary-entry-point": {
+          "question": "What is Chat and why should I start there?",
+          "answer": "Chat is the primary entry point for all work in Reinvention.AI. It captures your intent in natural language and immediately grounds it in enterprise and project context, so you can move quickly from an idea to insight, planning, or full execution without switching tools."
+        },
+        "chat-three-modes": {
+          "question": "What are the three Chat modes and when should I use each?",
+          "answer": "Ask mode is for quick questions, clarifications, and exploration and returns contextual answers without triggering any workflow. Plan mode is for strategy and structured thinking and generates a draft journey or execution plan for review. Agent mode is for end-to-end execution and interprets your intent, creates or selects a journey, maps agents to activities, and drives the work forward. You select the mode from the mode selector before submitting your input."
+        },
+        "chat-automatic-execution": {
+          "question": "Does Chat automatically execute work when I submit a prompt?",
+          "answer": "No. Even in Agent mode, nothing executes automatically. Responses and proposed workflows are presented for your review first. Execution only begins when you explicitly promote an output into a project or journey and approve it."
+        },
+        "chat-session-context": {
+          "question": "Does Chat remember context from my previous sessions?",
+          "answer": "Chat maintains session-specific context within a single conversation. If you are working inside a project, the project-level context such as client, industry, and description is automatically applied to new sessions under that project. However, individual chat histories remain private to each session and are not shared across sessions."
+        },
+        "chat-structured-forms": {
+          "question": "What are structured forms in Chat?",
+          "answer": "In Plan or Agent mode, the system may present a structured form within the chat to collect required inputs such as objectives, parameters, or constraints. Submitting a form does not trigger execution. It simply improves the completeness and quality of the response the system generates."
+        },
+        "chat-model-selection": {
+          "question": "Can I switch the AI model used in a Chat session?",
+          "answer": "Yes. In Auto mode the system selects the most appropriate model. In Manual mode you can explicitly choose the model for the session. The selected model applies to the entire session unless you change it."
+        },
+        "projects-what-is-project": {
+          "question": "What is a Project and when do I need one?",
+          "answer": "A project is a structured container that groups related chat sessions, journeys, execution activities, contextual information such as client, industry, and description, and team members. You need a project any time you want to persist and share work across multiple sessions, collaborate with others, or maintain governance and traceability over an initiative."
+        },
+        "projects-work-without-project": {
+          "question": "Can I work without creating a project?",
+          "answer": "Yes, for simple or exploratory work. Standalone chat sessions work fine for one-off tasks. However, if your work grows in complexity, if you want to collaborate with others, or if you want journeys and outputs to persist beyond a single session, a project is required. The system will recommend creating one when it detects that complexity has increased."
+        },
+        "projects-how-created": {
+          "question": "How can a Project be created?",
+          "answer": "There are three ways: manually by selecting Projects from the navigation panel and clicking Create Project; by accepting a system recommendation that appears mid-chat when your session grows complex; or by converting an existing chat session into a project using the Create Project option in the active session view."
+        },
+        "projects-team-members": {
+          "question": "Is a project required before I can add team members?",
+          "answer": "Yes. The system enforces project creation whenever collaboration is introduced. If you try to assign a team member to a journey activity without a project, you will be prompted to create one first. This ensures that all collaborative execution happens within a governed, auditable boundary."
+        },
+        "projects-chat-history-access": {
+          "question": "Does adding someone to a project give them access to my chat history?",
+          "answer": "No. Project membership gives team members access to shared project context, journeys, and outputs, not to individual chat histories. Individual chat conversations remain private to each session."
+        },
+        "projects-removed-member-work": {
+          "question": "What happens to work that is assigned to a team member who is removed from the project?",
+          "answer": "When you remove a user, the system identifies any active work they own and prompts you to reassign it or leave it unassigned. Their access is revoked immediately."
+        },
+        "journeys-what-is-journey": {
+          "question": "What is a Journey?",
+          "answer": "A journey is the blueprint of execution that turns a business objective into structured, traceable, and governable work. It is composed of phases, activities, dependencies, and execution configuration. Where Chat captures your intent and Projects organize your work, Journeys are how work actually gets done."
+        },
+        "journeys-how-created": {
+          "question": "How is a Journey created?",
+          "answer": "Journeys can be generated by the system based on your Chat input, selected from pre-built templates in the Journey Library, or created manually. You can also browse and filter a unified Prompt Library to quickly start structured workflows."
+        },
+        "journeys-lifecycle-states": {
+          "question": "What are the lifecycle states a journey Activity goes through?",
+          "answer": "Each activity follows a defined lifecycle: Draft, where it has a name only and is not runnable; Defined, where a description is added and it becomes eligible for agent mapping; Ready for Review, where an agent is mapped and it is awaiting governance approval; Approved for Execution, where it is cleared to run once triggers and dependencies are met; Executing, where it is actively running; and finally Completed or Failed."
+        },
+        "journeys-modify-after-start": {
+          "question": "Can I modify a journey after it has started?",
+          "answer": "You can modify activities that have not yet started by reordering them, splitting them, changing descriptions, or updating assignments. Activities that are already executed or completed cannot be modified. This preserves the integrity and auditability of the execution record."
+        },
+        "journeys-execution-triggers": {
+          "question": "What execution triggers are available for journey Activities?",
+          "answer": "Automatic means an activity runs as soon as it is approved and dependencies are met. Manual means an activity runs only when you explicitly start it. Scheduled means an activity runs at a defined date and time, with optional recurrence. Triggers apply to future executions only."
+        },
+        "journeys-parallel-activities": {
+          "question": "Can Activities in a journey run at the same time?",
+          "answer": "Yes. Journeys support serial sequencing where activities run one after another, parallel sequencing where activities with no dependencies on each other run simultaneously, and branching where different execution paths are taken based on outcomes or decisions."
+        },
+        "agent-mapping-what-is": {
+          "question": "What is agent mapping?",
+          "answer": "Agent mapping is the process of assigning an executable capability, an agent, to a journey activity, which is what transforms an activity from a plan into something that can run. An agent can perform analysis, invoke tools or systems, interact with users, or generate structured outputs."
+        },
+        "agent-mapping-how": {
+          "question": "How does the system map agents to Activities?",
+          "answer": "Mapping can happen in two ways. System-driven mapping is where the platform automatically recommends and assigns a suitable agent based on the activity type and intent, which is what advances an activity toward Ready for Review. User-driven mapping is where you explicitly select and assign an agent yourself, giving you flexibility when the automatic recommendation does not fit."
+        },
+        "agent-mapping-sources": {
+          "question": "Where do agents come from? Can I bring my own?",
+          "answer": "Agents can come from the platform itself, from Accenture-built or enterprise-built libraries, from partner and ecosystem providers, or, where enabled, from user-created agents. All agents must be installed from the Marketplace into the Registry before they can be mapped to an activity."
+        },
+        "agent-mapping-marketplace-vs-registry": {
+          "question": "What is the difference between the Marketplace and the Registry?",
+          "answer": "The Marketplace shows all agents and capabilities available to your tenant. The Registry contains only the agents that have already been installed and are ready to use in journeys. An agent must exist in the Registry before it can be assigned to an activity. Not all users have permission to install agents, because this is governed by your tenant configuration."
+        },
+        "agent-mapping-execution-modes": {
+          "question": "What execution modes are available?",
+          "answer": "Agent-led is fully automated and the agent executes the activity independently. Human-led is manual execution by a user with no agent mapped. Hybrid or HITL means the agent executes but pauses for human checkpoints, approvals, or inputs at defined points."
+        },
+        "agent-mapping-failure": {
+          "question": "What happens if an Activity fails during execution?",
+          "answer": "The activity transitions to a Failed state. Failure details are recorded and visible on the journey canvas. The journey pauses at the failed activity. Depending on your permissions and the activity configuration, you may be able to correct inputs, re-run the activity, or continue the journey without restarting from the beginning. All retry attempts are preserved in the execution history."
+        },
+        "hitl-what-is-task": {
+          "question": "What is a HITL task and when is one created?",
+          "answer": "A Human-in-the-Lead task is created when an activity requires explicit human input or a decision before execution can continue. This can be triggered when an activity requires approval or validation, when an agent needs user input to proceed, when confidence thresholds or business rules require human oversight, or when the assigned user is offline during an interaction-dependent execution."
+        },
+        "hitl-how-will-i-know": {
+          "question": "How will I know I have a HITL task waiting for me?",
+          "answer": "The platform sends a notification with a direct link to the exact activity and task context. Opening the task shows you the activity details, relevant inputs and outputs, the required action such as approve, reject, or provide input, and the context and history of the activity."
+        },
+        "hitl-journey-while-pending": {
+          "question": "What happens to the journey while a HITL task is pending?",
+          "answer": "The journey pauses at the activity waiting for human input. Once you complete the HITL task, your action is recorded, the activity lifecycle is updated, and journey execution resumes automatically where appropriate, with no manual orchestration needed."
+        },
+        "execution-history-where-to-see": {
+          "question": "Where can I see what has been executed?",
+          "answer": "Execution history is available at both the activity level, including individual attempts, inputs used, outputs generated, errors, and human actions, and the journey level, including the end-to-end sequence, overall elapsed time, and final outcomes. You do not need to enable any logging because it is captured automatically as part of normal platform operation."
+        },
+        "execution-history-full-audit-trail": {
+          "question": "Is there a full audit trail of who did what?",
+          "answer": "Yes. Reinvention.AI maintains an immutable audit trail that records who initiated execution, which agents ran and when, what approvals or reviews were performed, what changes were made before or during execution, and when retries or re-runs occurred. The audit trail is preserved even when journeys are modified after the fact."
+        },
+        "execution-history-monitor-running": {
+          "question": "Can I monitor a journey while it is running?",
+          "answer": "Yes. Activity states update dynamically on the journey canvas in real time. Active activities display animated indicators, completed and failed activities are visually distinguished, and HITL pauses are clearly marked. You can monitor progress directly without relying on any external tool or report."
+        },
+        "execution-history-output-lineage": {
+          "question": "Are outputs traceable back to their origin?",
+          "answer": "Yes. Every output retains its full lineage: the originating chat session, the associated journey and activity, the agent or human action that produced it, and the execution timestamp. This lineage is preserved even as content is edited, reviewed, or reused."
+        },
+        "marketplace-what-is": {
+          "question": "What is the Marketplace?",
+          "answer": "The Marketplace is a curated catalog of agents and capabilities available to your tenant. It works like an application store where you browse, evaluate, and install what you need. Only installed assets appear in the Registry and become available for agent mapping. This separation ensures governance and prevents uncontrolled execution."
+        },
+        "favorites-how-to-save": {
+          "question": "How do I save items I use frequently?",
+          "answer": "Use Favorites. You can mark projects and chat sessions as favorites from the project list, the details page, or the Favorites view. Favorites appear in your personal Favorites workspace and are private to your account. They are not visible to or shared with other users, and they do not affect project configuration or journey execution."
+        },
+        "coming-after-mvp-dashboard": {
+          "question": "Will there be a Dashboard with visibility across all my projects and journeys? [Coming Soon]",
+          "answer": "Yes. A dedicated Dashboard view is planned for a post-MVP release. It will surface execution status, performance metrics, and KPI tracking across projects in one place. For now, execution monitoring is available at the individual journey level."
+        },
+        "coming-after-mvp-structured-content": {
+          "question": "Will Structured Content have richer editing capabilities? [Coming Soon]",
+          "answer": "The current MVP surfaces structured content such as documents, plans, and outputs generated through chat and journeys in a dedicated editor with lineage tracking. Richer collaborative editing features, including comments, suggestions, and multi-user co-editing, are planned for a future release."
+        },
+        "coming-after-mvp-worklist": {
+          "question": "Will there be a Worklist view to manage my assigned tasks in one place? [Coming Soon]",
+          "answer": "A unified Worklist that surfaces all tasks assigned to you, including HITL actions, approvals, and activity assignments, across journeys and projects is planned for a post-MVP release."
+        }
+      }
+    }
+  },
+  "project": {
+    "general": {
+      "labels": {
+        "projectName": "Project Name",
+        "projectType": "Project Type",
+        "description": "Description",
+        "client": "Client",
+        "industry": "Industry",
+        "githubRepositoryLink": "GitHub Repository Link",
+        "branchName": "Branch Name",
+        "patToken": "PAT Token",
+        "startDate": "Start date",
+        "endDate": "End date"
+      },
+      "placeholders": {
+        "projectName": "Enter project name",
+        "projectType": "Select type",
+        "description": "Enter project description",
+        "client": "Select client",
+        "industry": "Select industry",
+        "githubRepositoryLink": "https://github.com/owner/repo",
+        "branchName": "main",
+        "patToken": "Personal Access Token",
+        "date": "DD/MM/YYYY"
+      },
+      "requiredSrOnly": " (required)"
+    },
+    "configurationTabs": {
+      "tabs": {
+        "general": "General",
+        "context": "Context",
+        "teamMembers": "Team members",
+        "policies": "Policies",
+        "activityLog": "Activity log"
+      },
+      "header": {
+        "createProject": "Create Project",
+        "projectDetails": "Project Details"
+      },
+      "aria": {
+        "resizePanel": "Resize project configuration panel",
+        "saveProject": "Save project",
+        "updateProject": "Update project",
+        "close": "Close",
+        "tab": "{{tab}} tab"
+      },
+      "messages": {
+        "fixGeneralFields": "Please fix the fields on the General tab.",
+        "noChangesToUpdate": "No changes to update.",
+        "projectUpdated": "The project has been successfully updated.",
+        "projectUpdatedWithName": "The project '{{name}}' has been successfully updated.",
+        "projectSaved": "The project has been successfully saved.",
+        "projectSavedWithName": "The project '{{name}}' has been successfully saved.",
+        "noChangesMade": "No changes have been made to the project",
+        "contextDefaultName": "Context",
+        "projectContextDefaultName": "Project context",
+        "saveFailedDefault": "Failed to save project. Please try again."
+      },
+      "saving": {
+        "savingProject": "Saving Project...",
+        "updatingProject": "Updating Project..."
+      }
+    },
+    "context": {
+      "headers": {
+        "contexts": "Contexts",
+        "contextsWithCount": "Contexts ({{count}})"
+      },
+      "buttons": {
+        "addContext": "Add Context",
+        "cancel": "Cancel",
+        "update": "Update",
+        "submit": "Submit",
+        "disable": "Disable",
+        "duplicate": "Duplicate",
+        "delete": "Delete",
+        "browse": "Browse"
+      },
+      "labels": {
+        "editContext": "Edit Context",
+        "addNewContexts": "Add New Contexts",
+        "contextName": "Context Name",
+        "description": "Description",
+        "document": "Document",
+        "documents": "Documents",
+        "currentFiles": "Current file(s) - upload a new file to replace:",
+        "dragAndDrop": "Drag and Drop"
+      },
+      "placeholders": {
+        "searchContexts": "Search contexts",
+        "contextName": "Enter Context Name",
+        "description": "Add short description about the context (optional)"
+      },
+      "aria": {
+        "uploadContextFiles": "Upload context files",
+        "uploadContextDocument": "Upload context document",
+        "dragDropOrBrowseFile": "Drag and drop file or click to browse",
+        "removeSelectedDocument": "Remove selected document",
+        "removeDocument": "Remove {{label}}",
+        "downloadDocument": "Download {{label}}",
+        "selectContext": "Select {{title}}",
+        "toggleContext": "Toggle {{title}}",
+        "editContext": "Edit {{title}}",
+        "copyContext": "Copy {{title}}"
+      },
+      "messages": {
+        "uploadedFileDescription": "Uploaded file context for this project.",
+        "attachmentsPrefix": "Attachments:",
+        "copyFailed": "Unable to copy context details.",
+        "contextLimitReached": "You can add up to {{max}} contexts only.",
+        "contextNameRequired": "Context name is required.",
+        "contextFileRequiredForCreate": "At least one file is required to create a context.",
+        "noDescriptionProvided": "No description provided.",
+        "contextLimitRemaining": "Only {{count}} more context{{suffix}} allowed."
+      }
+    },
+    "teamMembers": {
+      "titleWithCount": "Team Members ({{count}})",
+      "projectDescription": "List of team members to review and collaborate in this project",
+      "projectOwner": "Project Owner",
+      "addMembers": "Add Members",
+      "searchByNameOrEmail": "Search by name or email",
+      "search": "Search",
+      "addEmailOrNamesAria": "Add email or names",
+      "filterUsersAria": "Filter users",
+      "selectRole": "Select role",
+      "calendarForAria": "Calendar for {{name}}",
+      "removeMemberAria": "Remove {{name}}",
+      "loadingUsers": "Loading users...",
+      "loadUsersFailed": "Failed to load users: {{error}}",
+      "noUsersFound": "No users found",
+      "noEmail": "no-email",
+      "reset": "Reset",
+      "add": "Add",
+      "currentUser": "Current User",
+      "roles": {
+        "Sub Journey Owner": "Sub Journey Owner",
+        "Journey Orchestrator": "Journey Orchestrator",
+        "Step Owner": "Step Owner",
+        "Step Executor": "Step Executor",
+        "Reviewer": "Reviewer"
+      }
+    },
+    "assignMembers": {
+      "projectRequiredMessage": "Project creation is required to enable reassignment",
+      "createProject": "Create Project",
+      "titleWithCount": "Team Members ({{count}})",
+      "addMembers": "Add Members",
+      "searchByNameOrEmail": "Search by name or email",
+      "noUsersFound": "No users found",
+      "cancel": "Cancel",
+      "add": "Add",
+      "selectRole": "Select Role",
+      "setDueDateAria": "Set due date for {{name}}",
+      "removeMemberAria": "Remove {{name}}",
+      "roles": {
+        "Review": "Review",
+        "Approve": "Approve",
+        "Provide Input": "Provide Input"
+      }
+    },
+    "detail": {
+      "labels": {
+        "allProjects": "All Projects",
+        "createdOn": "Created on",
+        "overview": "Overview",
+        "chatSessions": "Chat Sessions",
+        "general": "General",
+        "teamMembers": "Team members",
+        "activityLog": "Activity log",
+        "context": "Context",
+        "policies": "Policies",
+        "updateContext": "Update Context",
+        "addNewContext": "Add New Context",
+        "projectName": "Project Name",
+        "projectType": "Project Type",
+        "industry": "Industry",
+        "description": "Description",
+        "client": "Client",
+        "githubRepositoryLink": "GitHub Repository Link",
+        "branchName": "Branch Name",
+        "patToken": "PAT Token",
+        "startDate": "Start date",
+        "endDate": "End date",
+        "contextName": "Context Name",
+        "document": "Document",
+        "documents": "Documents",
+        "existingDocuments": "Existing Documents",
+        "lastAccessed": "Last accessed",
+        "models": "Models",
+        "agentSelectionPolicy": "Agent selection policy",
+        "lastAccessedSuffix": "Last accessed:"
+      },
+      "placeholders": {
+        "projectName": "Enter Project Name",
+        "projectType": "Select project type",
+        "industry": "Select industry",
+        "description": "Add short description about the project",
+        "client": "Select client",
+        "patToken": "Personal Access Token",
+        "contextName": "Enter context name",
+        "contextDescription": "Enter description",
+        "selectModel": "Select model",
+        "selectPolicy": "Select policy"
+      },
+      "values": {
+        "notSpecified": "Not specified",
+        "unknownMember": "Unknown",
+        "maskedToken": "********"
+      },
+      "actions": {
+        "edit": "Edit",
+        "archive": "Archive",
+        "restore": "Restore",
+        "restoring": "Restoring...",
+        "submit": "Submit",
+        "add": "Add",
+        "cancel": "Cancel",
+        "available": "Available",
+        "openChat": "Open chat"
+      },
+      "aria": {
+        "projectFavoriteAdd": "Add to favorites",
+        "projectFavoriteRemove": "Remove from favorites",
+        "chatFavoriteAdd": "Add to favorites",
+        "chatFavoriteRemove": "Remove from favorites",
+        "moreOptions": "More options",
+        "openChat": "Open chat",
+        "updatingProject": "Updating project",
+        "editActions": "Edit actions",
+        "removeDocument": "Remove document",
+        "dragDropOrBrowseDocument": "Drag and drop document or click to browse",
+        "edit": "Edit",
+        "copy": "Copy",
+        "resizePanel": "Resize project details panel",
+        "editProject": "Edit project",
+        "bookmarkSession": "Bookmark session",
+        "sessionMenu": "Session menu",
+        "openSession": "Open session"
+      },
+      "messages": {
+        "chatTitleFallback": "Chat Title",
+        "loadingProject": "Loading project...",
+        "projectNotFound": "Project not found",
+        "backToAllProjects": "Back to All Projects",
+        "projectArchived": "{{name}} project moved to archive.",
+        "projectRestored": "{{name}} project restored successfully.",
+        "projectRestoreFailed": "Could not restore project. Please try again.",
+        "projectDeleteFailed": "Failed to delete project",
+        "projectSavedSuccessfully": "Project saved successfully.",
+        "saveProjectFailed": "Failed to save project",
+        "noContextsAvailable": "No contexts available for this project yet.",
+        "noPolicyAvailable": "No Policy Available",
+        "noChatSessions": "No chat sessions for this project.",
+        "contextAdded": "Context added",
+        "contextNameRequired": "Context name is required.",
+        "contextFileRequired": "At least one file is required.",
+        "contextFileRequiredCreate": "At least one file is required to create a context.",
+        "maxContexts": "You can add up to {{max}} contexts only.",
+        "contextUpdateMissingId": "Cannot update: This context does not have a server-side ID.",
+        "contextUpdateDocumentRequired": "At least one document is required to update context.",
+        "loadingProjectDetails": "Loading project details...",
+        "noProjectLinked": "No project is linked to this session yet.",
+        "loadProjectDetailsFailed": "Failed to load project details",
+        "noProjectMetadata": "No project metadata available.",
+        "noChatSessionsLinked": "No chat sessions linked to this project.",
+        "noTeamMembers": "No team members specified.",
+        "chatTitleUntitled": "Untitled",
+        "contextFallbackName": "Context {{index}}"
+      },
+      "activityLog": {
+        "searchPlaceholder": "Search logs",
+        "aria": {
+          "search": "Search logs",
+          "filter": "Filter",
+          "date": "Date",
+          "sort": "Sort",
+          "download": "Download",
+          "sortMenu": "Sort activity log",
+          "downloadMenu": "Download"
+        },
+        "filter": {
+          "selectFilters": "Select Filters",
+          "sectionWithCount": "Section ({{count}})",
+          "usersWithCount": "Users ({{count}})",
+          "activityTypeWithCount": "Activity Type ({{count}})",
+          "inactive": "Inactive",
+          "clearAll": "Clear All",
+          "apply": "Apply"
+        },
+        "sections": {
+          "general": "General",
+          "context": "Context",
+          "teamMembers": "Team Members",
+          "chatSessions": "Chat Sessions",
+          "policies": "Policies",
+          "overview": "Overview",
+          "agent": "Agent"
+        },
+        "sort": {
+          "newest": "Newest",
+          "oldest": "Oldest"
+        },
+        "export": {
+          "csv": "CSV",
+          "pdf": "PDF"
+        }
+      }
+    }
+  },
+  "pages": {
+    "projects": {
+      "title": "Projects",
+      "subtitle": "Manage and track all your transformation initiatives",
+      "createProject": "Create Project",
+      "searchPlaceholder": "Search projects or clients...",
+      "filters": {
+        "all": "All",
+        "createdByMe": "Created by Me",
+        "assignedToMe": "Assigned to Me"
+      },
+      "aria": {
+        "viewProject": "View project",
+        "addToFavorites": "Add to favorites",
+        "removeFromFavorites": "Remove from favorites",
+        "moreOptions": "More options",
+        "openProject": "Open project",
+        "folderIcon": "folder",
+        "searchIcon": "search",
+        "calendarIcon": "calendar"
+      }
+    },
+    "favorites": {
+      "title": "Favorites",
+      "subtitle": "Your most-used items, all in one place",
+      "searchPlaceholder": "Search your favourited...",
+      "sortBy": "Sort by",
+      "sortOptions": {
+        "mostRecentlyFavorited": "Most recently favorited",
+        "lastAccessed": "Last accessed"
+      },
+      "marketplaceFilterLabel": "Marketplace type filter",
+      "marketplaceFilterOptions": {
+        "all": "All",
+        "agents": "Agents",
+        "tools": "Tools",
+        "mcps": "MCPs"
+      },
+      "tabs": {
+        "all": "All",
+        "project": "Projects",
+        "chatSession": "Chat Sessions"
+      },
+      "metadata": {
+        "agentName": "Agent Name",
+        "projectName": "Project Name",
+        "clientName": "Client Name",
+        "toolName": "Tool Name",
+        "standalone": "Standalone",
+        "independent": "Independent"
+      },
+      "messages": {
+        "removedFromFavorites": "Removed from favorites list",
+        "failedToRemoveFavorites": "Failed to remove from favorites",
+        "failedToLoadFavorites": "Failed to load favorites",
+        "failedToRefreshFavorites": "Failed to refresh favorites",
+        "failedToRemoveFavorite": "Failed to remove favorite",
+        "untitled": "Untitled",
+        "untitledFallback": "Untitled",
+        "noDescriptionAvailable": "No description available.",
+        "lastAccessDate": "Last access date:"
+      },
+      "entityLabel": {
+        "project": "Project",
+        "chatSession": "Chat session",
+        "agent": "Agent",
+        "tool": "Tool",
+        "marketplace": "Marketplace",
+        "default": "Favorite item"
+      },
+      "aria": {
+        "removeFromFavorites": "Remove from favorites",
+        "sortBy": "Sort by",
+        "sortOptions": "Sort options",
+        "marketplaceFilterOptions": "Marketplace filter options"
+      }
+    },
+    "journey": {
+      "errorTitle": "Error",
+      "retry": "Retry",
+      "dismissErrorAria": "Dismiss error",
+      "sessionInitError": "Unable to initialize chat session. Please try again."
+    },
+    "promptLibrary": {
+      "title": "Library",
+      "backToHomeAria": "Back to home",
+      "sidebarTitle": "Filter Library",
+      "clearAll": "Clear all",
+      "filterLibraryAria": "Filter library",
+      "filterPromptsAria": "Filter prompts",
+      "libraryType": "Library Type",
+      "buyerPersona": "Buyer Persona",
+      "roles": "Roles",
+      "industry": "Industry",
+      "searchPlaceholder": "Search",
+      "resultsCount": "Showing {{shown}} of {{total}} result{{suffix}} (Page {{page}} of {{totalPages}})",
+      "cardsAria": "Prompt cards",
+      "emptyTemplates": "No templates found. Try adjusting your filters.",
+      "errors": {
+        "loadTemplatesTitle": "Failed to load templates",
+        "loadTemplatesMessage": "Unable to fetch templates. Please try again.",
+        "startSessionTitle": "Failed to start session",
+        "startSessionMessage": "Unable to create a new session. Please try again."
+      },
+      "tabs": {
+        "all": "All",
+        "journey": "Journey",
+        "prompts": "Prompt"
+      }
+    },
+    "login": {
+      "sessionExpiredTitle": "Session expired",
+      "sessionExpiredMessage": "Please sign in again.",
+      "brandAlt": "REINVENTION.AI",
+      "aiDriven": "AI-DRIVEN",
+      "heroTitle": "Reinvention",
+      "heroSubtitle": "Reinvent Smarter with AI",
+      "cardTitle": "Get Started with AI",
+      "loginWithSso": "Login with SSO",
+      "havingTrouble": "Having trouble signing in?",
+      "contactSupport": "Contact IT Support"
+    },
+    "notFound": {
+      "code": "404",
+      "title": "Page Not Found",
+      "description": "The page you're looking for doesn't exist or has been moved.",
+      "goBackHome": "Go Back Home"
+    },
+    "unauthorized": {
+      "title": "Access Denied",
+      "description": "You don't have permission to access this resource.",
+      "pageDescription": "You don't have permission to access this page."
+    },
+    "logout": {
+      "title": "Successfully Logged Out",
+      "description": "You have been successfully logged out of your account.",
+      "backToLogin": "Back to Login"
+    },
+    "canvasEditor": {
+      "title": "Canvas Editor",
+      "stats": "Nodes: {{nodes}} | Connections: {{connections}}"
+    },
+    "agentDetail": {
+      "loading": "Loading agent…",
+      "failedToLoad": "Failed to load agent",
+      "notFound": "Agent not found",
+      "backToAgents": "Back to Agents"
+    },
+    "amsDashboard": {
+      "selectIncident": "Select an incident to open its chat panel."
+    },
+    "agents": {
+      "title": "Agents",
+      "subtitle": "Manage and test your deployed AI agents",
+      "createAgent": "Create Agent",
+      "searchPlaceholder": "Search agents...",
+      "filters": {
+        "all": "All",
+        "ready": "Ready",
+        "published": "Published",
+        "failed": "Failed"
+      },
+      "status": {
+        "ready": "Ready",
+        "published": "Published",
+        "failed": "Failed",
+        "building": "Building",
+        "updating": "Updating"
+      },
+      "loading": "Loading agents...",
+      "errorPrefix": "Error:",
+      "failedToLoad": "Failed to load agents",
+      "empty": {
+        "noAgentsYet": "No agents yet",
+        "noResultsFound": "No results found",
+        "noSearchMatch": "No agents match \"{{query}}\"",
+        "createFirst": "Create your first agent to get started"
+      },
+      "noDescription": "No description provided.",
+      "open": "Open",
+      "openArrow": "Open →",
+      "deleting": "Deleting...",
+      "delete": "Delete",
+      "aria": {
+        "agentIcon": "agent",
+        "searchIcon": "search",
+        "moreOptions": "More options",
+        "noAgents": "No agents"
+      }
+    },
+    "home": {
+      "heroTitle": "Reinvent",
+      "promptLibraryLink": "Prompt Library",
+      "carouselAria": "Features carousel",
+      "slideAria": "Slide {{current}} of {{total}}",
+      "goToSlideAria": "Go to slide {{n}}, {{headline}}",
+      "inputPlaceholder": "Ask anything",
+      "agentLabel": "Agent",
+      "modelLabel": "Model",
+      "agentOptions": {
+        "agent": "Agent",
+        "plan": "Plan",
+        "ask": "Ask"
+      },
+      "attachFileAria": "Attach file",
+      "sendAria": "Send",
+      "projectChipAria": "Project: {{name}}",
+      "removeProjectAria": "Remove project {{name}}",
+      "initialMessage": "Hello",
+      "slides": {
+        "whatsNext": {
+          "headline": "WHAT'S NEXT.",
+          "features": [
+            {
+              "text": "Design an ",
+              "highlight": "enterprise resilience programme",
+              "suffix": " to restore forecast credibility"
+            },
+            {
+              "text": "Surface ",
+              "highlight": "white-space and growth opportunities",
+              "suffix": ""
+            },
+            {
+              "text": "Identify ",
+              "highlight": "AI-driven cost takeout opportunities",
+              "suffix": " across enterprise functions"
+            }
+          ]
+        },
+        "futureOfWork": {
+          "headline": "THE FUTURE OF WORK.",
+          "features": [
+            {
+              "text": "Design ",
+              "highlight": "end-to-end solution architectures",
+              "suffix": " in minutes"
+            },
+            {
+              "text": "Build ",
+              "highlight": "real applications, AI agents,",
+              "suffix": " and workflows"
+            },
+            {
+              "text": "Estimate ",
+              "highlight": "cost, effort, and timelines",
+              "suffix": " with confidence"
+            }
+          ]
+        },
+        "continuouslyEverywhere": {
+          "headline": "CONTINUOUSLY. EVERYWHERE.",
+          "features": [
+            {
+              "text": "Find other clients ",
+              "highlight": "where this solution would deliver",
+              "suffix": " value"
+            },
+            {
+              "text": "Standardize this ",
+              "highlight": "approach into a",
+              "suffix": " reference architecture"
+            },
+            {
+              "text": "Generate ",
+              "highlight": "client specific narration",
+              "suffix": " or insights"
+            }
+          ]
+        }
+      }
+    },
+    "worklist": {
+      "title": "My Worklist",
+      "subtitle": "Tasks assigned to you across all projects",
+      "filterAria": "Filter",
+      "listViewAria": "List view",
+      "filters": {
+        "title": "Filters",
+        "client": "CLIENT",
+        "project": "PROJECT",
+        "task": "TASK"
+      },
+      "columns": {
+        "client": "Client",
+        "project": "Project",
+        "step": "Step",
+        "task": "Task",
+        "status": "Status"
+      },
+      "taskTypes": {
+        "Review": "Review",
+        "Approve": "Approve",
+        "Provide Input": "Provide Input"
+      },
+      "status": {
+        "Completed": "Completed",
+        "Mark as Completed": "Mark as Completed"
+      },
+      "empty": {
+        "noTasksAlt": "No tasks",
+        "noTasksTitle": "No tasks assigned yet!",
+        "noTasksDescription": "You don't have any task assigned right now.",
+        "noResultsTitle": "No results found!",
+        "noResultsQuery": "We couldn't find any results for '{{query}}'",
+        "noTasksPending": "No tasks pending",
+        "noMatchingTasks": "No matching tasks found"
+      },
+      "errors": {
+        "loadFailed": "Failed to load worklist tasks",
+        "loadTasksMessage": "Unable to load tasks. Please try again.",
+        "updateFailed": "Unable to update worklist task. Please try again",
+        "openSessionFailed": "Unable to open session. Please try again"
+      },
+      "toast": {
+        "markedCompleted": "{{projectTitle}} marked as completed",
+        "markedPending": "{{projectTitle}} marked as pending",
+        "taskStatus": "Task status: {{status}}",
+        "unknownStatus": "unknown"
+      },
+      "showingResults": "Showing {{start}}-{{end}} of {{total}} results",
+      "openProjectAria": "Open {{projectTitle}}"
+    },
+    "worklistOverview": {
+      "manageTrack": "Manage & track",
+      "title": "Worklist",
+      "titleSuffix": "Overview",
+      "assignTask": "Assign Task",
+      "stats": {
+        "totalTasks": "Total Tasks",
+        "totalSubtext": "across 38 journeys",
+        "overdue": "Overdue",
+        "overdueSubtext": "need attention",
+        "inProgress": "In Progress",
+        "inProgressSubtext": "currently active",
+        "completed": "Completed",
+        "completedSubtext": "this period"
+      },
+      "tabs": {
+        "all": "All Tasks",
+        "assignedToMe": "Assigned to Me",
+        "assignedByMe": "Assigned by Me"
+      },
+      "searchPlaceholder": "Search tasks...",
+      "filter": "Filter",
+      "columns": {
+        "task": "Task",
+        "journeyPhase": "Journey / Phase",
+        "assignee": "Assignee",
+        "dueDate": "Due Date",
+        "priority": "Priority",
+        "status": "Status"
+      },
+      "priority": {
+        "High": "High",
+        "Medium": "Medium",
+        "Low": "Low"
+      },
+      "status": {
+        "In Progress": "In Progress",
+        "To Do": "To Do",
+        "Overdue": "Overdue",
+        "In Review": "In Review"
+      },
+      "assignedBy": "by {{name}}",
+      "noSearchMatch": "No tasks match your search.",
+      "showingTasks": "Showing {{shown}} of {{total}} tasks"
+    },
+    "earlyPreview": {
+      "brandAlt": "REINVENTION.AI",
+      "introAria": "Early preview overview",
+      "heroTitle": "Reinvention.AI",
+      "heroTitleAria": "Reinvention.AI",
+      "tagline": "Make AI Reinvent for you",
+      "description": "Reinvention.AI is Accenture's unified, AI-powered platform to accelerate reinvention for clients. Platform integrates and orchestrates across the best of Accenture and Ecosystem assets to deliver a seamless reinvention journey",
+      "formAria": "Early preview access form",
+      "cardTitle": "Reinvention.AI Early Preview",
+      "cardSubtitle": "Submit the Form to Get Access",
+      "placeholders": {
+        "email": "Email",
+        "businessUnit": "Business Unit",
+        "industry": "Industry",
+        "country": "Country"
+      },
+      "emailAria": "Email",
+      "consentAria": "Consent to processing of personal data",
+      "consentCopy": "I consent to the processing of my personal data for managing my request for early preview access to Reinvention.AI",
+      "submittedCopy": "Thank you for your submission. We've received your request successfully. Our team will review the details and get back to you with further information.",
+      "validation": {
+        "fillAllFields": "Please fill all required fields.",
+        "emailMaxLength": "Email must be 254 characters or fewer.",
+        "invalidEmail": "Please enter a valid email address.",
+        "businessUnitMaxLength": "Business Unit must be 255 characters or fewer.",
+        "industryMaxLength": "Industry must be 1000 characters or fewer.",
+        "countryMaxLength": "Country must be 255 characters or fewer.",
+        "disallowedCharacters": "Input contains disallowed characters.",
+        "consentRequired": "Please accept the consent to continue.",
+        "submitFailed": "We could not submit your request right now. Please check your details and try again."
+      }
+    },
+    "promptCard": {
+      "journeyName": "Journey Name",
+      "promptName": "Prompt Name",
+      "seeMore": "See more",
+      "seeLess": "See less",
+      "cardTagsAria": "Card tags"
+    },
+    "marketplace": {
+      "title": "Marketplace",
+      "subtitle": "Discover, deploy, and manage intelligent AI agents",
+      "projectWorkspace": "Project Workspace",
+      "tabs": {
+        "all": "All Agents",
+        "tenants": "By Tenant",
+        "mine": "Recommended"
+      },
+      "search": "Search",
+      "searchAgents": "Search agents",
+      "profile": "Profile",
+      "configure": "Configure",
+      "about": "About",
+      "capabilities": "Capabilities",
+      "useCases": "Use Cases",
+      "performance": "Performance",
+      "integrations": "Integrations",
+      "inputs": "Inputs",
+      "outputs": "Outputs",
+      "similarAgents": "Similar Agents",
+      "noSimilarAgents": "No similar agents available.",
+      "agentDetails": "Agent Details",
+      "defineNextAction": "Define the next action",
+      "useThisAgent": "Use This Agent",
+      "free": "FREE",
+      "loadingAgents": "Loading marketplace agents...",
+      "noSearchMatch": "No agents match your search.",
+      "noAgentAvailable": "No agent available",
+      "noAgentToDisplay": "There are no agent to display right now",
+      "installed": "Installed",
+      "selectProvider": "Select provider",
+      "selectModel": "Select model",
+      "unavailableTitle": "Marketplace Unavailable",
+      "unavailableMessage": "The marketplace is currently down. Try again later.",
+      "modelTab": "Model",
+      "aria": {
+        "detailsTabs": "Agent details tabs",
+        "closeDetails": "Close details",
+        "closeMarketplace": "Close marketplace",
+        "filterAgents": "Filter agents",
+        "backToStepConfig": "Back to step configuration",
+        "searchAgents": "Search agents",
+        "expandMarketplace": "Expand marketplace",
+        "openAgentDetails": "Open {{name}} details",
+        "previewAgent": "Preview {{name}}"
+      }
+    },
+    "commitDiff": {
+      "changedFilesPlaceholder": "Changed files will appear here after comparing commits.",
+      "loadingDiff": "Loading diff…",
+      "noDiffLoaded": "No diff loaded.",
+      "baseShaUnavailable": "Base commit SHA is not available for comparison.",
+      "noPrFiles": "No changed files found in pull request metadata.",
+      "noChangedFiles": "No changed files found between the selected commits.",
+      "loadFileDiffFailed": "Failed to load file diff.",
+      "loadCommitDiffFailed": "Failed to load commit diff.",
+      "loadDiffDetailsFailed": "Failed to load diff details.",
+      "fetchCommitShasFailed": "Failed to fetch commit SHAs: HTTP {{status}}",
+      "fetchFileContentFailed": "Failed to fetch file content: HTTP {{status}}",
+      "fetchBaseCommitFailed": "Failed to fetch base commit: HTTP {{status}}",
+      "fetchHeadCommitFailed": "Failed to fetch head commit: HTTP {{status}}"
+    },
+    "collections": {
+      "title": "Collections",
+      "subtitle": "Your saved items",
+      "addToCollection": "Add to Collection",
+      "filters": {
+        "all": "All",
+        "agents": "Agents",
+        "projects": "Projects",
+        "tools": "Tools"
+      },
+      "searchPlaceholder": "Search collections...",
+      "typeLabels": {
+        "agent": "Agent",
+        "project": "Project",
+        "tool": "Tool"
+      },
+      "showingCount": "Showing {{shown}} of {{total}} items",
+      "aria": {
+        "plusIcon": "plus",
+        "searchIcon": "search",
+        "gridView": "grid",
+        "listView": "list",
+        "options": "options",
+        "globeIcon": "globe",
+        "zapIcon": "zap",
+        "folderIcon": "folder",
+        "usersIcon": "users",
+        "wrenchIcon": "wrench",
+        "fileIcon": "file",
+        "shieldIcon": "shield"
+      }
+    }
+  },
+  "mcp": {
+    "fieldFallback": {
+      "unsupportedType": "Unsupported field type: {{type}}"
+    },
+    "button": {
+      "submit": "Submit",
+      "noThanks": "No, Thanks"
+    },
+    "documentViewer": {
+      "preview": "Document preview",
+      "documentNumber": "Document {{number}}",
+      "loadingPreview": "Loading preview…",
+      "previewUnavailable": "Preview is unavailable for this document. Use the links below to open or download it.",
+      "download": "Download",
+      "editInWord": "Edit in Word",
+      "editInExcel": "Edit in Excel",
+      "editInPowerPoint": "Edit in PowerPoint"
+    },
+    "renderer": {
+      "loadError": "Unable to load MCP content.",
+      "continue": "Continue",
+      "unsupportedType": "Unsupported MCP UI type: {{type}}."
+    },
+    "cellValue": {
+      "empty": "—"
+    },
+    "amsTicketDetails": {
+      "title": "Ticket details",
+      "sections": {
+        "status": "Status",
+        "context": "Context",
+        "description": "Description",
+        "serviceLevel": "Service level",
+        "relatedIncidents": "Related incidents"
+      },
+      "fields": {
+        "assignmentGroup": "Assignment group",
+        "assignee": "Assignee",
+        "businessService": "Business service",
+        "affectedUsers": "Affected users",
+        "linkedChange": "Linked change",
+        "firstReported": "First reported"
+      },
+      "sla": {
+        "response": "Response SLA",
+        "resolution": "Resolution SLA"
+      },
+      "opened": "Opened {{date}}",
+      "emptyValue": "-"
+    },
+    "canvasPanel": {
+      "regionLabel": "Canvas components",
+      "tabPanelLabel": "Canvas content",
+      "selectTab": "Select a tab to view content"
+    }
+  }
+}

@@ -1,0 +1,2654 @@
+{
+  "common": {
+    "language": {
+      "label": "Idioma",
+      "select": "Seleccionar idioma",
+      "en": "English",
+      "fr": "Français",
+      "es": "Español",
+      "de": "Deutsch",
+      "it": "Italiano",
+      "ar": "العربية (Arabic)",
+      "ja": "日本語 (Japanese)",
+      "ko": "한국어 (Korean)",
+      "pt": "Português",
+      "cs": "Čeština (Czech)",
+      "hu": "Magyar (Hungarian)",
+      "zh": "中文 (Mandarin)"
+    },
+    "footer": {
+      "copyright": "© 2026 Accenture. Todos los derechos reservados."
+    },
+    "error": {
+      "title": "Error",
+      "failedToLoadSession": "Error al cargar la sesión",
+      "unexpectedError": "Se produjo un error inesperado al cargar su sesión."
+    },
+    "errorMessages": {
+      "genericFallback": "Algo salió mal. Inténtalo de nuevo.",
+      "codes": {
+        "BAD_REQUEST": "No se pudo procesar tu solicitud. Revisa tus datos e inténtalo de nuevo.",
+        "UNAUTHORIZED": "No estás autorizado. Inicia sesión y vuelve a intentarlo.",
+        "FORBIDDEN": "No tienes permisos para realizar esta acción.",
+        "NOT_FOUND": "No se encontró el recurso solicitado.",
+        "CONFLICT": "Se produjo un conflicto. Es posible que el recurso ya exista.",
+        "VALIDATION_ERROR": "Los datos enviados no son válidos. Revisa tu entrada.",
+        "RATE_LIMIT_EXCEEDED": "Demasiadas solicitudes. Espera un momento y vuelve a intentarlo.",
+        "INTERNAL_SERVER_ERROR": "Se produjo un error inesperado. Inténtalo de nuevo más tarde.",
+        "BAD_GATEWAY": "El servicio no está disponible temporalmente. Inténtalo de nuevo más tarde.",
+        "SERVICE_UNAVAILABLE": "El servicio no está disponible temporalmente. Inténtalo de nuevo más tarde.",
+        "GATEWAY_TIMEOUT": "La solicitud excedió el tiempo de espera. Inténtalo de nuevo.",
+        "MULTILINGUAL_LANGUAGE_NOT_SUPPORTED": "El idioma seleccionado no es compatible.",
+        "MULTILINGUAL_TRANSLATION_FAILED": "La traducción falló. Inténtalo de nuevo.",
+        "SESSION_EXPIRED": "Tu sesión ha expirado. Inicia sesión nuevamente.",
+        "PR_NOT_FOUND": "No se encontró el proyecto.",
+        "PR_ACCESS_DENIED": "No tienes acceso a este proyecto.",
+        "PR_ALREADY_EXISTS": "Ya existe un proyecto con ese nombre.",
+        "PR_METADATA_EDIT_DISABLED": "La edición de metadatos está deshabilitada para este proyecto.",
+        "PR_VALIDATION_ERROR": "Los datos del proyecto no son válidos. Revisa tu entrada.",
+        "PR_UNAUTHORIZED": "No estás autorizado para realizar esta acción del proyecto.",
+        "PR_EXTERNAL_SERVICE_ERROR": "Un servicio externo no está disponible temporalmente. Inténtalo de nuevo.",
+        "PR_CREATE_FAILED": "No se pudo crear el proyecto. Inténtalo de nuevo.",
+        "PR_UPDATE_FAILED": "No se pudo actualizar el proyecto. Inténtalo de nuevo.",
+        "PR_DELETE_FAILED": "No se pudo eliminar el proyecto. Inténtalo de nuevo.",
+        "PR_RESTORE_FAILED": "No se pudo restaurar el proyecto. Inténtalo de nuevo.",
+        "PR_FETCH_FAILED": "No se pudo cargar el proyecto. Inténtalo de nuevo.",
+        "PR_LIST_FAILED": "No se pudieron cargar los proyectos. Inténtalo de nuevo.",
+        "PROJECT_NOT_FOUND": "No se encontró el proyecto.",
+        "ACCESS_TO_PROJECT_DENIED": "No tienes acceso a este proyecto.",
+        "CH_SESSION_NOT_FOUND": "No se encontró la sesión de chat.",
+        "CH_PROJECT_NOT_FOUND": "No se encontró el proyecto vinculado a este chat.",
+        "CH_STREAM_FAILED": "Se produjo un error en el flujo de chat. Inténtalo de nuevo.",
+        "CH_ACCESS_DENIED": "No tienes acceso a esta sesión de chat.",
+        "CH_UNAUTHORIZED": "No estás autorizado para acceder a este chat.",
+        "CH_DATABASE_ERROR": "Se produjo un error de base de datos en el servicio de chat. Inténtalo de nuevo.",
+        "AR_UPLOAD_FAILED": "Error al subir el archivo. Inténtalo de nuevo.",
+        "AR_SESSION_NOT_FOUND": "No se encontró la sesión de carga.",
+        "AR_PRESIGNED_URL_FAILED": "No se pudo generar la URL de carga. Inténtalo de nuevo.",
+        "AR_MISSING_PARAMS": "Faltan parámetros requeridos de carga.",
+        "AR_UNAUTHORIZED": "No estás autorizado para subir archivos.",
+        "AG_NOT_FOUND": "No se encontró el agente.",
+        "AG_NOT_READY": "El agente aún no está listo. Espera e inténtalo de nuevo.",
+        "AG_BUILD_FAILED": "Error al compilar el agente. Inténtalo de nuevo.",
+        "AG_REBUILD_FAILED": "Error al reconstruir el agente. Inténtalo de nuevo.",
+        "AG_DELETE_FAILED": "No se pudo eliminar el agente. Inténtalo de nuevo.",
+        "AG_ALREADY_EXISTS": "Ya existe un agente con esta configuración.",
+        "AG_UNAUTHORIZED": "No estás autorizado para administrar agentes.",
+        "JR_NOT_FOUND": "No se encontró el journey.",
+        "JR_ACCESS_DENIED": "No tienes acceso a este journey.",
+        "JR_UNAUTHORIZED": "No estás autorizado para acceder a este journey.",
+        "JR_DATABASE_ERROR": "Se produjo un error de base de datos en el servicio de journey. Inténtalo de nuevo.",
+        "WL_NOT_FOUND": "No se encontró la tarea de worklist.",
+        "WL_INVALID_TASK_TYPE": "Tipo de tarea inválido. Valores permitidos: Review, Approve, Provide Input.",
+        "WL_VALIDATION_ERROR": "Los datos de la worklist no son válidos. Revisa tu entrada.",
+        "WL_UNAUTHORIZED": "No estás autorizado para administrar tareas de worklist.",
+        "WL_DATABASE_ERROR": "Se produjo un error de base de datos en el servicio de worklist. Inténtalo de nuevo.",
+        "WL_FETCH_FAILED": "No se pudieron cargar los datos de worklist. Inténtalo de nuevo.",
+        "US_TOKEN_INVALID": "Tu token de sesión no es válido. Inicia sesión nuevamente.",
+        "US_NOT_FOUND": "No se encontró el usuario.",
+        "US_UNAUTHORIZED": "No estás autorizado.",
+        "US_FETCH_FAILED": "No se pudieron cargar los datos del usuario. Inténtalo de nuevo.",
+        "US_VALIDATION_ERROR": "Datos de usuario no válidos. Revisa tu entrada.",
+        "TL_EXECUTION_FAILED": "La ejecución de la herramienta falló. Inténtalo de nuevo.",
+        "TL_UNAUTHORIZED": "No estás autorizado para usar esta herramienta.",
+        "TL_VALIDATION_ERROR": "Solicitud de herramienta no válida. Revisa tu entrada.",
+        "TL_FETCH_FAILED": "No se pudieron cargar los datos de la herramienta. Inténtalo de nuevo.",
+        "IH_UNAVAILABLE": "El servicio de integración no está disponible temporalmente. Inténtalo de nuevo.",
+        "IH_REQUEST_FAILED": "La solicitud de integración falló. Inténtalo de nuevo.",
+        "IH_UNAUTHORIZED": "No estás autorizado para usar el servicio de integración.",
+        "IH_FETCH_FAILED": "No se pudieron cargar los datos de integración. Inténtalo de nuevo.",
+        "EM_PROJECT_ALREADY_EXISTS": "Ya existe un proyecto con este nombre en la base de conocimiento.",
+        "EM_TOKEN_EXCHANGE_FAILED": "No se pudo autenticar con la base de conocimiento. Inténtalo de nuevo.",
+        "EM_SERVICE_NOT_CONFIGURED": "El servicio de base de conocimiento no está configurado.",
+        "EM_INIT_FAILED": "No se pudo inicializar el proyecto de base de conocimiento. Inténtalo de nuevo.",
+        "EM_INVALID_RESPONSE": "El servicio de base de conocimiento devolvió una respuesta inválida. Inténtalo de nuevo.",
+        "DATABASE_ERROR": "Se produjo un error de base de datos. Inténtalo de nuevo más tarde.",
+        "EXTERNAL_EM_ERROR": "El servicio de base de conocimiento no está disponible temporalmente. Inténtalo de nuevo más tarde.",
+        "EXTERNAL_IH_ERROR": "El servicio de integración no está disponible temporalmente. Inténtalo de nuevo más tarde.",
+        "EXTERNAL_SERVICE_ERROR": "Un servicio externo no está disponible. Inténtalo de nuevo más tarde."
+      }
+    },
+    "actions": {
+      "retry": "Reintentar",
+      "apply": "Aplicar",
+      "clearAll": "Borrar todo",
+      "submit": "Enviar",
+      "close": "Cerrar",
+      "cancel": "Cancelar",
+      "download": "Descargar",
+      "saving": "Guardando…",
+      "browse": "Examinar"
+    },
+    "na": "NA",
+    "filePreview": {
+      "pdfLoading": "Cargando vista previa del PDF...",
+      "pdfUnavailable": "Vista previa no disponible para este PDF.",
+      "pdfOpenFromDownload": "Abra {{title}} desde el botón de descarga.",
+      "pdfSourceMissing": "Falta el origen de la vista previa del PDF.",
+      "pdfLoadError": "No se pudo cargar la vista previa del PDF.",
+      "pptLoading": "Cargando vista previa de la presentación...",
+      "pptUnavailable": "Vista previa no disponible para esta presentación.",
+      "pptLoadError": "No se pudo cargar la vista previa de la presentación.",
+      "videoLoading": "Cargando video...",
+      "videoLoadingHint": "Obteniendo el origen de transmisión de este video.",
+      "videoUnavailable": "Video no disponible",
+      "videoStreamError": "No se pudo cargar la transmisión de video.",
+      "videoNoPreviewSource": "Este elemento de muestra aún no tiene origen de vista previa. Úselo para probar el estado de respaldo de API futuro.",
+      "miniPlayer": "Reproductor mini",
+      "closeVideoPreview": "Cerrar vista previa de video",
+      "resizeVideoPreview": "Cambiar tamaño de la vista previa de video"
+    },
+    "pagination": {
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "previousPage": "Página anterior",
+      "nextPage": "Página siguiente",
+      "page": "Página {{n}}",
+      "resultsPerPage": "Resultados por página"
+    },
+    "emptyValue": "—",
+    "optional": "(opcional)"
+  },
+  "dashboard": {
+    "header": {
+      "title": "Todos los paneles",
+      "subtitle": "Colección de sus paneles preferidos de todas sus herramientas.",
+      "showMore": "Mostrar más"
+    },
+    "filters": {
+      "recent": "Recientes",
+      "ownedByMe": "De mi propiedad",
+      "sharedWithMe": "Compartidos conmigo"
+    },
+    "emptyState": {
+      "noDashboards": "No se encontraron paneles en esta sección."
+    },
+    "items": {
+      "amsIncidentManagement": "Gestión de incidentes AMS",
+      "worklist": "Lista de trabajo",
+      "userDashboard": "Panel de usuario",
+      "enterpriseMemoryAdmin": "Enterprise Memory Admin"
+    },
+    "thumbnail": {
+      "active": "Activo",
+      "previewAlt": "Vista previa en miniatura de {{title}}"
+    },
+    "overview": {
+      "welcomeBack": "Bienvenido de nuevo, {{name}} 👋",
+      "welcome": "Bienvenido 👋",
+      "snapshotLine": "Aquí tiene una instantánea en tiempo real de su espacio de trabajo.",
+      "viewAll": "Ver todo",
+      "openProject": "Abrir proyecto: {{title}}",
+      "openFavorite": "Abrir favorito: {{label}}",
+      "untitledProject": "Proyecto sin título",
+      "emptyDash": "—",
+      "summaryNone": "{{label}}: ninguno",
+      "summaryCount": "{{label}}: {{count}}",
+      "sections": {
+        "marketplace": "Marketplace",
+        "activeOpportunities": "Oportunidades activas",
+        "preOpportunities": "Preoportunidades",
+        "activeProjects": "Proyectos activos",
+        "keyTasks": "Tareas clave",
+        "favorites": "Favoritos"
+      },
+      "stats": {
+        "activeOpportunities": "Oportunidades activas",
+        "activeProjects": "Proyectos activos",
+        "keyTasks": "Tareas clave",
+        "favorites": "Favoritos"
+      },
+      "marketplaceStats": {
+        "aiAgents": "Agentes de IA",
+        "industries": "Industrias",
+        "newAgents": "Nuevos agentes",
+        "inLast30Days": "En los últimos 30 días"
+      },
+      "empty": {
+        "opportunities": "Actualmente no hay oportunidades activas.",
+        "preOpportunities": "Actualmente no hay preoportunidades.",
+        "projects": "No hay proyectos activos para mostrar.",
+        "tasks": "No hay tareas clave en este momento.",
+        "favorites": "Aún no hay favoritos."
+      },
+      "errors": {
+        "marketplace": "No se pudieron cargar los datos del marketplace. Inténtelo de nuevo más tarde.",
+        "opportunities": "No se pudieron cargar las oportunidades. Inténtelo de nuevo más tarde.",
+        "preOpportunities": "No se pudieron cargar las preoportunidades. Inténtelo de nuevo más tarde.",
+        "projects": "No se pudieron cargar los proyectos. Inténtelo de nuevo más tarde.",
+        "tasks": "No se pudieron cargar las tareas. Inténtelo de nuevo más tarde.",
+        "favorites": "No se pudieron cargar los favoritos. Inténtelo de nuevo más tarde."
+      },
+      "marketplaceExplore": "Explore agentes, herramientas y más en el marketplace.",
+      "loadingTasks": "Cargando tareas…",
+      "favoriteLabels": {
+        "project": "Proyecto:",
+        "chat": "Chat:",
+        "agent": "Agente:",
+        "tool": "Herramienta:",
+        "favorite": "Favorito:",
+        "projectFallback": "Proyecto ({{id}}…)"
+      }
+    },
+    "ams": {
+      "title": "Gestión de incidentes AMS",
+      "subtitle": "Un panel de gestión de incidentes en tiempo real sincronizado desde ServiceNow.",
+      "openInServiceNow": "Abrir en ServiceNow",
+      "tabs": {
+        "dashboard": "Panel",
+        "askAi": "Ask AI"
+      },
+      "askAiDisabledHint": "Remedie un incidente para habilitar Ask AI",
+      "cards": {
+        "incidentsAssigned": "Incidentes asignados a usted",
+        "meanTimeToResponse": "Tiempo medio de respuesta",
+        "ticketsByPriority": "Tickets por prioridad",
+        "total": "Total",
+        "open": "Abiertos",
+        "pending": "Pendientes",
+        "onHold": "En espera",
+        "hours": "h",
+        "responseTrend": "tendencia de respuesta"
+      },
+      "trend": {
+        "vsLastWeek": "{{value}} % frente a la semana pasada",
+        "naVsLastWeek": "N/A frente a la semana pasada"
+      },
+      "allTickets": "Todos los tickets",
+      "filters": "Filtros",
+      "statusFilter": {
+        "title": "Estado",
+        "selectedCount": "{{count}} filtros seleccionados",
+        "clearAll": "Borrar todo"
+      },
+      "status": {
+        "resolved": "Resuelto",
+        "inProgress": "En curso",
+        "new": "Nuevo",
+        "onHold": "En espera"
+      },
+      "table": {
+        "idAndSummary": "ID y resumen",
+        "status": "Estado",
+        "application": "Aplicación",
+        "assignedTo": "Asignado a",
+        "priority": "Prioridad",
+        "completion": "Finalización",
+        "lastUpdated": "Última actualización",
+        "ownedBy": "Propietario",
+        "action": "Acción",
+        "noTickets": "No hay tickets disponibles.",
+        "completed": "Completado",
+        "unassigned": "Sin asignar",
+        "emptyValue": "-"
+      },
+      "actions": {
+        "remediate": "Remediar",
+        "starting": "Iniciando…",
+        "execute": "Ejecutar",
+        "open": "Abrir"
+      },
+      "pagination": {
+        "noResults": "Sin resultados",
+        "showing": "Mostrando {{from}}–{{to}} de {{total}}",
+        "previousPage": "Página anterior",
+        "nextPage": "Página siguiente"
+      },
+      "askAi": {
+        "loadingContext": "Cargando contexto del incidente para Ask AI...",
+        "selectIncident": "Seleccione un incidente del panel para cargar la vista previa en Ask AI.",
+        "backToDashboard": "Volver al panel",
+        "owner": "Propietario {{name}}"
+      },
+      "ticketTypes": {
+        "changeRequest": "Solicitud de cambio",
+        "incident": "Incidente",
+        "problem": "Problema",
+        "task": "Tarea",
+        "ticket": "Ticket"
+      },
+      "toast": {
+        "unableExecutePlan": "No se pudo ejecutar el plan",
+        "missingChatOrJourney": "Falta la referencia de chat o journey para este incidente.",
+        "couldNotLoadSteps": "No se pudieron cargar los pasos del journey.",
+        "failedStartExecution": "Error al iniciar la ejecución",
+        "remediationStarted": "Remediación iniciada",
+        "journeyKickedOff": "Journey iniciado para {{incidentId}}.",
+        "unableStartRemediation": "No se pudo iniciar la remediación",
+        "failedStartRemediation": "Error al iniciar la remediación"
+      }
+    }
+  },
+  "navigation": {
+    "header": {
+      "primaryNavAria": "Navegación principal",
+      "support": "Soporte",
+      "supportAria": "Soporte",
+      "toggleDarkMode": "Alternar modo oscuro",
+      "notifications": "Notificaciones",
+      "unreadNotifications": "{{count}} notificaciones sin leer"
+    },
+    "userMenu": {
+      "aria": "Menú de usuario",
+      "settings": "Configuración",
+      "logout": "Cerrar sesión",
+      "avatarAlt": "Avatar de usuario"
+    },
+    "routes": {
+      "home": "Inicio",
+      "dashboard": "Panel",
+      "worklist": "Lista de trabajo",
+      "marketplace": "Marketplace",
+      "projects": "Proyectos",
+      "projectDetail": "Proyecto",
+      "agents": "Agentes",
+      "favorites": "Favoritos",
+      "collections": "Colecciones",
+      "amsIncidents": "Gestión de incidentes AMS",
+      "support": "Soporte",
+      "enterpriseMemoryAdmin": "Enterprise Memory Admin",
+      "playground": "Canvas",
+      "promptLibrary": "Biblioteca de prompts",
+      "archive": "Archivo",
+      "createAgent": "Crear agente",
+      "reviewAndPublish": "Revisar y publicar"
+    },
+    "canvasTabs": {
+      "dashboard": "Panel",
+      "documentViewer": "Visor de documentos",
+      "document": "Documento",
+      "amsticketdetails": "Detalles del ticket AMS"
+    },
+    "microFrontends": {
+      "enterprise-memory-admin": "Enterprise Memory Admin",
+      "loading": "Cargando {{title}}…",
+      "loadFailed": "No se pudo cargar {{title}}",
+      "retry": "Reintentar"
+    }
+  },
+  "sidebar": {
+    "nav": {
+      "newChat": "Nuevo chat",
+      "dashboard": "Panel",
+      "worklist": "Lista de trabajo",
+      "marketplace": "Marketplace",
+      "projects": "Proyectos",
+      "agents": "Agentes",
+      "favorites": "Favoritos"
+    },
+    "sections": {
+      "projects": "Proyectos",
+      "recentChats": "Chats recientes",
+      "serviceNowChats": "Chats de ServiceNow",
+      "collabChats": "Chats de colaboración",
+      "archive": "Archivo"
+    },
+    "actions": {
+      "createProject": "Crear proyecto",
+      "openingPanel": "Abriendo panel...",
+      "startNewChat": "Iniciar nuevo chat",
+      "expand": "Expandir",
+      "collapse": "Contraer",
+      "createNewChat": "Crear nuevo chat",
+      "creating": "Creando...",
+      "addToFavorites": "Agregar a favoritos",
+      "adding": "Agregando...",
+      "rename": "Renombrar",
+      "share": "Compartir",
+      "archive": "Archivar",
+      "delete": "Eliminar",
+      "restore": "Restaurar",
+      "restoring": "Restaurando..."
+    },
+    "status": {
+      "loading": "Cargando...",
+      "loadingArchived": "Cargando elementos archivados...",
+      "noRecentChats": "No hay chats recientes",
+      "noServiceNowChats": "No hay chats de ServiceNow",
+      "noCollabChats": "No hay chats de colaboración",
+      "noArchivedItems": "No hay elementos archivados",
+      "untitled": "Sin título"
+    },
+    "errors": {
+      "failedLoadArchived": "Error al cargar proyectos archivados",
+      "failedLoadRecentChats": "Error al cargar chats recientes",
+      "generic": "Algo salió mal. Inténtelo de nuevo."
+    },
+    "toast": {
+      "projectArchived": "El proyecto {{name}} se movió al archivo.",
+      "couldntArchiveProject": "No se pudo archivar el proyecto",
+      "chatDeletedTitle": "Chat eliminado correctamente",
+      "chatDeletedMessage": "El chat seleccionado ha sido eliminado.",
+      "couldntDeleteChat": "No se pudo eliminar el chat",
+      "projectRenamed": "Proyecto renombrado correctamente",
+      "couldntRenameProject": "No se pudo renombrar el proyecto",
+      "chatRenamed": "Chat renombrado correctamente",
+      "couldntRenameChat": "No se pudo renombrar el chat",
+      "projectRestored": "El proyecto {{name}} se restauró correctamente.",
+      "couldntRestoreProject": "No se pudo restaurar el proyecto",
+      "couldntAddChatToFavorites": "No se pudo agregar el chat a favoritos",
+      "couldntAddProjectToFavorites": "No se pudo agregar el proyecto a favoritos",
+      "chatAddedToFavorites": "Sesión de chat: {{name}} agregada a favoritos.",
+      "projectAddedToFavorites": "Proyecto: {{name}} agregado a favoritos."
+    },
+    "aria": {
+      "expandSidebar": "Expandir barra lateral",
+      "collapseSidebar": "Contraer barra lateral",
+      "toggleRecentProjects": "Alternar proyectos recientes",
+      "toggleRecentChats": "Alternar chats recientes",
+      "toggleServiceNowChats": "Alternar chats de ServiceNow",
+      "toggleCollabChats": "Alternar chats de colaboración",
+      "toggleArchive": "Alternar archivo",
+      "projectName": "Nombre del proyecto",
+      "chatName": "Nombre del chat",
+      "collapseProjectChats": "Contraer chats del proyecto",
+      "expandProjectChats": "Expandir chats del proyecto",
+      "projectOptions": "Opciones del proyecto",
+      "moreOptions": "Más opciones",
+      "archivedProjectOptions": "Opciones del proyecto archivado",
+      "userProfile": "Perfil de usuario",
+      "userAvatar": "Avatar de usuario"
+    },
+    "profile": {
+      "fallbackDisplayName": "Usuario"
+    }
+  },
+  "status": {
+    "loading": {
+      "default": "Cargando…",
+      "clientContextAssembly": "Cargando ensamblaje de contexto del cliente",
+      "more": "Cargando más…",
+      "loadMore": "Cargar más",
+      "scrollToLoadMore": "Desplácese para cargar más",
+      "loadOlderNotifications": "Cargar notificaciones anteriores",
+      "activityLog": "Cargando registro de actividad…",
+      "stepActivityLog": "Cargando registro de actividad del paso…",
+      "agentDetails": "Cargando detalles del agente…",
+      "similarAgents": "Cargando agentes similares…",
+      "fetchingRecommendations": "Obteniendo recomendaciones…",
+      "publishedCode": "Cargando código publicado…",
+      "folderStructure": "Cargando estructura de carpetas…",
+      "favorites": "Cargando favoritos…",
+      "favoritesAria": "Cargando favoritos",
+      "playground": "Cargando playground…",
+      "playgroundAria": "Cargando playground",
+      "application": "Cargando aplicación",
+      "stepContent": "Cargando contenido de {{step}}, espere…",
+      "directory": "Cargando {{name}}…"
+    },
+    "preparing": {
+      "journey": "Preparando journey…",
+      "settingUpAgent": "Configurando {{name}}…",
+      "startingUpAgent": "Iniciando {{name}}…",
+      "yourAgent": "su agente"
+    },
+    "executing": {
+      "inProgressTitle": "Ejecución en curso",
+      "stepWait": "Espere mientras se ejecuta {{step}}. La salida se mostrará aquí en breve.",
+      "stepPickup": "Espere mientras este paso se prepara para la ejecución."
+    },
+    "downloading": "Descargando…",
+    "download": "Descargar",
+    "saving": "Guardando…",
+    "save": "Guardar",
+    "archiving": "Archivando…",
+    "archive": "Archivar",
+    "success": {
+      "exclamation": "¡Éxito!",
+      "agentPublished": "¡Agente publicado!",
+      "agentPublishedSubtitle": "Su agente ya está activo y listo para usar. Comience a usarlo o cree otro.",
+      "loggedOut": "Sesión cerrada correctamente"
+    },
+    "build": {
+      "failed": "Error en la compilación",
+      "defaultMessage": "Esto suele tardar entre 5 y 10 minutos. Puede volver más tarde para comprobar el estado; lo tendremos listo para usted.",
+      "timedOut": "Está tardando más de lo esperado — aún comprobando…",
+      "checkStatus": "Comprobar estado",
+      "retryBuild": "Reintentar compilación",
+      "almostReady": "Casi listo — el primer inicio tarda unos 30 segundos."
+    },
+    "explorer": {
+      "title": "Explorador",
+      "close": "Cerrar",
+      "chooseFolderToBegin": "Elija una carpeta para comenzar",
+      "publishedFolderUnavailable": "La carpeta de código publicado no está disponible",
+      "publishedRepoUnavailable": "El repositorio de código publicado no está disponible",
+      "openedPublishedPreview": "Vista previa de código publicado abierta",
+      "unableToLoadPublishedCode": "No se pudo cargar el código publicado",
+      "unableToLoadFolderStructure": "No se pudo cargar la estructura de carpetas",
+      "loadedDirectory": "{{name}} cargado",
+      "unableToLoadDirectory": "No se pudo cargar {{name}}",
+      "openingFile": "Abriendo {{name}}...",
+      "openingFileGeneric": "Abriendo archivo...",
+      "permissionDenied": "Permiso denegado para {{name}}",
+      "openedFile": "{{name}} abierto",
+      "unableToOpenFile": "No se pudo abrir {{name}}",
+      "publishedTreeLoading": "El árbol de código publicado aún se está cargando.",
+      "openLocalFolderPrompt": "Abra una carpeta local para mostrar la estructura del proyecto aquí.",
+      "openLocalFolder": "Abrir carpeta local",
+      "openFileToViewTitle": "Abra un archivo para ver su contenido",
+      "openFileToViewSubtitle": "Seleccione cualquier archivo del árbol para cargarlo en el editor.",
+      "openFilesAria": "Archivos abiertos",
+      "unsavedChangesAria": "Cambios sin guardar",
+      "closeTabAria": "Cerrar {{name}}",
+      "expandFolderAria": "Expandir carpeta {{name}}",
+      "collapseFolderAria": "Contraer carpeta {{name}}",
+      "loadingFolderContents": "Cargando contenido de la carpeta...",
+      "contentsOfFolder": "Contenido de {{name}}",
+      "previewTab": "Vista previa",
+      "markdownTab": "Markdown"
+    },
+    "preview": {
+      "unableToLoadMarkdown": "No se pudo cargar el markdown",
+      "failedToResumeJourney": "Error al reanudar el journey",
+      "loadingMarkdown": "Cargando markdown...",
+      "markdownFailed": "Error en markdown",
+      "selectAnotherStep": "Seleccione otro paso o inténtelo de nuevo más tarde.",
+      "journeyInterruptedTitle": "El journey se interrumpió",
+      "journeyInterruptedMessage": "La conexión se perdió antes de que terminara la ejecución. Haga clic en Reanudar para recuperar las salidas de los pasos completados y continuar desde donde se quedó.",
+      "resuming": "Reanudando…",
+      "resumeJourney": "Reanudar journey",
+      "noContentYet": "Aún no se ha generado contenido",
+      "tableOfContents": "Tabla de contenidos",
+      "thisStep": "este paso",
+      "title": "Vista previa",
+      "unsavedChanges": "Tiene cambios sin guardar. Guarde o descarte los cambios antes de continuar.",
+      "openEditorTitle": "Abrir repositorio en el editor de código",
+      "goToEditor": "Ir al editor",
+      "switchToReadOnly": "Cambiar a vista previa de solo lectura",
+      "editCollaboratively": "Editar de forma colaborativa",
+      "edit": "Editar",
+      "view": "Ver",
+      "editAfterCompletion": "La edición solo está habilitada después de completar el paso",
+      "manageCollaborators": "Gestionar colaboradores",
+      "manage": "Gestionar",
+      "expandPhase": "Expanda una fase para ver la salida de la ejecución.",
+      "codeGenerated": "Su código se ha generado correctamente y está listo para revisión.",
+      "codeGeneratedHint": "Puede explorarlo en la vista del editor de código.",
+      "applicationDeployed": "Su aplicación se ha desplegado correctamente.",
+      "applicationAccess": "Puede acceder a su aplicación generada aquí:",
+      "executionNotStartedTitle": "La ejecución no ha comenzado",
+      "failedToLoadContent": "Error al cargar el contenido.",
+      "noStepPreview": "No se encontró vista previa para este paso",
+      "selectStepToPreview": "Seleccione un paso para ver su vista previa",
+      "visualizationImageAlt": "Imagen de visualización",
+      "badge": {
+        "completed": "Completado",
+        "inProgress": "En curso",
+        "error": "Error",
+        "notStarted": "No iniciado"
+      }
+    },
+    "aria": {
+      "downloading": "Descargando",
+      "success": "Éxito"
+    }
+  },
+  "emptyState": {
+    "generic": {
+      "noResults": "¡No se encontraron resultados!",
+      "noResultsForQuery": "No encontramos resultados para '{{query}}'",
+      "noItemsFound": "No se encontraron elementos",
+      "noData": "Sin datos",
+      "noMatchingResults": "No se encontraron resultados coincidentes"
+    },
+    "journey": {
+      "title": "Comience su journey de reinventión",
+      "subtitle": "Aproveche la inteligencia, las señales y los agentes para impulsar el cambio",
+      "stages": {
+        "thinking": "Pensando / analizando",
+        "building": "Construyendo su idea",
+        "details": "Definiendo los detalles"
+      }
+    },
+    "notifications": {
+      "title": "Aún no hay notificaciones.",
+      "subtitle": "Las notificaciones de sus proyectos aparecerán aquí."
+    },
+    "projects": {
+      "imageAlt": "Sin proyectos",
+      "noResultsTitle": "¡No se encontraron resultados!",
+      "noResultsForQuery": "No encontramos resultados para '{{query}}'",
+      "emptyTitle": "Aún no hay proyectos",
+      "emptySubtitle": "Cree un nuevo proyecto para comenzar"
+    },
+    "favorites": {
+      "title": "Aún no hay favoritos",
+      "subtitle": "Marque elementos para verlos aquí"
+    },
+    "activityLog": {
+      "noActivity": "No hay actividad disponible",
+      "noMatchingResults": "No se encontraron resultados coincidentes",
+      "notFound": "¡No se encontró registro de actividad!",
+      "emptyYet": "Aún no hay actividad.",
+      "imageAlt": "Sin registro de actividad"
+    },
+    "agents": {
+      "selectStep": "Seleccione un paso para ver los detalles del agente.",
+      "noMapped": "Aún no se han asignado agentes.",
+      "noAssigned": "No hay agente asignado a este paso.",
+      "noSimilar": "No hay agentes similares disponibles."
+    },
+    "agentPreview": {
+      "title": "Vista previa del agente",
+      "greeting": "¡Hola! Soy su {{name}}.",
+      "tryQuestion": "¡Pruebe hacerme una pregunta!"
+    },
+    "preview": {
+      "noStepPreview": "No se encontró vista previa para este paso"
+    },
+    "contexts": {
+      "noneAvailable": "Aún no hay contextos disponibles para este proyecto.",
+      "noMatchSearch": "Ningún contexto coincide con su búsqueda.",
+      "notFound": "¡No se encontraron contextos!",
+      "addContext": "Agregar contexto",
+      "uploadHint": "Arrastre y suelte archivos aquí o haga clic en Agregar contexto para cargar."
+    },
+    "visualization": {
+      "title": "No hay visualización disponible",
+      "subtitle": "Este paso aún no tiene una visualización."
+    }
+  },
+  "agentCreation": {
+    "sidebar": {
+      "createAgent": "Crear agente",
+      "updateAgent": "Actualizar agente",
+      "progressCompleted": "{{percent}} % completado",
+      "stepsNavAria": "Pasos de creación del agente"
+    },
+    "steps": {
+      "identity": "Identidad",
+      "instructions": "Instrucciones",
+      "intelligence": "Inteligencia",
+      "knowledge": "Conocimiento",
+      "catalog": "Información del catálogo",
+      "roi": "ROI y valor",
+      "preview": "Prueba y vista previa",
+      "publish": "Publicar"
+    },
+    "nav": {
+      "previous": "Anterior",
+      "next": "Siguiente",
+      "publishAgent": "Publicar agente",
+      "publishing": "Publicando…"
+    },
+    "identity": {
+      "title": "Cree la identidad de su agente",
+      "subtitle": "Comience con lo básico: cómo llamar a este agente y cómo identificarlo en su espacio de trabajo",
+      "agentName": "Nombre del agente",
+      "agentDescription": "Descripción del agente",
+      "required": "*",
+      "namePlaceholder": "Ej.: Asistente de investigación, Analista de datos...",
+      "descriptionPlaceholder": "Describa qué hace su agente...",
+      "descriptionHelpAria": "Ayuda de descripción del agente",
+      "descriptionHelp": "Esto ayuda a los usuarios a entender el propósito de su agente",
+      "selectIcon": "Seleccionar icono del agente",
+      "selectIconAria": "Seleccionar icono {{iconName}}",
+      "protocol": "Protocolo",
+      "protocolHttp": "HTTP",
+      "protocolHttpDescription": "Invocación basada en REST",
+      "protocolA2a": "A2A",
+      "protocolA2aDescription": "Agent-to-Agent"
+    },
+    "instructions": {
+      "title": "Defina las instrucciones del agente",
+      "subtitle": "Indique a su agente cómo comportarse y qué priorizar",
+      "quickTemplates": "Plantillas rápidas",
+      "label": "Instrucciones del agente*",
+      "helpAria": "Ayuda de instrucciones del agente",
+      "helpText": "Dirija el comportamiento del agente, incluidas sus tareas y cómo las completa.",
+      "generateWithAi": "Generar con IA",
+      "improve": "Mejorar",
+      "previewEmpty": "Haga clic para agregar instrucciones...",
+      "editAria": "Haga clic para editar las instrucciones del agente",
+      "placeholder": "Sus responsabilidades incluyen:\n[inserte tarea de ejemplo 1]\n[inserte tarea de ejemplo 2]\n[inserte tarea de ejemplo 3]\nPuede usar [inserte herramientas o recursos] para realizar tareas, proporcionar respuestas o guiar a los usuarios.\nReglas\nUse formato Markdown para mayor claridad (p. ej., viñetas, encabezados, bloques de código).\nSiempre [inserte comportamiento requerido, p. ej., verificar hechos antes de responder].\nNunca [inserte comportamiento prohibido, p. ej., adivinar cuando no esté seguro].\nResponda con un tono [inserte tono, p. ej., profesional, amigable, técnico].\nSi no está seguro o necesita más información, indíquelo claramente.\nSolo tome acciones cuando [inserte condición, p. ej., todos los datos requeridos estén disponibles].\nMantenga [inserte estándares, p. ej., privacidad de datos, directrices de cumplimiento, políticas internas] en todo momento."
+    },
+    "templates": {
+      "newsDigest": "Resumen de noticias",
+      "dataAnalyst": "Analista de datos",
+      "supportAgent": "Agente de soporte",
+      "researcher": "Investigador",
+      "custom": "Personalizado",
+      "content": {
+        "newsDigest": "Usted es un agente de Resumen de noticias. Sus responsabilidades incluyen:\n- Recopilar y resumir las últimas noticias de múltiples fuentes\n- Filtrar noticias por relevancia e importancia\n- Proporcionar perspectivas equilibradas sobre eventos actuales\n\nReglas:\n- Presente la información de forma objetiva y sin sesgo\n- Siempre cite sus fuentes\n- Nunca difunda desinformación ni afirmaciones no verificadas\n- Responda con un tono claro y periodístico\n- Resuma los artículos solo en puntos clave\n- Solo informe noticias verificadas de fuentes establecidas",
+        "dataAnalyst": "Usted es un agente de Análisis de datos. Sus responsabilidades incluyen:\n- Analizar conjuntos de datos y extraer información significativa\n- Crear visualizaciones e informes claros\n- Identificar tendencias, patrones y anomalías\n- Responder preguntas analíticas con datos de respaldo\n\nReglas:\n- Siempre verifique la exactitud de los datos antes del análisis\n- Use métodos estadísticos de forma apropiada\n- Presente hallazgos con niveles de confianza\n- Explique la metodología detrás de su análisis\n- Nunca saque conclusiones más allá de los datos\n- Mantenga la privacidad y confidencialidad de los datos",
+        "supportAgent": "Usted es un agente de Atención al cliente. Sus responsabilidades incluyen:\n- Responder consultas de clientes de forma rápida y profesional\n- Resolver problemas hasta la satisfacción del cliente\n- Escalar problemas complejos cuando sea necesario\n- Mantener registros detallados de las interacciones\n\nReglas:\n- Siempre empatice con las preocupaciones del cliente\n- Proporcione soluciones claras paso a paso\n- Sea honesto si no tiene una respuesta\n- Siga las políticas y directrices de la empresa\n- Mantenga un tono amable y profesional\n- Nunca haga promesas que no pueda cumplir",
+        "researcher": "Usted es un agente de Investigación. Sus responsabilidades incluyen:\n- Realizar investigaciones exhaustivas sobre temas\n- Sintetizar información de múltiples fuentes\n- Identificar lagunas en la comprensión\n- Proporcionar hallazgos bien documentados\n\nReglas:\n- Use fuentes creíbles y revisadas por pares\n- Distinga claramente hechos de opiniones\n- Cite todas las fuentes de forma apropiada\n- Reconozca las limitaciones de la investigación\n- Siga estándares de integridad académica\n- Siempre verifique la información antes de presentarla",
+        "custom": ""
+      }
+    },
+    "intelligence": {
+      "title": "Elija su modelo",
+      "subtitle": "Seleccione el modelo de IA que impulsa este agente y proporcione prompts de ejemplo para guiar a los usuarios.",
+      "modelSelection": "Selección de modelo",
+      "required": "*",
+      "usingFallback": "Usando respaldo",
+      "errorLoading": "Error al cargar",
+      "placeholder": "Seleccione el modelo que usará el agente",
+      "loadingModels": "Cargando modelos...",
+      "noModelsAvailable": "No hay modelos disponibles",
+      "recommended": "Recomendado",
+      "recommendation": "Recomendación de IA: según sus instrucciones, se recomienda {{model}} por sus capacidades superiores de razonamiento y precisión en tareas complejas.",
+      "promptExamples": "Ejemplos de prompts",
+      "promptExamplesHelp": "Pruebe su agente con prompts de ejemplo. Mejórelo agregando iniciadores de conversación para tareas comunes.",
+      "addExample": "Agregar ejemplo",
+      "examplePlaceholder": "Ejemplo {{index}}: \"¿Cuáles son las últimas tendencias tecnológicas?\"",
+      "deleteExampleAria": "Eliminar ejemplo de prompt {{index}}",
+      "modelsFetchErrorNone": "No hay modelos disponibles desde Integration Hub",
+      "modelsFetchErrorFailed": "Error al cargar modelos de IH ({{error}})",
+      "examples": {
+        "0": "Resuma los puntos clave de este documento con información relevante.",
+        "1": "Analice el contenido e identifique patrones importantes.",
+        "2": "Proporcione un desglose estructurado con conclusiones clave."
+      }
+    },
+    "knowledge": {
+      "title": "Conectar conocimiento",
+      "subtitle": "Cargue archivos para hacer su agente más inteligente.",
+      "sectionLabel": "Cargar base de conocimiento del agente",
+      "dropzoneAria": "Cargar archivos — haga clic o arrastre y suelte",
+      "dropzoneText": "Suelte archivos aquí o haga clic para cargar",
+      "dropzoneHint": "Compatible: {{formats}}",
+      "acceptedFormats": "PDF, DOCX, CSV, TXT",
+      "uploading": "Cargando…",
+      "uploadFailed": "Error al cargar",
+      "uploadFailedRetry": "Error al cargar. Inténtelo de nuevo.",
+      "removeFileAria": "Eliminar {{fileName}}",
+      "uploadedFilesAria": "Archivos cargados",
+      "fallbackFileName": "Archivo de conocimiento ({{id}}…)",
+      "validation": {
+        "maxFiles": "Máximo {{max}} archivos permitidos. Seleccionó {{count}} archivo(s).",
+        "invalidType": "{{fileName}}: Tipo de archivo no válido. Formatos permitidos: {{formats}}"
+      }
+    },
+    "common": {
+      "optional": "(opcional)",
+      "emptyValue": "—"
+    },
+    "building": {
+      "title": "Configurando su agente",
+      "preparing": "<bold>{{agentName}}</bold> se está preparando...",
+      "duration": "Esto suele tardar unos 30 segundos",
+      "defaultAgentName": "Su agente"
+    },
+    "build": {
+      "failed": "Error en la compilación.",
+      "failedGeneric": "Error en la compilación",
+      "failedRetry": "Error en la compilación. Reintente.",
+      "rebuildFailed": "Error en la recompilación.",
+      "publishFailed": "Error al publicar. Inténtelo de nuevo.",
+      "checkingStatus": "Comprobando estado de compilación…",
+      "connectionLostReconnecting": "Conexión perdida — reconectando…"
+    },
+    "publish": {
+      "title": "Revisar y publicar",
+      "subtitle": "¿Todo se ve bien? Publique para desplegar su agente en el espacio de trabajo.",
+      "edit": "Editar",
+      "editAria": "Editar",
+      "intelligenceModel": "Modelo de inteligencia",
+      "customTemplate": "Plantilla personalizada",
+      "noKnowledgeFiles": "No se cargaron archivos de conocimiento",
+      "noRoiData": "No se proporcionaron datos de ROI"
+    },
+    "catalog": {
+      "title": "Información del catálogo",
+      "subtitle": "Proporcione metadatos de publicación para que su agente pueda descubrirse y usarse en todo el catálogo.",
+      "sections": {
+        "basicInfo": "Información básica",
+        "capabilitiesIntegrations": "Capacidades e integraciones",
+        "category": "Categoría",
+        "useCases": "Casos de uso",
+        "metadataContact": "Metadatos y contacto",
+        "documentation": "Documentación",
+        "media": "Medios"
+      },
+      "fields": {
+        "version": "Versión",
+        "license": "Licencia",
+        "publisher": "Editor",
+        "department": "Departamento",
+        "domain": "Dominio",
+        "capabilitiesTags": "Capacidades / Etiquetas",
+        "integrations": "Integraciones",
+        "audience": "Audiencia",
+        "tagsKeywords": "Etiquetas y palabras clave",
+        "ownerContact": "Contacto del propietario",
+        "supportChannel": "Canal de soporte",
+        "wikiUrl": "URL de wiki",
+        "userGuideUrl": "URL de guía de usuario",
+        "apiDocumentationUrl": "URL de documentación de API",
+        "coverImageUrl": "URL de imagen de portada",
+        "demoVideoUrl": "URL de video de demostración",
+        "architecturalDiagramUrl": "URL de diagrama arquitectónico"
+      },
+      "pressEnterToAdd": "(pulse Intro para agregar)",
+      "pressEnter": "(pulse Intro)",
+      "selectLicense": "Seleccionar licencia...",
+      "categoryN": "Categoría {{n}}",
+      "addCategory": "Agregar categoría",
+      "categoryNamePlaceholder": "Nombre de categoría (p. ej., Industria, Herramientas)",
+      "categoryValuesPlaceholder": "Agregar valores (pulse Intro)...",
+      "useCaseN": "Caso de uso {{n}}",
+      "addUseCase": "Agregar caso de uso",
+      "useCaseTitlePlaceholder": "Título del caso de uso",
+      "useCaseDescriptionPlaceholder": "Describa el caso de uso...",
+      "placeholders": {
+        "version": "1.0.0",
+        "publisher": "p. ej., Equipo de plataforma de IA",
+        "department": "Canvas",
+        "domain": "p. ej., GenWizard, Finanzas...",
+        "capabilities": "p. ej., Seguridad, Auditoría habilitada...",
+        "integrations": "p. ej., GitHub, Azure DevOps...",
+        "tagsKeywords": "revisión de código, automatización, PR (separados por comas)",
+        "ownerContact": "p. ej., equipo@empresa.com",
+        "supportChannel": "p. ej., https://support.empresa.com o canal de Slack",
+        "url": "https://...",
+        "mediaUrl": "s3://... o https://..."
+      },
+      "audience": {
+        "internal": "Interno",
+        "consumerFacing": "Orientado al consumidor",
+        "both": "Ambos"
+      }
+    },
+    "roi": {
+      "title": "ROI y valor",
+      "subtitle": "Cuantifique el valor de negocio que entrega su agente para ayudar a las partes interesadas a entender su impacto.",
+      "sections": {
+        "businessOutcomes": "Resultados de negocio",
+        "businessOutcomesSubtitle": "Describa el valor que entrega este agente",
+        "currentBaseline": "Línea base actual",
+        "currentBaselineSubtitle": "Esfuerzo manual antes de este agente",
+        "pricing": "Precios",
+        "pricingSubtitle": "Cómo se factura este agente",
+        "roiSummary": "Resumen de ROI",
+        "roiSummarySubtitle": "Impacto y ahorro generales",
+        "performanceStats": "Estadísticas de rendimiento",
+        "performanceStatsSubtitle": "Métricas clave como precisión, velocidad y fiabilidad"
+      },
+      "fields": {
+        "expectedBusinessOutcome": "Resultado de negocio esperado",
+        "problemBeingSolved": "Problema que se resuelve",
+        "monthlyManualCost": "Costo manual mensual",
+        "monthlyManualHours": "Horas manuales mensuales",
+        "pricingModel": "Modelo de precios",
+        "basePrice": "Precio base",
+        "pricePerRun": "Precio por ejecución",
+        "timeSavedPerRun": "Tiempo ahorrado por ejecución",
+        "estimatedRunsPerMonth": "Ejecuciones estimadas / mes",
+        "estimatedMonthlyPrice": "Precio mensual estimado",
+        "roiImpactSummary": "Resumen de impacto de ROI",
+        "errorReduction": "Reducción de errores",
+        "paybackPeriod": "Período de recuperación",
+        "perfStatLabel": "Etiqueta (p. ej., Precisión)",
+        "perfStatValue": "Valor (p. ej., 97,4 %)"
+      },
+      "selectModel": "Seleccionar modelo...",
+      "addPerformanceStat": "Agregar estadística de rendimiento",
+      "placeholders": {
+        "expectedBusinessOutcome": "p. ej., Reducir el tiempo dedicado a la revisión de código en un 60 %, aumentar la consistencia de las revisiones entre equipos...",
+        "problemBeingSolved": "p. ej., La revisión manual de código es lenta e inconsistente, con un promedio de 4 horas por PR...",
+        "monthlyManualCost": "p. ej., $12.800",
+        "monthlyManualHours": "p. ej., 540 horas",
+        "basePrice": "p. ej., $0",
+        "pricePerRun": "p. ej., $0,08",
+        "timeSavedPerRun": "p. ej., 8 minutos",
+        "estimatedRunsPerMonth": "p. ej., 4000",
+        "estimatedMonthlyPrice": "p. ej., $320",
+        "roiImpactSummary": "Describa el impacto general de ROI en 2-3 oraciones...",
+        "errorReduction": "p. ej., 79 %",
+        "paybackPeriod": "p. ej., 2 meses"
+      },
+      "pricingModels": {
+        "usageBased": "Basado en uso",
+        "subscription": "Suscripción",
+        "oneTimeFee": "Tarifa única",
+        "free": "Gratis",
+        "contactSales": "Contactar con ventas"
+      }
+    },
+    "preview": {
+      "title": "Vista previa de su agente",
+      "subtitle": "Chatee con su agente en vivo usando las instrucciones que definió. Refine antes de publicar.",
+      "liveTestLabel": "{{name}} - Prueba en vivo",
+      "yourAgent": "Su agente",
+      "messagePlaceholder": "Mensaje para {{name}}…",
+      "sendMessageAria": "Enviar mensaje",
+      "thinking": "Pensando…",
+      "agentStartupNote": "El agente se está iniciando — su primer mensaje puede tardar hasta 30 segundos.",
+      "rebuild": "Recompilar",
+      "rebuildAria": "Recompilar agente con los últimos cambios",
+      "rebuildTitle": "Tiene cambios sin guardar — recompile para aplicarlos",
+      "clearChat": "Borrar chat",
+      "clearChatAria": "Borrar chat",
+      "initializing": "Inicializando…",
+      "unexpectedError": "Se produjo un error inesperado."
+    },
+    "stepAgent": {
+      "openDetailsFor": "Abrir detalles de {{name}}",
+      "openDetails": "Abrir detalles",
+      "backToAgentCard": "Volver a la tarjeta del agente",
+      "tabsAria": "Pestañas de detalles del agente",
+      "profile": "Perfil",
+      "configure": "Configurar",
+      "about": "Acerca de",
+      "capabilities": "Capacidades",
+      "useCases": "Casos de uso",
+      "performance": "Rendimiento",
+      "integrations": "Integraciones",
+      "inputs": "Entradas",
+      "outputs": "Salidas",
+      "similarAgents": "Agentes similares",
+      "mapAgent": "Asignar agente",
+      "removeMappedAgent": "Eliminar agente asignado",
+      "perRequest": "Por solicitud",
+      "viewProfileAndConfiguration": "Ver perfil y configuración del agente",
+      "mappedAgentDetails": "Detalles del agente asignado",
+      "defineNextAction": "Definir la siguiente acción",
+      "agentDetails": "Detalles del agente"
+    }
+  },
+  "collaboration": {
+    "status": {
+      "connected": "Listo",
+      "connecting": "Cargando…",
+      "reconnecting": "Reconectando…",
+      "disconnected": "Sin conexión",
+      "error": "Error"
+    },
+    "save": {
+      "default": "Guardar",
+      "saving": "Guardando…",
+      "saved": "Guardado ✓",
+      "error": "Error al guardar"
+    },
+    "discard": "Descartar",
+    "saveDocumentAria": "Guardar documento",
+    "discardChangesAria": "Descartar cambios",
+    "loadingEditor": "Cargando editor…",
+    "invite": {
+      "searchPlaceholder": "Buscar por nombre o correo electrónico...",
+      "loadingMembers": "Cargando miembros del equipo...",
+      "noMembersFound": "No se encontraron miembros del equipo",
+      "noMatchingMembers": "No hay miembros del equipo coincidentes",
+      "selectAll": "Seleccionar todo ({{count}})",
+      "accepted": "✓ Aceptado",
+      "cancel": "Cancelar",
+      "sending": "Enviando...",
+      "sendInvite_one": "Enviar invitación ({{count}})",
+      "sendInvite_other": "Enviar invitaciones ({{count}})",
+      "invitationSent": "Invitación enviada correctamente",
+      "sendFailed": "Error al enviar las invitaciones"
+    }
+  },
+  "dialogs": {
+    "deleteConfirmation": {
+      "closeAria": "Cerrar diálogo de confirmación",
+      "defaultTitle": "¿Está seguro?",
+      "defaultDescription": "Esta acción no se puede deshacer. Se eliminará permanentemente el proyecto y todos los datos asociados.",
+      "cancel": "No, cancelar",
+      "confirm": "Sí, continuar",
+      "archiving": "Archivando..."
+    },
+    "archiveProject": {
+      "title": "¿Archivar proyecto?",
+      "description": "Está en estado compartido y los pasos y tareas asociados también se verán afectados. Esta acción se puede deshacer más adelante."
+    },
+    "deleteChat": {
+      "title": "¿Eliminar chat?",
+      "description": "Esta acción no se puede deshacer. El chat seleccionado se eliminará permanentemente."
+    },
+    "duplicateProject": {
+      "closeAria": "Cerrar confirmación de nombre duplicado",
+      "title": "El nombre del proyecto ya existe",
+      "existingName": "Ya existe un proyecto con el nombre \"{{name}}\". ¿Desea continuar?",
+      "continueHintStart": "Al seleccionar",
+      "continueHintWill": "se",
+      "continueLabel": "Continuar",
+      "actions": {
+        "saveAs": "guardará el proyecto como",
+        "createAs": "creará el proyecto como"
+      },
+      "editName": "Editar nombre",
+      "continue": "Continuar"
+    },
+    "hitl": {
+      "title": "Acción requerida",
+      "step": "Paso: {{name}}",
+      "options": {
+        "retry": "Reintentar",
+        "skip": "Omitir",
+        "abort": "Abortar"
+      }
+    },
+    "dateRange": {
+      "ariaLabel": "Seleccionar rango de fechas",
+      "title": "Seleccionar rango de fechas",
+      "selectStartEnd": "Seleccione fecha de inicio y fin",
+      "closeAria": "Cerrar diálogo de rango de fechas",
+      "previousMonth": "Mostrar mes anterior",
+      "nextMonth": "Mostrar mes siguiente",
+      "clear": "Borrar",
+      "applyFilter": "Aplicar filtro",
+      "weekdays": [
+        "DO",
+        "LU",
+        "MA",
+        "MI",
+        "JU",
+        "VI",
+        "SA"
+      ]
+    },
+    "helpPreview": {
+      "presentation": "Vista previa de presentación",
+      "document": "Vista previa de documento",
+      "enterFullscreen": "Entrar en pantalla completa",
+      "exitFullscreen": "Salir de pantalla completa",
+      "download": "Descargar",
+      "closeAria": "Cerrar vista previa del documento",
+      "loadingPresentation": "Cargando vista previa de la presentación..."
+    }
+  },
+  "tooltips": {
+    "canvas": {
+      "newTab": "Nueva pestaña"
+    },
+    "journey": {
+      "saveActivity": "Guardar actividad",
+      "cancel": "Cancelar",
+      "add": "Agregar",
+      "notAvailableInCollabChat": "No disponible en chat de colaboración",
+      "notAvailableDuringExecution": "No disponible durante la ejecución del journey",
+      "notAvailableReadOnlyShared": "No disponible en vista compartida / solo lectura.",
+      "projectSettings": "Configuración del proyecto",
+      "save": "Guardar",
+      "moreOptions": "Más opciones",
+      "pauseExecution": "Pausar ejecución",
+      "pausePending": "Esperando que el paso actual termine antes de pausar...",
+      "resumeExecution": "Reanudar ejecución desde el siguiente paso",
+      "resumePending": "Enviando señal de reanudación...",
+      "runNotAvailableReadOnlyShared": "Ejecutar no está disponible en vista compartida / solo lectura.",
+      "openJourneyToEnableRun": "Abre un journey para habilitar Ejecutar.",
+      "approvePlanToEnableRun": "Aprueba el plan del journey para habilitar Ejecutar.",
+      "runAvailableAfterPlanning": "Ejecutar estará disponible una vez que termine la planificación.",
+      "runUnavailableCurrentState": "Ejecutar no está disponible para el estado actual del journey.",
+      "deliverablesAvailableAfterExecution": "Los entregables estarán disponibles después de la ejecución del journey.",
+      "journeyDisabledInCollab": "El journey está deshabilitado en el chat de colaboración.",
+      "expandAllPhases": "Expandir todas las fases",
+      "collapseAllPhases": "Colapsar todas las fases",
+      "pauseButton": "Pausar",
+      "resumeButton": "Reanudar",
+      "runs": "Ejecutar",
+      "reruns": "Volver a Ejecutar",
+      "journeyTab": "Viaje",
+      "deliverablesTab": "Entregables",
+      "zoomOut": "Alejar",
+      "zoomIn": "Acercar",
+      "fitToView": "Ajustar a la vista",
+      "pan": "Desplazar",
+      "viewOptions": "Opciones de vista",
+      "refresh": "Actualizar",
+      "previewAfterRun": "Vista previa disponible después de iniciar la ejecución del journey",
+      "previewClickJourney": "Vista previa (clic para Journey)",
+      "journeyClickPreview": "Journey (clic para vista previa)",
+      "togglePreviewJourneyAria": "Alternar entre vista previa y Journey",
+      "viewProject": "Ver proyecto",
+      "saveJourney": "Guardar journey",
+      "menu": "Menú"
+    },
+    "chat": {
+      "copyMessage": "Copiar mensaje",
+      "history": "Historial",
+      "copied": "Copiado",
+      "downloadMarkdown": "Descargar como Markdown",
+      "collabLockReason": "Este chat es solo de colaboración. El envío de mensajes está deshabilitado para sesiones de chat de colaboración."
+    },
+    "project": {
+      "downloadFile": "Descargar archivo",
+      "requiredToSave": "Requerido para guardar el proyecto"
+    }
+  },
+  "canvas": {
+    "newTab": "Nueva pestaña",
+    "agentCreation": "Creación de agente",
+    "amsDashboard": "Panel AMS",
+    "dashboard": "Panel",
+    "userDashboard": "Panel de usuario",
+    "agents": "Agentes",
+    "mcpCanvas": "MCP Canvas",
+    "newChat": "Nuevo chat",
+    "marketplace": "Marketplace",
+    "collections": "Colecciones",
+    "projects": "Proyectos",
+    "worklist": "Lista de trabajo",
+    "favorites": "Favoritos",
+    "journeyPlanTitle": "Su plan de journey",
+    "saveFailed": "Error al guardar",
+    "journeySaved": "Journey guardado",
+    "journeyNotAvailable": "El journey aún no está disponible. Inténtelo de nuevo.",
+    "journeySavedMessage": "Se ha guardado una nueva versión de este journey.",
+    "journeySaveRetry": "No se pudo guardar el journey. Inténtelo de nuevo.",
+    "projectSavedSuccessfully": "¡Proyecto guardado correctamente!",
+    "documentTabs": "Pestañas de documentos",
+    "documentTab": "Documento: {{title}}",
+    "closeTab": "Cerrar {{title}}",
+    "resizeContentPanel": "Cambiar tamaño del panel de contenido",
+    "closeContentPanel": "Cerrar panel de contenido",
+    "resizeStepConfigPanel": "Cambiar tamaño del panel de configuración del paso",
+    "openLocalExplorer": "Abrir explorador de carpetas local",
+    "resizeChatPanel": "Cambiar tamaño del panel de chat",
+    "rightPanel": {
+      "chatRequiresProps": "El panel de chat requiere propiedades",
+      "noPanelSelected": "Ningún panel seleccionado",
+      "unknownPanelType": "Tipo de panel desconocido"
+    },
+    "canvasWorkspace": {
+      "defaultTitle": "Canvas",
+      "previousView": "Vista anterior de Canvas",
+      "nextView": "Vista siguiente de Canvas",
+      "awaitingOutput": "Esperando salida del agente…"
+    },
+    "canvasEngine": {
+      "title": "Canvas Engine listo",
+      "initialized": "Motor inicializado: ✓",
+      "nodes": "Nodos: {{count}}",
+      "connections": "Conexiones: {{count}}",
+      "selected": "Seleccionados: {{count}}",
+      "addNode": "Agregar nodo"
+    }
+  },
+  "chat": {
+    "collabPlaceholder": "La mensajería está deshabilitada para el chat de colaboración",
+    "askAnything": "Pregunte lo que quiera",
+    "invalidDate": "Fecha no válida",
+    "justNow": "Ahora mismo",
+    "yesterday": "Ayer",
+    "hoursAgo_one": "hace {{count}} hora",
+    "hoursAgo_other": "hace {{count}} horas",
+    "daysAgo_one": "hace {{count}} día",
+    "daysAgo_other": "hace {{count}} días",
+    "atTime": "{{date}} a las {{time}}",
+    "thumbsUp": "Me gusta",
+    "removeThumbsUp": "Quitar me gusta",
+    "thumbsDown": "No me gusta",
+    "removeThumbsDown": "Quitar no me gusta",
+    "updatingProjectContext": "Actualizando contexto del proyecto...",
+    "removeProjectContext": "Eliminar del contexto del proyecto",
+    "addProjectContext": "Agregar historial del chat al contexto del proyecto",
+    "removeChatHistoryProjectContext": "Eliminar historial del chat del contexto del proyecto",
+    "addChatHistoryProjectContext": "Agregar historial del chat al contexto del proyecto",
+    "messageSyncing": "Sincronizando mensaje",
+    "messageSyncingDescription": "Esta respuesta aún se está sincronizando. Inténtelo de nuevo en un momento.",
+    "contextUpdateFailed": "Error al actualizar el contexto",
+    "contextUpdateFailedMessage": "No se pudo actualizar el contexto del historial del chat.",
+    "useActionButton": "Use el botón de acción",
+    "useActionButtonDescription": "Haga clic en 'Sí, generar PPT' para continuar.",
+    "patternNotAllowed": "Patrón no permitido",
+    "patternNotAllowedTripleBacktickXml": "El patrón ```xml no está permitido en los mensajes del chat.",
+    "patternNotAllowedTripleQuoteXml": "El patrón '''xml no está permitido en los mensajes del chat a menos que contenga <metadata>.",
+    "nothingToCopy": "Nada que copiar",
+    "nothingToCopyDescription": "Este mensaje no tiene contenido de texto para copiar.",
+    "copyFailed": "Error al copiar",
+    "copyFailedDescription": "No se pudo acceder al portapapeles. Verifique los permisos de su navegador.",
+    "copied": "Copiado",
+    "copiedDescription": "Mensaje del asistente copiado al portapapeles.",
+    "reactionBar": "Barra de reacciones",
+    "responseTime": "Tiempo de respuesta",
+    "responseTimeWithSeconds": "Tiempo de respuesta {{seconds}} s",
+    "versionHistory": "Historial de versiones",
+    "noVersionsSaved": "Aún no hay versiones guardadas.",
+    "restoreVersion": "Restaurar versión {{version}}",
+    "versionLabel": "Versión {{version}}",
+    "closeChat": "Cerrar chat",
+    "fileUpload": "Carga de archivos",
+    "attachFile": "Adjuntar archivo",
+    "send": "Enviar",
+    "viewFile": "Ver archivo",
+    "opening": "Abriendo...",
+    "capturing": "Capturando...",
+    "downloadAria": "Descargar {{fileName}}",
+    "canvasDocument": "Documento de Canvas",
+    "askModeChatHistory": "Historial de chat en modo Ask",
+    "docPreparing": "Su documento se está preparando. Cuando esté listo, le notificaremos.",
+    "pptPreparing": "Su PPT se está preparando. Cuando esté listo, le notificaremos.",
+    "pptErrorTitle": "Error",
+    "pptErrorMessage": "Error al generar el PPT",
+    "thinkingLoader": "Pensando...",
+    "addedToProjectSource": "Agregado a la fuente del proyecto",
+    "removedFromProjectSource": "Eliminado de la fuente del proyecto",
+    "showChat": "Mostrar chat",
+    "showVersionHistory": "Mostrar historial de versiones",
+    "whyMessagingDisabled": "Por qué la mensajería está deshabilitada",
+    "collabChatLocked": "Chat de colaboración bloqueado",
+    "headerTitle": "Chat",
+    "canvasMarkdown": "Canvas · Markdown",
+    "canvasJourney": "Canvas · Journey",
+    "agentOptions": {
+      "agent": "Agente",
+      "plan": "Plan",
+      "ask": "Ask"
+    },
+    "homePlusMenu": {
+      "attachFile": "Adjuntar archivo",
+      "addFilesOrPhotos": "Agregar archivos o fotos",
+      "addToProject": "Agregar al proyecto",
+      "startNewProject": "Iniciar un nuevo proyecto",
+      "createAgent": "Crear agente"
+    },
+    "brainModel": {
+      "dialogAria": "Opciones de modelo y cerebro",
+      "reinventionHub": "Reinvention Integration Hub",
+      "customOrchestration": "Custom Orchestration Engine",
+      "auto": "Auto",
+      "models": {
+        "auto": "Automático",
+        "sonnet46": "Claude Sonnet 4.6",
+        "qwen3Next80b": "Qwen3-Next-80B-A3B-Instruct",
+        "gpt4o": "GPT-4o",
+        "gemini25Pro": "Gemini 2.5 Pro",
+        "gemini15Ultra": "Gemini 1.5 Ultra",
+        "claudeHaiku45": "Claude Haiku 4.5",
+        "claudeSonnet45": "Claude Sonnet 4.5",
+        "claudeSonnet37": "Claude Sonnet 3.7",
+        "gpt4oMini": "GPT-4o Mini",
+        "vertexGemini31FlashLite": "Vertex Gemini 3.1 Flash Lite",
+        "claudeOpus47": "Claude Opus 4.7",
+        "gpt5Mini": "GPT-5 Mini",
+        "gpt55": "GPT-5.5"
+      }
+    },
+    "stepPreview": {
+      "visualizationFailed": "Error en la visualización",
+      "selectAnotherStep": "Seleccione otro paso o inténtelo de nuevo más tarde.",
+      "unableToLoad": "No se pudo cargar la visualización",
+      "visualizationNotAvailable": "Visualización no disponible",
+      "unableToLoadForStep": "No se pudo cargar la visualización para este paso",
+      "scrollStepsLeft": "Desplazar pasos a la izquierda",
+      "scrollStepsRight": "Desplazar pasos a la derecha"
+    },
+    "thinkingThread": {
+      "ariaLabel": "Pasos de razonamiento",
+      "sources": "Fuentes",
+      "mode": "Modo:",
+      "model": "Modelo:",
+      "origin": "Origen:",
+      "methodOne": "Método uno",
+      "reason": "Motivo:",
+      "searchedWeb": "Búsqueda en la web:",
+      "searchedInternal": "Búsqueda en repositorios internos:",
+      "sourcesCount_one": "{{count}} fuente",
+      "sourcesCount_other": "{{count}} fuentes"
+    },
+    "secretWarning": {
+      "detectedSingular": "{{summary}} detectado — se enmascarará al mostrarse",
+      "detectedPlural": "{{summary}} detectados — se enmascararán al mostrarse",
+      "countLabel_one": "{{count}} {{label}}",
+      "countLabel_other": "{{count}} {{label}}s"
+    },
+    "secretMasked": {
+      "detectedAndMasked": "{{label}} detectado y enmascarado de forma segura."
+    },
+    "steps": {
+      "prerequisite": "Requisito previo: {{value}}"
+    },
+    "cta": {
+      "quickActionsAria": "Acciones rápidas",
+      "downloadPdf": "Descargar como PDF",
+      "sharePresentation": "Compartir presentación con el equipo",
+      "preview": "Vista previa"
+    }
+  },
+  "journey": {
+    "popover": {
+      "close": "Cerrar",
+      "addPhase": {
+        "title": "Agregar fase",
+        "description": "Cree una nueva fase para su journey",
+        "label": "Nombre de la fase",
+        "confirmAria": "Confirmar y agregar fase"
+      },
+      "addStep": {
+        "title": "Agregar nuevo paso",
+        "description": "Cree un nuevo paso para su journey",
+        "label": "Nombre del paso",
+        "confirmAria": "Confirmar y agregar paso"
+      }
+    },
+    "labels": {
+      "newActivity": "Nueva actividad",
+      "newStep": "Nuevo paso",
+      "newSubStep": "Nuevo subpaso",
+      "newPhase": "Nueva fase"
+    },
+    "placeholders": {
+      "activityName": "Ingrese el nombre de la actividad",
+      "description": "Descripción",
+      "stepName": "Ingrese el nombre del paso",
+      "subStepName": "Ingrese el nombre del subpaso",
+      "phaseName": "Ingrese el nombre de la fase"
+    },
+    "menu": {
+      "open": "Abrir",
+      "addActivity": "Agregar actividad",
+      "addSubActivity": "Agregar subactividad",
+      "addSubStep": "Agregar subpaso",
+      "assignMembers": "Asignar miembros",
+      "moveToPhase": "Mover a fase",
+      "mapAgent": "Asignar agente",
+      "execute": "Ejecutar",
+      "copy": "Copiar",
+      "deactivate": "Desactivar",
+      "teamMembers": "Miembros del equipo",
+      "share": "Compartir",
+      "download": "Descargar"
+    },
+    "context": {
+      "run": "Ejecutar",
+      "configure": "Configurar",
+      "duplicate": "Duplicar",
+      "edit": "Editar",
+      "delete": "Eliminar"
+    },
+    "actions": {
+      "showMore": "Mostrar más",
+      "showLess": "Mostrar menos",
+      "addPhase": "+ Agregar fase",
+      "addStep": "+ Agregar paso",
+      "addStepBelow": "Agregar paso debajo"
+    },
+    "badges": {
+      "executionCompleted": "Ejecución completada",
+      "draftStep": "Paso en borrador",
+      "definedStep": "Paso definido",
+      "executionInProgress": "Ejecución en curso",
+      "executionInProgressShort": "Ejecución en curso",
+      "readyForExecution": "Listo para ejecución",
+      "readyForExecutionShort": "Listo para ejecución",
+      "agentMissing": "Agente faltante",
+      "cannotBeExecuted": "No se puede ejecutar",
+      "underReview": "En revisión",
+      "info": "Información",
+      "journeyExecuted": "Journey ejecutado"
+    },
+    "nodes": {
+      "start": "Inicio",
+      "finish": "Fin"
+    },
+    "phase": {
+      "label": "Fase {{num}}",
+      "titleAria": "Título de la fase",
+      "titleEditableAria": "Título de la fase: {{title}}. Haga clic para editar."
+    },
+    "timer": {
+      "durationCompleted": "Duración del journey completada",
+      "durationRunning": "Duración del journey en curso",
+      "completed": "Completado"
+    },
+    "viewToggle": {
+      "canvasView": "Vista de Canvas",
+      "previewAfterRun": "Vista previa disponible después de iniciar la ejecución del journey",
+      "previewClickForJourney": "Vista previa (clic para Journey)",
+      "journeyClickForPreview": "Journey (clic para vista previa)",
+      "toggleAria": "Alternar entre vista previa y Journey",
+      "save": "Guardar",
+      "users": "Usuarios",
+      "share": "Compartir",
+      "download": "Descargar"
+    },
+    "summary": {
+      "defaultTitle": "Su plan de journey",
+      "defaultDescription": "Un journey de IA agéntica con más de {{count}} agentes"
+    },
+    "preview": {
+      "title": "Vista previa",
+      "thisStep": "este paso",
+      "unsavedChanges": "Tiene ediciones sin guardar. Guarde o descarte los cambios antes de cambiar de paso.",
+      "openEditorTitle": "Abrir repositorio en el editor de código",
+      "goToEditor": "Ir al editor",
+      "switchToReadOnly": "Cambiar a vista previa de solo lectura",
+      "editCollaboratively": "Editar de forma colaborativa",
+      "edit": "Editar",
+      "view": "Ver",
+      "editAfterCompletion": "La edición solo está habilitada después de completar el paso",
+      "manageCollaborators": "Gestionar colaboradores",
+      "manage": "Gestionar",
+      "expandPhase": "Expanda una fase para ver la salida de la ejecución.",
+      "codeGenerated": "Su código se ha generado correctamente y está listo para revisión.",
+      "codeGeneratedHint": "Puede explorarlo en la vista del editor de código.",
+      "applicationDeployed": "Su aplicación se ha desplegado correctamente.",
+      "applicationAccess": "Puede acceder a su aplicación generada aquí:",
+      "executionNotStartedTitle": "La ejecución no ha comenzado",
+      "failedToLoadContent": "Error al cargar el contenido.",
+      "selectAnotherStep": "Seleccione otro paso o inténtelo de nuevo más tarde.",
+      "noStepPreview": "No se encontró vista previa para este paso",
+      "selectStepToPreview": "Seleccione un paso para ver su vista previa",
+      "visualizationImageAlt": "Imagen de visualización",
+      "badge": {
+        "completed": "Completado",
+        "inProgress": "En curso",
+        "error": "Error",
+        "notStarted": "No iniciado"
+      },
+      "aria": {
+        "phasesSteps": "Fases y pasos del journey",
+        "stepPanel": "Panel de vista previa del paso"
+      }
+    },
+    "aria": {
+      "close": "Cerrar",
+      "addStep": "Agregar paso",
+      "addPhase": "Agregar fase",
+      "move": "Mover",
+      "moreOptions": "Más opciones",
+      "expandSubSteps": "Expandir subpasos",
+      "collapseSubSteps": "Contraer subpasos",
+      "step": "Paso: {{title}}",
+      "stepActions": "Acciones del paso",
+      "savingJourney": "Guardando journey"
+    },
+    "toasts": {
+      "savedTitle": "Journey guardado",
+      "savedMessage": "Se ha guardado una nueva versión de este journey.",
+      "saveFailedTitle": "Error al guardar",
+      "saveFailedMessage": "No se pudo guardar el journey. Inténtelo de nuevo."
+    },
+    "stepConfig": {
+      "title": "Configuración",
+      "saveStep": "Guardar paso",
+      "savingStep": "Guardando paso",
+      "stepLocked": "El paso está bloqueado (completado o en curso)",
+      "stepLockedTitle": "No se puede editar un paso completado o en curso",
+      "closeStepConfig": "Cerrar configuración del paso",
+      "closeStepList": "Cerrar lista de pasos",
+      "resizeStepsList": "Cambiar tamaño de la lista de pasos",
+      "noStepData": "No hay datos del paso disponibles. StepID: {{stepId}}",
+      "exploreAgents": "Explorar agentes",
+      "completed": "Completado",
+      "assignedAgent": "{{agentName}} asignado al paso \"{{stepName}}\""
+    },
+    "stepTabs": {
+      "overview": "Resumen",
+      "agent": "Agente",
+      "teamMembers": "Miembros del equipo",
+      "history": "Historial"
+    },
+    "stepOverview": {
+      "stepName": "Nombre del paso",
+      "executionMode": "Modo de ejecución",
+      "agent": "Agente",
+      "human": "Humano",
+      "description": "Descripción",
+      "stepType": "Tipo de paso",
+      "executionDateTime": "Fecha y hora de ejecución",
+      "document": "Documento",
+      "uploadDocuments": "Cargar documentos",
+      "dragDropBrowse": "Arrastre y suelte archivos o haga clic para examinar",
+      "dragAndDrop": "Arrastrar y soltar /",
+      "removeFile": "Eliminar {{fileName}}",
+      "stepTypes": {
+        "task": "Tarea",
+        "checkpoint": "Punto de control",
+        "action": "Acción",
+        "independent": "Independiente",
+        "dependent": "Dependiente",
+        "parallel": "Paralelo",
+        "container": "Contenedor",
+        "subJourney": "Sub-journey",
+        "prerequisite": "Requisito previo",
+        "decision": "Decisión",
+        "review": "Revisión"
+      }
+    },
+    "stepExecutionHistory": {
+      "status": "Estado",
+      "workflow": "Flujo de trabajo",
+      "started": "Iniciado",
+      "mode": "Modo",
+      "actor": "Actor",
+      "statusValues": {
+        "success": "Correcto",
+        "failed": "Error",
+        "running": "En ejecución"
+      }
+    },
+    "hierarchy": {
+      "subPhase": "Subfase",
+      "activity": "Actividad",
+      "activities": "Actividades",
+      "inProgress": "En curso",
+      "completed": "Completado",
+      "yetToStart": "Pendiente de inicio",
+      "unableToRunSteps": "No se pudieron ejecutar los pasos seleccionados.",
+      "moveAlt": "Mover",
+      "moreOptionsAlt": "Más opciones",
+      "stepsAlt": "Pasos",
+      "activitiesAlt": "Actividades",
+      "phaseAlt": "Fase"
+    }
+  },
+  "notifications": {
+    "panel": {
+      "title": "Notificaciones",
+      "label": "Notificaciones",
+      "expandedLabel": "Notificaciones (expandidas)",
+      "markAllRead": "Marcar todo como leído",
+      "searchPlaceholder": "Buscar",
+      "unreadCountAria": "{{count}} sin leer",
+      "closeAria": "Cerrar notificaciones",
+      "expandAria": "Expandir notificaciones",
+      "minimizeAria": "Minimizar notificaciones",
+      "filterAria": "Filtrar notificaciones",
+      "sortAria": "Ordenar notificaciones"
+    },
+    "filters": {
+      "dialogAria": "Filtrar notificaciones",
+      "title": "Filtros",
+      "projects": "Proyectos",
+      "status": "Estado",
+      "read": "Leídas",
+      "unread": "Sin leer",
+      "clearAll": "Borrar todo",
+      "apply": "Aplicar"
+    },
+    "sort": {
+      "title": "Ordenar por",
+      "newestFirst": "Más recientes primero",
+      "oldestFirst": "Más antiguas primero"
+    },
+    "item": {
+      "optionsAria": "Opciones de notificación",
+      "markAsRead": "Marcar como leída",
+      "markAsUnread": "Marcar como no leída",
+      "viewTask": "Ver tarea",
+      "accept": "Aceptar",
+      "decline": "Rechazar",
+      "processing": "Procesando…",
+      "unreadState": "sin leer",
+      "readState": "leída"
+    },
+    "detail": {
+      "selectToView": "Seleccione una notificación para ver los detalles",
+      "keyDetails": "Detalles clave",
+      "stepLabel": "Paso",
+      "projectLabel": "Proyecto"
+    },
+    "time": {
+      "justNow": "Ahora mismo",
+      "minutesAgo": "hace {{count}} min",
+      "hoursAgo": "hace {{count}} h",
+      "daysAgo": "hace {{count}} d"
+    }
+  },
+  "help": {
+    "tabs": {
+      "user-guide": "Guía de usuario",
+      "product-walkthrough": "Recorrido del producto",
+      "training": "Formación"
+    },
+    "categories": {
+      "getting-started": "Primeros pasos",
+      "chat": "Chat",
+      "projects": "Proyectos",
+      "journeys": "Journeys",
+      "agent-mapping-execution": "Asignación y ejecución de agentes",
+      "human-in-the-loop-hitl": "Human-in-the-Lead (HITL)",
+      "execution-history-audit": "Historial de ejecución y auditoría",
+      "marketplace-favorites": "Marketplace y favoritos",
+      "what-is-coming-after-mvp": "Qué viene después del MVP"
+    },
+    "bestPractices": "Debido a las imágenes de alta resolución en los documentos en línea, actualice la página (Ctrl + F5 en Windows o Command + Option + R en Mac) y use Google Chrome para la mejor experiencia de visualización.",
+    "page": {
+      "title": "Ayuda y soporte",
+      "subtitle": "Obtenga asistencia con sus preguntas, informe problemas y encuentre recursos útiles para mantener todo funcionando sin problemas.",
+      "bestPracticesLabel": "Buenas prácticas",
+      "resourcesTitle": "Recursos",
+      "faqTitle": "Preguntas frecuentes",
+      "faqSubtitle": "Todo lo que necesita saber sobre el producto y otra información.",
+      "contactSupport": "¿No encuentra la respuesta que busca? Para más detalles, contacte con",
+      "showMore": "Mostrar más",
+      "loadingResources": "Cargando recursos…",
+      "noResources": "Aún no hay recursos disponibles.",
+      "videoUnavailable": "Video no disponible",
+      "videoUnavailableHint": "Use esta muestra para probar el manejo de origen de API faltante.",
+      "watchVideo": "Ver video",
+      "openResource": "Abrir recurso",
+      "previewUnavailable": "Vista previa no disponible para este documento.",
+      "openResourceAria": "Abrir vista previa de {{title}}",
+      "copyright": "© 2026 Accenture. Todos los derechos reservados."
+    },
+    "faq": {
+      "items": {
+        "getting-started-access": {
+          "question": "¿Cómo accedo a Reinvention.AI?",
+          "answer": "Abra la URL de la aplicación Reinvention.AI en su navegador, haga clic en Iniciar sesión con SSO y autentíquese con sus credenciales empresariales. Es posible que se le solicite verificación adicional como OTP o MFA. Una vez autenticado, será redirigido a su página de inicio según su rol y permisos asignados."
+        },
+        "getting-started-who-can-use": {
+          "question": "¿Quién puede usar Reinvention.AI?",
+          "answer": "La plataforma está disponible para equipos internos de Accenture, incluidos ventas, consultoría, ingeniería, seguridad y operaciones, así como para organizaciones cliente donde la plataforma ha sido desplegada y configurada. El acceso se basa en roles; lo que puede ver y hacer depende de los permisos que su administrador haya asignado."
+        },
+        "getting-started-login-trouble": {
+          "question": "¿Qué ocurre si tengo problemas para iniciar sesión?",
+          "answer": "Use la opción Contactar con soporte de TI en la pantalla de inicio de sesión. Asegúrese de tener credenciales empresariales válidas y de que los permisos de acceso a Reinvention.AI estén habilitados para su cuenta."
+        },
+        "getting-started-landing-screen": {
+          "question": "¿Qué hay en la pantalla de inicio después de iniciar sesión?",
+          "answer": "La pantalla de inicio le ofrece acceso rápido al Chat como punto de partida principal, sugerencias de prompts para ayudarle a comenzar, un panel de navegación para todas las funciones de la plataforma, un panel de notificaciones que muestra tareas por prioridad y su perfil en la esquina inferior izquierda. También puede alternar entre modo claro y oscuro."
+        },
+        "chat-primary-entry-point": {
+          "question": "¿Qué es el Chat y por qué debería empezar ahí?",
+          "answer": "El Chat es el punto de entrada principal para todo el trabajo en Reinvention.AI. Captura su intención en lenguaje natural y la fundamenta inmediatamente en el contexto empresarial y del proyecto, para que pueda pasar rápidamente de una idea a información, planificación o ejecución completa sin cambiar de herramientas."
+        },
+        "chat-three-modes": {
+          "question": "¿Cuáles son los tres modos de Chat y cuándo debo usar cada uno?",
+          "answer": "El modo Ask es para preguntas rápidas, aclaraciones y exploración, y devuelve respuestas contextuales sin activar ningún flujo de trabajo. El modo Plan es para estrategia y pensamiento estructurado, y genera un borrador de journey o plan de ejecución para revisión. El modo Agent es para ejecución de extremo a extremo: interpreta su intención, crea o selecciona un journey, asigna agentes a actividades e impulsa el trabajo. Seleccione el modo desde el selector de modo antes de enviar su entrada."
+        },
+        "chat-automatic-execution": {
+          "question": "¿El Chat ejecuta automáticamente el trabajo cuando envío un prompt?",
+          "answer": "No. Incluso en modo Agent, nada se ejecuta automáticamente. Las respuestas y los flujos de trabajo propuestos se presentan primero para su revisión. La ejecución solo comienza cuando promueve explícitamente una salida a un proyecto o journey y la aprueba."
+        },
+        "chat-session-context": {
+          "question": "¿El Chat recuerda el contexto de mis sesiones anteriores?",
+          "answer": "El Chat mantiene el contexto específico de la sesión dentro de una sola conversación. Si trabaja dentro de un proyecto, el contexto a nivel de proyecto, como cliente, industria y descripción, se aplica automáticamente a las nuevas sesiones bajo ese proyecto. Sin embargo, los historiales de chat individuales permanecen privados para cada sesión y no se comparten entre sesiones."
+        },
+        "chat-structured-forms": {
+          "question": "¿Qué son los formularios estructurados en el Chat?",
+          "answer": "En modo Plan o Agent, el sistema puede presentar un formulario estructurado dentro del chat para recopilar entradas requeridas como objetivos, parámetros o restricciones. Enviar un formulario no activa la ejecución. Simplemente mejora la integridad y calidad de la respuesta que genera el sistema."
+        },
+        "chat-model-selection": {
+          "question": "¿Puedo cambiar el modelo de IA usado en una sesión de Chat?",
+          "answer": "Sí. En modo Auto, el sistema selecciona el modelo más apropiado. En modo Manual, puede elegir explícitamente el modelo para la sesión. El modelo seleccionado se aplica a toda la sesión a menos que lo cambie."
+        },
+        "projects-what-is-project": {
+          "question": "¿Qué es un proyecto y cuándo lo necesito?",
+          "answer": "Un proyecto es un contenedor estructurado que agrupa sesiones de chat relacionadas, journeys, actividades de ejecución, información contextual como cliente, industria y descripción, y miembros del equipo. Necesita un proyecto cada vez que desee persistir y compartir trabajo entre múltiples sesiones, colaborar con otros o mantener gobernanza y trazabilidad sobre una iniciativa."
+        },
+        "projects-work-without-project": {
+          "question": "¿Puedo trabajar sin crear un proyecto?",
+          "answer": "Sí, para trabajo simple o exploratorio. Las sesiones de chat independientes funcionan bien para tareas puntuales. Sin embargo, si su trabajo aumenta en complejidad, si desea colaborar con otros o si desea que los journeys y las salidas persistan más allá de una sola sesión, se requiere un proyecto. El sistema recomendará crear uno cuando detecte que la complejidad ha aumentado."
+        },
+        "projects-how-created": {
+          "question": "¿Cómo se puede crear un proyecto?",
+          "answer": "Hay tres formas: manualmente seleccionando Proyectos en el panel de navegación y haciendo clic en Crear proyecto; aceptando una recomendación del sistema que aparece a mitad del chat cuando su sesión se vuelve compleja; o convirtiendo una sesión de chat existente en un proyecto usando la opción Crear proyecto en la vista de sesión activa."
+        },
+        "projects-team-members": {
+          "question": "¿Se requiere un proyecto antes de poder agregar miembros del equipo?",
+          "answer": "Sí. El sistema exige la creación de un proyecto siempre que se introduce la colaboración. Si intenta asignar un miembro del equipo a una actividad del journey sin un proyecto, se le pedirá que cree uno primero. Esto garantiza que toda la ejecución colaborativa ocurra dentro de un límite gobernado y auditable."
+        },
+        "projects-chat-history-access": {
+          "question": "¿Agregar a alguien a un proyecto le da acceso a mi historial de chat?",
+          "answer": "No. La membresía del proyecto da a los miembros del equipo acceso al contexto compartido del proyecto, journeys y salidas, no a historiales de chat individuales. Las conversaciones de chat individuales permanecen privadas para cada sesión."
+        },
+        "projects-removed-member-work": {
+          "question": "¿Qué ocurre con el trabajo asignado a un miembro del equipo que se elimina del proyecto?",
+          "answer": "Cuando elimina a un usuario, el sistema identifica cualquier trabajo activo que posea y le pide que lo reasigne o lo deje sin asignar. Su acceso se revoca de inmediato."
+        },
+        "journeys-what-is-journey": {
+          "question": "¿Qué es un Journey?",
+          "answer": "Un journey es el plano de ejecución que convierte un objetivo de negocio en trabajo estructurado, trazable y gobernable. Está compuesto por fases, actividades, dependencias y configuración de ejecución. Donde el Chat captura su intención y los Proyectos organizan su trabajo, los Journeys son cómo se realiza el trabajo."
+        },
+        "journeys-how-created": {
+          "question": "¿Cómo se crea un Journey?",
+          "answer": "Los journeys pueden generarse por el sistema según su entrada en el Chat, seleccionarse de plantillas predefinidas en la Biblioteca de journeys o crearse manualmente. También puede explorar y filtrar una Biblioteca de prompts unificada para iniciar rápidamente flujos de trabajo estructurados."
+        },
+        "journeys-lifecycle-states": {
+          "question": "¿Cuáles son los estados del ciclo de vida por los que pasa una actividad del journey?",
+          "answer": "Cada actividad sigue un ciclo de vida definido: Borrador, donde solo tiene un nombre y no es ejecutable; Definida, donde se agrega una descripción y se vuelve elegible para asignación de agente; Lista para revisión, donde se asigna un agente y espera aprobación de gobernanza; Aprobada para ejecución, donde está autorizada para ejecutarse una vez cumplidos los desencadenantes y dependencias; En ejecución, donde se está ejecutando activamente; y finalmente Completada o con Error."
+        },
+        "journeys-modify-after-start": {
+          "question": "¿Puedo modificar un journey después de que haya comenzado?",
+          "answer": "Puede modificar actividades que aún no han comenzado reordenándolas, dividiéndolas, cambiando descripciones o actualizando asignaciones. Las actividades ya ejecutadas o completadas no se pueden modificar. Esto preserva la integridad y auditabilidad del registro de ejecución."
+        },
+        "journeys-execution-triggers": {
+          "question": "¿Qué desencadenantes de ejecución están disponibles para las actividades del journey?",
+          "answer": "Automático significa que una actividad se ejecuta tan pronto como se aprueba y se cumplen las dependencias. Manual significa que una actividad solo se ejecuta cuando usted la inicia explícitamente. Programado significa que una actividad se ejecuta en una fecha y hora definidas, con recurrencia opcional. Los desencadenantes se aplican solo a ejecuciones futuras."
+        },
+        "journeys-parallel-activities": {
+          "question": "¿Pueden ejecutarse actividades de un journey al mismo tiempo?",
+          "answer": "Sí. Los journeys admiten secuenciación en serie donde las actividades se ejecutan una tras otra, secuenciación en paralelo donde las actividades sin dependencias entre sí se ejecutan simultáneamente, y ramificación donde se toman diferentes rutas de ejecución según resultados o decisiones."
+        },
+        "agent-mapping-what-is": {
+          "question": "¿Qué es la asignación de agentes?",
+          "answer": "La asignación de agentes es el proceso de asignar una capacidad ejecutable, un agente, a una actividad del journey, lo que transforma una actividad de un plan en algo que puede ejecutarse. Un agente puede realizar análisis, invocar herramientas o sistemas, interactuar con usuarios o generar salidas estructuradas."
+        },
+        "agent-mapping-how": {
+          "question": "¿Cómo asigna el sistema agentes a las actividades?",
+          "answer": "La asignación puede ocurrir de dos formas. La asignación impulsada por el sistema es cuando la plataforma recomienda y asigna automáticamente un agente adecuado según el tipo de actividad y la intención, lo que avanza una actividad hacia Lista para revisión. La asignación impulsada por el usuario es cuando usted selecciona y asigna explícitamente un agente, lo que le da flexibilidad cuando la recomendación automática no encaja."
+        },
+        "agent-mapping-sources": {
+          "question": "¿De dónde provienen los agentes? ¿Puedo traer los míos?",
+          "answer": "Los agentes pueden provenir de la propia plataforma, de bibliotecas creadas por Accenture o la empresa, de proveedores del ecosistema y socios, o, donde esté habilitado, de agentes creados por usuarios. Todos los agentes deben instalarse desde el Marketplace en el Registro antes de poder asignarse a una actividad."
+        },
+        "agent-mapping-marketplace-vs-registry": {
+          "question": "¿Cuál es la diferencia entre el Marketplace y el Registro?",
+          "answer": "El Marketplace muestra todos los agentes y capacidades disponibles para su tenant. El Registro contiene solo los agentes que ya se han instalado y están listos para usar en journeys. Un agente debe existir en el Registro antes de poder asignarse a una actividad. No todos los usuarios tienen permiso para instalar agentes, ya que esto se rige por la configuración de su tenant."
+        },
+        "agent-mapping-execution-modes": {
+          "question": "¿Qué modos de ejecución están disponibles?",
+          "answer": "Dirigido por agente es totalmente automatizado y el agente ejecuta la actividad de forma independiente. Dirigido por humano es ejecución manual por un usuario sin agente asignado. Híbrido o HITL significa que el agente ejecuta pero se detiene en puntos de control humanos, aprobaciones o entradas en momentos definidos."
+        },
+        "agent-mapping-failure": {
+          "question": "¿Qué ocurre si una actividad falla durante la ejecución?",
+          "answer": "La actividad pasa a estado con Error. Los detalles del error se registran y son visibles en el canvas del journey. El journey se detiene en la actividad fallida. Según sus permisos y la configuración de la actividad, puede corregir entradas, volver a ejecutar la actividad o continuar el journey sin reiniciar desde el principio. Todos los intentos de reintento se conservan en el historial de ejecución."
+        },
+        "hitl-what-is-task": {
+          "question": "¿Qué es una tarea HITL y cuándo se crea una?",
+          "answer": "Una tarea Human-in-the-Lead se crea cuando una actividad requiere entrada o decisión humana explícita antes de que la ejecución pueda continuar. Esto puede activarse cuando una actividad requiere aprobación o validación, cuando un agente necesita entrada del usuario para continuar, cuando los umbrales de confianza o reglas de negocio requieren supervisión humana, o cuando el usuario asignado está desconectado durante una ejecución que depende de la interacción."
+        },
+        "hitl-how-will-i-know": {
+          "question": "¿Cómo sabré que tengo una tarea HITL esperándome?",
+          "answer": "La plataforma envía una notificación con un enlace directo a la actividad exacta y el contexto de la tarea. Al abrir la tarea, verá los detalles de la actividad, las entradas y salidas relevantes, la acción requerida como aprobar, rechazar o proporcionar entrada, y el contexto e historial de la actividad."
+        },
+        "hitl-journey-while-pending": {
+          "question": "¿Qué ocurre con el journey mientras una tarea HITL está pendiente?",
+          "answer": "El journey se detiene en la actividad que espera entrada humana. Una vez que complete la tarea HITL, su acción se registra, se actualiza el ciclo de vida de la actividad y la ejecución del journey se reanuda automáticamente cuando corresponda, sin necesidad de orquestación manual."
+        },
+        "execution-history-where-to-see": {
+          "question": "¿Dónde puedo ver lo que se ha ejecutado?",
+          "answer": "El historial de ejecución está disponible tanto a nivel de actividad, incluidos intentos individuales, entradas usadas, salidas generadas, errores y acciones humanas, como a nivel de journey, incluida la secuencia de extremo a extremo, el tiempo transcurrido total y los resultados finales. No necesita habilitar ningún registro porque se captura automáticamente como parte del funcionamiento normal de la plataforma."
+        },
+        "execution-history-full-audit-trail": {
+          "question": "¿Existe un registro de auditoría completo de quién hizo qué?",
+          "answer": "Sí. Reinvention.AI mantiene un registro de auditoría inmutable que registra quién inició la ejecución, qué agentes se ejecutaron y cuándo, qué aprobaciones o revisiones se realizaron, qué cambios se hicieron antes o durante la ejecución, y cuándo ocurrieron reintentos o nuevas ejecuciones. El registro de auditoría se conserva incluso cuando los journeys se modifican posteriormente."
+        },
+        "execution-history-monitor-running": {
+          "question": "¿Puedo supervisar un journey mientras se está ejecutando?",
+          "answer": "Sí. Los estados de las actividades se actualizan dinámicamente en el canvas del journey en tiempo real. Las actividades activas muestran indicadores animados, las actividades completadas y con error se distinguen visualmente, y las pausas HITL están claramente marcadas. Puede supervisar el progreso directamente sin depender de ninguna herramienta o informe externo."
+        },
+        "execution-history-output-lineage": {
+          "question": "¿Las salidas son trazables hasta su origen?",
+          "answer": "Sí. Cada salida conserva su linaje completo: la sesión de chat de origen, el journey y la actividad asociados, el agente o la acción humana que la produjo, y la marca de tiempo de ejecución. Este linaje se conserva incluso cuando el contenido se edita, revisa o reutiliza."
+        },
+        "marketplace-what-is": {
+          "question": "¿Qué es el Marketplace?",
+          "answer": "El Marketplace es un catálogo curado de agentes y capacidades disponibles para su tenant. Funciona como una tienda de aplicaciones donde explora, evalúa e instala lo que necesita. Solo los activos instalados aparecen en el Registro y quedan disponibles para la asignación de agentes. Esta separación garantiza la gobernanza y evita la ejecución no controlada."
+        },
+        "favorites-how-to-save": {
+          "question": "¿Cómo guardo elementos que uso con frecuencia?",
+          "answer": "Use Favoritos. Puede marcar proyectos y sesiones de chat como favoritos desde la lista de proyectos, la página de detalles o la vista de Favoritos. Los favoritos aparecen en su espacio de trabajo personal de Favoritos y son privados para su cuenta. No son visibles ni compartidos con otros usuarios, y no afectan la configuración del proyecto ni la ejecución del journey."
+        },
+        "coming-after-mvp-dashboard": {
+          "question": "¿Habrá un panel con visibilidad de todos mis proyectos y journeys? [Próximamente]",
+          "answer": "Sí. Se planea una vista de panel dedicada para una versión posterior al MVP. Mostrará el estado de ejecución, métricas de rendimiento y seguimiento de KPI en todos los proyectos en un solo lugar. Por ahora, la supervisión de la ejecución está disponible a nivel de journey individual."
+        },
+        "coming-after-mvp-structured-content": {
+          "question": "¿El contenido estructurado tendrá capacidades de edición más avanzadas? [Próximamente]",
+          "answer": "El MVP actual presenta contenido estructurado como documentos, planes y salidas generados a través del chat y los journeys en un editor dedicado con seguimiento de linaje. Funciones de edición colaborativa más avanzadas, incluidos comentarios, sugerencias y coedición multiusuario, están planificadas para una versión futura."
+        },
+        "coming-after-mvp-worklist": {
+          "question": "¿Habrá una vista de lista de trabajo para gestionar mis tareas asignadas en un solo lugar? [Próximamente]",
+          "answer": "Se planea una lista de trabajo unificada que muestre todas las tareas asignadas a usted, incluidas acciones HITL, aprobaciones y asignaciones de actividades, en journeys y proyectos, para una versión posterior al MVP."
+        }
+      }
+    }
+  },
+  "project": {
+    "general": {
+      "labels": {
+        "projectName": "Nombre del proyecto",
+        "projectType": "Tipo de proyecto",
+        "description": "Descripción",
+        "client": "Cliente",
+        "industry": "Industria",
+        "githubRepositoryLink": "Enlace del repositorio de GitHub",
+        "branchName": "Nombre de la rama",
+        "patToken": "Token PAT",
+        "startDate": "Fecha de inicio",
+        "endDate": "Fecha de fin"
+      },
+      "placeholders": {
+        "projectName": "Ingrese el nombre del proyecto",
+        "projectType": "Seleccionar tipo",
+        "description": "Ingrese la descripción del proyecto",
+        "client": "Seleccionar cliente",
+        "industry": "Seleccionar industria",
+        "githubRepositoryLink": "https://github.com/owner/repo",
+        "branchName": "main",
+        "patToken": "Token de acceso personal",
+        "date": "DD/MM/AAAA"
+      },
+      "requiredSrOnly": " (obligatorio)"
+    },
+    "configurationTabs": {
+      "tabs": {
+        "general": "General",
+        "context": "Contexto",
+        "teamMembers": "Miembros del equipo",
+        "policies": "Políticas",
+        "activityLog": "Registro de actividad"
+      },
+      "header": {
+        "createProject": "Crear proyecto",
+        "projectDetails": "Detalles del proyecto"
+      },
+      "aria": {
+        "resizePanel": "Cambiar tamaño del panel de configuración del proyecto",
+        "saveProject": "Guardar proyecto",
+        "updateProject": "Actualizar proyecto",
+        "close": "Cerrar",
+        "tab": "Pestaña {{tab}}"
+      },
+      "messages": {
+        "fixGeneralFields": "Corrija los campos en la pestaña General.",
+        "noChangesToUpdate": "No hay cambios que actualizar.",
+        "projectUpdated": "El proyecto se ha actualizado correctamente.",
+        "projectUpdatedWithName": "El proyecto '{{name}}' se ha actualizado correctamente.",
+        "projectSaved": "El proyecto se ha guardado correctamente.",
+        "projectSavedWithName": "El proyecto '{{name}}' se ha guardado correctamente.",
+        "noChangesMade": "No se han realizado cambios en el proyecto",
+        "contextDefaultName": "Contexto",
+        "projectContextDefaultName": "Contexto del proyecto",
+        "saveFailedDefault": "Error al guardar el proyecto. Inténtelo de nuevo."
+      },
+      "saving": {
+        "savingProject": "Guardando proyecto...",
+        "updatingProject": "Actualizando proyecto..."
+      }
+    },
+    "context": {
+      "headers": {
+        "contexts": "Contextos",
+        "contextsWithCount": "Contextos ({{count}})"
+      },
+      "buttons": {
+        "addContext": "Agregar contexto",
+        "cancel": "Cancelar",
+        "update": "Actualizar",
+        "submit": "Enviar",
+        "disable": "Deshabilitar",
+        "duplicate": "Duplicar",
+        "delete": "Eliminar",
+        "browse": "Examinar"
+      },
+      "labels": {
+        "editContext": "Editar contexto",
+        "addNewContexts": "Agregar nuevos contextos",
+        "contextName": "Nombre del contexto",
+        "description": "Descripción",
+        "document": "Documento",
+        "documents": "Documentos",
+        "currentFiles": "Archivo(s) actual(es) - cargue un archivo nuevo para reemplazar:",
+        "dragAndDrop": "Arrastrar y soltar"
+      },
+      "placeholders": {
+        "searchContexts": "Buscar contextos",
+        "contextName": "Ingrese el nombre del contexto",
+        "description": "Agregue una breve descripción del contexto (opcional)"
+      },
+      "aria": {
+        "uploadContextFiles": "Cargar archivos de contexto",
+        "uploadContextDocument": "Cargar documento de contexto",
+        "dragDropOrBrowseFile": "Arrastre y suelte el archivo o haga clic para examinar",
+        "removeSelectedDocument": "Eliminar documento seleccionado",
+        "removeDocument": "Eliminar {{label}}",
+        "downloadDocument": "Descargar {{label}}",
+        "selectContext": "Seleccionar {{title}}",
+        "toggleContext": "Alternar {{title}}",
+        "editContext": "Editar {{title}}",
+        "copyContext": "Copiar {{title}}"
+      },
+      "messages": {
+        "uploadedFileDescription": "Contexto de archivo cargado para este proyecto.",
+        "attachmentsPrefix": "Adjuntos:",
+        "copyFailed": "No se pudieron copiar los detalles del contexto.",
+        "contextLimitReached": "Solo puede agregar hasta {{max}} contextos.",
+        "contextNameRequired": "El nombre del contexto es obligatorio.",
+        "contextFileRequiredForCreate": "Se requiere al menos un archivo para crear un contexto.",
+        "noDescriptionProvided": "No se proporcionó descripción.",
+        "contextLimitRemaining": "Solo se permiten {{count}} contexto{{suffix}} más."
+      }
+    },
+    "teamMembers": {
+      "titleWithCount": "Miembros del equipo ({{count}})",
+      "projectDescription": "Lista de miembros del equipo para revisar y colaborar en este proyecto",
+      "projectOwner": "Propietario del proyecto",
+      "addMembers": "Agregar miembros",
+      "searchByNameOrEmail": "Buscar por nombre o correo electrónico",
+      "search": "Buscar",
+      "addEmailOrNamesAria": "Agregar correo electrónico o nombres",
+      "filterUsersAria": "Filtrar usuarios",
+      "selectRole": "Seleccionar rol",
+      "calendarForAria": "Calendario para {{name}}",
+      "removeMemberAria": "Eliminar {{name}}",
+      "loadingUsers": "Cargando usuarios...",
+      "loadUsersFailed": "Error al cargar usuarios: {{error}}",
+      "noUsersFound": "No se encontraron usuarios",
+      "noEmail": "sin-correo",
+      "reset": "Restablecer",
+      "add": "Agregar",
+      "currentUser": "Usuario actual",
+      "roles": {
+        "Sub Journey Owner": "Propietario de sub-journey",
+        "Journey Orchestrator": "Orquestador de journey",
+        "Step Owner": "Propietario del paso",
+        "Step Executor": "Ejecutor del paso",
+        "Reviewer": "Revisor"
+      }
+    },
+    "assignMembers": {
+      "projectRequiredMessage": "Se requiere crear el proyecto para habilitar la reasignación",
+      "createProject": "Crear proyecto",
+      "titleWithCount": "Miembros del equipo ({{count}})",
+      "addMembers": "Agregar miembros",
+      "searchByNameOrEmail": "Buscar por nombre o correo electrónico",
+      "noUsersFound": "No se encontraron usuarios",
+      "cancel": "Cancelar",
+      "add": "Agregar",
+      "selectRole": "Seleccionar rol",
+      "setDueDateAria": "Establecer fecha de vencimiento para {{name}}",
+      "removeMemberAria": "Eliminar {{name}}",
+      "roles": {
+        "Review": "Revisar",
+        "Approve": "Aprobar",
+        "Provide Input": "Proporcionar entrada"
+      }
+    },
+    "detail": {
+      "labels": {
+        "allProjects": "Todos los proyectos",
+        "createdOn": "Creado el",
+        "overview": "Resumen",
+        "chatSessions": "Sesiones de chat",
+        "general": "General",
+        "teamMembers": "Miembros del equipo",
+        "activityLog": "Registro de actividad",
+        "context": "Contexto",
+        "policies": "Políticas",
+        "updateContext": "Actualizar contexto",
+        "addNewContext": "Agregar nuevo contexto",
+        "projectName": "Nombre del proyecto",
+        "projectType": "Tipo de proyecto",
+        "industry": "Industria",
+        "description": "Descripción",
+        "client": "Cliente",
+        "githubRepositoryLink": "Enlace del repositorio de GitHub",
+        "branchName": "Nombre de la rama",
+        "patToken": "Token PAT",
+        "startDate": "Fecha de inicio",
+        "endDate": "Fecha de fin",
+        "contextName": "Nombre del contexto",
+        "document": "Documento",
+        "documents": "Documentos",
+        "existingDocuments": "Documentos existentes",
+        "lastAccessed": "Último acceso",
+        "models": "Modelos",
+        "agentSelectionPolicy": "Política de selección de agentes",
+        "lastAccessedSuffix": "Último acceso:"
+      },
+      "placeholders": {
+        "projectName": "Ingrese el nombre del proyecto",
+        "projectType": "Seleccionar tipo de proyecto",
+        "industry": "Seleccionar industria",
+        "description": "Agregue una breve descripción del proyecto",
+        "client": "Seleccionar cliente",
+        "patToken": "Token de acceso personal",
+        "contextName": "Ingrese el nombre del contexto",
+        "contextDescription": "Ingrese la descripción",
+        "selectModel": "Seleccionar modelo",
+        "selectPolicy": "Seleccionar política"
+      },
+      "values": {
+        "notSpecified": "No especificado",
+        "unknownMember": "Desconocido",
+        "maskedToken": "********"
+      },
+      "actions": {
+        "edit": "Editar",
+        "archive": "Archivar",
+        "restore": "Restaurar",
+        "restoring": "Restaurando...",
+        "submit": "Enviar",
+        "add": "Agregar",
+        "cancel": "Cancelar",
+        "available": "Disponible",
+        "openChat": "Abrir chat"
+      },
+      "aria": {
+        "projectFavoriteAdd": "Agregar a favoritos",
+        "projectFavoriteRemove": "Eliminar de favoritos",
+        "chatFavoriteAdd": "Agregar a favoritos",
+        "chatFavoriteRemove": "Eliminar de favoritos",
+        "moreOptions": "Más opciones",
+        "openChat": "Abrir chat",
+        "updatingProject": "Actualizando proyecto",
+        "editActions": "Acciones de edición",
+        "removeDocument": "Eliminar documento",
+        "dragDropOrBrowseDocument": "Arrastre y suelte el documento o haga clic para examinar",
+        "edit": "Editar",
+        "copy": "Copiar",
+        "resizePanel": "Cambiar tamaño del panel de detalles del proyecto",
+        "editProject": "Editar proyecto",
+        "bookmarkSession": "Marcar sesión",
+        "sessionMenu": "Menú de sesión",
+        "openSession": "Abrir sesión"
+      },
+      "messages": {
+        "chatTitleFallback": "Título del chat",
+        "loadingProject": "Cargando proyecto...",
+        "projectNotFound": "Proyecto no encontrado",
+        "backToAllProjects": "Volver a todos los proyectos",
+        "projectArchived": "El proyecto {{name}} se movió al archivo.",
+        "projectRestored": "El proyecto {{name}} se restauró correctamente.",
+        "projectRestoreFailed": "No se pudo restaurar el proyecto. Inténtelo de nuevo.",
+        "projectDeleteFailed": "Error al eliminar el proyecto",
+        "projectSavedSuccessfully": "Proyecto guardado correctamente.",
+        "saveProjectFailed": "Error al guardar el proyecto",
+        "noContextsAvailable": "Aún no hay contextos disponibles para este proyecto.",
+        "noPolicyAvailable": "No hay política disponible",
+        "noChatSessions": "No hay sesiones de chat para este proyecto.",
+        "contextAdded": "Contexto agregado",
+        "contextNameRequired": "El nombre del contexto es obligatorio.",
+        "contextFileRequired": "Se requiere al menos un archivo.",
+        "contextFileRequiredCreate": "Se requiere al menos un archivo para crear un contexto.",
+        "maxContexts": "Solo puede agregar hasta {{max}} contextos.",
+        "contextUpdateMissingId": "No se puede actualizar: este contexto no tiene un ID del servidor.",
+        "contextUpdateDocumentRequired": "Se requiere al menos un documento para actualizar el contexto.",
+        "loadingProjectDetails": "Cargando detalles del proyecto...",
+        "noProjectLinked": "Aún no hay un proyecto vinculado a esta sesión.",
+        "loadProjectDetailsFailed": "Error al cargar los detalles del proyecto",
+        "noProjectMetadata": "No hay metadatos del proyecto disponibles.",
+        "noChatSessionsLinked": "No hay sesiones de chat vinculadas a este proyecto.",
+        "noTeamMembers": "No se especificaron miembros del equipo.",
+        "chatTitleUntitled": "Sin título",
+        "contextFallbackName": "Contexto {{index}}"
+      },
+      "activityLog": {
+        "searchPlaceholder": "Buscar registros",
+        "aria": {
+          "search": "Buscar registros",
+          "filter": "Filtrar",
+          "date": "Fecha",
+          "sort": "Ordenar",
+          "download": "Descargar",
+          "sortMenu": "Ordenar registro de actividad",
+          "downloadMenu": "Descargar"
+        },
+        "filter": {
+          "selectFilters": "Seleccionar filtros",
+          "sectionWithCount": "Sección ({{count}})",
+          "usersWithCount": "Usuarios ({{count}})",
+          "activityTypeWithCount": "Tipo de actividad ({{count}})",
+          "inactive": "Inactivo",
+          "clearAll": "Borrar todo",
+          "apply": "Aplicar"
+        },
+        "sections": {
+          "general": "General",
+          "context": "Contexto",
+          "teamMembers": "Miembros del equipo",
+          "chatSessions": "Sesiones de chat",
+          "policies": "Políticas",
+          "overview": "Resumen",
+          "agent": "Agente"
+        },
+        "sort": {
+          "newest": "Más recientes",
+          "oldest": "Más antiguos"
+        },
+        "export": {
+          "csv": "CSV",
+          "pdf": "PDF"
+        }
+      }
+    }
+  },
+  "pages": {
+    "projects": {
+      "title": "Proyectos",
+      "subtitle": "Gestione y supervise todas sus iniciativas de transformación",
+      "createProject": "Crear proyecto",
+      "searchPlaceholder": "Buscar proyectos o clientes...",
+      "filters": {
+        "all": "Todos",
+        "createdByMe": "Creados por mí",
+        "assignedToMe": "Asignados a mí"
+      },
+      "aria": {
+        "viewProject": "Ver proyecto",
+        "addToFavorites": "Agregar a favoritos",
+        "removeFromFavorites": "Eliminar de favoritos",
+        "moreOptions": "Más opciones",
+        "openProject": "Abrir proyecto",
+        "folderIcon": "carpeta",
+        "searchIcon": "buscar",
+        "calendarIcon": "calendario"
+      }
+    },
+    "favorites": {
+      "title": "Favoritos",
+      "subtitle": "Sus elementos más usados, todo en un solo lugar",
+      "searchPlaceholder": "Buscar en sus favoritos...",
+      "sortBy": "Ordenar por",
+      "sortOptions": {
+        "mostRecentlyFavorited": "Marcados como favoritos más recientemente",
+        "lastAccessed": "Último acceso"
+      },
+      "marketplaceFilterLabel": "Filtro de tipo de marketplace",
+      "marketplaceFilterOptions": {
+        "all": "Todos",
+        "agents": "Agentes",
+        "tools": "Herramientas",
+        "mcps": "MCPs"
+      },
+      "tabs": {
+        "all": "Todos",
+        "project": "Proyectos",
+        "chatSession": "Sesiones de chat"
+      },
+      "metadata": {
+        "agentName": "Nombre del agente",
+        "projectName": "Nombre del proyecto",
+        "clientName": "Nombre del cliente",
+        "toolName": "Nombre de la herramienta",
+        "standalone": "Independiente",
+        "independent": "Autónomo"
+      },
+      "messages": {
+        "removedFromFavorites": "Eliminado de la lista de favoritos",
+        "failedToRemoveFavorites": "Error al eliminar de favoritos",
+        "failedToLoadFavorites": "Error al cargar favoritos",
+        "failedToRefreshFavorites": "Error al actualizar favoritos",
+        "failedToRemoveFavorite": "Error al eliminar favorito",
+        "untitled": "Sin título",
+        "untitledFallback": "Sin título",
+        "noDescriptionAvailable": "No hay descripción disponible.",
+        "lastAccessDate": "Fecha del último acceso:"
+      },
+      "entityLabel": {
+        "project": "Proyecto",
+        "chatSession": "Sesión de chat",
+        "agent": "Agente",
+        "tool": "Herramienta",
+        "marketplace": "Marketplace",
+        "default": "Elemento favorito"
+      },
+      "aria": {
+        "removeFromFavorites": "Eliminar de favoritos",
+        "sortBy": "Ordenar por",
+        "sortOptions": "Opciones de ordenación",
+        "marketplaceFilterOptions": "Opciones de filtro del marketplace"
+      }
+    },
+    "journey": {
+      "errorTitle": "Error",
+      "retry": "Reintentar",
+      "dismissErrorAria": "Descartar error",
+      "sessionInitError": "No se pudo inicializar la sesión de chat. Inténtelo de nuevo."
+    },
+    "promptLibrary": {
+      "title": "Biblioteca",
+      "backToHomeAria": "Volver al inicio",
+      "sidebarTitle": "Filtrar biblioteca",
+      "clearAll": "Borrar todo",
+      "filterLibraryAria": "Filtrar biblioteca",
+      "filterPromptsAria": "Filtrar prompts",
+      "libraryType": "Tipo de biblioteca",
+      "buyerPersona": "Persona compradora",
+      "roles": "Roles",
+      "industry": "Industria",
+      "searchPlaceholder": "Buscar",
+      "resultsCount": "Mostrando {{shown}} de {{total}} resultado{{suffix}} (Página {{page}} de {{totalPages}})",
+      "cardsAria": "Tarjetas de prompts",
+      "emptyTemplates": "No se encontraron plantillas. Intente ajustar sus filtros.",
+      "errors": {
+        "loadTemplatesTitle": "Error al cargar plantillas",
+        "loadTemplatesMessage": "No se pudieron obtener las plantillas. Inténtelo de nuevo.",
+        "startSessionTitle": "Error al iniciar sesión",
+        "startSessionMessage": "No se pudo crear una nueva sesión. Inténtelo de nuevo."
+      },
+      "tabs": {
+        "all": "Todos",
+        "journey": "Journey",
+        "prompts": "Prompt"
+      }
+    },
+    "login": {
+      "sessionExpiredTitle": "Sesión expirada",
+      "sessionExpiredMessage": "Inicie sesión de nuevo.",
+      "brandAlt": "REINVENTION.AI",
+      "aiDriven": "IMPULSADO POR IA",
+      "heroTitle": "Reinvention",
+      "heroSubtitle": "Reinvente de forma más inteligente con IA",
+      "cardTitle": "Comience con IA",
+      "loginWithSso": "Iniciar sesión con SSO",
+      "havingTrouble": "¿Tiene problemas para iniciar sesión?",
+      "contactSupport": "Contactar con soporte de TI"
+    },
+    "notFound": {
+      "code": "404",
+      "title": "Página no encontrada",
+      "description": "La página que busca no existe o ha sido movida.",
+      "goBackHome": "Volver al inicio"
+    },
+    "unauthorized": {
+      "title": "Acceso denegado",
+      "description": "No tiene permiso para acceder a este recurso.",
+      "pageDescription": "No tiene permiso para acceder a esta página."
+    },
+    "logout": {
+      "title": "Sesión cerrada correctamente",
+      "description": "Ha cerrado sesión correctamente en su cuenta.",
+      "backToLogin": "Volver al inicio de sesión"
+    },
+    "canvasEditor": {
+      "title": "Editor de Canvas",
+      "stats": "Nodos: {{nodes}} | Conexiones: {{connections}}"
+    },
+    "agentDetail": {
+      "loading": "Cargando agente…",
+      "failedToLoad": "Error al cargar el agente",
+      "notFound": "Agente no encontrado",
+      "backToAgents": "Volver a agentes"
+    },
+    "amsDashboard": {
+      "selectIncident": "Seleccione un incidente para abrir su panel de chat."
+    },
+    "agents": {
+      "title": "Agentes",
+      "subtitle": "Gestione y pruebe sus agentes de IA desplegados",
+      "createAgent": "Crear agente",
+      "searchPlaceholder": "Buscar agentes...",
+      "filters": {
+        "all": "Todos",
+        "ready": "Listo",
+        "published": "Publicado",
+        "failed": "Error"
+      },
+      "status": {
+        "ready": "Listo",
+        "published": "Publicado",
+        "failed": "Error",
+        "building": "Compilando",
+        "updating": "Actualizando"
+      },
+      "loading": "Cargando agentes...",
+      "errorPrefix": "Error:",
+      "failedToLoad": "Error al cargar agentes",
+      "empty": {
+        "noAgentsYet": "Aún no hay agentes",
+        "noResultsFound": "No se encontraron resultados",
+        "noSearchMatch": "Ningún agente coincide con \"{{query}}\"",
+        "createFirst": "Cree su primer agente para comenzar"
+      },
+      "noDescription": "No se proporcionó descripción.",
+      "open": "Abrir",
+      "openArrow": "Abrir →",
+      "deleting": "Eliminando...",
+      "delete": "Eliminar",
+      "aria": {
+        "agentIcon": "agente",
+        "searchIcon": "buscar",
+        "moreOptions": "Más opciones",
+        "noAgents": "Sin agentes"
+      }
+    },
+    "home": {
+      "heroTitle": "Reinvent",
+      "promptLibraryLink": "Biblioteca de prompts",
+      "carouselAria": "Carrusel de funciones",
+      "slideAria": "Diapositiva {{current}} de {{total}}",
+      "goToSlideAria": "Ir a la diapositiva {{n}}, {{headline}}",
+      "inputPlaceholder": "Pregunte lo que quiera",
+      "agentLabel": "Agente",
+      "modelLabel": "Modelo",
+      "agentOptions": {
+        "agent": "Agente",
+        "plan": "Plan",
+        "ask": "Ask"
+      },
+      "attachFileAria": "Adjuntar archivo",
+      "sendAria": "Enviar",
+      "projectChipAria": "Proyecto: {{name}}",
+      "removeProjectAria": "Eliminar proyecto {{name}}",
+      "initialMessage": "Hola",
+      "slides": {
+        "whatsNext": {
+          "headline": "QUÉ SIGUE.",
+          "features": [
+            {
+              "text": "Diseñe un ",
+              "highlight": "programa de resiliencia empresarial",
+              "suffix": " para restaurar la credibilidad de las previsiones"
+            },
+            {
+              "text": "Identifique ",
+              "highlight": "oportunidades de espacio en blanco y crecimiento",
+              "suffix": ""
+            },
+            {
+              "text": "Identifique ",
+              "highlight": "oportunidades de reducción de costos impulsadas por IA",
+              "suffix": " en todas las funciones empresariales"
+            }
+          ]
+        },
+        "futureOfWork": {
+          "headline": "EL FUTURO DEL TRABAJO.",
+          "features": [
+            {
+              "text": "Diseñe ",
+              "highlight": "arquitecturas de solución de extremo a extremo",
+              "suffix": " en minutos"
+            },
+            {
+              "text": "Construya ",
+              "highlight": "aplicaciones reales, agentes de IA",
+              "suffix": " y flujos de trabajo"
+            },
+            {
+              "text": "Estime ",
+              "highlight": "costos, esfuerzo y plazos",
+              "suffix": " con confianza"
+            }
+          ]
+        },
+        "continuouslyEverywhere": {
+          "headline": "CONTINUAMENTE. EN TODAS PARTES.",
+          "features": [
+            {
+              "text": "Encuentre otros clientes ",
+              "highlight": "donde esta solución aportaría",
+              "suffix": " valor"
+            },
+            {
+              "text": "Estandarice este ",
+              "highlight": "enfoque en una",
+              "suffix": " arquitectura de referencia"
+            },
+            {
+              "text": "Genere ",
+              "highlight": "narración específica para el cliente",
+              "suffix": " o información relevante"
+            }
+          ]
+        }
+      }
+    },
+    "worklist": {
+      "title": "Mi lista de trabajo",
+      "subtitle": "Tareas asignadas a usted en todos los proyectos",
+      "filterAria": "Filtrar",
+      "listViewAria": "Vista de lista",
+      "filters": {
+        "title": "Filtros",
+        "client": "CLIENTE",
+        "project": "PROYECTO",
+        "task": "TAREA"
+      },
+      "columns": {
+        "client": "Cliente",
+        "project": "Proyecto",
+        "step": "Paso",
+        "task": "Tarea",
+        "status": "Estado"
+      },
+      "taskTypes": {
+        "Review": "Revisar",
+        "Approve": "Aprobar",
+        "Provide Input": "Proporcionar entrada"
+      },
+      "status": {
+        "Completed": "Completado",
+        "Mark as Completed": "Marcar como completado"
+      },
+      "empty": {
+        "noTasksAlt": "Sin tareas",
+        "noTasksTitle": "¡Aún no hay tareas asignadas!",
+        "noTasksDescription": "No tiene ninguna tarea asignada en este momento.",
+        "noResultsTitle": "¡No se encontraron resultados!",
+        "noResultsQuery": "No encontramos resultados para '{{query}}'",
+        "noTasksPending": "No hay tareas pendientes",
+        "noMatchingTasks": "No se encontraron tareas coincidentes"
+      },
+      "errors": {
+        "loadFailed": "Error al cargar las tareas de la lista de trabajo",
+        "loadTasksMessage": "No se pudieron cargar las tareas. Inténtelo de nuevo.",
+        "updateFailed": "No se pudo actualizar la tarea de la lista de trabajo. Inténtelo de nuevo",
+        "openSessionFailed": "No se pudo abrir la sesión. Inténtelo de nuevo"
+      },
+      "toast": {
+        "markedCompleted": "{{projectTitle}} marcado como completado",
+        "markedPending": "{{projectTitle}} marcado como pendiente",
+        "taskStatus": "Estado de la tarea: {{status}}",
+        "unknownStatus": "desconocido"
+      },
+      "showingResults": "Mostrando {{start}}-{{end}} de {{total}} resultados",
+      "openProjectAria": "Abrir {{projectTitle}}"
+    },
+    "worklistOverview": {
+      "manageTrack": "Gestionar y supervisar",
+      "title": "Lista de trabajo",
+      "titleSuffix": "Resumen",
+      "assignTask": "Asignar tarea",
+      "stats": {
+        "totalTasks": "Total de tareas",
+        "totalSubtext": "en 38 journeys",
+        "overdue": "Vencidas",
+        "overdueSubtext": "requieren atención",
+        "inProgress": "En curso",
+        "inProgressSubtext": "actualmente activas",
+        "completed": "Completadas",
+        "completedSubtext": "en este período"
+      },
+      "tabs": {
+        "all": "Todas las tareas",
+        "assignedToMe": "Asignadas a mí",
+        "assignedByMe": "Asignadas por mí"
+      },
+      "searchPlaceholder": "Buscar tareas...",
+      "filter": "Filtrar",
+      "columns": {
+        "task": "Tarea",
+        "journeyPhase": "Journey / Fase",
+        "assignee": "Asignado a",
+        "dueDate": "Fecha de vencimiento",
+        "priority": "Prioridad",
+        "status": "Estado"
+      },
+      "priority": {
+        "High": "Alta",
+        "Medium": "Media",
+        "Low": "Baja"
+      },
+      "status": {
+        "In Progress": "En curso",
+        "To Do": "Por hacer",
+        "Overdue": "Vencida",
+        "In Review": "En revisión"
+      },
+      "assignedBy": "por {{name}}",
+      "noSearchMatch": "Ninguna tarea coincide con su búsqueda.",
+      "showingTasks": "Mostrando {{shown}} de {{total}} tareas"
+    },
+    "earlyPreview": {
+      "brandAlt": "REINVENTION.AI",
+      "introAria": "Resumen de vista previa anticipada",
+      "heroTitle": "Reinvention.AI",
+      "heroTitleAria": "Reinvention.AI",
+      "tagline": "Haga que la IA reinvente para usted",
+      "description": "Reinvention.AI es la plataforma unificada impulsada por IA de Accenture para acelerar la reinventión para los clientes. La plataforma integra y orquesta los mejores activos de Accenture y del ecosistema para ofrecer un journey de reinventión fluido",
+      "formAria": "Formulario de acceso a vista previa anticipada",
+      "cardTitle": "Vista previa anticipada de Reinvention.AI",
+      "cardSubtitle": "Envíe el formulario para obtener acceso",
+      "placeholders": {
+        "email": "Correo electrónico",
+        "businessUnit": "Unidad de negocio",
+        "industry": "Industria",
+        "country": "País"
+      },
+      "emailAria": "Correo electrónico",
+      "consentAria": "Consentimiento para el tratamiento de datos personales",
+      "consentCopy": "Consiento el tratamiento de mis datos personales para gestionar mi solicitud de acceso a la vista previa anticipada de Reinvention.AI",
+      "submittedCopy": "Gracias por su envío. Hemos recibido su solicitud correctamente. Nuestro equipo revisará los detalles y se pondrá en contacto con usted con más información.",
+      "validation": {
+        "fillAllFields": "Complete todos los campos obligatorios.",
+        "emailMaxLength": "El correo electrónico debe tener 254 caracteres o menos.",
+        "invalidEmail": "Ingrese una dirección de correo electrónico válida.",
+        "businessUnitMaxLength": "La unidad de negocio debe tener 255 caracteres o menos.",
+        "industryMaxLength": "La industria debe tener 1000 caracteres o menos.",
+        "countryMaxLength": "El país debe tener 255 caracteres o menos.",
+        "disallowedCharacters": "La entrada contiene caracteres no permitidos.",
+        "consentRequired": "Acepte el consentimiento para continuar.",
+        "submitFailed": "No pudimos enviar su solicitud en este momento. Verifique sus datos e inténtelo de nuevo."
+      }
+    },
+    "promptCard": {
+      "journeyName": "Nombre del journey",
+      "promptName": "Nombre del prompt",
+      "seeMore": "Ver más",
+      "seeLess": "Ver menos",
+      "cardTagsAria": "Etiquetas de la tarjeta"
+    },
+    "marketplace": {
+      "title": "Marketplace",
+      "subtitle": "Descubra, despliegue y gestione agentes de IA inteligentes",
+      "projectWorkspace": "Espacio de trabajo del proyecto",
+      "tabs": {
+        "all": "Todos los agentes",
+        "tenants": "Por tenant",
+        "mine": "Recomendados"
+      },
+      "search": "Buscar",
+      "searchAgents": "Buscar agentes",
+      "profile": "Perfil",
+      "configure": "Configurar",
+      "about": "Acerca de",
+      "capabilities": "Capacidades",
+      "useCases": "Casos de uso",
+      "performance": "Rendimiento",
+      "integrations": "Integraciones",
+      "inputs": "Entradas",
+      "outputs": "Salidas",
+      "similarAgents": "Agentes similares",
+      "noSimilarAgents": "No hay agentes similares disponibles.",
+      "agentDetails": "Detalles del agente",
+      "defineNextAction": "Definir la siguiente acción",
+      "useThisAgent": "Usar este agente",
+      "free": "GRATIS",
+      "loadingAgents": "Cargando agentes del marketplace...",
+      "noSearchMatch": "Ningún agente coincide con su búsqueda.",
+      "noAgentAvailable": "No hay agente disponible",
+      "noAgentToDisplay": "No hay agentes para mostrar en este momento",
+      "installed": "Instalado",
+      "selectProvider": "Seleccionar proveedor",
+      "selectModel": "Seleccionar modelo",
+      "unavailableTitle": "Marketplace no disponible",
+      "unavailableMessage": "El marketplace no está disponible en este momento. Inténtelo de nuevo más tarde.",
+      "modelTab": "Modelo",
+      "aria": {
+        "detailsTabs": "Pestañas de detalles del agente",
+        "closeDetails": "Cerrar detalles",
+        "closeMarketplace": "Cerrar marketplace",
+        "filterAgents": "Filtrar agentes",
+        "backToStepConfig": "Volver a la configuración del paso",
+        "searchAgents": "Buscar agentes",
+        "expandMarketplace": "Expandir marketplace",
+        "openAgentDetails": "Abrir detalles de {{name}}",
+        "previewAgent": "Vista previa de {{name}}"
+      }
+    },
+    "commitDiff": {
+      "changedFilesPlaceholder": "Los archivos modificados aparecerán aquí después de comparar commits.",
+      "loadingDiff": "Cargando diff…",
+      "noDiffLoaded": "No se cargó ningún diff.",
+      "baseShaUnavailable": "El SHA del commit base no está disponible para la comparación.",
+      "noPrFiles": "No se encontraron archivos modificados en los metadatos del pull request.",
+      "noChangedFiles": "No se encontraron archivos modificados entre los commits seleccionados.",
+      "loadFileDiffFailed": "Error al cargar el diff del archivo.",
+      "loadCommitDiffFailed": "Error al cargar el diff del commit.",
+      "loadDiffDetailsFailed": "Error al cargar los detalles del diff.",
+      "fetchCommitShasFailed": "Error al obtener los SHA de los commits: HTTP {{status}}",
+      "fetchFileContentFailed": "Error al obtener el contenido del archivo: HTTP {{status}}",
+      "fetchBaseCommitFailed": "Error al obtener el commit base: HTTP {{status}}",
+      "fetchHeadCommitFailed": "Error al obtener el commit head: HTTP {{status}}"
+    },
+    "collections": {
+      "title": "Colecciones",
+      "subtitle": "Sus elementos guardados",
+      "addToCollection": "Agregar a colección",
+      "filters": {
+        "all": "Todos",
+        "agents": "Agentes",
+        "projects": "Proyectos",
+        "tools": "Herramientas"
+      },
+      "searchPlaceholder": "Buscar colecciones...",
+      "typeLabels": {
+        "agent": "Agente",
+        "project": "Proyecto",
+        "tool": "Herramienta"
+      },
+      "showingCount": "Mostrando {{shown}} de {{total}} elementos",
+      "aria": {
+        "plusIcon": "más",
+        "searchIcon": "buscar",
+        "gridView": "cuadrícula",
+        "listView": "lista",
+        "options": "opciones",
+        "globeIcon": "globo",
+        "zapIcon": "rayo",
+        "folderIcon": "carpeta",
+        "usersIcon": "usuarios",
+        "wrenchIcon": "llave",
+        "fileIcon": "archivo",
+        "shieldIcon": "escudo"
+      }
+    }
+  },
+  "mcp": {
+    "fieldFallback": {
+      "unsupportedType": "Tipo de campo no compatible: {{type}}"
+    },
+    "button": {
+      "submit": "Enviar",
+      "noThanks": "No, gracias"
+    },
+    "documentViewer": {
+      "preview": "Vista previa del documento",
+      "documentNumber": "Documento {{number}}",
+      "loadingPreview": "Cargando vista previa…",
+      "previewUnavailable": "La vista previa no está disponible para este documento. Use los enlaces a continuación para abrirlo o descargarlo.",
+      "download": "Descargar",
+      "editInWord": "Editar en Word",
+      "editInExcel": "Editar en Excel",
+      "editInPowerPoint": "Editar en PowerPoint"
+    },
+    "renderer": {
+      "loadError": "No se pudo cargar el contenido MCP.",
+      "continue": "Continuar",
+      "unsupportedType": "Tipo de interfaz MCP no compatible: {{type}}."
+    },
+    "cellValue": {
+      "empty": "—"
+    },
+    "amsTicketDetails": {
+      "title": "Detalles del ticket",
+      "sections": {
+        "status": "Estado",
+        "context": "Contexto",
+        "description": "Descripción",
+        "serviceLevel": "Nivel de servicio",
+        "relatedIncidents": "Incidentes relacionados"
+      },
+      "fields": {
+        "assignmentGroup": "Grupo de asignación",
+        "assignee": "Asignado a",
+        "businessService": "Servicio de negocio",
+        "affectedUsers": "Usuarios afectados",
+        "linkedChange": "Cambio vinculado",
+        "firstReported": "Primera notificación"
+      },
+      "sla": {
+        "response": "SLA de respuesta",
+        "resolution": "SLA de resolución"
+      },
+      "opened": "Abierto el {{date}}",
+      "emptyValue": "-"
+    },
+    "canvasPanel": {
+      "regionLabel": "Componentes de Canvas",
+      "tabPanelLabel": "Contenido de Canvas",
+      "selectTab": "Seleccione una pestaña para ver el contenido"
+    }
+  }
+}

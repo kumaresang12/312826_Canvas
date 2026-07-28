@@ -1,0 +1,265 @@
+{
+  "strategy": "single-shot-llm-matching",
+  "model": "bedrock-claude-sonnet-4-5",
+  "matches": [
+    {
+      "phase": "Phase 1: Discovery & Assessment",
+      "phase_description": "建立当前应用程序资产基线，并确定现代化范围、风险、依赖关系和约束条件。",
+      "sub_phase": "Portfolio Baseline",
+      "sub_phase_description": "评估遗留资产中的应用程序、集成、数据流、基础设施依赖关系和运营复杂性。",
+      "stepNumber": "Step: 1",
+      "step_name": "Legacy Portfolio Assessment",
+      "step_description": "评估20多个遗留应用程序组合、依赖关系、数据流和运营风险。为云迁移规划生成优先级现代化清单。",
+      "skills": [
+        "strategic-analysis",
+        "market-intelligence",
+        "requirements-analysis",
+        "value-assessment",
+        "stakeholder-management"
+      ],
+      "justification": "",
+      "dependsOn": [],
+      "isParallelizable": false,
+      "primaryAgent": {
+        "agentId": "analyst-003"
+      },
+      "primaryScore": 0.89,
+      "secondaryAgents": [
+        {
+          "agentId": "architect-002",
+          "score": 0.85
+        },
+        {
+          "agentId": "master-005",
+          "score": 0.62
+        },
+        {
+          "agentId": "engineer-006",
+          "score": 0.48
+        }
+      ]
+    },
+    {
+      "phase": "Phase 1: Discovery & Assessment",
+      "phase_description": "建立当前应用程序资产基线，并确定现代化范围、风险、依赖关系和约束条件。",
+      "sub_phase": "Disposition Analysis",
+      "sub_phase_description": "根据现代化模式、业务关键性、技术复杂性和迁移就绪情况评估每个应用程序。",
+      "stepNumber": "Step: 2",
+      "step_name": "Application Disposition Analysis",
+      "step_description": "使用重新托管、重新平台化、重构、停用、替换或保留模式对每个应用程序进行分类。交付包含排序理由和业务影响的处置矩阵。",
+      "skills": [
+        "strategic-analysis",
+        "market-intelligence",
+        "requirements-analysis",
+        "value-assessment",
+        "stakeholder-management"
+      ],
+      "justification": "",
+      "dependsOn": [],
+      "isParallelizable": false,
+      "primaryAgent": {
+        "agentId": "analyst-003"
+      },
+      "primaryScore": 0.91,
+      "secondaryAgents": [
+        {
+          "agentId": "architect-002",
+          "score": 0.87
+        },
+        {
+          "agentId": "master-005",
+          "score": 0.65
+        },
+        {
+          "agentId": "designer-008",
+          "score": 0.42
+        }
+      ]
+    },
+    {
+      "phase": "Phase 2: Strategy & Design",
+      "phase_description": "定义目标云策略、运营模式、迁移模式和架构护栏。",
+      "sub_phase": "Cloud Architecture Blueprint",
+      "sub_phase_description": "设计云基础、集成模式、安全控制、数据服务和平台标准。",
+      "stepNumber": "Step: 3",
+      "step_name": "Cloud Target Architecture",
+      "step_description": "设计目标云架构、登陆区、集成模式和安全控制。生成与可扩展性、合规性和三星运营标准相一致的架构蓝图。",
+      "skills": [
+        "system-design",
+        "api-design",
+        "cloud-architecture",
+        "enterprise-integration",
+        "technology-strategy"
+      ],
+      "justification": "",
+      "dependsOn": [],
+      "isParallelizable": false,
+      "primaryAgent": {
+        "agentId": "architect-002"
+      },
+      "primaryScore": 0.95,
+      "secondaryAgents": [
+        {
+          "agentId": "analyst-003",
+          "score": 0.68
+        },
+        {
+          "agentId": "engineer-004",
+          "score": 0.61
+        },
+        {
+          "agentId": "master-005",
+          "score": 0.52
+        }
+      ]
+    },
+    {
+      "phase": "Phase 2: Strategy & Design",
+      "phase_description": "定义目标云策略、运营模式、迁移模式和架构护栏。",
+      "sub_phase": "Wave Planning",
+      "sub_phase_description": "创建迁移波次、排序逻辑、发布治理、回滚规划和利益相关者检查点。",
+      "stepNumber": "Step: 4",
+      "step_name": "Migration Roadmap Planning",
+      "step_description": "构建涵盖依赖关系、环境、发布窗口和回滚计划的基于波次的迁移路线图。交付用于可预测云迁移的分阶段执行计划。",
+      "skills": [
+        "delivery-planning",
+        "story-epic-management",
+        "team-enablement",
+        "continuous-improvement",
+        "agile-transformation"
+      ],
+      "justification": "",
+      "dependsOn": [],
+      "isParallelizable": false,
+      "primaryAgent": {
+        "agentId": "master-005"
+      },
+      "primaryScore": 0.92,
+      "secondaryAgents": [
+        {
+          "agentId": "analyst-003",
+          "score": 0.81
+        },
+        {
+          "agentId": "architect-002",
+          "score": 0.73
+        },
+        {
+          "agentId": "engineer-006",
+          "score": 0.55
+        }
+      ]
+    },
+    {
+      "phase": "Phase 3: Implementation & Build",
+      "phase_description": "通过受控、自动化和可重复的交付模式执行现代化和迁移工作。",
+      "sub_phase": "Modernization Execution",
+      "sub_phase_description": "实施云基础、现代化应用程序组件、迁移工作负载和配置部署自动化。",
+      "stepNumber": "Step: 5",
+      "step_name": "Modernization Build Migration",
+      "step_description": "使用批准的云模式和自动化管道现代化应用程序组件并迁移工作负载。交付已迁移的应用程序波次，准备好进行验证和受控发布。",
+      "skills": [
+        "code-implementation",
+        "advanced-debugging",
+        "refactoring-optimization",
+        "design-patterns",
+        "code-review-leadership"
+      ],
+      "justification": "",
+      "dependsOn": [],
+      "isParallelizable": false,
+      "primaryAgent": {
+        "agentId": "engineer-004"
+      },
+      "primaryScore": 0.93,
+      "secondaryAgents": [
+        {
+          "agentId": "architect-002",
+          "score": 0.84
+        },
+        {
+          "agentId": "master-005",
+          "score": 0.58
+        },
+        {
+          "agentId": "analyst-003",
+          "score": 0.51
+        }
+      ]
+    },
+    {
+      "phase": "Phase 4: Testing & Validation",
+      "phase_description": "根据功能、性能、安全性、集成和运营验收标准验证已迁移的应用程序。",
+      "sub_phase": "Migration Quality Assurance",
+      "sub_phase_description": "在已迁移的应用程序波次中执行回归、集成、性能、安全性和运营就绪测试。",
+      "stepNumber": "Step: 6",
+      "step_name": "Cloud Validation Testing",
+      "step_description": "根据功能、性能、安全性和集成验收标准验证已迁移的应用程序。生成测试证据、缺陷报告和发布就绪建议。",
+      "skills": [
+        "test-strategy-planning",
+        "advanced-test-design",
+        "quality-assurance",
+        "defect-management",
+        "automation-strategy"
+      ],
+      "justification": "",
+      "dependsOn": [],
+      "isParallelizable": false,
+      "primaryAgent": {
+        "agentId": "engineer-006"
+      },
+      "primaryScore": 0.96,
+      "secondaryAgents": [
+        {
+          "agentId": "engineer-004",
+          "score": 0.67
+        },
+        {
+          "agentId": "architect-002",
+          "score": 0.59
+        },
+        {
+          "agentId": "master-005",
+          "score": 0.54
+        }
+      ]
+    },
+    {
+      "phase": "Phase 5: Delivery & Review",
+      "phase_description": "完成生产过渡、稳定已迁移的应用程序、转移知识和优化云运营。",
+      "sub_phase": "Go-Live Stabilization",
+      "sub_phase_description": "管理生产切换、超级护理、监控、运营交接和迁移后优化活动。",
+      "stepNumber": "Step: 7",
+      "step_name": "Cutover Optimization Review",
+      "step_description": "执行生产切换、监控稳定性并完成已迁移应用程序的运营交接。交付包含成本、性能和弹性建议的迁移后优化报告。",
+      "skills": [
+        "strategic-analysis",
+        "market-intelligence",
+        "requirements-analysis",
+        "value-assessment",
+        "stakeholder-management"
+      ],
+      "justification": "",
+      "dependsOn": [],
+      "isParallelizable": false,
+      "primaryAgent": {
+        "agentId": "analyst-003"
+      },
+      "primaryScore": 0.88,
+      "secondaryAgents": [
+        {
+          "agentId": "master-005",
+          "score": 0.85
+        },
+        {
+          "agentId": "architect-002",
+          "score": 0.76
+        },
+        {
+          "agentId": "engineer-006",
+          "score": 0.63
+        }
+      ]
+    }
+  ]
+}

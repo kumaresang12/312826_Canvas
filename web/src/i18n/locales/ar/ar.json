@@ -1,0 +1,2654 @@
+{
+  "common": {
+    "language": {
+      "label": "اللغة",
+      "select": "اختر اللغة",
+      "en": "English",
+      "fr": "Français",
+      "es": "Español",
+      "de": "Deutsch",
+      "it": "Italiano",
+      "ar": "العربية (Arabic)",
+      "ja": "日本語 (Japanese)",
+      "ko": "한국어 (Korean)",
+      "pt": "Português",
+      "cs": "Čeština (Czech)",
+      "hu": "Magyar (Hungarian)",
+      "zh": "中文 (Mandarin)"
+    },
+    "footer": {
+      "copyright": "© 2026 Accenture. جميع الحقوق محفوظة."
+    },
+    "error": {
+      "title": "خطأ",
+      "failedToLoadSession": "فشل في تحميل الجلسة",
+      "unexpectedError": "حدث خطأ غير متوقع أثناء تحميل جلستك."
+    },
+    "errorMessages": {
+      "genericFallback": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
+      "codes": {
+        "BAD_REQUEST": "تعذر معالجة طلبك. يرجى التحقق من المدخلات.",
+        "UNAUTHORIZED": "أنت غير مخول. يرجى تسجيل الدخول ثم المحاولة مرة أخرى.",
+        "FORBIDDEN": "ليس لديك إذن لتنفيذ هذا الإجراء.",
+        "NOT_FOUND": "تعذر العثور على المورد المطلوب.",
+        "CONFLICT": "حدث تعارض. قد يكون المورد موجودا بالفعل.",
+        "VALIDATION_ERROR": "البيانات المقدمة غير صالحة. يرجى مراجعة المدخلات.",
+        "RATE_LIMIT_EXCEEDED": "عدد كبير جدا من الطلبات. يرجى الانتظار قليلا ثم المحاولة مرة أخرى.",
+        "INTERNAL_SERVER_ERROR": "حدث خطأ غير متوقع. يرجى المحاولة لاحقا.",
+        "BAD_GATEWAY": "الخدمة غير متاحة مؤقتا. يرجى المحاولة لاحقا.",
+        "SERVICE_UNAVAILABLE": "الخدمة غير متاحة مؤقتا. يرجى المحاولة لاحقا.",
+        "GATEWAY_TIMEOUT": "انتهت مهلة الطلب. يرجى المحاولة مرة أخرى.",
+        "MULTILINGUAL_LANGUAGE_NOT_SUPPORTED": "اللغة المحددة غير مدعومة.",
+        "MULTILINGUAL_TRANSLATION_FAILED": "فشلت الترجمة. يرجى المحاولة مرة أخرى.",
+        "SESSION_EXPIRED": "انتهت صلاحية جلستك. يرجى تسجيل الدخول مرة أخرى.",
+        "PR_NOT_FOUND": "لم يتم العثور على المشروع.",
+        "PR_ACCESS_DENIED": "ليس لديك وصول إلى هذا المشروع.",
+        "PR_ALREADY_EXISTS": "يوجد مشروع بهذا الاسم بالفعل.",
+        "PR_METADATA_EDIT_DISABLED": "تحرير بيانات التعريف معطل لهذا المشروع.",
+        "PR_VALIDATION_ERROR": "بيانات المشروع غير صالحة. يرجى مراجعة المدخلات.",
+        "PR_UNAUTHORIZED": "أنت غير مخول لتنفيذ هذا الإجراء على المشروع.",
+        "PR_EXTERNAL_SERVICE_ERROR": "خدمة خارجية غير متاحة مؤقتا. يرجى المحاولة مرة أخرى.",
+        "PR_CREATE_FAILED": "فشل إنشاء المشروع. يرجى المحاولة مرة أخرى.",
+        "PR_UPDATE_FAILED": "فشل تحديث المشروع. يرجى المحاولة مرة أخرى.",
+        "PR_DELETE_FAILED": "فشل حذف المشروع. يرجى المحاولة مرة أخرى.",
+        "PR_RESTORE_FAILED": "فشل استعادة المشروع. يرجى المحاولة مرة أخرى.",
+        "PR_FETCH_FAILED": "فشل تحميل المشروع. يرجى المحاولة مرة أخرى.",
+        "PR_LIST_FAILED": "فشل تحميل المشاريع. يرجى المحاولة مرة أخرى.",
+        "PROJECT_NOT_FOUND": "لم يتم العثور على المشروع.",
+        "ACCESS_TO_PROJECT_DENIED": "ليس لديك وصول إلى هذا المشروع.",
+        "CH_SESSION_NOT_FOUND": "لم يتم العثور على جلسة الدردشة.",
+        "CH_PROJECT_NOT_FOUND": "لم يتم العثور على المشروع المرتبط بهذه الدردشة.",
+        "CH_STREAM_FAILED": "حدث خطأ في بث الدردشة. يرجى المحاولة مرة أخرى.",
+        "CH_ACCESS_DENIED": "ليس لديك وصول إلى جلسة الدردشة هذه.",
+        "CH_UNAUTHORIZED": "أنت غير مخول للوصول إلى هذه الدردشة.",
+        "CH_DATABASE_ERROR": "حدث خطأ في قاعدة البيانات في خدمة الدردشة. يرجى المحاولة مرة أخرى.",
+        "AR_UPLOAD_FAILED": "فشل رفع الملف. يرجى المحاولة مرة أخرى.",
+        "AR_SESSION_NOT_FOUND": "لم يتم العثور على جلسة الرفع.",
+        "AR_PRESIGNED_URL_FAILED": "فشل إنشاء رابط الرفع. يرجى المحاولة مرة أخرى.",
+        "AR_MISSING_PARAMS": "معلمات الرفع المطلوبة مفقودة.",
+        "AR_UNAUTHORIZED": "أنت غير مخول لرفع الملفات.",
+        "AG_NOT_FOUND": "لم يتم العثور على الوكيل.",
+        "AG_NOT_READY": "الوكيل غير جاهز بعد. يرجى الانتظار ثم المحاولة مرة أخرى.",
+        "AG_BUILD_FAILED": "فشل بناء الوكيل. يرجى المحاولة مرة أخرى.",
+        "AG_REBUILD_FAILED": "فشل إعادة بناء الوكيل. يرجى المحاولة مرة أخرى.",
+        "AG_DELETE_FAILED": "فشل حذف الوكيل. يرجى المحاولة مرة أخرى.",
+        "AG_ALREADY_EXISTS": "يوجد وكيل بهذه الإعدادات بالفعل.",
+        "AG_UNAUTHORIZED": "أنت غير مخول لإدارة الوكلاء.",
+        "JR_NOT_FOUND": "لم يتم العثور على الرحلة.",
+        "JR_ACCESS_DENIED": "ليس لديك وصول إلى هذه الرحلة.",
+        "JR_UNAUTHORIZED": "أنت غير مخول للوصول إلى هذه الرحلة.",
+        "JR_DATABASE_ERROR": "حدث خطأ في قاعدة البيانات في خدمة الرحلة. يرجى المحاولة مرة أخرى.",
+        "WL_NOT_FOUND": "لم يتم العثور على مهمة قائمة العمل.",
+        "WL_INVALID_TASK_TYPE": "نوع مهمة غير صالح. القيم المسموح بها: Review, Approve, Provide Input.",
+        "WL_VALIDATION_ERROR": "بيانات قائمة العمل غير صالحة. يرجى مراجعة المدخلات.",
+        "WL_UNAUTHORIZED": "أنت غير مخول لإدارة مهام قائمة العمل.",
+        "WL_DATABASE_ERROR": "حدث خطأ في قاعدة البيانات في خدمة قائمة العمل. يرجى المحاولة مرة أخرى.",
+        "WL_FETCH_FAILED": "فشل تحميل بيانات قائمة العمل. يرجى المحاولة مرة أخرى.",
+        "US_TOKEN_INVALID": "رمز الجلسة غير صالح. يرجى تسجيل الدخول مرة أخرى.",
+        "US_NOT_FOUND": "لم يتم العثور على المستخدم.",
+        "US_UNAUTHORIZED": "أنت غير مخول.",
+        "US_FETCH_FAILED": "فشل تحميل بيانات المستخدم. يرجى المحاولة مرة أخرى.",
+        "US_VALIDATION_ERROR": "بيانات المستخدم غير صالحة. يرجى مراجعة المدخلات.",
+        "TL_EXECUTION_FAILED": "فشل تنفيذ الأداة. يرجى المحاولة مرة أخرى.",
+        "TL_UNAUTHORIZED": "أنت غير مخول لاستخدام هذه الأداة.",
+        "TL_VALIDATION_ERROR": "طلب الأداة غير صالح. يرجى مراجعة المدخلات.",
+        "TL_FETCH_FAILED": "فشل تحميل بيانات الأداة. يرجى المحاولة مرة أخرى.",
+        "IH_UNAVAILABLE": "خدمة التكامل غير متاحة مؤقتا. يرجى المحاولة مرة أخرى.",
+        "IH_REQUEST_FAILED": "فشل طلب التكامل. يرجى المحاولة مرة أخرى.",
+        "IH_UNAUTHORIZED": "أنت غير مخول لاستخدام خدمة التكامل.",
+        "IH_FETCH_FAILED": "فشل تحميل بيانات التكامل. يرجى المحاولة مرة أخرى.",
+        "EM_PROJECT_ALREADY_EXISTS": "يوجد مشروع بهذا الاسم بالفعل في قاعدة المعرفة.",
+        "EM_TOKEN_EXCHANGE_FAILED": "فشل المصادقة مع قاعدة المعرفة. يرجى المحاولة مرة أخرى.",
+        "EM_SERVICE_NOT_CONFIGURED": "خدمة قاعدة المعرفة غير مهيأة.",
+        "EM_INIT_FAILED": "فشل تهيئة مشروع قاعدة المعرفة. يرجى المحاولة مرة أخرى.",
+        "EM_INVALID_RESPONSE": "أعادت خدمة قاعدة المعرفة استجابة غير صالحة. يرجى المحاولة مرة أخرى.",
+        "DATABASE_ERROR": "حدث خطأ في قاعدة البيانات. يرجى المحاولة لاحقا.",
+        "EXTERNAL_EM_ERROR": "خدمة قاعدة المعرفة غير متاحة مؤقتا. يرجى المحاولة لاحقا.",
+        "EXTERNAL_IH_ERROR": "خدمة التكامل غير متاحة مؤقتا. يرجى المحاولة لاحقا.",
+        "EXTERNAL_SERVICE_ERROR": "خدمة خارجية غير متاحة. يرجى المحاولة لاحقا."
+      }
+    },
+    "actions": {
+      "retry": "إعادة المحاولة",
+      "apply": "تطبيق",
+      "clearAll": "مسح الكل",
+      "submit": "إرسال",
+      "close": "إغلاق",
+      "cancel": "إلغاء",
+      "download": "تنزيل",
+      "saving": "حفظ…",
+      "browse": "تصفح"
+    },
+    "na": "NA",
+    "filePreview": {
+      "pdfLoading": "جارٍ تحميل معاينة PDF...",
+      "pdfUnavailable": "المعاينة غير متاحة لهذا PDF.",
+      "pdfOpenFromDownload": "افتح {{title}} من زر التنزيل بدلاً من ذلك.",
+      "pdfSourceMissing": "مصدر معاينة PDF مفقود.",
+      "pdfLoadError": "غير قادر على تحميل معاينة PDF.",
+      "pptLoading": "جارٍ تحميل معاينة العرض التقديمي...",
+      "pptUnavailable": "المعاينة غير متاحة لهذا العرض التقديمي.",
+      "pptLoadError": "غير قادر على تحميل العرض التقديمي معاينة.",
+      "videoLoading": "جارٍ تحميل الفيديو...",
+      "videoLoadingHint": "جارٍ جلب مصدر الدفق لهذا الفيديو.",
+      "videoUnavailable": "الفيديو غير متاح",
+      "videoStreamError": "غير قادر على تحميل دفق الفيديو.",
+      "videoNoPreviewSource": "لا يحتوي نموذج العنصر هذا على مصدر معاينة حتى الآن. استخدمه لاختبار الحالة الاحتياطية لواجهة برمجة التطبيقات المستقبلية.",
+      "miniPlayer": "المشغل الصغير",
+      "closeVideoPreview": "إغلاق معاينة الفيديو",
+      "resizeVideoPreview": "تغيير حجم معاينة الفيديو"
+    },
+    "pagination": {
+      "previous": "السابق",
+      "next": "التالي",
+      "previousPage": "الصفحة السابقة",
+      "nextPage": "الصفحة التالية",
+      "page": "الصفحة {{n}}",
+      "resultsPerPage": "النتائج لكل صفحة"
+    },
+    "emptyValue": "—",
+    "optional": "(اختياري)"
+  },
+  "dashboard": {
+    "header": {
+      "title": "جميع لوحات المعلومات",
+      "subtitle": "مجموعة من لوحات المعلومات المفضلة لديك من خلال أدواتك.",
+      "showMore": "إظهار المزيد"
+    },
+    "filters": {
+      "recent": "الأخيرة",
+      "ownedByMe": "مملوكة لي",
+      "sharedWithMe": "تمت مشاركتها معي"
+    },
+    "emptyState": {
+      "noDashboards": "لم يتم العثور على لوحات معلومات في هذا القسم."
+    },
+    "items": {
+      "amsIncidentManagement": "حادثة AMS الإدارة",
+      "worklist": "قائمة العمل",
+      "userDashboard": "لوحة تحكم المستخدم",
+      "enterpriseMemoryAdmin": "مسؤول ذاكرة المؤسسة"
+    },
+    "thumbnail": {
+      "active": "نشط",
+      "previewAlt": "{{title}} معاينة الصورة المصغرة"
+    },
+    "overview": {
+      "welcomeBack": "مرحبًا بك مرة أخرى، {{name}} 👋",
+      "welcome": "مرحبًا 👋",
+      "snapshotLine": "إليك لقطة مساحة العمل في الوقت الفعلي.",
+      "viewAll": "عرض الكل",
+      "openProject": "فتح المشروع: {{title}}",
+      "openFavorite": "فتح المفضلة: {{label}}",
+      "untitledProject": "Untitled مشروع",
+      "emptyDash": "—",
+      "summaryNone": "{{label}}: لا شيء",
+      "summaryCount": "{{label}}: {{count}}",
+      "sections": {
+        "marketplace": "السوق",
+        "activeOpportunities": "الفرص النشطة",
+        "preOpportunities": "الفرص المسبقة",
+        "activeProjects": "نشطة المشاريع",
+        "keyTasks": "المهام الرئيسية",
+        "favorites": "المفضلة"
+      },
+      "stats": {
+        "activeOpportunities": "الفرص النشطة",
+        "activeProjects": "المشاريع النشطة",
+        "keyTasks": "المهام الرئيسية",
+        "favorites": "المفضلة"
+      },
+      "marketplaceStats": {
+        "aiAgents": "وكلاء الذكاء الاصطناعي",
+        "industries": "الصناعات",
+        "newAgents": "جديد الوكلاء",
+        "inLast30Days": "في آخر 30 يومًا"
+      },
+      "empty": {
+        "opportunities": "لا توجد فرص نشطة حاليًا.",
+        "preOpportunities": "لا توجد فرص مسبقة حاليًا.",
+        "projects": "لا توجد مشاريع نشطة لعرضها.",
+        "tasks": "لا توجد مهام رئيسية في الوقت الحالي.",
+        "favorites": "لا توجد مفضلات بعد."
+      },
+      "errors": {
+        "marketplace": "غير قادر على تحميل بيانات السوق. يرجى المحاولة مرة أخرى لاحقًا. ",
+        "opportunities": "غير قادر على تحميل الفرص. يرجى المحاولة مرة أخرى لاحقًا.",
+        "preOpportunities": "غير قادر على تحميل الفرص المسبقة. يرجى المحاولة مرة أخرى لاحقًا. ",
+        "projects": "غير قادر على تحميل المشاريع. يرجى المحاولة مرة أخرى لاحقًا. ",
+        "tasks": "غير قادر على تحميل المهام. يرجى المحاولة مرة أخرى لاحقًا. ",
+        "favorites": "غير قادر على تحميل المفضلة. يرجى المحاولة مرة أخرى لاحقًا."
+      },
+      "marketplaceExplore": "استكشف الوكلاء والأدوات والمزيد في السوق.",
+      "loadingTasks": "جارٍ تحميل المهام...",
+      "favoriteLabels": {
+        "project": "المشروع:",
+        "chat": "الدردشة:",
+        "agent": "الوكيل:",
+        "tool": "الأداة:",
+        "favorite": "المفضل:",
+        "projectFallback": "المشروع ({{id}}…)"
+      }
+    },
+    "ams": {
+      "title": "إدارة الحوادث AMS",
+      "subtitle": "لوحة معلومات لإدارة الحوادث في الوقت الفعلي تمت مزامنتها من الخدمة الآن.",
+      "openInServiceNow": "فتح في ServiceNow",
+      "tabs": {
+        "dashboard": "Dashboard",
+        "askAi": "اسأل AI"
+      },
+      "askAiDisabledHint": "معالجة الحادث لتمكين السؤال AI",
+      "cards": {
+        "incidentsAssigned": "الحوادث المخصصة لك",
+        "meanTimeToResponse": "متوسط وقت الاستجابة",
+        "ticketsByPriority": "التذاكر حسب الأولوية",
+        "total": "الإجمالي",
+        "open": "مفتوح",
+        "pending": "معلق",
+        "onHold": "قيد الانتظار",
+        "hours": "ساعة",
+        "responseTrend": "الاستجابة الاتجاه"
+      },
+      "trend": {
+        "vsLastWeek": "{{value}}% مقابل الأسبوع الماضي",
+        "naVsLastWeek": "N/A مقابل الأسبوع الماضي"
+      },
+      "allTickets": "جميع التذاكر",
+      "filters": "المرشحات",
+      "statusFilter": {
+        "title": "الحالة",
+        "selectedCount": "{{count}} المرشحات المحددة",
+        "clearAll": "مسح الكل"
+      },
+      "status": {
+        "resolved": "تم الحل",
+        "inProgress": "قيد التقدم",
+        "new": "جديد",
+        "onHold": "في الانتظار"
+      },
+      "table": {
+        "idAndSummary": "المعرف والملخص",
+        "status": "الحالة",
+        "application": "التطبيق",
+        "assignedTo": "تم التعيين to",
+        "priority": "الأولوية",
+        "completion": "الإكمال",
+        "lastUpdated": "آخر تحديث",
+        "ownedBy": "مملوكة لـ",
+        "action": "Action",
+        "noTickets": "لا توجد تذاكر متاحة.",
+        "completed": "مكتمل",
+        "unassigned": "غير معين",
+        "emptyValue": "-"
+      },
+      "actions": {
+        "remediate": "معالجة",
+        "starting": "بدء…",
+        "execute": "تنفيذ",
+        "open": "فتح"
+      },
+      "pagination": {
+        "noResults": "لا توجد نتائج",
+        "showing": "عرض {{from}}–{{to}} من {{total}}",
+        "previousPage": "الصفحة السابقة",
+        "nextPage": "الصفحة التالية"
+      },
+      "askAi": {
+        "loadingContext": "جارٍ تحميل سياق الحادث لـ Ask AI...",
+        "selectIncident": "حدد حادثة من لوحة المعلومات لتحميل المعاينة في Ask AI.",
+        "backToDashboard": "العودة إلى لوحة المعلومات",
+        "owner": "المالك {{name}}"
+      },
+      "ticketTypes": {
+        "changeRequest": "طلب التغيير",
+        "incident": "الحادث",
+        "problem": "مشكلة",
+        "task": "المهمة",
+        "ticket": "التذكرة"
+      },
+      "toast": {
+        "unableExecutePlan": "غير قادر على تنفيذ الخطة",
+        "missingChatOrJourney": "مرجع الدردشة أو الرحلة مفقود لهذا الحادث.",
+        "couldNotLoadSteps": "تعذر تحميل الرحلة الخطوات.",
+        "failedStartExecution": "فشل في بدء التنفيذ",
+        "remediationStarted": "بدء العلاج",
+        "journeyKickedOff": "بدأت الرحلة لـ {{incidentId}}.",
+        "unableStartRemediation": "غير قادر على بدء العلاج",
+        "failedStartRemediation": "فشل في بدء العلاج"
+      }
+    }
+  },
+  "navigation": {
+    "header": {
+      "primaryNavAria": "التنقل الأساسي",
+      "support": "الدعم",
+      "supportAria": "الدعم",
+      "toggleDarkMode": "تبديل الوضع المظلم",
+      "notifications": "الإشعارات",
+      "unreadNotifications": "{{count}} الإشعارات غير المقروءة"
+    },
+    "userMenu": {
+      "aria": "المستخدم القائمة",
+      "settings": "الإعدادات",
+      "logout": "تسجيل الخروج",
+      "avatarAlt": "المستخدم الصورة الرمزية"
+    },
+    "routes": {
+      "home": "الصفحة الرئيسية",
+      "dashboard": "لوحة التحكم",
+      "worklist": "قائمة العمل",
+      "marketplace": "Marketplace",
+      "projects": "Pro المشاريع",
+      "projectDetail": "المشروع",
+      "agents": "الوكلاء",
+      "favorites": "المفضلات",
+      "collections": "المجموعات",
+      "amsIncidents": "AMS إدارة الحوادث",
+      "support": "الدعم",
+      "enterpriseMemoryAdmin": "مسؤول ذاكرة المؤسسة",
+      "playground": "قماش",
+      "promptLibrary": "مكتبة سريعة",
+      "archive": "أرشيف",
+      "createAgent": "إنشاء وكيل",
+      "reviewAndPublish": "مراجعة و نشر"
+    },
+    "canvasTabs": {
+      "dashboard": "Dashboard",
+      "documentViewer": "عارض المستندات",
+      "document": "المستند",
+      "amsticketdetails": "تفاصيل تذكرة AMS"
+    },
+    "microFrontends": {
+      "enterprise-memory-admin": "مسؤول ذاكرة المؤسسة",
+      "loading": "تحميل {{title}}...",
+      "loadFailed": "غير قادر على التحميل {{title}}",
+      "retry": "إعادة المحاولة"
+    }
+  },
+  "sidebar": {
+    "nav": {
+      "newChat": "دردشة جديدة",
+      "dashboard": "لوحة التحكم",
+      "worklist": "قائمة العمل",
+      "marketplace": "السوق",
+      "projects": "المشاريع",
+      "agents": "الوكلاء",
+      "favorites": "المفضلة"
+    },
+    "sections": {
+      "projects": "المشاريع",
+      "recentChats": "الدردشات الأخيرة",
+      "serviceNowChats": "ServiceNow الدردشات",
+      "collabChats": "تعاون الدردشات",
+      "archive": "الأرشيف"
+    },
+    "actions": {
+      "createProject": "إنشاء مشروع",
+      "openingPanel": "اللوحة الافتتاحية...",
+      "startNewChat": "بدء محادثة جديدة",
+      "expand": "توسيع",
+      "collapse": "طي",
+      "createNewChat": "إنشاء جديد الدردشة",
+      "creating": "إنشاء...",
+      "addToFavorites": "إضافة إلى المفضلة",
+      "adding": "إضافة...",
+      "rename": "إعادة تسمية",
+      "share": "مشاركة",
+      "archive": "أرشيف",
+      "delete": "حذف",
+      "restore": "استعادة",
+      "restoring": "استعادة..."
+    },
+    "status": {
+      "loading": "تحميل...",
+      "loadingArchived": "تحميل مؤرشف العناصر...",
+      "noRecentChats": "لا توجد محادثات حديثة",
+      "noServiceNowChats": "لا توجد محادثات في الخدمة الآن",
+      "noCollabChats": "لا توجد دردشات تعاونية",
+      "noArchivedItems": "لا توجد عناصر مؤرشفة",
+      "untitled": "بدون عنوان"
+    },
+    "errors": {
+      "failedLoadArchived": "فشل في تحميل المشاريع المؤرشفة",
+      "failedLoadRecentChats": "فشل في تحميل الدردشات الأخيرة",
+      "generic": "حدث شيء ما خطأ. يرجى المحاولة مرة أخرى."
+    },
+    "toast": {
+      "projectArchived": "{{name}} تم نقل المشروع إلى الأرشيف.",
+      "couldntArchiveProject": "تعذر أرشفة المشروع",
+      "chatDeletedTitle": "تم حذف الدردشة بنجاح",
+      "chatDeletedMessage": "تمت إزالة الدردشة المحددة.",
+      "couldntDeleteChat": "تعذر حذف الدردشة",
+      "projectRenamed": "تمت إعادة تسمية المشروع بنجاح",
+      "couldntRenameProject": "تعذرت إعادة تسمية المشروع",
+      "chatRenamed": "تمت إعادة تسمية الدردشة بنجاح",
+      "couldntRenameChat": "تعذرت إعادة تسمية الدردشة",
+      "projectRestored": "{{name}} تمت استعادة المشروع بنجاح.",
+      "couldntRestoreProject": "تعذرت استعادة المشروع",
+      "couldntAddChatToFavorites": "تعذرت إضافة دردشة إلى المفضلة",
+      "couldntAddProjectToFavorites": "تعذرت إضافة المشروع إلى المفضلة",
+      "chatAddedToFavorites": "جلسة الدردشة: {{name}} تمت إضافتها إلى المفضلة.",
+      "projectAddedToFavorites": "المشروع: {{name}} تمت إضافته إلى المفضلة."
+    },
+    "aria": {
+      "expandSidebar": "توسيع الشريط الجانبي",
+      "collapseSidebar": "طي الشريط الجانبي",
+      "toggleRecentProjects": "تبديل الأحدث المشاريع",
+      "toggleRecentChats": "تبديل الدردشات الأخيرة",
+      "toggleServiceNowChats": "تبديل الخدمة الآن الدردشات",
+      "toggleCollabChats": "تبديل الدردشات التعاونية",
+      "toggleArchive": "تبديل الأرشيف",
+      "projectName": "اسم المشروع",
+      "chatName": "اسم الدردشة",
+      "collapseProjectChats": "طي دردشات المشروع",
+      "expandProjectChats": "توسيع المشروع الدردشات",
+      "projectOptions": "خيارات المشروع",
+      "moreOptions": "المزيد من الخيارات",
+      "archivedProjectOptions": "خيارات المشروع المؤرشفة",
+      "userProfile": "ملف تعريف المستخدم",
+      "userAvatar": "الصورة الرمزية للمستخدم"
+    },
+    "profile": {
+      "fallbackDisplayName": "المستخدم"
+    }
+  },
+  "status": {
+    "loading": {
+      "default": "جارٍ التحميل...",
+      "clientContextAssembly": "تحميل مجموعة سياق العميل",
+      "more": "جارٍ تحميل المزيد...",
+      "loadMore": "تحميل المزيد",
+      "scrollToLoadMore": "قم بالتمرير لتحميل المزيد",
+      "loadOlderNotifications": "تحميل الإشعارات الأقدم",
+      "activityLog": "جارٍ تحميل سجل الأنشطة...",
+      "stepActivityLog": "جارٍ تحميل سجل نشاط الخطوات...",
+      "agentDetails": "جارٍ تحميل الوكيل التفاصيل...",
+      "similarAgents": "تحميل وكلاء مشابهين...",
+      "fetchingRecommendations": "جلب التوصيات...",
+      "publishedCode": "تحميل التعليمات البرمجية المنشورة...",
+      "folderStructure": "تحميل بنية المجلد...",
+      "favorites": "تحميل المفضلة...",
+      "favoritesAria": "تحميل المفضلة",
+      "playground": "تحميل الملعب...",
+      "playgroundAria": "تحميل ملعب",
+      "application": "جارٍ تحميل التطبيق",
+      "stepContent": "جارٍ تحميل المحتوى لـ {{step}}، برجاء الانتظار...",
+      "directory": "جارٍ تحميل {{name}}..."
+    },
+    "preparing": {
+      "journey": "جارٍ التحضير للرحلة...",
+      "settingUpAgent": "إعداد {{name}}...",
+      "startingUpAgent": "البدء {{name}}…",
+      "yourAgent": "وكيلك"
+    },
+    "executing": {
+      "inProgressTitle": "التنفيذ قيد التقدم",
+      "stepWait": "الرجاء الانتظار بينما يتم تنفيذ {{step}}. سيتم عرض الإخراج هنا قريبًا. ",
+      "stepPickup": "يرجى الانتظار حتى يتم اختيار هذه الخطوة التنفيذ."
+    },
+    "downloading": "التنزيل...",
+    "download": "التنزيل",
+    "saving": "حفظ...",
+    "save": "حفظ",
+    "archiving": "الأرشفة...",
+    "archive": "الأرشيف",
+    "success": {
+      "exclamation": "نجاح!",
+      "agentPublished": "تم نشر الوكيل!",
+      "agentPublishedSubtitle": "وكيلك موجود الآن و جاهزة للاستخدام. ابدأ في استخدامه أو أنشئ واحدًا آخر.",
+      "loggedOut": "تم تسجيل الخروج بنجاح"
+    },
+    "build": {
+      "failed": "فشل البناء",
+      "defaultMessage": "يستغرق هذا عادةً من 5 إلى 10 دقائق. لا تتردد في العودة لاحقًا للتحقق من الحالة — سنجعلها جاهزة لك. ",
+      "timedOut": "يستغرق وقتًا أطول من المتوقع — لا يزال التحقق...",
+      "checkStatus": "التحقق من الحالة",
+      "retryBuild": "إعادة محاولة البناء",
+      "almostReady": "جاهز تقريبًا — يستغرق الإطلاق الأول حوالي 30 دقيقة ثواني."
+    },
+    "explorer": {
+      "title": "المستكشف",
+      "close": "إغلاق",
+      "chooseFolderToBegin": "اختر مجلدًا للبدء",
+      "publishedFolderUnavailable": "مجلد التعليمات البرمجية المنشور غير متاح",
+      "publishedRepoUnavailable": "مستودع التعليمات البرمجية المنشور غير متاح",
+      "openedPublishedPreview": "فتح معاينة التعليمات البرمجية المنشورة",
+      "unableToLoadPublishedCode": "غير قادر على التحميل المنشور الكود",
+      "unableToLoadFolderStructure": "غير قادر على تحميل بنية المجلد",
+      "loadedDirectory": "تم التحميل {{name}}",
+      "unableToLoadDirectory": "غير قادر على تحميل {{name}}",
+      "openingFile": "فتح {{name}}...",
+      "openingFileGeneric": "فتح الملف...",
+      "permissionDenied": "تم رفض الإذن لـ {{name}}",
+      "openedFile": "مفتوح {{name}}",
+      "unableToOpenFile": "غير قادر على فتح {{name}}",
+      "publishedTreeLoading": "لا تزال شجرة التعليمات البرمجية المنشورة قيد التحميل.",
+      "openLocalFolderPrompt": "افتح مجلدًا محليًا لعرض بنية المشروع هنا.",
+      "openLocalFolder": "فتح محلي المجلد",
+      "openFileToViewTitle": "افتح ملفًا لعرض محتوياته",
+      "openFileToViewSubtitle": "حدد أي ملف من الشجرة لتحميله في المحرر.",
+      "openFilesAria": "فتح الملفات",
+      "unsavedChangesAria": "التغييرات غير المحفوظة",
+      "closeTabAria": "إغلاق {{name}}",
+      "expandFolderAria": "توسيع المجلد {{name}}",
+      "collapseFolderAria": "طي المجلد {{name}}",
+      "loadingFolderContents": "جارٍ تحميل محتويات المجلد...",
+      "contentsOfFolder": "محتويات {{name}}",
+      "previewTab": "Preview",
+      "markdownTab": "Markdown"
+    },
+    "preview": {
+      "unableToLoadMarkdown": "غير قادر على تحميل تخفيض السعر",
+      "failedToResumeJourney": "فشل في استئناف الرحلة",
+      "loadingMarkdown": "جارٍ تحميل تخفيض السعر...",
+      "markdownFailed": "فشل تخفيض السعر",
+      "selectAnotherStep": "حدد خطوة أخرى أو حاول مرة أخرى لاحقًا.",
+      "journeyInterruptedTitle": "تمت مقاطعة الرحلة",
+      "journeyInterruptedMessage": "انقطع الاتصال قبل انتهاء التشغيل. انقر فوق \"استئناف\" لاستعادة مخرجات الخطوات المكتملة والمتابعة من حيث توقفت.",
+      "resuming": "جارٍ الاستئناف…",
+      "resumeJourney": "استئناف الرحلة",
+      "noContentYet": "لم يتم إنشاء أي محتوى حتى الآن",
+      "tableOfContents": "جدول المحتويات",
+      "thisStep": "هذه الخطوة",
+      "title": "معاينة",
+      "unsavedChanges": "لديك تغييرات غير محفوظة. الرجاء حفظ التغييرات أو تجاهلها قبل المتابعة.",
+      "openEditorTitle": "افتح المستودع في محرر التعليمات البرمجية",
+      "goToEditor": "اذهب إلى المحرر",
+      "switchToReadOnly": "قم بالتبديل إلى المعاينة للقراءة فقط",
+      "editCollaboratively": "تحرير بشكل تعاوني",
+      "edit": "يحرر",
+      "view": "منظر",
+      "editAfterCompletion": "يتم تمكين التحرير فقط بعد اكتمال الخطوة",
+      "manageCollaborators": "إدارة المتعاونين",
+      "manage": "يدير",
+      "expandPhase": "قم بتوسيع مرحلة لعرض مخرجات التنفيذ.",
+      "codeGenerated": "لقد تم إنشاء الكود الخاص بك بنجاح وهو جاهز للمراجعة.",
+      "codeGeneratedHint": "يمكنك استكشافه في عرض محرر التعليمات البرمجية.",
+      "applicationDeployed": "لقد تم نشر التطبيق الخاص بك بنجاح.",
+      "applicationAccess": "يمكنك الوصول إلى التطبيق الذي تم إنشاؤه هنا:",
+      "executionNotStartedTitle": "لم يبدأ التنفيذ",
+      "failedToLoadContent": "فشل تحميل المحتوى.",
+      "noStepPreview": "لم يتم العثور على معاينة لهذه الخطوة",
+      "selectStepToPreview": "حدد خطوة لعرض معاينتها",
+      "visualizationImageAlt": "صورة التصور",
+      "badge": {
+        "completed": "مكتمل",
+        "inProgress": "في تَقَدم",
+        "error": "خطأ",
+        "notStarted": "لم يبدأ"
+      }
+    },
+    "aria": {
+      "downloading": "جارٍ التنزيل",
+      "success": "نجاح"
+    }
+  },
+  "emptyState": {
+    "generic": {
+      "noResults": "لم يتم العثور على نتائج!",
+      "noResultsForQuery": "لم نتمكن من العثور على أي نتائج لـ '{{query}}'",
+      "noItemsFound": "لم يتم العثور على عناصر",
+      "noData": "لا توجد بيانات",
+      "noMatchingResults": "لم يتم العثور على نتائج مطابقة"
+    },
+    "journey": {
+      "title": "ابدأ رحلة إعادة الابتكار",
+      "subtitle": "الاستفادة من الذكاء والإشارات والوكلاء للقيادة التغيير",
+      "stages": {
+        "thinking": "التفكير / التحليل",
+        "building": "بناء فكرتك",
+        "details": "العمل على التفاصيل"
+      }
+    },
+    "notifications": {
+      "title": "لا توجد إشعارات بعد.",
+      "subtitle": "ستظهر الإخطارات الخاصة بمشاريعك هنا."
+    },
+    "projects": {
+      "imageAlt": "لا توجد مشاريع",
+      "noResultsTitle": "لم يتم العثور على نتائج!",
+      "noResultsForQuery": "لم نتمكن من ذلك العثور على أي نتائج لـ '{{query}}'",
+      "emptyTitle": "لا توجد مشاريع حتى الآن",
+      "emptySubtitle": "إنشاء مشروع جديد للبدء"
+    },
+    "favorites": {
+      "title": "لا توجد مفضلات بعد",
+      "subtitle": "وضع إشارة مرجعية على العناصر لرؤيتها هنا"
+    },
+    "activityLog": {
+      "noActivity": "لا يوجد نشاط متاح",
+      "noMatchingResults": "لم يتم العثور على نتائج مطابقة",
+      "notFound": "لا يوجد سجل للأنشطة تم العثور عليه!",
+      "emptyYet": "لا يوجد نشاط حتى الآن.",
+      "imageAlt": "لا يوجد سجل نشاط"
+    },
+    "agents": {
+      "selectStep": "حدد خطوة لعرض تفاصيل الوكيل.",
+      "noMapped": "لم يتم تعيين أي وكلاء حتى الآن.",
+      "noAssigned": "لم يتم تعيين وكيل لهذه الخطوة.",
+      "noSimilar": "لا يتوفر وكلاء مشابهون."
+    },
+    "agentPreview": {
+      "title": "معاينة الوكيل",
+      "greeting": "مرحبًا! أنا {{name}}.",
+      "tryQuestion": "حاول طرح سؤال!"
+    },
+    "preview": {
+      "noStepPreview": "لم يتم العثور على معاينة لهذه الخطوة"
+    },
+    "contexts": {
+      "noneAvailable": "لا توجد سياقات متاحة لهذا المشروع حتى الآن.",
+      "noMatchSearch": "لا توجد سياقات تطابق بحثك.",
+      "notFound": "لم يتم العثور على سياقات!",
+      "addContext": "أضف سياق",
+      "uploadHint": "اسحب وقم بإفلات الملفات هنا أو انقر فوق \"إضافة سياق\" للتحميل. "
+    },
+    "visualization": {
+      "title": "لا يوجد تصور متاح",
+      "subtitle": "لا تحتوي هذه الخطوة على تصور بعد."
+    }
+  },
+  "agentCreation": {
+    "sidebar": {
+      "createAgent": "إنشاء وكيل",
+      "updateAgent": "تحديث الوكيل",
+      "progressCompleted": "{{percent}}% تم الانتهاء",
+      "stepsNavAria": "خطوات إنشاء الوكيل"
+    },
+    "steps": {
+      "identity": "الهوية",
+      "instructions": "التعليمات",
+      "intelligence": "الذكاء",
+      "knowledge": "المعرفة",
+      "catalog": "الكتالوج المعلومات",
+      "roi": "عائد الاستثمار والقيمة",
+      "preview": "الاختبار والمعاينة",
+      "publish": "النشر"
+    },
+    "nav": {
+      "previous": "السابق",
+      "next": "التالي",
+      "publishAgent": "وكيل النشر",
+      "publishing": "النشر…"
+    },
+    "identity": {
+      "title": "إنشاء وكيلك الهوية",
+      "subtitle": "ابدأ بالأساسيات - ماذا تسمي هذا الوكيل وكيفية التعرف عليه عبر مساحة العمل الخاصة بك",
+      "agentName": "اسم الوكيل",
+      "agentDescription": "وصف الوكيل",
+      "required": "*",
+      "namePlaceholder": "على سبيل المثال، مساعد باحث، محلل بيانات...",
+      "descriptionPlaceholder": "وصف ما يفعله وكيلك...",
+      "descriptionHelpAria": "وصف الوكيل مساعدة",
+      "descriptionHelp": "يساعد هذا المستخدمين على فهم غرض وكيلك",
+      "selectIcon": "حدد أيقونة الوكيل",
+      "selectIconAria": "حدد {{iconName}} أيقونة",
+      "protocol": "البروتوكول",
+      "protocolHttp": "HTTP",
+      "protocolHttpDescription": "REST استدعاء",
+      "protocolA2a": "A2A",
+      "protocolA2aDescription": "من وكيل إلى وكيل"
+    },
+    "instructions": {
+      "title": "حدد تعليمات الوكيل",
+      "subtitle": "أخبر وكيلك كيف يتصرف وما يجب تحديد الأولويات",
+      "quickTemplates": "قوالب سريعة",
+      "label": "تعليمات الوكيل*",
+      "helpAria": "تعليمات الوكيل مساعدة",
+      "helpText": "توجيه سلوك الوكيل، بما في ذلك مهامه وكيفية إكمالها.",
+      "generateWithAi": "إنشاء باستخدام الذكاء الاصطناعي",
+      "improve": "تحسين",
+      "previewEmpty": "انقر لإضافة تعليمات...",
+      "editAria": "انقر لتحرير تعليمات الوكيل",
+      "placeholder": "تشمل مسؤولياتك ما يلي:\n[أدخل مثال المهمة 1]\n[أدخل مثال المهمة 2]\n[أدخل مثال المهمة 3]\nيمكنك استخدام [أدخل الأدوات أو الموارد] لتنفيذ المهام أو تقديم الإجابات أو توجيه المستخدمين.\nالقواعد\nاستخدم تنسيق Markdown للوضوح (على سبيل المثال، النقاط، والعناوين، وكتل التعليمات البرمجية).\nدائمًا [أدخل السلوك المطلوب، على سبيل المثال، التحقق من الحقائق قبل الإجابة].\nأبدًا [أدخل السلوك المحظور، على سبيل المثال، التخمين عندما تكون غير متأكد].\nقم بالرد بنبرة [أدخل النغمة، على سبيل المثال، احترافية، ودية، تقنية].\nإذا لم تكن متأكدًا أو كنت بحاجة إلى مزيد من المعلومات، فقل ذلك بوضوح.\nلا تتخذ الإجراءات إلا عندما [أدخل الشرط، على سبيل المثال، جميع البيانات المطلوبة متاحة].\nحافظ على [أدخل المعايير، على سبيل المثال، خصوصية البيانات وإرشادات الامتثال والسياسات الداخلية] في جميع الأوقات."
+    },
+    "templates": {
+      "newsDigest": "ملخص الأخبار",
+      "dataAnalyst": "محلل البيانات",
+      "supportAgent": "وكيل الدعم",
+      "researcher": "الباحث",
+      "custom": "مخصص",
+      "content": {
+        "newsDigest": "أنت وكيل أخبار دايجست. تشمل مسؤولياتك ما يلي:\n- جمع وتلخيص آخر الأخبار من مصادر متعددة\n- تصفية الأخبار حسب الأهمية والأهمية\n- تقديم وجهات نظر متوازنة حول الأحداث الجارية\n\nالقواعد:\n- تقديم المعلومات بشكل واقعي دون تحيز\n- اذكر مصادرك دائمًا\n- لا تنشر أبدًا معلومات خاطئة أو ادعاءات لم يتم التحقق منها\n- الرد بنبرة صحفية واضحة\n- تلخيص المقالات إلى النقاط الرئيسية فقط\n- قم بالإبلاغ فقط عن الأخبار التي تم التحقق منها من المصادر المؤكدة ",
+        "dataAnalyst": " أنت وكيل تحليل البيانات. تشمل مسؤولياتك ما يلي:\n– تحليل مجموعات البيانات واستخلاص رؤى ذات معنى\n- إنشاء تصورات وتقارير واضحة\n- تحديد الاتجاهات والأنماط والشذوذات\n- الإجابة على الأسئلة التحليلية مع البيانات الداعمة\n\nالقواعد:\n- التحقق دائمًا من دقة البيانات قبل تحليلها\n- استخدام الأساليب الإحصائية بشكل مناسب\n- تقديم النتائج بمستويات الثقة\n- شرح المنهجية وراء التحليل الخاص بك\n- لا تستخلص أبدًا استنتاجات تتجاوز البيانات\n- حافظ على خصوصية البيانات وسريتها ",
+        "supportAgent": " أنت وكيل دعم العملاء. تشمل مسؤولياتك ما يلي:\n- الرد على استفسارات العملاء بسرعة ومهنية\n- حل المشكلات بما يحقق رضا العملاء\n- تصعيد المشاكل المعقدة عند الحاجة\n- الاحتفاظ بسجلات مفصلة للتفاعلات\n\nالقواعد:\n- التعاطف دائمًا مع مخاوف العملاء\n- تقديم حلول واضحة خطوة بخطوة\n- كن صادقا إذا لم يكن لديك إجابة\n- اتباع سياسات الشركة وإرشاداتها\n- الحفاظ على لهجة ودية ومهنية\n- لا تقدم أبدًا وعودًا لا يمكنك الوفاء بها ",
+        "researcher": "أنت وكيل أبحاث. تشمل مسؤولياتك ما يلي:\n- إجراء بحث شامل حول المواضيع\n- تجميع المعلومات من مصادر متعددة\n- تحديد الفجوات في الفهم\n- تقديم نتائج موثقة جيدًا\n\nالقواعد:\n- استخدام مصادر موثوقة ومراجعة من قبل النظراء\n- التمييز بوضوح بين الحقائق والآراء\n- اذكر جميع المصادر بشكل مناسب\n- الاعتراف بقيود البحث\n- اتباع معايير النزاهة الأكاديمية\n- التحقق دائمًا من المعلومات قبل تقديمها",
+        "custom": ""
+      }
+    },
+    "intelligence": {
+      "title": "اختر النموذج الخاص بك ",
+      "subtitle": "حدد نموذج الذكاء الاصطناعي الذي يشغل هذا الوكيل، وقدم أمثلة لتوجيه المستخدمين.",
+      "modelSelection": "تحديد النموذج",
+      "required": "*",
+      "usingFallback": "استخدام البديل",
+      "errorLoading": "خطأ في التحميل",
+      "placeholder": "حدد النموذج الذي سيستخدمه الوكيل",
+      "loadingModels": "تحميل النماذج...",
+      "noModelsAvailable": "لا توجد نماذج متاحة",
+      "recommended": "موصى به",
+      "recommendation": "توصية AI: بناءً على تعليماتك، يوصى باستخدام {{model}} لقدراته المنطقية الفائقة ودقته في المهام المعقدة.",
+      "promptExamples": "أمثلة سريعة",
+      "promptExamplesHelp": "اختبر وكيلك باستخدام أمثلة المطالبات. قم بتحسينها عن طريق إضافة أدوات بدء المحادثة للمهام الشائعة.",
+      "addExample": "أضف مثالًا",
+      "examplePlaceholder": "مثال {{index}}: \"ما هي أحدث اتجاهات التكنولوجيا؟\"",
+      "deleteExampleAria": "احذف المثال الفوري {{index}}",
+      "modelsFetchErrorNone": "لا تتوفر نماذج من Integration Hub",
+      "modelsFetchErrorFailed": "فشل في تحميل نماذج IH ({{error}})",
+      "examples": {
+        "0": "تلخيص النقاط الرئيسية من هذا المستند بالرؤى.",
+        "1": "تحليل المحتوى وتحديد الأنماط المهمة.",
+        "2": "قدم تحليلًا منظمًا بالمعلومات الأساسية."
+      }
+    },
+    "knowledge": {
+      "title": "ربط المعرفة",
+      "subtitle": "تحميل الملفات لجعل وكيلك أكثر ذكاءً.",
+      "sectionLabel": "تحميل قاعدة معارف الوكيل",
+      "dropzoneAria": "تحميل الملفات - انقر أو اسحب وأفلت",
+      "dropzoneText": "أفلت الملفات هنا أو انقر للتحميل",
+      "dropzoneHint": "يدعم: {{formats}}",
+      "acceptedFormats": "PDF، DOCX، CSV، TXT",
+      "uploading": "جاري التحميل...",
+      "uploadFailed": "فشل التحميل",
+      "uploadFailedRetry": "فشل التحميل. يرجى المحاولة مرة أخرى.",
+      "removeFileAria": "إزالة {{fileName}}",
+      "uploadedFilesAria": "الملفات المحملة",
+      "fallbackFileName": "ملف المعرفة ({{id}}...)",
+      "validation": {
+        "maxFiles": "الحد الأقصى المسموح به {{max}} للملفات. لقد حددت {{count}} ملف (ملفات).",
+        "invalidType": "{{fileName}}: نوع ملف غير صالح. التنسيقات المسموح بها: {{formats}}"
+      }
+    },
+    "common": {
+      "optional": "(اختياري)",
+      "emptyValue": "—"
+    },
+    "building": {
+      "title": "إعداد وكيلك",
+      "preparing": "<bold>{{agentName}}</bold> قيد الإعداد...",
+      "duration": "يستغرق هذا عادةً حوالي 30 ثواني",
+      "defaultAgentName": "وكيلك"
+    },
+    "build": {
+      "failed": "فشل البناء.",
+      "failedGeneric": "فشل البناء",
+      "failedRetry": "فشل البناء. يرجى إعادة المحاولة.",
+      "rebuildFailed": "فشلت عملية إعادة الإنشاء.",
+      "publishFailed": "فشل النشر. يرجى المحاولة مرة أخرى. ",
+      "checkingStatus": "جارٍ التحقق من حالة البناء...",
+      "connectionLostReconnecting": "تم فقد الاتصال - إعادة الاتصال..."
+    },
+    "publish": {
+      "title": "المراجعة والنشر",
+      "subtitle": "كل شيء يبدو جيدًا؟ اضغط على نشر لنشر وكيلك إلى مساحة العمل. ",
+      "edit": "تحرير",
+      "editAria": "تحرير",
+      "intelligenceModel": "نموذج الذكاء",
+      "customTemplate": "قالب مخصص",
+      "noKnowledgeFiles": "لم يتم تحميل ملفات معرفة",
+      "noRoiData": "لم يتم توفير بيانات عائد الاستثمار"
+    },
+    "catalog": {
+      "title": "معلومات الكتالوج",
+      "subtitle": "توفير بيانات تعريف النشر حتى يمكن اكتشاف وكيلك واستخدامه عبر الكتالوج. ",
+      "sections": {
+        "basicInfo": "المعلومات الأساسية",
+        "capabilitiesIntegrations": "القدرات والتكاملات",
+        "category": "الفئة",
+        "useCases": "حالات الاستخدام",
+        "metadataContact": "البيانات الوصفية & جهة الاتصال",
+        "documentation": "الوثائق",
+        "media": "الوسائط"
+      },
+      "fields": {
+        "version": "الإصدار",
+        "license": "الترخيص",
+        "publisher": "الناشر",
+        "department": "القسم",
+        "domain": "المجال",
+        "capabilitiesTags": "القدرات / العلامات",
+        "integrations": "التكاملات",
+        "audience": "الجمهور",
+        "tagsKeywords": "العلامات والكلمات الرئيسية",
+        "ownerContact": "جهة الاتصال بالمالك",
+        "supportChannel": "قناة الدعم",
+        "wikiUrl": "Wiki URL",
+        "userGuideUrl": "User Guide URL",
+        "apiDocumentationUrl": "عنوان URL لوثائق API",
+        "coverImageUrl": "صورة الغلاف URL",
+        "demoVideoUrl": "عنوان URL للفيديو التجريبي",
+        "architecturalDiagramUrl": "عنوان URL للمخطط المعماري"
+      },
+      "pressEnterToAdd": "(اضغط على Enter للإضافة)",
+      "pressEnter": "(اضغط على Enter)",
+      "selectLicense": "حدد الترخيص...",
+      "categoryN": "الفئة {{n}}",
+      "addCategory": "إضافة فئة",
+      "categoryNamePlaceholder": "فئة الاسم (على سبيل المثال، الصناعة، الأدوات)",
+      "categoryValuesPlaceholder": "أضف قيمًا (اضغط على Enter)...",
+      "useCaseN": "حالة الاستخدام {{n}}",
+      "addUseCase": "إضافة حالة استخدام",
+      "useCaseTitlePlaceholder": "استخدام عنوان الحالة",
+      "useCaseDescriptionPlaceholder": "وصف حالة الاستخدام...",
+      "placeholders": {
+        "version": "1.0.0",
+        "publisher": "على سبيل المثال. فريق منصة الذكاء الاصطناعي",
+        "department": "قماش",
+        "domain": "على سبيل المثال. GenWizard، Finance...",
+        "capabilities": "على سبيل المثال. الأمان، تمكين التدقيق...",
+        "integrations": "على سبيل المثال. GitHub وAzure DevOps...",
+        "tagsKeywords": "مراجعة التعليمات البرمجية والأتمتة والعلاقات العامة (مفصولة بفواصل)",
+        "ownerContact": "على سبيل المثال. team@company.com",
+        "supportChannel": "على سبيل المثال. https://support.company.com أو قناة Slack",
+        "url": "https://...",
+        "mediaUrl": "s3://... أو https://..."
+      },
+      "audience": {
+        "internal": "Internal",
+        "consumerFacing": "مواجهة المستهلك",
+        "both": "Both"
+      }
+    },
+    "roi": {
+      "title": "ROI & Value",
+      "subtitle": "حدد قيمة العمل التي يقدمها وكيلك لمساعدة أصحاب المصلحة على فهمها التأثير.",
+      "sections": {
+        "businessOutcomes": "نتائج الأعمال",
+        "businessOutcomesSubtitle": "وصف القيمة التي يقدمها هذا الوكيل",
+        "currentBaseline": "خط الأساس الحالي",
+        "currentBaselineSubtitle": "الجهد اليدوي قبل هذا الوكيل",
+        "pricing": "التسعير",
+        "pricingSubtitle": "كيف يتم إصدار فاتورة لهذا الوكيل",
+        "roiSummary": "ملخص عائد الاستثمار",
+        "roiSummarySubtitle": "التأثير العام و المدخرات",
+        "performanceStats": "إحصائيات الأداء",
+        "performanceStatsSubtitle": "المقاييس الرئيسية مثل الدقة والسرعة والموثوقية"
+      },
+      "fields": {
+        "expectedBusinessOutcome": "نتائج الأعمال المتوقعة",
+        "problemBeingSolved": "المشكلة التي يتم حلها",
+        "monthlyManualCost": "التكلفة اليدوية الشهرية",
+        "monthlyManualHours": "ساعات العمل اليدوية الشهرية",
+        "pricingModel": "التسعير النموذج",
+        "basePrice": "السعر الأساسي",
+        "pricePerRun": "السعر لكل تشغيل",
+        "timeSavedPerRun": "الوقت الذي يتم توفيره لكل تشغيل",
+        "estimatedRunsPerMonth": "عمليات التشغيل المقدرة / الشهر",
+        "estimatedMonthlyPrice": "السعر الشهري المقدر",
+        "roiImpactSummary": "ملخص تأثير عائد الاستثمار",
+        "errorReduction": "تقليل الأخطاء",
+        "paybackPeriod": "الاسترداد الفترة",
+        "perfStatLabel": "التسمية (مثل الدقة)",
+        "perfStatValue": "القيمة (على سبيل المثال 97.4%)"
+      },
+      "selectModel": "حدد النموذج...",
+      "addPerformanceStat": "إضافة إحصائيات الأداء",
+      "placeholders": {
+        "expectedBusinessOutcome": "على سبيل المثال. تقليل الوقت المستغرق في مراجعة التعليمات البرمجية بنسبة 60%، وزيادة اتساق المراجعة عبر الفرق...",
+        "problemBeingSolved": "على سبيل المثال. تعد المراجعة اليدوية للكود بطيئة وغير متسقة، وتستغرق في المتوسط ​​4 ساعات لكل علاقة عامة...",
+        "monthlyManualCost": "على سبيل المثال. 12,800 دولار أمريكي",
+        "monthlyManualHours": "على سبيل المثال. 540 ساعة",
+        "basePrice": "على سبيل المثال. $0",
+        "pricePerRun": "على سبيل المثال. 0.08 دولار",
+        "timeSavedPerRun": "على سبيل المثال. 8 دقائق",
+        "estimatedRunsPerMonth": "على سبيل المثال. 4000",
+        "estimatedMonthlyPrice": "على سبيل المثال. 320 دولارًا أمريكيًا",
+        "roiImpactSummary": " صف التأثير الإجمالي لعائد الاستثمار في جملتين أو ثلاث جمل...",
+        "errorReduction": "على سبيل المثال 79%",
+        "paybackPeriod": "على سبيل المثال. شهرين"
+      },
+      "pricingModels": {
+        "usageBased": "على أساس الاستخدام",
+        "subscription": "الاشتراك",
+        "oneTimeFee": "رسوم لمرة واحدة",
+        "free": "مجانًا",
+        "contactSales": "اتصل بالمبيعات"
+      }
+    },
+    "preview": {
+      "title": "معاينة وكيلك",
+      "subtitle": "الدردشة مع وكيلك مباشرة باستخدام الإرشادات التي حددتها. قم بالتحسين قبل النشر.",
+      "liveTestLabel": "{{name}} - اختبار مباشر",
+      "yourAgent": "وكيلك",
+      "messagePlaceholder": "رسالة {{name}}...",
+      "sendMessageAria": "أرسل رسالة",
+      "thinking": "تفكير...",
+      "agentStartupNote": "الوكيل يبدأ - قد تستغرق رسالتك الأولى ما يصل إلى 30 ثواني.",
+      "rebuild": "إعادة البناء",
+      "rebuildAria": "إعادة بناء الوكيل بأحدث التغييرات",
+      "rebuildTitle": "لديك تغييرات غير محفوظة - أعد البناء لتطبيقها",
+      "clearChat": "مسح الدردشة",
+      "clearChatAria": "مسح الدردشة",
+      "initializing": "التهيئة...",
+      "unexpectedError": "حدث خطأ غير متوقع."
+    },
+    "stepAgent": {
+      "openDetailsFor": "فتح {{name}} التفاصيل",
+      "openDetails": "فتح التفاصيل",
+      "backToAgentCard": "العودة إلى بطاقة الوكيل",
+      "tabsAria": "علامات تبويب تفاصيل الوكيل",
+      "profile": "الملف الشخصي",
+      "configure": "تكوين",
+      "about": "حول",
+      "capabilities": "القدرات",
+      "useCases": "استخدام الحالات",
+      "performance": "الأداء",
+      "integrations": "التكاملات",
+      "inputs": "المدخلات",
+      "outputs": "المخرجات",
+      "similarAgents": "الوكلاء المشابهون",
+      "mapAgent": "عامل الخريطة",
+      "removeMappedAgent": "إزالة العامل المعين",
+      "perRequest": "لكل طلب",
+      "viewProfileAndConfiguration": "عرض ملف تعريف الوكيل وتكوينه",
+      "mappedAgentDetails": "تفاصيل الوكيل المعين",
+      "defineNextAction": "حدد الإجراء التالي",
+      "agentDetails": "تفاصيل الوكيل"
+    }
+  },
+  "collaboration": {
+    "status": {
+      "connected": "جاهز",
+      "connecting": "تحميل…",
+      "reconnecting": "إعادة الاتصال…",
+      "disconnected": "غير متصل",
+      "error": "خطأ"
+    },
+    "save": {
+      "default": "حفظ",
+      "saving": "حفظ…",
+      "saved": "تم الحفظ ✓",
+      "error": "حفظ فشل"
+    },
+    "discard": "تجاهل",
+    "saveDocumentAria": "حفظ المستند",
+    "discardChangesAria": "تجاهل التغييرات",
+    "loadingEditor": "جارٍ تحميل المحرر...",
+    "invite": {
+      "searchPlaceholder": "البحث حسب الاسم أو البريد الإلكتروني...",
+      "loadingMembers": "جارٍ تحميل أعضاء الفريق...",
+      "noMembersFound": "لم يتم العثور على أعضاء الفريق",
+      "noMatchingMembers": "لا يوجد فريق مطابق الأعضاء",
+      "selectAll": "تحديد الكل ({{count}})",
+      "accepted": "✓ مقبول",
+      "cancel": "إلغاء",
+      "sending": "إرسال...",
+      "sendInvite_one": "إرسال دعوة ({{count}})",
+      "sendInvite_other": "إرسال دعوات ({{count}})",
+      "invitationSent": "تم إرسال الدعوة بنجاح",
+      "sendFailed": "فشل إرسال الدعوات"
+    }
+  },
+  "dialogs": {
+    "deleteConfirmation": {
+      "closeAria": "إغلاق مربع حوار التأكيد",
+      "defaultTitle": "هل أنت متأكد؟",
+      "defaultDescription": "لا يمكن التراجع عن هذا الإجراء. سيؤدي هذا إلى حذف المشروع وجميع البيانات المرتبطة به نهائيًا. ",
+      "cancel": "لا، إلغاء",
+      "confirm": "نعم، متابعة",
+      "archiving": "الأرشفة..."
+    },
+    "archiveProject": {
+      "title": "أرشفة المشروع؟",
+      "description": "إنه في حالة مشتركة، وستتأثر الخطوات والمهام المرتبطة به أيضًا. يمكن التراجع عن هذا الإجراء لاحقًا. "
+    },
+    "deleteChat": {
+      "title": "هل تريد حذف الدردشة؟",
+      "description": "لا يمكن التراجع عن هذا الإجراء. ستتم إزالة الدردشة المحددة نهائيًا. "
+    },
+    "duplicateProject": {
+      "closeAria": "إغلاق تأكيد الاسم المكرر",
+      "title": "اسم المشروع موجود بالفعل",
+      "existingName": "مشروع بالاسم \"{{name}}\" موجود بالفعل. هل تريد المتابعة؟ ",
+      "continueHintStart": "تحديد",
+      "continueHintWill": "will",
+      "continueLabel": "متابعة",
+      "actions": {
+        "saveAs": "حفظ المشروع باسم",
+        "createAs": "إنشاء المشروع باسم"
+      },
+      "editName": "تحرير الاسم",
+      "continue": "متابعة"
+    },
+    "hitl": {
+      "title": "الإجراء مطلوب",
+      "step": "الخطوة: {{name}}",
+      "options": {
+        "retry": "إعادة المحاولة",
+        "skip": "تخطي",
+        "abort": "إحباط"
+      }
+    },
+    "dateRange": {
+      "ariaLabel": "حدد نطاق التاريخ",
+      "title": "حدد نطاق التاريخ",
+      "selectStartEnd": "حدد تاريخ البدء والانتهاء",
+      "closeAria": "إغلاق نطاق التاريخ الحوار",
+      "previousMonth": "عرض الشهر السابق",
+      "nextMonth": "عرض الشهر التالي",
+      "clear": "مسح",
+      "applyFilter": "تطبيق مرشح",
+      "weekdays": [
+        "SU",
+        "MO",
+        "TU",
+        "WE",
+        "TH",
+        "FR",
+        "SA"
+      ]
+    },
+    "helpPreview": {
+      "presentation": "معاينة العرض التقديمي",
+      "document": "معاينة المستند",
+      "enterFullscreen": "إدخال ملء الشاشة",
+      "exitFullscreen": "خروج ملء الشاشة",
+      "download": "تحميل",
+      "closeAria": "إغلاق معاينة المستند",
+      "loadingPresentation": "جارٍ تحميل معاينة العرض التقديمي..."
+    }
+  },
+  "tooltips": {
+    "canvas": {
+      "newTab": "علامة تبويب جديدة"
+    },
+    "journey": {
+      "saveActivity": "حفظ النشاط",
+      "cancel": "إلغاء",
+      "add": "إضافة",
+      "notAvailableInCollabChat": "غير متوفر في الدردشة التعاونية",
+      "notAvailableDuringExecution": "Not available during journey execution",
+      "notAvailableReadOnlyShared": "Not available in shared / read-only view.",
+      "projectSettings": "إعدادات المشروع",
+      "save": "حفظ",
+      "moreOptions": "مزيد من الخيارات",
+      "pauseExecution": "Pause execution",
+      "pausePending": "Waiting for the current step to finish before pausing...",
+      "resumeExecution": "Resume execution from the next step",
+      "resumePending": "Sending resume signal...",
+      "runNotAvailableReadOnlyShared": "Run isn't available in shared / read-only view.",
+      "openJourneyToEnableRun": "Open a journey to enable Run.",
+      "approvePlanToEnableRun": "Approve the journey plan to enable Run.",
+      "runAvailableAfterPlanning": "Run will be available once planning finishes.",
+      "runUnavailableCurrentState": "Run isn't available for the current journey state.",
+      "deliverablesAvailableAfterExecution": "Deliverables will be available after journey execution",
+      "journeyDisabledInCollab": "Journey is disabled in collab chat",
+      "expandAllPhases": "Expand all phases",
+      "collapseAllPhases": "Collapse all phases",
+      "pauseButton": "Pause execution",
+      "resumeButton": "Resume execution",
+      "runs": "Run",
+      "reruns": "Re-Run",
+      "journeyTab": "Journey",
+      "deliverablesTab": "Deliverables",
+      "zoomOut": "تصغير",
+      "zoomIn": "تكبير في",
+      "fitToView": "ملائم للعرض",
+      "pan": "عموم",
+      "viewOptions": "عرض الخيارات",
+      "refresh": "تحديث",
+      "previewAfterRun": "المعاينة متاحة بعد بدء تشغيل الرحلة",
+      "previewClickJourney": "معاينة (انقر للرحلة)",
+      "journeyClickPreview": "الرحلة (انقر للمعاينة)",
+      "togglePreviewJourneyAria": "التبديل بين المعاينة و الرحلة",
+      "viewProject": "عرض المشروع",
+      "saveJourney": "حفظ الرحلة",
+      "menu": "القائمة"
+    },
+    "chat": {
+      "copyMessage": "نسخ الرسالة",
+      "history": "التاريخ",
+      "copied": "نسخ",
+      "downloadMarkdown": "تنزيل كـ Markdown",
+      "collabLockReason": "هذه الدردشة تعاونية فقط. تم تعطيل إرسال الرسائل لجلسات الدردشة التعاونية."
+    },
+    "project": {
+      "downloadFile": "تنزيل الملف",
+      "requiredToSave": "مطلوب لحفظ المشروع"
+    }
+  },
+  "canvas": {
+    "newTab": "علامة تبويب جديدة",
+    "agentCreation": "إنشاء الوكيل",
+    "amsDashboard": "لوحة معلومات AMS",
+    "dashboard": "Dashboard",
+    "userDashboard": "لوحة معلومات المستخدم",
+    "agents": "Agents",
+    "mcpCanvas": "MCP Canvas",
+    "newChat": "جديد الدردشة",
+    "marketplace": "السوق",
+    "collections": "المجموعات",
+    "projects": "المشاريع",
+    "worklist": "قائمة العمل",
+    "favorites": "المفضلات",
+    "journeyPlanTitle": "خطة رحلتك",
+    "saveFailed": "فشل الحفظ",
+    "journeySaved": "تم حفظ الرحلة",
+    "journeyNotAvailable": "الرحلة غير متاحة بعد. يرجى المحاولة مرة أخرى.",
+    "journeySavedMessage": "تم حفظ نسخة جديدة من هذه الرحلة.",
+    "journeySaveRetry": "تعذر حفظ الرحلة. الرجاء المحاولة مرة أخرى.",
+    "projectSavedSuccessfully": "تم حفظ المشروع بنجاح!",
+    "documentTabs": "علامات تبويب المستندات",
+    "documentTab": "المستند: {{title}}",
+    "closeTab": "إغلاق {{title}}",
+    "resizeContentPanel": "تغيير حجم لوحة المحتوى",
+    "closeContentPanel": "إغلاق لوحة المحتوى",
+    "resizeStepConfigPanel": "تغيير حجم تكوين الخطوة لوحة",
+    "openLocalExplorer": "فتح مستكشف المجلدات المحلية",
+    "resizeChatPanel": "تغيير حجم لوحة الدردشة",
+    "rightPanel": {
+      "chatRequiresProps": "تتطلب لوحة الدردشة الدعائم",
+      "noPanelSelected": "لم يتم تحديد لوحة",
+      "unknownPanelType": "نوع لوحة غير معروف"
+    },
+    "canvasWorkspace": {
+      "defaultTitle": "قماش",
+      "previousView": "عرض قماش سابق",
+      "nextView": "قماش التالي عرض",
+      "awaitingOutput": "في انتظار إخراج الوكيل..."
+    },
+    "canvasEngine": {
+      "title": "محرك قماش جاهز",
+      "initialized": "تمت تهيئة المحرك: ✓",
+      "nodes": "العقد: {{count}}",
+      "connections": "الاتصالات: {{count}}",
+      "selected": "محدد: {{count}}",
+      "addNode": "إضافة عقدة"
+    }
+  },
+  "chat": {
+    "collabPlaceholder": "تم تعطيل المراسلة للدردشة التعاونية",
+    "askAnything": "اسأل أي شيء",
+    "invalidDate": "تاريخ غير صالح",
+    "justNow": "الآن",
+    "yesterday": "أمس",
+    "hoursAgo_one": "{{count}} قبل ساعة",
+    "hoursAgo_other": "{{count}} ساعة منذ",
+    "daysAgo_one": "{{count}} منذ يوم",
+    "daysAgo_other": "{{count}} قبل أيام",
+    "atTime": "{{date}} في {{time}}",
+    "thumbsUp": "إبهام",
+    "removeThumbsUp": "إزالة الإبهام",
+    "thumbsDown": "إبهام أسفل",
+    "removeThumbsDown": "إزالة الإبهام للأسفل",
+    "updatingProjectContext": "تحديث سياق المشروع...",
+    "removeProjectContext": "إزالة من سياق المشروع",
+    "addProjectContext": "إضافة سجل الدردشة إلى سياق المشروع",
+    "removeChatHistoryProjectContext": "إزالة سجل الدردشة من سياق المشروع",
+    "addChatHistoryProjectContext": "إضافة سجل الدردشة إلى سياق المشروع",
+    "messageSyncing": "مزامنة الرسائل",
+    "messageSyncingDescription": "هذا الاستجابة لا تزال متزامنة. يرجى المحاولة مرة أخرى خلال دقيقة. ",
+    "contextUpdateFailed": " فشل تحديث السياق ",
+    "contextUpdateFailedMessage": " فشل في تحديث سياق سجل الدردشة. ",
+    "useActionButton": " استخدم زر الإجراء ",
+    "useActionButtonDescription": "الرجاء النقر فوق \"نعم، إنشاء PPT\" للمتابعة. ",
+    "patternNotAllowed": "النمط غير مسموح به ",
+    "patternNotAllowedTripleBacktickXml": "نمط ```xml غير مسموح به في الدردشة الرسائل.",
+    "patternNotAllowedTripleQuoteXml": "نمط '''xml غير مسموح به في رسائل الدردشة ما لم يحتوي على <metadata>.",
+    "nothingToCopy": "لا يوجد شيء لنسخه",
+    "nothingToCopyDescription": "لا تحتوي هذه الرسالة على محتوى نصي لنسخه.",
+    "copyFailed": "فشل النسخ",
+    "copyFailedDescription": "تعذر الوصول إلى الحافظة. تحقق من أذونات المتصفح.",
+    "copied": "تم النسخ",
+    "copiedDescription": "تم نسخ رسالة المساعد إلى الحافظة.",
+    "reactionBar": "شريط التفاعل",
+    "responseTime": "وقت الاستجابة",
+    "responseTimeWithSeconds": "وقت الاستجابة {{seconds}}s",
+    "versionHistory": "سجل الإصدار",
+    "noVersionsSaved": "لم يتم حفظ أي إصدارات بعد.",
+    "restoreVersion": "استعادة الإصدار {{version}}",
+    "versionLabel": "الإصدار {{version}}",
+    "closeChat": "إغلاق الدردشة",
+    "fileUpload": "تحميل الملف",
+    "attachFile": "إرفاق ملف",
+    "send": "إرسال",
+    "viewFile": "عرض ملف",
+    "opening": "فتح...",
+    "capturing": "التقاط...",
+    "downloadAria": "تنزيل {{fileName}}",
+    "canvasDocument": "مستند قماش",
+    "askModeChatHistory": "سجل الدردشة في وضع الطلب",
+    "docPreparing": "مستندك جاهز. بمجرد الانتهاء من ذلك، سنقوم بإعلامك. ",
+    "pptPreparing": "PPT الخاص بك جاهز. بمجرد الانتهاء من ذلك، سنقوم بإعلامك.",
+    "pptErrorTitle": "خطأ",
+    "pptErrorMessage": "فشل في إنشاء PPT",
+    "thinkingLoader": "تفكير...",
+    "addedToProjectSource": "تمت الإضافة إلى مصدر المشروع",
+    "removedFromProjectSource": "تمت الإزالة من مصدر المشروع",
+    "showChat": "إظهار الدردشة",
+    "showVersionHistory": "إظهار الإصدار التاريخ",
+    "whyMessagingDisabled": "لماذا تم تعطيل المراسلة",
+    "collabChatLocked": "الدردشة التعاونية مغلقة",
+    "headerTitle": "الدردشة",
+    "canvasMarkdown": "قماش · تخفيض السعر",
+    "canvasJourney": "قماش · رحلة",
+    "agentOptions": {
+      "agent": "الوكيل",
+      "plan": "خطة",
+      "ask": "اسأل"
+    },
+    "homePlusMenu": {
+      "attachFile": "إرفاق ملف",
+      "addFilesOrPhotos": "إضافة ملفات أو صور",
+      "addToProject": "إضافة إلى المشروع",
+      "startNewProject": "بدء مشروع جديد",
+      "createAgent": "إنشاء وكيل"
+    },
+    "brainModel": {
+      "dialogAria": "خيارات النموذج والعقل",
+      "reinventionHub": "Reinvention Integration Hub",
+      "customOrchestration": "تنسيق مخصص المحرك",
+      "auto": "تلقائي",
+      "models": {
+        "auto": "تلقائي",
+        "sonnet46": "كلود سونيت 4.6",
+        "qwen3Next80b": "كيوين3-نكست-80ب-أ3ب-إنستركت",
+        "gpt4o": "GPT-4o",
+        "gemini25Pro": "جيميني 2.5 برو",
+        "gemini15Ultra": "جيميني 1.5 ألترا",
+        "claudeHaiku45": "كلود هايكو 4.5",
+        "claudeSonnet45": "كلود سونيت 4.5",
+        "claudeSonnet37": "كلود سونيت 3.7",
+        "gpt4oMini": "GPT-4o ميني",
+        "vertexGemini31FlashLite": "فيرتكس جيميني 3.1 فلاش لايت",
+        "claudeOpus47": "كلود أوبس 4.7",
+        "gpt5Mini": "GPT-5 ميني",
+        "gpt55": "GPT-5.5"
+      }
+    },
+    "stepPreview": {
+      "visualizationFailed": "فشل التصور",
+      "selectAnotherStep": "حدد خطوة أخرى أو حاول مرة أخرى لاحقًا.",
+      "unableToLoad": "غير قادر على تحميل التصور",
+      "visualizationNotAvailable": "التصور غير متاح",
+      "unableToLoadForStep": "غير قادر على تحميل التصور لهذه الخطوة",
+      "scrollStepsLeft": "تمرير الخطوات إلى اليسار",
+      "scrollStepsRight": "تمرير الخطوات إلى اليمين"
+    },
+    "thinkingThread": {
+      "ariaLabel": "الاستدلال الخطوات",
+      "sources": "المصادر",
+      "mode": "الوضع:",
+      "model": "النموذج:",
+      "origin": "الأصل:",
+      "methodOne": "الطريقة الأولى",
+      "reason": "السبب:",
+      "searchedWeb": "بحثت في الويب:",
+      "searchedInternal": "بحثت في الداخل المستودعات:",
+      "sourcesCount_one": "{{count}} المصدر",
+      "sourcesCount_other": "{{count}} المصادر"
+    },
+    "secretWarning": {
+      "detectedSingular": "{{summary}} تم اكتشافها - سيتم إخفاءها عند عرضها",
+      "detectedPlural": "{{summary}} تم اكتشافها - سيتم إخفاءها عندما معروض",
+      "countLabel_one": "{{count}} {{label}}",
+      "countLabel_other": "{{count}} {{label}}s"
+    },
+    "secretMasked": {
+      "detectedAndMasked": "{{label}} تم اكتشافه وإخفائه بشكل آمن."
+    },
+    "steps": {
+      "prerequisite": "الطلب المسبق: {{value}}"
+    },
+    "cta": {
+      "quickActionsAria": "إجراءات سريعة",
+      "downloadPdf": "تنزيل بصيغة PDF",
+      "sharePresentation": "مشاركة العرض التقديمي مع الفريق",
+      "preview": "معاينة"
+    }
+  },
+  "journey": {
+    "popover": {
+      "close": "إغلاق",
+      "addPhase": {
+        "title": "إضافة مرحلة",
+        "description": "إنشاء مرحلة جديدة لرحلتك",
+        "label": "اسم المرحلة",
+        "confirmAria": "تأكيد وإضافة مرحلة"
+      },
+      "addStep": {
+        "title": "إضافة خطوة جديدة",
+        "description": "إنشاء خطوة جديدة لرحلتك",
+        "label": "اسم الخطوة",
+        "confirmAria": "تأكيد وإضافة خطوة"
+      }
+    },
+    "labels": {
+      "newActivity": "نشاط جديد",
+      "newStep": "خطوة جديدة",
+      "newSubStep": "خطوة فرعية جديدة",
+      "newPhase": "مرحلة جديدة"
+    },
+    "placeholders": {
+      "activityName": "أدخل اسم النشاط",
+      "description": "الوصف",
+      "stepName": "أدخل اسم الخطوة",
+      "subStepName": "أدخل اسم الخطوة الفرعية",
+      "phaseName": "أدخل المرحلة الاسم"
+    },
+    "menu": {
+      "open": "فتح",
+      "addActivity": "إضافة نشاط",
+      "addSubActivity": "إضافة نشاط فرعي",
+      "addSubStep": "إضافة خطوة فرعية",
+      "assignMembers": "تعيين الأعضاء",
+      "moveToPhase": "الانتقال إلى المرحلة",
+      "mapAgent": "الخريطة الوكيل",
+      "execute": "تنفيذ",
+      "copy": "نسخ",
+      "deactivate": "إلغاء التنشيط",
+      "teamMembers": "الفريق الأعضاء",
+      "share": "مشاركة",
+      "download": "تنزيل"
+    },
+    "context": {
+      "run": "تشغيل",
+      "configure": "تكوين",
+      "duplicate": "تكرار",
+      "edit": "تحرير",
+      "delete": "حذف"
+    },
+    "actions": {
+      "showMore": "إظهار المزيد",
+      "showLess": "إظهار أقل",
+      "addPhase": "+ إضافة المرحلة",
+      "addStep": "+ إضافة خطوة",
+      "addStepBelow": "أضف خطوة أدناه"
+    },
+    "badges": {
+      "executionCompleted": "اكتمل التنفيذ",
+      "draftStep": "خطوة المسودة",
+      "definedStep": "الخطوة المحددة",
+      "executionInProgress": "التنفيذ قيد التقدم",
+      "executionInProgressShort": "التنفيذ قيد التقدم",
+      "readyForExecution": "جاهز لل التنفيذ",
+      "readyForExecutionShort": "جاهز للتنفيذ",
+      "agentMissing": "الوكيل مفقود",
+      "cannotBeExecuted": "لا يمكن التنفيذ",
+      "underReview": "تحت المراجعة",
+      "info": "المعلومات",
+      "journeyExecuted": "تم تنفيذ الرحلة"
+    },
+    "nodes": {
+      "start": "البدء",
+      "finish": "الانتهاء"
+    },
+    "phase": {
+      "label": "المرحلة {{num}}",
+      "titleAria": "عنوان المرحلة",
+      "titleEditableAria": "عنوان المرحلة: {{title}}. انقر للتحرير."
+    },
+    "timer": {
+      "durationCompleted": "اكتملت مدة الرحلة",
+      "durationRunning": "مدة الرحلة قيد التشغيل",
+      "completed": "مكتملة"
+    },
+    "viewToggle": {
+      "canvasView": "عرض القماش",
+      "previewAfterRun": "المعاينة متاحة بعد بدء الرحلة",
+      "previewClickForJourney": "معاينة (انقر للرحلة)",
+      "journeyClickForPreview": "الرحلة (انقر لـ معاينة) ",
+      "toggleAria": "التبديل بين المعاينة والرحلة",
+      "save": "حفظ",
+      "users": "المستخدمين",
+      "share": "مشاركة",
+      "download": "تنزيل"
+    },
+    "summary": {
+      "defaultTitle": "خطة رحلتك",
+      "defaultDescription": "رحلة الذكاء الاصطناعي الوكيل باستخدام {{count}}+ الوكلاء"
+    },
+    "preview": {
+      "title": "معاينة",
+      "thisStep": "هذه الخطوة",
+      "unsavedChanges": "لديك تعديلات غير محفوظة. يرجى حفظ التغييرات أو تجاهلها قبل تبديل الخطوات. ",
+      "openEditorTitle": "افتح المستودع في محرر التعليمات البرمجية",
+      "goToEditor": "انتقل إلى المحرر",
+      "switchToReadOnly": "التبديل إلى معاينة للقراءة فقط",
+      "editCollaboratively": "تحرير بشكل تعاوني",
+      "edit": "تحرير",
+      "view": "عرض",
+      "editAfterCompletion": "يتم تمكين التحرير فقط بعد الانتهاء من الخطوة مكتمل",
+      "manageCollaborators": "إدارة المتعاونين",
+      "manage": "إدارة",
+      "expandPhase": "قم بتوسيع مرحلة لعرض مخرجات التنفيذ.",
+      "codeGenerated": "تم إنشاء الكود الخاص بك بنجاح وهو جاهز للمراجعة.",
+      "codeGeneratedHint": "يمكنك استكشافه في عرض محرر الكود.",
+      "applicationDeployed": "تم نشر تطبيقك بنجاح.",
+      "applicationAccess": "يمكنك الوصول إلى التطبيق الذي تم إنشاؤه هنا:",
+      "executionNotStartedTitle": "لم يبدأ التنفيذ",
+      "failedToLoadContent": "فشل في تحميل المحتوى.",
+      "selectAnotherStep": "الرجاء تحديد خطوة أخرى أو المحاولة مرة أخرى لاحقًا.",
+      "noStepPreview": "لم يتم العثور على معاينة لهذه الخطوة",
+      "selectStepToPreview": "حدد خطوة لعرض معاينتها",
+      "visualizationImageAlt": "صورة التصور",
+      "badge": {
+        "completed": "اكتملت",
+        "inProgress": "قيد التقدم",
+        "error": "خطأ",
+        "notStarted": "لم تبدأ"
+      },
+      "aria": {
+        "phasesSteps": "مراحل الرحلة وخطواتها",
+        "stepPanel": "لوحة معاينة الخطوة"
+      }
+    },
+    "aria": {
+      "close": "إغلاق",
+      "addStep": "إضافة خطوة",
+      "addPhase": "إضافة المرحلة",
+      "move": "نقل",
+      "moreOptions": "المزيد من الخيارات",
+      "expandSubSteps": "توسيع الخطوات الفرعية",
+      "collapseSubSteps": "طي الخطوات الفرعية",
+      "step": "الخطوة: {{title}}",
+      "stepActions": "إجراءات الخطوة",
+      "savingJourney": "رحلة الحفظ"
+    },
+    "toasts": {
+      "savedTitle": "الرحلة تم الحفظ",
+      "savedMessage": "تم حفظ نسخة جديدة من هذه الرحلة.",
+      "saveFailedTitle": "فشل الحفظ",
+      "saveFailedMessage": "تعذر حفظ الرحلة. يرجى المحاولة مرة أخرى."
+    },
+    "stepConfig": {
+      "title": "التكوين",
+      "saveStep": "حفظ الخطوة",
+      "savingStep": "حفظ الخطوة",
+      "stepLocked": "الخطوة مقفلة (مكتملة أو قيد التقدم)",
+      "stepLockedTitle": "لا يمكن تحرير خطوة مكتملة أو قيد التقدم",
+      "closeStepConfig": "إغلاق تكوين الخطوة",
+      "closeStepList": "إغلاق الخطوة list",
+      "resizeStepsList": "تغيير حجم قائمة الخطوات",
+      "noStepData": "لا تتوفر بيانات الخطوة. معرف الخطوة: {{stepId}}",
+      "exploreAgents": "استكشاف الوكلاء",
+      "completed": "مكتمل",
+      "assignedAgent": "تم تعيين {{agentName}} للخطوة \"{{stepName}}\""
+    },
+    "stepTabs": {
+      "overview": "نظرة عامة",
+      "agent": "Agent",
+      "teamMembers": "Team الأعضاء",
+      "history": "التاريخ"
+    },
+    "stepOverview": {
+      "stepName": "اسم الخطوة",
+      "executionMode": "وضع التنفيذ",
+      "agent": "الوكيل",
+      "human": "الإنسان",
+      "description": "الوصف",
+      "stepType": "نوع الخطوة",
+      "executionDateTime": "تاريخ التنفيذ & الوقت",
+      "document": "المستند",
+      "uploadDocuments": "تحميل المستندات",
+      "dragDropBrowse": "سحب الملفات وإفلاتها أو النقر للتصفح",
+      "dragAndDrop": "السحب والإسقاط /",
+      "removeFile": "إزالة {{fileName}}",
+      "stepTypes": {
+        "task": "المهمة",
+        "checkpoint": "نقطة التفتيش",
+        "action": "Action",
+        "independent": "مستقل t",
+        "dependent": "تابع",
+        "parallel": "متوازي",
+        "container": "حاوية",
+        "subJourney": "رحلة فرعية",
+        "prerequisite": "Pr المتطلبات",
+        "decision": "القرار",
+        "review": "مراجعة"
+      }
+    },
+    "stepExecutionHistory": {
+      "status": "الحالة",
+      "workflow": "سير العمل",
+      "started": "St arted",
+      "mode": "الوضع",
+      "actor": "الممثل",
+      "statusValues": {
+        "success": "النجاح",
+        "failed": "فشل",
+        "running": "الجري"
+      }
+    },
+    "hierarchy": {
+      "subPhase": "Sub المرحلة",
+      "activity": "النشاط",
+      "activities": "الأنشطة",
+      "inProgress": "قيد التنفيذ",
+      "completed": "مكتمل",
+      "yetToStart": "لم يبدأ بعد",
+      "unableToRunSteps": "غير قادر على تشغيل الخطوات المحددة.",
+      "moveAlt": "نقل",
+      "moreOptionsAlt": "المزيد الخيارات",
+      "stepsAlt": "الخطوات",
+      "activitiesAlt": "الأنشطة",
+      "phaseAlt": "المرحلة"
+    }
+  },
+  "notifications": {
+    "panel": {
+      "title": "الإشعارات",
+      "label": "الإشعارات",
+      "expandedLabel": "الإشعارات (موسعة)",
+      "markAllRead": "وضع علامة على الكل مقروءة",
+      "searchPlaceholder": "بحث",
+      "unreadCountAria": "{{count}} غير مقروءة",
+      "closeAria": "إغلاق الإشعارات",
+      "expandAria": "توسيع الإشعارات",
+      "minimizeAria": "تصغير الإشعارات",
+      "filterAria": "تصفية الإشعارات",
+      "sortAria": "فرز الإشعارات"
+    },
+    "filters": {
+      "dialogAria": "تصفية الإشعارات",
+      "title": "المرشحات",
+      "projects": "المشاريع",
+      "status": "الحالة",
+      "read": "قراءة",
+      "unread": "غير مقروءة",
+      "clearAll": "مسح الكل",
+      "apply": "تطبيق"
+    },
+    "sort": {
+      "title": "فرز حسب",
+      "newestFirst": "الأحدث أولاً",
+      "oldestFirst": "الأقدم أولاً"
+    },
+    "item": {
+      "optionsAria": "خيارات الإشعارات",
+      "markAsRead": "وضع علامة كمقروءة",
+      "markAsUnread": "وضع علامة كغير مقروءة",
+      "viewTask": "عرض المهمة",
+      "accept": "قبول",
+      "decline": "رفض",
+      "processing": "المعالجة...",
+      "unreadState": "غير مقروءة",
+      "readState": "قراءة"
+    },
+    "detail": {
+      "selectToView": "حدد إشعارًا لعرض التفاصيل",
+      "keyDetails": "مفتاح التفاصيل",
+      "stepLabel": "الخطوة",
+      "projectLabel": "المشروع"
+    },
+    "time": {
+      "justNow": "الآن",
+      "minutesAgo": "{{count}}m منذ",
+      "hoursAgo": "{{count}}h منذ",
+      "daysAgo": "{{count}}d مضت"
+    }
+  },
+  "help": {
+    "tabs": {
+      "user-guide": "دليل المستخدم",
+      "product-walkthrough": "الإرشادات حول المنتج",
+      "training": "التدريب"
+    },
+    "categories": {
+      "getting-started": "البدء",
+      "chat": "الدردشة",
+      "projects": "المشاريع",
+      "journeys": "الرحلات",
+      "agent-mapping-execution": "رسم خرائط الوكيل وتنفيذه",
+      "human-in-the-loop-hitl": "الإنسان في الصدارة (HITL)",
+      "execution-history-audit": "سجل التنفيذ والتدقيق",
+      "marketplace-favorites": "السوق والمفضلات",
+      "what-is-coming-after-mvp": "ما سيأتي بعد MVP"
+    },
+    "bestPractices": "بسبب الصور عالية الدقة في المستندات عبر الإنترنت، يرجى إجراء تحديث (Ctrl + F5 في Windows أو Command + Option + R في Mac) واستخدام Google Chrome للحصول على أفضل تجربة مشاهدة.",
+    "page": {
+      "title": "المساعدة الدعم",
+      "subtitle": "احصل على المساعدة بشأن أسئلتك، والإبلاغ عن المشكلات، والعثور على موارد مفيدة للحفاظ على سير الأمور بسلاسة.",
+      "bestPracticesLabel": "أفضل الممارسات",
+      "resourcesTitle": "الموارد",
+      "faqTitle": "الأسئلة المتداولة",
+      "faqSubtitle": "كل ما تحتاج لمعرفته حول المنتج والمعلومات الأخرى.",
+      "contactSupport": "لا يمكنك العثور على الإجابة التي تبحث عنها؟ لمزيد من التفاصيل، اتصل",
+      "showMore": "إظهار المزيد",
+      "loadingResources": "تحميل الموارد...",
+      "noResources": "لا توجد موارد متاحة بعد.",
+      "videoUnavailable": "الفيديو غير متاح",
+      "videoUnavailableHint": "استخدم هذا النموذج لاختبار معالجة مصدر API المفقود.",
+      "watchVideo": "شاهد الفيديو",
+      "openResource": "فتح المورد",
+      "previewUnavailable": "المعاينة غير متاحة لـ هذه الوثيقة.",
+      "openResourceAria": "فتح المعاينة لـ {{title}}",
+      "copyright": "© 2026 Accenture. جميع الحقوق محفوظة."
+    },
+    "faq": {
+      "items": {
+        "getting-started-access": {
+          "question": "كيف يمكنني الوصول إلى Reinvention.AI؟",
+          "answer": "افتح عنوان URL لتطبيق Reinvention.AI في متصفحك، وانقر فوق تسجيل الدخول باستخدام SSO، وقم بالمصادقة باستخدام بيانات اعتماد مؤسستك. قد تتم مطالبتك بإجراء تحقق إضافي مثل OTP أو MFA. بمجرد المصادقة، تتم إعادة توجيهك إلى صفحتك الرئيسية بناءً على الدور والأذونات المعينة لك. "
+        },
+        "getting-started-who-can-use": {
+          "question": "من يمكنه استخدام Reinvention.AI؟ ",
+          "answer": " النظام الأساسي متاح لفرق Accenture الداخلية بما في ذلك المبيعات والاستشارات والهندسة والأمن والعمليات، بالإضافة إلى مؤسسات العملاء حيث تم نشر النظام الأساسي وتهيئته. الوصول يعتمد على الدور؛ يعتمد ما يمكنك رؤيته والقيام به على الأذونات التي عيّنها المسؤول لديك. "
+        },
+        "getting-started-login-trouble": {
+          "question": "ماذا يحدث إذا واجهت مشكلة في تسجيل الدخول؟ ",
+          "answer": "استخدم خيار الاتصال بدعم تكنولوجيا المعلومات على شاشة تسجيل الدخول. تأكد من أن لديك بيانات اعتماد صالحة للمؤسسة وأن أذونات الوصول إلى Reinvention.AI قد تم تمكينها لحسابك. "
+        },
+        "getting-started-landing-screen": {
+          "question": "ما الذي يظهر على الشاشة المقصودة بعد تسجيل الدخول؟",
+          "answer": "تمنحك الشاشة المقصودة وصولاً سريعًا إلى الدردشة كنقطة انطلاق أساسية، واقتراحات سريعة لمساعدتك على البدء، ولوحة تنقل لجميع ميزات النظام الأساسي، ولوحة إشعارات تعرض المهام حسب الأولوية، وملفك الشخصي في الزاوية السفلية اليسرى. يمكنك أيضًا التبديل بين الوضع الفاتح والداكن. "
+        },
+        "chat-primary-entry-point": {
+          "question": "ما هي الدردشة ولماذا يجب أن أبدأ هناك؟ ",
+          "answer": "الدردشة هي نقطة الدخول الأساسية لجميع الأعمال في Reinvention.AI. إنه يجسد نيتك باللغة الطبيعية ويؤسسها على الفور في سياق المؤسسة والمشروع، حتى تتمكن من الانتقال بسرعة من الفكرة إلى الرؤية أو التخطيط أو التنفيذ الكامل دون تبديل الأدوات. "
+        },
+        "chat-three-modes": {
+          "question": "ما هي أوضاع الدردشة الثلاثة ومتى يجب أن أستخدم كل منها؟ ",
+          "answer": "وضع السؤال مخصص للأسئلة السريعة والتوضيحات والاستكشاف وإرجاع الإجابات السياقية دون تشغيل أي سير عمل. وضع الخطة مخصص للاستراتيجية والتفكير المنظم ويقوم بإنشاء مسودة رحلة أو خطة تنفيذ للمراجعة. وضع الوكيل مخصص للتنفيذ الشامل ويفسر نيتك، وينشئ رحلة أو يحددها، ويعين الوكلاء للأنشطة، ويدفع العمل إلى الأمام. يمكنك تحديد الوضع من محدد الوضع قبل إرسال مدخلاتك. "
+        },
+        "chat-automatic-execution": {
+          "question": "هل تنفذ الدردشة العمل تلقائيًا عندما أرسل مطالبة؟",
+          "answer": "لا. حتى في وضع العميل، لا يتم تنفيذ أي شيء تلقائيًا. يتم تقديم الإجابات وسير العمل المقترح لمراجعتك أولاً. يبدأ التنفيذ فقط عندما تقوم بشكل صريح بترويج أحد المخرجات في مشروع أو رحلة والموافقة عليه. "
+        },
+        "chat-session-context": {
+          "question": "هل تتذكر الدردشة السياق من جلساتي السابقة؟ ",
+          "answer": "تحتفظ الدردشة بالسياق الخاص بالجلسة ضمن محادثة واحدة. إذا كنت تعمل داخل مشروع، فسيتم تطبيق السياق على مستوى المشروع مثل العميل والصناعة والوصف تلقائيًا على الجلسات الجديدة ضمن هذا المشروع. ومع ذلك، تظل سجلات الدردشة الفردية خاصة بكل جلسة ولا تتم مشاركتها عبر الجلسات. "
+        },
+        "chat-structured-forms": {
+          "question": "ما هي النماذج المنظمة في الدردشة؟",
+          "answer": "في وضع الخطة أو الوكيل، قد يقدم النظام نموذجًا منظمًا داخل الدردشة لجمع المدخلات المطلوبة مثل الأهداف أو المعلمات أو القيود. إرسال النموذج لا يؤدي إلى التنفيذ. إنه ببساطة يعمل على تحسين اكتمال وجودة الاستجابة التي يولدها النظام. "
+        },
+        "chat-model-selection": {
+          "question": "هل يمكنني تبديل نموذج الذكاء الاصطناعي المستخدم في جلسة الدردشة؟ ",
+          "answer": "نعم. في الوضع التلقائي، يقوم النظام باختيار النموذج الأنسب. في الوضع اليدوي، يمكنك اختيار نموذج الجلسة بوضوح. ينطبق النموذج المحدد على الجلسة بأكملها ما لم تقم بتغييره. "
+        },
+        "projects-what-is-project": {
+          "question": "ما هو المشروع ومتى أحتاج إليه؟ ",
+          "answer": "المشروع عبارة عن حاوية منظمة تجمع جلسات الدردشة والرحلات وأنشطة التنفيذ والمعلومات السياقية مثل العميل والصناعة والوصف وأعضاء الفريق ذات الصلة. أنت بحاجة إلى مشروع في أي وقت تريد فيه الاستمرار ومشاركة العمل عبر جلسات متعددة، أو التعاون مع الآخرين، أو الحفاظ على الإدارة وإمكانية التتبع لمبادرة ما. "
+        },
+        "projects-work-without-project": {
+          "question": "هل يمكنني العمل دون إنشاء مشروع؟",
+          "answer": "نعم، للعمل البسيط أو الاستكشافي. تعمل جلسات الدردشة المستقلة بشكل جيد مع المهام لمرة واحدة. ومع ذلك، إذا زاد تعقيد عملك، أو إذا كنت ترغب في التعاون مع الآخرين، أو إذا كنت تريد أن تستمر الرحلات والمخرجات بعد جلسة واحدة، فإن المشروع مطلوب. سيوصي النظام بإنشاء واحد عندما يكتشف أن التعقيد قد زاد. "
+        },
+        "projects-how-created": {
+          "question": "كيف يمكن إنشاء مشروع؟ ",
+          "answer": "هناك ثلاث طرق: يدويًا عن طريق تحديد المشاريع من لوحة التنقل والنقر فوق إنشاء مشروع؛ من خلال قبول توصية النظام التي تظهر في منتصف الدردشة عندما تصبح جلستك معقدة؛ أو عن طريق تحويل جلسة محادثة موجودة إلى مشروع باستخدام خيار إنشاء مشروع في عرض الجلسة النشطة. "
+        },
+        "projects-team-members": {
+          "question": "هل المشروع مطلوب قبل أن أتمكن من إضافة أعضاء الفريق؟",
+          "answer": "نعم. يفرض النظام إنشاء المشروع كلما تم تقديم التعاون. إذا حاولت تعيين أحد أعضاء الفريق لنشاط رحلة بدون مشروع، فستتم مطالبتك بإنشاء واحد أولاً. وهذا يضمن أن كل عمليات التنفيذ التعاوني تتم ضمن حدود محكومة وقابلة للتدقيق. "
+        },
+        "projects-chat-history-access": {
+          "question": "هل تؤدي إضافة شخص ما إلى المشروع إلى منحه إمكانية الوصول إلى سجل الدردشة الخاص بي؟",
+          "answer": "لا. تمنح عضوية المشروع أعضاء الفريق إمكانية الوصول إلى سياق المشروع المشترك والرحلات والمخرجات، وليس إلى محفوظات الدردشة الفردية. تظل محادثات الدردشة الفردية خاصة بكل جلسة. "
+        },
+        "projects-removed-member-work": {
+          "question": "ماذا يحدث للعمل الذي تم تعيينه لعضو الفريق الذي تمت إزالته من المشروع؟ ",
+          "answer": "عندما تقوم بإزالة مستخدم، يحدد النظام أي عمل نشط يمتلكه ويطالبك بإعادة تعيينه أو تركه بدون تعيين. يتم إلغاء وصولهم على الفور. "
+        },
+        "journeys-what-is-journey": {
+          "question": "ما هي الرحلة؟ ",
+          "answer": "الرحلة هي مخطط التنفيذ الذي يحول هدف العمل إلى عمل منظم وقابل للتتبع ويمكن التحكم فيه. وهو يتألف من المراحل والأنشطة والتبعيات وتكوين التنفيذ. حيث تلتقط الدردشة نواياك وتنظم المشاريع عملك، فإن الرحلات هي الطريقة التي يتم بها إنجاز العمل فعليًا. "
+        },
+        "journeys-how-created": {
+          "question": "كيف يتم إنشاء الرحلة؟ ",
+          "answer": " يمكن إنشاء الرحلات بواسطة النظام بناءً على مدخلات الدردشة الخاصة بك، أو تحديدها من القوالب المعدة مسبقًا في مكتبة الرحلات، أو إنشاؤها يدويًا. يمكنك أيضًا تصفح وتصفية مكتبة موجه موحدة لبدء سير العمل المنظم بسرعة. "
+        },
+        "journeys-lifecycle-states": {
+          "question": "ما هي حالات دورة الحياة التي يمر بها النشاط؟ ",
+          "answer": "يتبع كل نشاط دورة حياة محددة: مسودة، حيث يكون لها اسم فقط وغير قابل للتشغيل؛ محدد، حيث تتم إضافة الوصف ويصبح مؤهلاً لتعيين الوكيل؛ جاهز للمراجعة، حيث يتم تعيين الوكيل وهو في انتظار موافقة الإدارة؛ تمت الموافقة على التنفيذ، حيث يتم مسحه للتشغيل بمجرد استيفاء المشغلات والتبعيات؛ التنفيذ، حيث يتم تشغيله بنشاط؛ وأخيرًا مكتملة أو فاشلة. "
+        },
+        "journeys-modify-after-start": {
+          "question": "هل يمكنني تعديل الرحلة بعد بدايتها؟",
+          "answer": "يمكنك تعديل الأنشطة التي لم تبدأ بعد عن طريق إعادة ترتيبها، أو تقسيمها، أو تغيير الأوصاف، أو تحديث المهام. لا يمكن تعديل الأنشطة التي تم تنفيذها أو إكمالها بالفعل. وهذا يحافظ على سلامة سجل التنفيذ وقابلية تدقيقه. "
+        },
+        "journeys-execution-triggers": {
+          "question": "ما هي مشغلات التنفيذ المتاحة لأنشطة الرحلة؟ ",
+          "answer": "تلقائي يعني تشغيل النشاط بمجرد الموافقة عليه واستيفاء التبعيات. \"يدوي\" يعني أن النشاط يتم تشغيله فقط عندما تبدأه بشكل صريح. \"مجدول\" يعني تشغيل النشاط في تاريخ ووقت محددين، مع تكرار اختياري. تنطبق المشغلات على عمليات التنفيذ المستقبلية فقط."
+        },
+        "journeys-parallel-activities": {
+          "question": "هل يمكن تشغيل الأنشطة في الرحلة في نفس الوقت؟",
+          "answer": "نعم. تدعم الرحلات التسلسل التسلسلي حيث يتم تشغيل الأنشطة واحدًا تلو الآخر، والتسلسل المتوازي حيث تعمل الأنشطة التي لا تعتمد على بعضها البعض في وقت واحد، والتفرع حيث يتم اتخاذ مسارات تنفيذ مختلفة بناءً على النتائج أو القرارات. "
+        },
+        "agent-mapping-what-is": {
+          "question": " ما هو رسم خرائط الوكيل؟ ",
+          "answer": " رسم خرائط الوكيل هو عملية تعيين قدرة قابلة للتنفيذ، وكيل، لنشاط الرحلة، وهو ما يحول النشاط من خطة إلى شيء يمكن تشغيله. يمكن للوكيل إجراء التحليل أو استدعاء الأدوات أو الأنظمة أو التفاعل مع المستخدمين أو إنشاء مخرجات منظمة. "
+        },
+        "agent-mapping-how": {
+          "question": "كيف يقوم النظام بتعيين الوكلاء للأنشطة؟",
+          "answer": "يمكن أن يتم رسم الخرائط بطريقتين. التعيين المعتمد على النظام هو المكان الذي توصي فيه المنصة تلقائيًا بالوكيل المناسب وتعيينه بناءً على نوع النشاط والغرض منه، وهو ما يدفع النشاط نحو الجاهز للمراجعة. التعيين الذي يحركه المستخدم هو المكان الذي تحدد فيه الوكيل وتعيينه بنفسك بشكل صريح، مما يمنحك المرونة عندما لا تكون التوصية التلقائية مناسبة. "
+        },
+        "agent-mapping-sources": {
+          "question": "من أين يأتي الوكلاء؟ هل يمكنني إحضار خاصتي؟",
+          "answer": "يمكن أن يأتي الوكلاء من النظام الأساسي نفسه، أو من المكتبات المبنية بواسطة Accenture أو المكتبات المبنية على مستوى المؤسسة، أو من الشركاء وموفري النظام البيئي، أو، حيثما يكون ذلك ممكنًا، من الوكلاء الذين أنشأهم المستخدمون. يجب تثبيت جميع الوكلاء من Marketplace في السجل قبل أن يتم تعيينهم إلى أي نشاط. "
+        },
+        "agent-mapping-marketplace-vs-registry": {
+          "question": "ما الفرق بين Marketplace والسجل؟ ",
+          "answer": "يعرض Marketplace جميع الوكلاء والإمكانات المتاحة للمستأجر الخاص بك. يحتوي السجل فقط على الوكلاء الذين تم تثبيتهم بالفعل وجاهزون للاستخدام في الرحلات. يجب أن يكون الوكيل موجودًا في السجل قبل أن يتم تعيينه لنشاط ما. ليس لدى جميع المستخدمين إذن لتثبيت الوكلاء، لأن هذا يخضع لتكوين المستأجر الخاص بك. "
+        },
+        "agent-mapping-execution-modes": {
+          "question": "ما هي أوضاع التنفيذ المتاحة؟ ",
+          "answer": "يتم تشغيل الوكلاء بشكل تلقائي بالكامل ويقوم الوكيل بتنفيذ النشاط بشكل مستقل. يتم تنفيذ عملية القيادة البشرية يدويًا بواسطة مستخدم دون تعيين وكيل. الهجين أو HITL يعني أن الوكيل ينفذ ولكن يتوقف مؤقتًا لنقاط التفتيش البشرية أو الموافقات أو المدخلات عند نقاط محددة. "
+        },
+        "agent-mapping-failure": {
+          "question": "ماذا يحدث إذا فشل النشاط أثناء التنفيذ؟",
+          "answer": "ينتقل النشاط إلى حالة فشل. يتم تسجيل تفاصيل الفشل وتكون مرئية على لوحة الرحلة. تتوقف الرحلة مؤقتًا عند النشاط الفاشل. اعتمادًا على أذوناتك وتكوين النشاط، قد تتمكن من تصحيح المدخلات أو إعادة تشغيل النشاط أو متابعة الرحلة دون إعادة التشغيل من البداية. يتم الاحتفاظ بجميع محاولات إعادة المحاولة في سجل التنفيذ. "
+        },
+        "hitl-what-is-task": {
+          "question": "ما هي مهمة HITL ومتى يتم إنشاؤها؟ ",
+          "answer": "يتم إنشاء مهمة Human-in-the-Lead عندما يتطلب النشاط مدخلات بشرية صريحة أو قرارًا قبل أن يستمر التنفيذ. يمكن تشغيل ذلك عندما يتطلب النشاط الموافقة أو التحقق من الصحة، أو عندما يحتاج الوكيل إلى إدخال المستخدم للمتابعة، أو عندما تتطلب حدود الثقة أو قواعد العمل إشرافًا بشريًا، أو عندما يكون المستخدم المعين غير متصل بالإنترنت أثناء تنفيذ يعتمد على التفاعل. "
+        },
+        "hitl-how-will-i-know": {
+          "question": "كيف أعرف أن لدي مهمة HITL في انتظاري؟",
+          "answer": "يرسل النظام الأساسي إشعارًا يحتوي على رابط مباشر للنشاط الدقيق وسياق المهمة. يؤدي فتح المهمة إلى إظهار تفاصيل النشاط والمدخلات والمخرجات ذات الصلة والإجراء المطلوب مثل الموافقة أو الرفض أو تقديم المدخلات وسياق النشاط وتاريخه. "
+        },
+        "hitl-journey-while-pending": {
+          "question": "ماذا يحدث للرحلة عندما تكون مهمة HITL معلقة؟",
+          "answer": "تتوقف الرحلة مؤقتًا عند النشاط في انتظار الإدخال البشري. بمجرد إكمال مهمة HITL، يتم تسجيل الإجراء الخاص بك، وتحديث دورة حياة النشاط، واستئناف تنفيذ الرحلة تلقائيًا عند الاقتضاء، دون الحاجة إلى تنسيق يدوي. "
+        },
+        "execution-history-where-to-see": {
+          "question": "أين يمكنني رؤية ما تم تنفيذه؟ ",
+          "answer": "يتوفر سجل التنفيذ على مستوى النشاط، بما في ذلك المحاولات الفردية، والمدخلات المستخدمة، والمخرجات التي تم إنشاؤها، والأخطاء، والإجراءات البشرية، ومستوى الرحلة، بما في ذلك التسلسل من النهاية إلى النهاية، والوقت الإجمالي المنقضي، والوقت النهائي. النتائج. لا تحتاج إلى تمكين أي تسجيل لأنه يتم التقاطه تلقائيًا كجزء من تشغيل النظام الأساسي العادي. "
+        },
+        "execution-history-full-audit-trail": {
+          "question": "هل هناك سجل تدقيق كامل لمن فعل ماذا؟",
+          "answer": "نعم. تحتفظ Reinvention.AI بمسار تدقيق غير قابل للتغيير يسجل من بدأ التنفيذ، وأي الوكلاء قاموا بتشغيله ومتى، وما هي الموافقات أو المراجعات التي تم إجراؤها، وما هي التغييرات التي تم إجراؤها قبل التنفيذ أو أثناءه، ومتى حدثت عمليات إعادة المحاولة أو إعادة التشغيل. يتم الاحتفاظ بمسار التدقيق حتى عندما يتم تعديل الرحلات بعد حدوثها. "
+        },
+        "execution-history-monitor-running": {
+          "question": "هل يمكنني مراقبة الرحلة أثناء تشغيلها؟",
+          "answer": "نعم. يتم تحديث حالات النشاط ديناميكيًا على لوحة الرحلة في الوقت الفعلي. تعرض الأنشطة النشطة مؤشرات متحركة، ويتم تمييز الأنشطة المكتملة والفاشلة بصريًا، ويتم وضع علامة واضحة على توقفات HITL. يمكنك مراقبة التقدم مباشرة دون الاعتماد على أي أداة أو تقرير خارجي. "
+        },
+        "execution-history-output-lineage": {
+          "question": "هل يمكن إرجاع المخرجات إلى أصلها؟",
+          "answer": "نعم. يحتفظ كل مخرج بنسبه الكامل: جلسة الدردشة الأصلية، والرحلة والنشاط المرتبطين به، والعامل أو الإجراء البشري الذي أنتجه، والطابع الزمني للتنفيذ. يتم الحفاظ على هذه السلالة حتى عندما يتم تحرير المحتوى أو مراجعته أو إعادة استخدامه. "
+        },
+        "marketplace-what-is": {
+          "question": "ما هو Marketplace؟ ",
+          "answer": "The Marketplace عبارة عن كتالوج منسق للوكلاء والإمكانيات المتاحة للمستأجر الخاص بك. إنه يعمل مثل متجر التطبيقات حيث يمكنك تصفح وتقييم وتثبيت ما تحتاجه. تظهر الأصول المثبتة فقط في السجل وتصبح متاحة لتعيين الوكيل. يضمن هذا الفصل التحكم ويمنع التنفيذ غير المنضبط. "
+        },
+        "favorites-how-to-save": {
+          "question": "كيف يمكنني حفظ العناصر التي أستخدمها بشكل متكرر؟",
+          "answer": "استخدم المفضلة. يمكنك وضع علامة على المشاريع وجلسات الدردشة كمفضلة من قائمة المشاريع أو صفحة التفاصيل أو عرض المفضلة. تظهر المفضلة في مساحة عمل المفضلة الشخصية الخاصة بك وتكون خاصة بحسابك. وهي غير مرئية أو مشتركة مع المستخدمين الآخرين، ولا تؤثر على تكوين المشروع أو تنفيذ الرحلة. "
+        },
+        "coming-after-mvp-dashboard": {
+          "question": " هل ستكون هناك لوحة تحكم تتمتع برؤية عبر جميع مشاريعي ورحلاتي؟ [قريبًا] ",
+          "answer": "نعم. تم التخطيط لعرض لوحة معلومات مخصص لإصدار ما بعد MVP. سيتم عرض حالة التنفيذ ومقاييس الأداء وتتبع مؤشرات الأداء الرئيسية عبر المشاريع في مكان واحد. في الوقت الحالي، تتوفر مراقبة التنفيذ على مستوى الرحلة الفردية. "
+        },
+        "coming-after-mvp-structured-content": {
+          "question": "هل يتمتع المحتوى المنظم بقدرات تحرير أكثر ثراءً؟ [قريبًا] ",
+          "answer": " يعرض MVP الحالي محتوى منظمًا مثل المستندات والخطط والمخرجات التي تم إنشاؤها من خلال الدردشة والرحلات في محرر مخصص مع تتبع النسب. تم التخطيط لإصدار مستقبلي لميزات تحرير تعاونية أكثر ثراءً، بما في ذلك التعليقات والاقتراحات والتحرير المشترك لعدة مستخدمين. "
+        },
+        "coming-after-mvp-worklist": {
+          "question": "هل سيكون هناك عرض قائمة عمل لإدارة المهام المخصصة لي في مكان واحد؟ [قريبًا]",
+          "answer": "قائمة عمل موحدة تعرض جميع المهام المخصصة لك، بما في ذلك إجراءات HITL، والموافقات، وتعيينات الأنشطة، عبر الرحلات والمشاريع، تم التخطيط لإصدارها بعد MVP."
+        }
+      }
+    }
+  },
+  "project": {
+    "general": {
+      "labels": {
+        "projectName": "اسم المشروع",
+        "projectType": "نوع المشروع",
+        "description": "الوصف",
+        "client": "العميل",
+        "industry": "الصناعة",
+        "githubRepositoryLink": "رابط مستودع GitHub",
+        "branchName": "اسم الفرع",
+        "patToken": "رمز PAT",
+        "startDate": "تاريخ البدء",
+        "endDate": "النهاية التاريخ"
+      },
+      "placeholders": {
+        "projectName": "أدخل اسم المشروع",
+        "projectType": "اختر النوع",
+        "description": "أدخل وصف المشروع",
+        "client": "اختر العميل",
+        "industry": "اختر الصناعة",
+        "githubRepositoryLink": "https://github.com/owner/repo",
+        "branchName": "main",
+        "patToken": "الوصول الشخصي الرمز المميز",
+        "date": "DD/MM/YYYY"
+      },
+      "requiredSrOnly": " (مطلوب)"
+    },
+    "configurationTabs": {
+      "tabs": {
+        "general": "عام",
+        "context": "السياق",
+        "teamMembers": "أعضاء الفريق",
+        "policies": "السياسات",
+        "activityLog": "سجل النشاط"
+      },
+      "header": {
+        "createProject": "إنشاء مشروع",
+        "projectDetails": "مشروع التفاصيل"
+      },
+      "aria": {
+        "resizePanel": "تغيير حجم لوحة تكوين المشروع",
+        "saveProject": "حفظ المشروع",
+        "updateProject": "تحديث المشروع",
+        "close": "إغلاق",
+        "tab": "{{tab}} علامة التبويب"
+      },
+      "messages": {
+        "fixGeneralFields": "الرجاء إصلاح الحقول الموجودة في علامة التبويب عام.",
+        "noChangesToUpdate": "لا توجد تغييرات للتحديث.",
+        "projectUpdated": "تم المشروع بنجاح تم التحديث.",
+        "projectUpdatedWithName": "تم تحديث المشروع '{{name}}' بنجاح.",
+        "projectSaved": "تم حفظ المشروع بنجاح.",
+        "projectSavedWithName": "تم حفظ المشروع '{{name}}' بنجاح.",
+        "noChangesMade": "لم يتم إجراء أي تغييرات على المشروع",
+        "contextDefaultName": "السياق",
+        "projectContextDefaultName": "المشروع السياق",
+        "saveFailedDefault": "فشل في حفظ المشروع. الرجاء المحاولة مرة أخرى."
+      },
+      "saving": {
+        "savingProject": "حفظ المشروع...",
+        "updatingProject": "تحديث المشروع..."
+      }
+    },
+    "context": {
+      "headers": {
+        "contexts": "السياقات",
+        "contextsWithCount": "السياقات ({{count}})"
+      },
+      "buttons": {
+        "addContext": "إضافة السياق",
+        "cancel": "إلغاء",
+        "update": "تحديث",
+        "submit": "إرسال",
+        "disable": "تعطيل",
+        "duplicate": "تكرار",
+        "delete": "حذف",
+        "browse": "تصفح"
+      },
+      "labels": {
+        "editContext": "تحرير السياق",
+        "addNewContexts": "إضافة جديد السياقات",
+        "contextName": "اسم السياق",
+        "description": "الوصف",
+        "document": "المستند",
+        "documents": "المستندات",
+        "currentFiles": "الملف (الملفات) الحالي - تحميل ملف جديد لاستبدال:",
+        "dragAndDrop": "السحب والإفلات"
+      },
+      "placeholders": {
+        "searchContexts": "سياقات البحث",
+        "contextName": "أدخل السياق الاسم",
+        "description": "أضف وصفًا قصيرًا عن السياق (اختياري)"
+      },
+      "aria": {
+        "uploadContextFiles": "تحميل ملفات السياق",
+        "uploadContextDocument": "تحميل مستند السياق",
+        "dragDropOrBrowseFile": "اسحب الملف وأفلته أو انقر للتصفح",
+        "removeSelectedDocument": "إزالة المستند المحدد",
+        "removeDocument": "إزالة {{label}}",
+        "downloadDocument": "تنزيل {{label}}",
+        "selectContext": "حدد {{title}}",
+        "toggleContext": "تبديل {{title}}",
+        "editContext": "تحرير {{title}}",
+        "copyContext": "نسخ {{title}}"
+      },
+      "messages": {
+        "uploadedFileDescription": "سياق الملف الذي تم تحميله لهذا مشروع.",
+        "attachmentsPrefix": "المرفقات:",
+        "copyFailed": "غير قادر على نسخ تفاصيل السياق.",
+        "contextLimitReached": "يمكنك إضافة ما يصل إلى {{max}} سياقات فقط.",
+        "contextNameRequired": "اسم السياق مطلوب.",
+        "contextFileRequiredForCreate": "مطلوب ملف واحد على الأقل لإنشاء سياق.",
+        "noDescriptionProvided": "لا يوجد وصف تم توفيره.",
+        "contextLimitRemaining": "فقط {{count}} مسموح بمزيد من السياق{{suffix}}."
+      }
+    },
+    "teamMembers": {
+      "titleWithCount": "أعضاء الفريق ({{count}})",
+      "projectDescription": "قائمة أعضاء الفريق للمراجعة والتعاون في هذا المشروع",
+      "projectOwner": "مالك المشروع",
+      "addMembers": "إضافة الأعضاء",
+      "searchByNameOrEmail": "البحث بالاسم أو البريد الإلكتروني",
+      "search": "بحث",
+      "addEmailOrNamesAria": "إضافة بريد إلكتروني أو أسماء",
+      "filterUsersAria": "تصفية المستخدمين",
+      "selectRole": "حدد الدور",
+      "calendarForAria": "التقويم لـ {{name}}",
+      "removeMemberAria": "إزالة {{name}}",
+      "loadingUsers": "جارٍ تحميل المستخدمين...",
+      "loadUsersFailed": "فشل تحميل المستخدمين: {{error}}",
+      "noUsersFound": "لا يوجد مستخدمون تم العثور عليه",
+      "noEmail": "لا يوجد بريد إلكتروني",
+      "reset": "إعادة تعيين",
+      "add": "إضافة",
+      "currentUser": "المستخدم الحالي",
+      "roles": {
+        "Sub Journey Owner": "مالك الرحلة الفرعية",
+        "Journey Orchestrator": "منسق الرحلة",
+        "Step Owner": "مالك الخطوة",
+        "Step Executor": "الخطوة المنفذ",
+        "Reviewer": "المراجع"
+      }
+    },
+    "assignMembers": {
+      "projectRequiredMessage": "يلزم إنشاء المشروع لتمكين إعادة التعيين",
+      "createProject": "إنشاء مشروع",
+      "titleWithCount": "أعضاء الفريق ({{count}})",
+      "addMembers": "إضافة أعضاء",
+      "searchByNameOrEmail": "البحث بالاسم أو البريد الإلكتروني",
+      "noUsersFound": "لا يوجد مستخدمون وجدت",
+      "cancel": "إلغاء",
+      "add": "إضافة",
+      "selectRole": "حدد الدور",
+      "setDueDateAria": "تعيين تاريخ استحقاق لـ {{name}}",
+      "removeMemberAria": "إزالة {{name}}",
+      "roles": {
+        "Review": "مراجعة",
+        "Approve": "موافقة",
+        "Provide Input": "تقديم الإدخال"
+      }
+    },
+    "detail": {
+      "labels": {
+        "allProjects": "جميع المشاريع",
+        "createdOn": "تم الإنشاء في",
+        "overview": "نظرة عامة",
+        "chatSessions": "جلسات الدردشة",
+        "general": "عام",
+        "teamMembers": "أعضاء الفريق",
+        "activityLog": "النشاط سجل",
+        "context": "السياق",
+        "policies": "السياسات",
+        "updateContext": "تحديث السياق",
+        "addNewContext": "إضافة سياق جديد",
+        "projectName": "اسم المشروع",
+        "projectType": "المشروع النوع",
+        "industry": "الصناعة",
+        "description": "الوصف",
+        "client": "العميل",
+        "githubRepositoryLink": "رابط مستودع GitHub",
+        "branchName": "اسم الفرع",
+        "patToken": "PAT رمز",
+        "startDate": "تاريخ البدء",
+        "endDate": "تاريخ الانتهاء",
+        "contextName": "السياق الاسم",
+        "document": "المستند",
+        "documents": "المستندات",
+        "existingDocuments": "المستندات الموجودة",
+        "lastAccessed": "آخر دخول",
+        "models": "النماذج",
+        "agentSelectionPolicy": "سياسة اختيار الوكيل",
+        "lastAccessedSuffix": "آخر دخول:"
+      },
+      "placeholders": {
+        "projectName": "أدخل اسم المشروع",
+        "projectType": "حدد مشروع النوع",
+        "industry": "حدد الصناعة",
+        "description": "أضف وصفًا قصيرًا عن المشروع",
+        "client": "حدد العميل",
+        "patToken": "رمز الوصول الشخصي",
+        "contextName": "أدخل اسم السياق",
+        "contextDescription": "أدخل الوصف",
+        "selectModel": "حدد النموذج",
+        "selectPolicy": "حدد السياسة"
+      },
+      "values": {
+        "notSpecified": "لا محدد",
+        "unknownMember": "غير معروف",
+        "maskedToken": "*********"
+      },
+      "actions": {
+        "edit": "تحرير",
+        "archive": "أرشيف",
+        "restore": "استعادة ",
+        "restoring": "استعادة...",
+        "submit": "إرسال",
+        "add": "إضافة",
+        "cancel": "إلغاء",
+        "available": "متاح",
+        "openChat": "مفتوح الدردشة "
+      },
+      "aria": {
+        "projectFavoriteAdd": "أضف إلى المفضلة ",
+        "projectFavoriteRemove": "الإزالة من المفضلة ",
+        "chatFavoriteAdd": "إضافة إلى المفضلة ",
+        "chatFavoriteRemove": "الإزالة من المفضلة ",
+        "moreOptions": "المزيد من الخيارات ",
+        "openChat": "فتح الدردشة ",
+        "updatingProject": "تحديث المشروع ",
+        "editActions": "تعديل الإجراءات",
+        "removeDocument": "إزالة المستند",
+        "dragDropOrBrowseDocument": "اسحب المستند وأفلته أو انقر للتصفح",
+        "edit": "تحرير",
+        "copy": "نسخ",
+        "resizePanel": "تغيير حجم لوحة تفاصيل المشروع",
+        "editProject": "تحرير المشروع",
+        "bookmarkSession": "إشارة مرجعية للجلسة",
+        "sessionMenu": "قائمة الجلسة",
+        "openSession": "فتح جلسة"
+      },
+      "messages": {
+        "chatTitleFallback": "عنوان الدردشة",
+        "loadingProject": "جاري تحميل المشروع...",
+        "projectNotFound": "لم يتم العثور على المشروع",
+        "backToAllProjects": "الرجوع إلى كافة المشاريع",
+        "projectArchived": "{{name}} تم نقل المشروع إلى الأرشيف.",
+        "projectRestored": "{{name}} تمت استعادة المشروع بنجاح.",
+        "projectRestoreFailed": "تعذرت استعادة المشروع. الرجاء المحاولة مرة أخرى.",
+        "projectDeleteFailed": "فشل في حذف المشروع",
+        "projectSavedSuccessfully": "تم حفظ المشروع بنجاح.",
+        "saveProjectFailed": "فشل في حفظ المشروع",
+        "noContextsAvailable": "لا توجد سياقات متاحة لهذا المشروع حتى الآن.",
+        "noPolicyAvailable": "لا توجد سياسة متاحة",
+        "noChatSessions": "لا توجد جلسات دردشة لهذا المشروع.",
+        "contextAdded": "تمت إضافة السياق",
+        "contextNameRequired": "مطلوب اسم السياق.",
+        "contextFileRequired": "مطلوب ملف واحد على الأقل.",
+        "contextFileRequiredCreate": "مطلوب ملف واحد على الأقل لإنشاء سياق.",
+        "maxContexts": "يمكنك إضافة ما يصل إلى {{max}} سياقات فقط.",
+        "contextUpdateMissingId": "لا يمكن التحديث: لا يحتوي هذا السياق على جانب الخادم ID.",
+        "contextUpdateDocumentRequired": "مطلوب مستند واحد على الأقل لتحديث السياق.",
+        "loadingProjectDetails": "جاري تحميل تفاصيل المشروع...",
+        "noProjectLinked": "لم يتم ربط أي مشروع بهذه الجلسة حتى الآن.",
+        "loadProjectDetailsFailed": "فشل تحميل تفاصيل المشروع",
+        "noProjectMetadata": "لا تتوفر بيانات تعريف المشروع.",
+        "noChatSessionsLinked": "لا توجد جلسات دردشة مرتبطة بهذا المشروع.",
+        "noTeamMembers": "لا يوجد أعضاء فريق محدد.",
+        "chatTitleUntitled": "بدون عنوان",
+        "contextFallbackName": "السياق {{index}}"
+      },
+      "activityLog": {
+        "searchPlaceholder": "سجلات البحث",
+        "aria": {
+          "search": "بحث السجلات",
+          "filter": "تصفية",
+          "date": "التاريخ",
+          "sort": "فرز",
+          "download": "تنزيل",
+          "sortMenu": "فرز سجل النشاط",
+          "downloadMenu": "تنزيل"
+        },
+        "filter": {
+          "selectFilters": "حدد عوامل التصفية",
+          "sectionWithCount": "القسم ({{count}})",
+          "usersWithCount": "المستخدمون ({{count}})",
+          "activityTypeWithCount": "نوع النشاط ({{count}})",
+          "inactive": "غير نشط",
+          "clearAll": "مسح الكل",
+          "apply": "تطبيق"
+        },
+        "sections": {
+          "general": "عام",
+          "context": "السياق",
+          "teamMembers": "أعضاء الفريق",
+          "chatSessions": "الدردشة الجلسات",
+          "policies": "السياسات",
+          "overview": "نظرة عامة",
+          "agent": "الوكيل"
+        },
+        "sort": {
+          "newest": "الأحدث",
+          "oldest": "الأقدم"
+        },
+        "export": {
+          "csv": "CSV",
+          "pdf": "PDF"
+        }
+      }
+    }
+  },
+  "pages": {
+    "projects": {
+      "title": "المشاريع",
+      "subtitle": "إدارة وتتبع جميع مبادرات التحول الخاصة بك",
+      "createProject": "إنشاء مشروع",
+      "searchPlaceholder": "البحث عن المشاريع أو العملاء...",
+      "filters": {
+        "all": "الكل",
+        "createdByMe": "تم الإنشاء بواسطتي",
+        "assignedToMe": "تم تعيينه لي"
+      },
+      "aria": {
+        "viewProject": "عرض المشروع",
+        "addToFavorites": "إضافة إلى المفضلة",
+        "removeFromFavorites": "إزالة من المفضلة",
+        "moreOptions": "المزيد من الخيارات",
+        "openProject": "فتح المشروع",
+        "folderIcon": "مجلد",
+        "searchIcon": "بحث",
+        "calendarIcon": "التقويم"
+      }
+    },
+    "favorites": {
+      "title": "المفضلة",
+      "subtitle": "العناصر الأكثر استخدامًا، كل ذلك في مكان واحد",
+      "searchPlaceholder": "بحث المفضلة لديك...",
+      "sortBy": "فرز حسب",
+      "sortOptions": {
+        "mostRecentlyFavorited": "المفضلة مؤخرًا",
+        "lastAccessed": "آخر دخول"
+      },
+      "marketplaceFilterLabel": "نوع السوق filter",
+      "marketplaceFilterOptions": {
+        "all": "الكل",
+        "agents": "الوكلاء",
+        "tools": "الأدوات",
+        "mcps": "MCPs"
+      },
+      "tabs": {
+        "all": "الكل",
+        "project": "المشاريع",
+        "chatSession": "جلسات الدردشة"
+      },
+      "metadata": {
+        "agentName": "اسم الوكيل",
+        "projectName": "اسم المشروع",
+        "clientName": "العميل الاسم",
+        "toolName": "اسم الأداة",
+        "standalone": "مستقل",
+        "independent": "مستقل"
+      },
+      "messages": {
+        "removedFromFavorites": "تمت الإزالة من قائمة المفضلة",
+        "failedToRemoveFavorites": "فشلت الإزالة من المفضلة",
+        "failedToLoadFavorites": "فشل في تحميل المفضلة",
+        "failedToRefreshFavorites": "فشل في تحديث المفضلة",
+        "failedToRemoveFavorite": "فشل في الإزالة مفضلة",
+        "untitled": "بدون عنوان",
+        "untitledFallback": "بدون عنوان",
+        "noDescriptionAvailable": "لا يوجد وصف متاح.",
+        "lastAccessDate": "تاريخ الوصول الأخير:"
+      },
+      "entityLabel": {
+        "project": "مشروع",
+        "chatSession": "دردشة الجلسة",
+        "agent": "الوكيل",
+        "tool": "الأداة",
+        "marketplace": "السوق",
+        "default": "العنصر المفضل"
+      },
+      "aria": {
+        "removeFromFavorites": "إزالة من المفضلة",
+        "sortBy": "فرز حسب",
+        "sortOptions": "خيارات الفرز",
+        "marketplaceFilterOptions": "مرشح السوق الخيارات"
+      }
+    },
+    "journey": {
+      "errorTitle": "خطأ",
+      "retry": "إعادة المحاولة",
+      "dismissErrorAria": "رفض الخطأ",
+      "sessionInitError": "غير قادر على تهيئة جلسة الدردشة. الرجاء المحاولة مرة أخرى."
+    },
+    "promptLibrary": {
+      "title": "المكتبة",
+      "backToHomeAria": "العودة إلى الصفحة الرئيسية",
+      "sidebarTitle": "تصفية المكتبة",
+      "clearAll": "مسح الكل",
+      "filterLibraryAria": "مكتبة التصفية",
+      "filterPromptsAria": "مطالبات التصفية",
+      "libraryType": "نوع المكتبة",
+      "buyerPersona": "Buyer الشخصية",
+      "roles": "الأدوار",
+      "industry": " الصناعة",
+      "searchPlaceholder": "البحث",
+      "resultsCount": "عرض {{shown}} من {{total}} النتيجة{{suffix}} (صفحة {{page}} من {{totalPages}})",
+      "cardsAria": "بطاقات مطالبة",
+      "emptyTemplates": "لم يتم العثور على قوالب. حاول ضبط عوامل التصفية الخاصة بك. ",
+      "errors": {
+        "loadTemplatesTitle": "فشل في تحميل القوالب ",
+        "loadTemplatesMessage": "غير قادر على جلب النماذج. يرجى المحاولة مرة أخرى. ",
+        "startSessionTitle": "فشل في بدء الجلسة ",
+        "startSessionMessage": "غير قادر على إنشاء جلسة جديدة. يرجى المحاولة مرة أخرى."
+      },
+      "tabs": {
+        "all": "الكل",
+        "journey": "الرحلة",
+        "prompts": "مطالبة"
+      }
+    },
+    "login": {
+      "sessionExpiredTitle": "انتهت صلاحية الجلسة",
+      "sessionExpiredMessage": "الرجاء تسجيل الدخول مرة أخرى.",
+      "brandAlt": "REINVENTION.AI",
+      "aiDriven": "AI-DRIVEN",
+      "heroTitle": "Reinvention",
+      "heroSubtitle": "إعادة اختراع أكثر ذكاءً باستخدام AI",
+      "cardTitle": "ابدأ مع AI",
+      "loginWithSso": "تسجيل الدخول باستخدام SSO",
+      "havingTrouble": "هل تواجه مشكلة في تسجيل الدخول؟",
+      "contactSupport": "اتصل بتكنولوجيا المعلومات الدعم"
+    },
+    "notFound": {
+      "code": "404",
+      "title": "الصفحة غير موجودة",
+      "description": "الصفحة التي تبحث عنها غير موجودة أو تم نقلها.",
+      "goBackHome": "الرجوع إلى الصفحة الرئيسية"
+    },
+    "unauthorized": {
+      "title": "تم رفض الوصول",
+      "description": "ليس لديك إذن للوصول إلى هذا المورد.",
+      "pageDescription": "ليس لديك إذن للوصول إلى هذا الصفحة."
+    },
+    "logout": {
+      "title": "تم تسجيل الخروج بنجاح",
+      "description": "لقد تم تسجيل خروجك من حسابك بنجاح. ",
+      "backToLogin": "العودة إلى تسجيل الدخول"
+    },
+    "canvasEditor": {
+      "title": "محرر القماش",
+      "stats": "العقد: {{nodes}} | الاتصالات: {{connections}}"
+    },
+    "agentDetail": {
+      "loading": "تحميل الوكيل...",
+      "failedToLoad": "فشل تحميل الوكيل",
+      "notFound": "الوكيل غير موجود",
+      "backToAgents": "العودة إلى الوكلاء"
+    },
+    "amsDashboard": {
+      "selectIncident": "حدد حادثة لفتح لوحة الدردشة الخاصة بها."
+    },
+    "agents": {
+      "title": "الوكلاء",
+      "subtitle": "إدارة واختبار عملاء الذكاء الاصطناعي المنتشرين",
+      "createAgent": "إنشاء وكيل",
+      "searchPlaceholder": "بحث الوكلاء...",
+      "filters": {
+        "all": "الكل",
+        "ready": "جاهز",
+        "published": "منشور",
+        "failed": "فشل"
+      },
+      "status": {
+        "ready": "جاهز ",
+        "published": "تم النشر",
+        "failed": "فشل",
+        "building": "المبنى",
+        "updating": "التحديث"
+      },
+      "loading": "تحميل وكلاء...",
+      "errorPrefix": "خطأ:",
+      "failedToLoad": "فشل تحميل الوكلاء",
+      "empty": {
+        "noAgentsYet": "لا يوجد وكلاء بعد",
+        "noResultsFound": "لم يتم العثور على نتائج",
+        "noSearchMatch": "لا يوجد وكلاء يطابقون \"{{query}}\"",
+        "createFirst": "أنشئ وكيلك الأول للبدء"
+      },
+      "noDescription": "لا يوجد وصف تم توفيره.",
+      "open": "فتح",
+      "openArrow": "فتح →",
+      "deleting": "حذف...",
+      "delete": "حذف",
+      "aria": {
+        "agentIcon": "agent",
+        "searchIcon": "بحث",
+        "moreOptions": "المزيد من الخيارات",
+        "noAgents": "لا يوجد وكلاء"
+      }
+    },
+    "home": {
+      "heroTitle": "Reinvent",
+      "promptLibraryLink": "مطالبة المكتبة",
+      "carouselAria": "ميزات الرف الدائري",
+      "slideAria": "الشريحة {{current}} من {{total}}",
+      "goToSlideAria": "انتقل إلى الشريحة {{n}}, {{headline}}",
+      "inputPlaceholder": "اسأل أي شيء",
+      "agentLabel": "الوكيل",
+      "modelLabel": "النموذج",
+      "agentOptions": {
+        "agent": "الوكيل",
+        "plan": "الخطة",
+        "ask": "اسأل"
+      },
+      "attachFileAria": "إرفاق ملف",
+      "sendAria": "إرسال",
+      "projectChipAria": "المشروع: {{name}}",
+      "removeProjectAria": "إزالة المشروع {{name}}",
+      "initialMessage": "مرحبًا",
+      "slides": {
+        "whatsNext": {
+          "headline": "ما هو التالي.",
+          "features": [
+            {
+              "text": "Design an ",
+              "highlight": "enterprise resilience programme",
+              "suffix": " to restore forecast credibility"
+            },
+            {
+              "text": "Surface ",
+              "highlight": "white-space and growth opportunities",
+              "suffix": ""
+            },
+            {
+              "text": "Identify ",
+              "highlight": "AI-driven cost takeout opportunities",
+              "suffix": " across enterprise functions"
+            }
+          ]
+        },
+        "futureOfWork": {
+          "headline": "مستقبل العمل.",
+          "features": [
+            {
+              "text": "Design ",
+              "highlight": "end-to-end solution architectures",
+              "suffix": " in minutes"
+            },
+            {
+              "text": "Build ",
+              "highlight": "real applications, AI agents,",
+              "suffix": " and workflows"
+            },
+            {
+              "text": "Estimate ",
+              "highlight": "cost, effort, and timelines",
+              "suffix": " with confidence"
+            }
+          ]
+        },
+        "continuouslyEverywhere": {
+          "headline": "بشكل مستمر. في كل مكان.",
+          "features": [
+            {
+              "text": "Find other clients ",
+              "highlight": "where this solution would deliver",
+              "suffix": " value"
+            },
+            {
+              "text": "Standardize this ",
+              "highlight": "approach into a",
+              "suffix": " reference architecture"
+            },
+            {
+              "text": "Generate ",
+              "highlight": "client specific narration",
+              "suffix": " or insights"
+            }
+          ]
+        }
+      }
+    },
+    "worklist": {
+      "title": "قائمة العمل الخاصة بي",
+      "subtitle": "المهام المخصصة لك في جميع المشاريع",
+      "filterAria": "Filter",
+      "listViewAria": "List عرض",
+      "filters": {
+        "title": "المرشحات",
+        "client": "CLIENT",
+        "project": "PROJECT",
+        "task": "TASK"
+      },
+      "columns": {
+        "client": "Client",
+        "project": "Pro كائن",
+        "step": "خطوة",
+        "task": "المهمة",
+        "status": "الحالة"
+      },
+      "taskTypes": {
+        "Review": "مراجعة",
+        "Approve": "موافقة",
+        "Provide Input": "تقديم الإدخال"
+      },
+      "status": {
+        "Completed": "مكتمل",
+        "Mark as Completed": "وضع علامة مكتمل"
+      },
+      "empty": {
+        "noTasksAlt": "لا توجد مهام",
+        "noTasksTitle": "لم يتم تعيين مهام بعد!",
+        "noTasksDescription": "ليس لديك أي مهمة معينة الآن.",
+        "noResultsTitle": "لم يتم العثور على نتائج!",
+        "noResultsQuery": "لم نتمكن من العثور على أي نتائج لـ '{{query}}'",
+        "noTasksPending": "لا توجد مهام معلقة",
+        "noMatchingTasks": "لم يتم العثور على مهام مطابقة"
+      },
+      "errors": {
+        "loadFailed": "فشل في تحميل مهام قائمة العمل",
+        "loadTasksMessage": "غير قادر على تحميل المهام. يرجى المحاولة مرة أخرى.",
+        "updateFailed": "غير قادر على تحديث مهمة قائمة العمل. يرجى المحاولة مرة أخرى",
+        "openSessionFailed": "غير قادر على فتح الجلسة. يرجى المحاولة مرة أخرى"
+      },
+      "toast": {
+        "markedCompleted": "{{projectTitle}} تم وضع علامة مكتملة",
+        "markedPending": "{{projectTitle}} تم وضع علامة على أنها معلقة",
+        "taskStatus": "حالة المهمة: {{status}}",
+        "unknownStatus": "غير معروف"
+      },
+      "showingResults": "عرض {{start}}-{{end}} من {{total}} النتائج",
+      "openProjectAria": "فتح {{projectTitle}}"
+    },
+    "worklistOverview": {
+      "manageTrack": "الإدارة والتتبع",
+      "title": "قائمة العمل",
+      "titleSuffix": "نظرة عامة",
+      "assignTask": "تعيين المهمة",
+      "stats": {
+        "totalTasks": "إجمالي المهام",
+        "totalSubtext": "عبر 38 رحلة",
+        "overdue": "متأخرة",
+        "overdueSubtext": "بحاجة إلى اهتمام",
+        "inProgress": "قيد التقدم",
+        "inProgressSubtext": "نشط حاليًا",
+        "completed": "مكتمل",
+        "completedSubtext": "هذه الفترة"
+      },
+      "tabs": {
+        "all": "الكل المهام",
+        "assignedToMe": "تم تعيينها لي",
+        "assignedByMe": "تم تعيينها بواسطتي"
+      },
+      "searchPlaceholder": "البحث عن المهام...",
+      "filter": "Filter",
+      "columns": {
+        "task": "المهمة",
+        "journeyPhase": "الرحلة / المرحلة",
+        "assignee": "المسند",
+        "dueDate": "مستحق التاريخ",
+        "priority": "الأولوية",
+        "status": "الحالة"
+      },
+      "priority": {
+        "High": "عالية",
+        "Medium": "متوسطة",
+        "Low": "منخفضة"
+      },
+      "status": {
+        "In Progress": "قيد التقدم",
+        "To Do": "المهم",
+        "Overdue": "متأخر عن الموعد",
+        "In Review": "قيد المراجعة"
+      },
+      "assignedBy": "بواسطة {{name}}",
+      "noSearchMatch": "لا توجد مهام تطابق بحثك.",
+      "showingTasks": "عرض {{shown}} من {{total}} المهام"
+    },
+    "earlyPreview": {
+      "brandAlt": "REINVENTION.AI",
+      "introAria": "معاينة مبكرة نظرة عامة ",
+      "heroTitle": "Reinvention.AI",
+      "heroTitleAria": "Reinvention.AI",
+      "tagline": "اجعل الذكاء الاصطناعي يُعيد ابتكارك من أجلك",
+      "description": "Reinvention.AI هي منصة Accenture الموحدة والمدعومة بالذكاء الاصطناعي لتسريع عملية إعادة الابتكار للعملاء. تدمج المنصة وتنسق عبر أفضل أصول Accenture والنظام البيئي لتقديم رحلة تجديد سلسة ",
+      "formAria": "نموذج الوصول للمعاينة المبكرة",
+      "cardTitle": "Reinvention.AI المعاينة المبكرة",
+      "cardSubtitle": "أرسل النموذج للوصول",
+      "placeholders": {
+        "email": "البريد الإلكتروني",
+        "businessUnit": "Business الوحدة",
+        "industry": "الصناعة",
+        "country": "البلد"
+      },
+      "emailAria": "البريد الإلكتروني",
+      "consentAria": "الموافقة على معالجة البيانات الشخصية",
+      "consentCopy": "أوافق على معالجة بياناتي الشخصية لإدارة طلبي للوصول إلى المعاينة المبكرة إلى Reinvention.AI",
+      "submittedCopy": "شكرًا لك على إرسالك. لقد تلقينا طلبك بنجاح. سيقوم فريقنا بمراجعة التفاصيل والرد عليك بمزيد من المعلومات.",
+      "validation": {
+        "fillAllFields": "يرجى ملء جميع الحقول المطلوبة.",
+        "emailMaxLength": "يجب أن يكون البريد الإلكتروني 254 حرفًا أو أقل.",
+        "invalidEmail": "الرجاء إدخال عنوان بريد إلكتروني صالح.",
+        "businessUnitMaxLength": "يجب أن تكون وحدة الأعمال 255 حرفًا أو أقل.",
+        "industryMaxLength": "يجب أن تكون الصناعة 1000 حرف أو أقل.",
+        "countryMaxLength": "يجب أن يكون عدد الأحرف 255 حرفًا أو أقل.",
+        "disallowedCharacters": "يحتوي الإدخال على أحرف غير مسموح بها.",
+        "consentRequired": "يرجى قبول الموافقة للمتابعة.",
+        "submitFailed": "لم نتمكن من إرسال طلبك الآن. يرجى التحقق من التفاصيل الخاصة بك والمحاولة مرة أخرى."
+      }
+    },
+    "promptCard": {
+      "journeyName": "اسم الرحلة",
+      "promptName": "اسم المطالبة",
+      "seeMore": "شاهد المزيد",
+      "seeLess": "انظر أقل",
+      "cardTagsAria": "علامات البطاقة"
+    },
+    "marketplace": {
+      "title": "السوق",
+      "subtitle": "اكتشاف عملاء الذكاء الاصطناعي الأذكياء ونشرهم وإدارتهم",
+      "projectWorkspace": "المشروع مساحة العمل",
+      "tabs": {
+        "all": "جميع الوكلاء",
+        "tenants": "بواسطة المستأجر",
+        "mine": "موصى به"
+      },
+      "search": "بحث",
+      "searchAgents": "بحث الوكلاء",
+      "profile": "الملف الشخصي",
+      "configure": "تكوين",
+      "about": "حول",
+      "capabilities": "القدرات",
+      "useCases": "استخدام الحالات",
+      "performance": "الأداء",
+      "integrations": "التكاملات",
+      "inputs": "المدخلات",
+      "outputs": "المخرجات",
+      "similarAgents": "الوكلاء المشابهون",
+      "noSimilarAgents": "لا يتوفر وكلاء مشابهون.",
+      "agentDetails": "تفاصيل الوكيل",
+      "defineNextAction": "حدد التالي الإجراء",
+      "useThisAgent": "استخدم هذا الوكيل",
+      "free": "مجانًا",
+      "loadingAgents": "جارٍ تحميل وكلاء السوق...",
+      "noSearchMatch": "لا يوجد وكلاء يتطابقون مع بحثك.",
+      "noAgentAvailable": "لا يوجد وكيل متاح",
+      "noAgentToDisplay": "لا يوجد وكيل لعرضه الآن ",
+      "installed": "مثبت",
+      "selectProvider": "اختر المزود",
+      "selectModel": "اختر النموذج",
+      "unavailableTitle": "السوق غير متاح",
+      "unavailableMessage": "السوق معطل حاليًا. حاول مرة أخرى لاحقًا.",
+      "modelTab": "النموذج",
+      "aria": {
+        "detailsTabs": "علامات تبويب تفاصيل الوكيل",
+        "closeDetails": "إغلاق التفاصيل",
+        "closeMarketplace": "إغلاق السوق",
+        "filterAgents": "وكلاء التصفية",
+        "backToStepConfig": "العودة إلى تكوين الخطوة",
+        "searchAgents": "وكلاء البحث",
+        "expandMarketplace": "توسيع Marketplace",
+        "openAgentDetails": "فتح {{name}} التفاصيل",
+        "previewAgent": "معاينة {{name}}"
+      }
+    },
+    "commitDiff": {
+      "changedFilesPlaceholder": "ستظهر الملفات المتغيرة هنا بعد مقارنة عمليات الالتزام.",
+      "loadingDiff": "جارٍ تحميل الفرق...",
+      "noDiffLoaded": "لم يتم تحميل أي فرق.",
+      "baseShaUnavailable": "الالتزام الأساسي SHA غير متاح لـ المقارنة.",
+      "noPrFiles": "لم يتم العثور على ملفات تم تغييرها في بيانات تعريف طلب السحب.",
+      "noChangedFiles": "لم يتم العثور على ملفات تم تغييرها بين الالتزامات المحددة.",
+      "loadFileDiffFailed": "فشل في تحميل ملف فرق.",
+      "loadCommitDiffFailed": "فشل في تحميل فرق الالتزام.",
+      "loadDiffDetailsFailed": "فشل في تحميل تفاصيل الفرق.",
+      "fetchCommitShasFailed": "فشل في جلب الالتزام SHAs: HTTP {{status}}",
+      "fetchFileContentFailed": "فشل في جلب محتوى الملف: HTTP {{status}}",
+      "fetchBaseCommitFailed": "فشل في جلب الالتزام الأساسي: HTTP {{status}}",
+      "fetchHeadCommitFailed": "فشل في جلب التزام الرأس: HTTP {{status}}"
+    },
+    "collections": {
+      "title": "المجموعات",
+      "subtitle": "عناصرك المحفوظة",
+      "addToCollection": "إضافة إلى المجموعة",
+      "filters": {
+        "all": "الكل",
+        "agents": "الوكلاء",
+        "projects": "المشاريع",
+        "tools": "الأدوات"
+      },
+      "searchPlaceholder": "بحث المجموعات...",
+      "typeLabels": {
+        "agent": "الوكيل",
+        "project": "المشروع",
+        "tool": "الأداة"
+      },
+      "showingCount": "إظهار {{shown}} من {{total}} العناصر",
+      "aria": {
+        "plusIcon": "زائد",
+        "searchIcon": "بحث",
+        "gridView": "شبكة",
+        "listView": "قائمة",
+        "options": "خيارات",
+        "globeIcon": "gl أوبي",
+        "zapIcon": "زاب",
+        "folderIcon": "مجلد",
+        "usersIcon": "مستخدمين",
+        "wrenchIcon": "وجع",
+        "fileIcon": "ملف",
+        "shieldIcon": "درع"
+      }
+    }
+  },
+  "mcp": {
+    "fieldFallback": {
+      "unsupportedType": "نوع الحقل غير مدعوم: {{type}}"
+    },
+    "button": {
+      "submit": "إرسال",
+      "noThanks": "لا، شكرًا"
+    },
+    "documentViewer": {
+      "preview": "معاينة المستند",
+      "documentNumber": "المستند {{number}}",
+      "loadingPreview": "جارٍ تحميل المعاينة...",
+      "previewUnavailable": "المعاينة غير متاحة لهذا المستند. استخدم الروابط أدناه لفتحه أو تنزيله.",
+      "download": "تنزيل",
+      "editInWord": "تحرير في Word",
+      "editInExcel": "تحرير في Excel",
+      "editInPowerPoint": "تحرير في PowerPoint"
+    },
+    "renderer": {
+      "loadError": "غير قادر على تحميل محتوى MCP.",
+      "continue": "متابعة",
+      "unsupportedType": "نوع واجهة مستخدم MCP غير مدعوم: {{type}}."
+    },
+    "cellValue": {
+      "empty": "—"
+    },
+    "amsTicketDetails": {
+      "title": "تفاصيل التذكرة",
+      "sections": {
+        "status": "الحالة",
+        "context": "السياق",
+        "description": "الوصف",
+        "serviceLevel": "مستوى الخدمة",
+        "relatedIncidents": "الحوادث ذات الصلة"
+      },
+      "fields": {
+        "assignmentGroup": "المهمة مجموعة",
+        "assignee": "المُسنَد",
+        "businessService": "خدمة الأعمال",
+        "affectedUsers": "المستخدمون المتأثرون",
+        "linkedChange": "التغيير المرتبط",
+        "firstReported": "تم الإبلاغ الأول"
+      },
+      "sla": {
+        "response": "SLA للاستجابة",
+        "resolution": "اتفاقية SLA الخاصة بالحل"
+      },
+      "opened": "مفتوحة {{date}}",
+      "emptyValue": "-"
+    },
+    "canvasPanel": {
+      "regionLabel": "مكونات اللوحة",
+      "tabPanelLabel": "محتوى اللوحة",
+      "selectTab": "حدد علامة تبويب لعرض المحتوى"
+    }
+  }
+}

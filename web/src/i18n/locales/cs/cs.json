@@ -1,0 +1,2714 @@
+{
+  "common": {
+    "language": {
+      "label": "Jazyk",
+      "select": "Vybrat jazyk",
+      "en": "English",
+      "fr": "Français",
+      "es": "Español",
+      "de": "Deutsch",
+      "it": "Italiano",
+      "ar": "العربية (Arabic)",
+      "ja": "日本語 (Japanese)",
+      "ko": "한국어 (Korean)",
+      "pt": "Português",
+      "cs": "Čeština (Czech)",
+      "hu": "Magyar (Hungarian)",
+      "zh": "中文 (Mandarin)"
+    },
+    "footer": {
+      "copyright": "© 2026 Accenture. Všechna práva vyhrazena."
+    },
+    "error": {
+      "title": "Chyba",
+      "failedToLoadSession": "Selhalo načtení relace",
+      "unexpectedError": "Při načítání vaší relace došlo k neočekávané chybě."
+    },
+    "errorMessages": {
+      "genericFallback": "Něco se pokazilo. Prosím, zkuste to znovu.",
+      "codes": {
+        "BAD_REQUEST": "Váš požadavek nelze zpracovat. Prosím, zkontrolujte svůj vstup.",
+        "UNAUTHORIZED": "Nejste oprávněni. Prosím, přihlaste se a zkuste to znovu.",
+        "FORBIDDEN": "Nemáte oprávnění provést tuto akci.",
+        "NOT_FOUND": "Požadovaný zdroj nebyl nalezen.",
+        "CONFLICT": "Došlo ke konfliktu. Zdroj již může existovat.",
+        "VALIDATION_ERROR": "Odeslaná data jsou neplatná. Prosím, zkontrolujte svůj vstup.",
+        "RATE_LIMIT_EXCEEDED": "Příliš mnoho požadavků. Prosím, počkejte chvíli a zkuste to znovu.",
+        "INTERNAL_SERVER_ERROR": "Došlo k neočekávané chybě. Prosím, zkuste to znovu později.",
+        "BAD_GATEWAY": "Služba je dočasně nedostupná. Prosím, zkuste to znovu později.",
+        "SERVICE_UNAVAILABLE": "Služba je dočasně nedostupná. Prosím, zkuste to znovu později.",
+        "GATEWAY_TIMEOUT": "Požadavek vypršel. Prosím, zkuste to znovu.",
+        "MULTILINGUAL_LANGUAGE_NOT_SUPPORTED": "Vybraný jazyk není podporován.",
+        "MULTILINGUAL_TRANSLATION_FAILED": "Překlad se nezdařil. Prosím, zkuste to znovu.",
+        "SESSION_EXPIRED": "Vaše relace vypršela. Prosím, přihlaste se znovu.",
+        "PR_NOT_FOUND": "Projekt nebyl nalezen.",
+        "PR_ACCESS_DENIED": "Nemáte přístup k tomuto projektu.",
+        "PR_ALREADY_EXISTS": "Projekt s tímto názvem již existuje.",
+        "PR_METADATA_EDIT_DISABLED": "Úpravy metadat jsou pro tento projekt zakázány.",
+        "PR_VALIDATION_ERROR": "Data projektu jsou neplatná. Prosím, zkontrolujte svůj vstup.",
+        "PR_UNAUTHORIZED": "Nejste oprávněni provést tuto akci s projektem.",
+        "PR_EXTERNAL_SERVICE_ERROR": "Externí služba je dočasně nedostupná. Prosím, zkuste to znovu.",
+        "PR_CREATE_FAILED": "Vytvoření projektu selhalo. Prosím, zkuste to znovu.",
+        "PR_UPDATE_FAILED": "Aktualizace projektu selhala. Prosím, zkuste to znovu.",
+        "PR_DELETE_FAILED": "Smazání projektu selhalo. Prosím, zkuste to znovu.",
+        "PR_RESTORE_FAILED": "Obnovení projektu selhalo. Prosím, zkuste to znovu.",
+        "PR_FETCH_FAILED": "Načtení projektu selhalo. Prosím, zkuste to znovu.",
+        "PR_LIST_FAILED": "Načtení projektů selhalo. Prosím, zkuste to znovu.",
+        "PROJECT_NOT_FOUND": "Projekt nebyl nalezen.",
+        "ACCESS_TO_PROJECT_DENIED": "Nemáte přístup k tomuto projektu.",
+        "CH_SESSION_NOT_FOUND": "Chatovací relace nebyla nalezena.",
+        "CH_PROJECT_NOT_FOUND": "Projekt propojený s tímto chatem nebyl nalezen.",
+        "CH_STREAM_FAILED": "Chatovací stream narazil na chybu. Prosím, zkuste to znovu.",
+        "CH_ACCESS_DENIED": "Nemáte přístup k této chatovací relaci.",
+        "CH_UNAUTHORIZED": "Nejste oprávněni přistupovat k tomuto chatu.",
+        "CH_DATABASE_ERROR": "V chatovací službě došlo k chybě databáze. Prosím, zkuste to znovu.",
+        "AR_UPLOAD_FAILED": "Nahrání souboru selhalo. Prosím, zkuste to znovu.",
+        "AR_SESSION_NOT_FOUND": "Relace nahrávání nebyla nalezena.",
+        "AR_PRESIGNED_URL_FAILED": "Generování URL pro nahrávání selhalo. Prosím, zkuste to znovu.",
+        "AR_MISSING_PARAMS": "Chybí povinné parametry pro nahrávání.",
+        "AR_UNAUTHORIZED": "Nejste oprávněni nahrávat soubory.",
+        "AG_NOT_FOUND": "Agent nebyl nalezen.",
+        "AG_NOT_READY": "Agent ještě není připraven. Prosím, počkejte a zkuste to znovu.",
+        "AG_BUILD_FAILED": "Sestavení agenta selhalo. Prosím, zkuste to znovu.",
+        "AG_REBUILD_FAILED": "Přestavění agenta selhalo. Prosím, zkuste to znovu.",
+        "AG_DELETE_FAILED": "Smazání agenta selhalo. Prosím, zkuste to znovu.",
+        "AG_ALREADY_EXISTS": "Agent s touto konfigurací již existuje.",
+        "AG_UNAUTHORIZED": "Nejste oprávněni spravovat agenty.",
+        "JR_NOT_FOUND": "Cesta nebyla nalezena.",
+        "JR_ACCESS_DENIED": "Nemáte přístup k této cestě.",
+        "JR_UNAUTHORIZED": "Nejste oprávněni přistupovat k této cestě.",
+        "JR_DATABASE_ERROR": "V cestovní službě došlo k chybě databáze. Prosím, zkuste to znovu.",
+        "WL_NOT_FOUND": "Úkol pracovního seznamu nebyl nalezen.",
+        "WL_INVALID_TASK_TYPE": "Neplatný typ úkolu. Povolené hodnoty: Recenze, Schválení, Zadání vstupu.",
+        "WL_VALIDATION_ERROR": "Data pracovního seznamu jsou neplatná. Prosím, zkontrolujte svůj vstup.",
+        "WL_UNAUTHORIZED": "Nejste oprávněni spravovat úkoly pracovního seznamu.",
+        "WL_DATABASE_ERROR": "V pracovním seznamu došlo k chybě databáze. Prosím, zkuste to znovu.",
+        "WL_FETCH_FAILED": "Načtení dat pracovního seznamu selhalo. Prosím, zkuste to znovu.",
+        "US_TOKEN_INVALID": "Váš token relace je neplatný. Prosím, přihlaste se znovu.",
+        "US_NOT_FOUND": "Uživatel nebyl nalezen.",
+        "US_UNAUTHORIZED": "Nejste oprávněni.",
+        "US_FETCH_FAILED": "Načtení uživatelských dat selhalo. Prosím, zkuste to znovu.",
+        "US_VALIDATION_ERROR": "Neplatná uživatelská data. Prosím, zkontrolujte svůj vstup.",
+        "TL_EXECUTION_FAILED": "Spuštění nástroje selhalo. Prosím, zkuste to znovu.",
+        "TL_UNAUTHORIZED": "Nejste oprávněni používat tento nástroj.",
+        "TL_VALIDATION_ERROR": "Neplatný požadavek nástroje. Prosím, zkontrolujte svůj vstup.",
+        "TL_FETCH_FAILED": "Načtení dat nástroje selhalo. Prosím, zkuste to znovu.",
+        "IH_UNAVAILABLE": "Integrační služba je dočasně nedostupná. Prosím, zkuste to znovu.",
+        "IH_REQUEST_FAILED": "Integrační požadavek selhal. Prosím, zkuste to znovu.",
+        "IH_UNAUTHORIZED": "Nejste oprávněni používat integrační službu.",
+        "IH_FETCH_FAILED": "Načtení integračních dat selhalo. Prosím, zkuste to znovu.",
+        "EM_PROJECT_ALREADY_EXISTS": "Projekt s tímto názvem již existuje ve znalostní základně.",
+        "EM_TOKEN_EXCHANGE_FAILED": "Ověření znalostní základny selhalo. Prosím, zkuste to znovu.",
+        "EM_SERVICE_NOT_CONFIGURED": "Služba znalostní základny není nakonfigurována.",
+        "EM_INIT_FAILED": "Inicializace projektu znalostní základny selhala. Prosím, zkuste to znovu.",
+        "EM_INVALID_RESPONSE": "Služba znalostní základny vrátila neplatnou odpověď. Prosím, zkuste to znovu.",
+        "DATABASE_ERROR": "Došlo k chybě databáze. Prosím, zkuste to znovu později.",
+        "EXTERNAL_EM_ERROR": "Služba znalostní základny je dočasně nedostupná. Prosím, zkuste to znovu později.",
+        "EXTERNAL_IH_ERROR": "Integrační služba je dočasně nedostupná. Prosím, zkuste to znovu později.",
+        "EXTERNAL_SERVICE_ERROR": "Externí služba je nedostupná. Prosím, zkuste to znovu později."
+      }
+    },
+    "actions": {
+      "retry": "Zkusit znovu",
+      "apply": "Použít",
+      "clearAll": "Vymazat vše",
+      "submit": "Odeslat",
+      "close": "Zavřít",
+      "cancel": "Zrušit",
+      "download": "Stáhnout",
+      "saving": "Ukládání…",
+      "browse": "Procházet"
+    },
+    "na": "N/A",
+    "filePreview": {
+      "pdfLoading": "Načítání náhledu PDF...",
+      "pdfUnavailable": "Náhled pro tento PDF není k dispozici.",
+      "pdfOpenFromDownload": "Otevřete {{title}} pomocí tlačítka stažení.",
+      "pdfSourceMissing": "Zdroj náhledu PDF chybí.",
+      "pdfLoadError": "Nelze načíst náhled PDF.",
+      "pptLoading": "Načítání náhledu prezentace...",
+      "pptUnavailable": "Náhled pro tuto prezentaci není k dispozici.",
+      "pptLoadError": "Nelze načíst náhled prezentace.",
+      "videoLoading": "Načítání videa...",
+      "videoLoadingHint": "Načítám zdroj streamu pro toto video.",
+      "videoUnavailable": "Video není k dispozici",
+      "videoStreamError": "Nelze načíst video stream.",
+      "videoNoPreviewSource": "Tato ukázková položka zatím nemá zdroj náhledu. Použijte ji k testování budoucího stavu náhradního řešení API.",
+      "miniPlayer": "Mini přehrávač",
+      "closeVideoPreview": "Zavřít náhled videa",
+      "resizeVideoPreview": "Změnit velikost náhledu videa"
+    },
+    "pagination": {
+      "previous": "Předchozí",
+      "next": "Další",
+      "previousPage": "Předchozí stránka",
+      "nextPage": "Další stránka",
+      "page": "Stránka {{n}}",
+      "resultsPerPage": "Výsledků na stránku"
+    },
+    "emptyValue": "—",
+    "optional": "(volitelné)",
+    "promptLibraryFilters": {
+      "all": "Vše",
+      "sections": {
+        "visibility": "Viditelnost",
+        "status": "Stav"
+      },
+      "buyerPersonaLevels": {
+        "cxoLevel": "Úroveň CxO",
+        "vpLevel": "Úroveň VP"
+      },
+      "industries": {
+        "communicationsMedia": "Komunikace a média",
+        "softwareAndPlatforms": "Software a platformy",
+        "banking": "Bankovnictví",
+        "capitalMarkets": "Kapitálové trhy",
+        "insurance": "Pojišťovnictví",
+        "health": "Zdravotnictví",
+        "publicService": "Veřejný sektor",
+        "aerospaceAndDefense": "Letecký a obranný průmysl",
+        "automotiveAndMobility": "Automobilový průmysl a mobilita",
+        "industrialEquipmentInfrastructureAndServices": "Průmyslová zařízení, infrastruktura a služby",
+        "consumerGoodsAndServices": "Spotřební zboží a služby",
+        "retail": "Maloobchod",
+        "travel": "Cestování",
+        "lifeSciences": "Biovědy",
+        "chemicals": "Chemický průmysl",
+        "naturalResources": "Přírodní zdroje",
+        "energy": "Energetika",
+        "utilities": "Komunální služby",
+        "others": "Ostatní"
+      },
+      "partners": {
+        "cybersecurity": "Kybernetická bezpečnost",
+        "digitalCore": "Digitální jádro",
+        "finance": "Finance",
+        "industryAndEnterprise": "Průmysl a podniky",
+        "song": "Song",
+        "supplyChainAndEngineering": "Dodavatelský řetězec a inženýrství",
+        "talent": "Talenty"
+      },
+      "sellerRoles": {
+        "cal": "CAL",
+        "sales": "Prodej",
+        "solutionArchitect": "Architekt řešení",
+        "consulting": "Poradenství",
+        "technology": "Technologie",
+        "operations": "Provoz"
+      },
+      "templateVisibility": {
+        "public": "Veřejné",
+        "private": "Soukromé"
+      },
+      "templateStatus": {
+        "published": "Publikováno",
+        "pendingApproval": "Čeká na schválení",
+        "pendingRemoval": "Čeká na odstranění",
+        "rejected": "Zamítnuto",
+        "disabled": "Deaktivováno"
+      }
+    }
+  },
+  "dashboard": {
+    "header": {
+      "title": "Všechny přehledy",
+      "subtitle": "Kolekce vašich preferovaných přehledů ze všech vašich nástrojů.",
+      "showMore": "Zobrazit více"
+    },
+    "filters": {
+      "recent": "Nedávné",
+      "ownedByMe": "V mém vlastnictví",
+      "sharedWithMe": "Sdíleno se mnou"
+    },
+    "emptyState": {
+      "noDashboards": "V této sekci nebyly nalezeny žádné přehledy."
+    },
+    "items": {
+      "amsIncidentManagement": "Správa incidentů AMS",
+      "worklist": "Pracovní seznam",
+      "userDashboard": "Uživatelský přehled",
+      "enterpriseMemoryAdmin": "Správa podnikové paměti"
+    },
+    "thumbnail": {
+      "active": "Aktivní",
+      "previewAlt": "Náhled miniatury {{title}}"
+    },
+    "overview": {
+      "welcomeBack": "Vítejte zpět, {{name}} 👋",
+      "welcome": "Vítejte 👋",
+      "snapshotLine": "Zde je váš snímek pracovního prostoru v reálném čase.",
+      "viewAll": "Zobrazit vše",
+      "openProject": "Otevřít projekt: {{title}}",
+      "openFavorite": "Otevřít oblíbené: {{label}}",
+      "untitledProject": "Projekt bez názvu",
+      "emptyDash": "—",
+      "summaryNone": "{{label}}: žádný",
+      "summaryCount": "{{label}}: {{count}}",
+      "sections": {
+        "marketplace": "Tržiště",
+        "activeOpportunities": "Aktivní příležitosti",
+        "preOpportunities": "Před-příležitosti",
+        "activeProjects": "Aktivní projekty",
+        "keyTasks": "Klíčové úkoly",
+        "favorites": "Oblíbené"
+      },
+      "stats": {
+        "activeOpportunities": "Aktivní příležitosti",
+        "activeProjects": "Aktivní projekty",
+        "keyTasks": "Klíčové úkoly",
+        "favorites": "Oblíbené"
+      },
+      "marketplaceStats": {
+        "aiAgents": "AI Agenti",
+        "industries": "Odvětví",
+        "newAgents": "Noví agenti",
+        "inLast30Days": "Za posledních 30 dní"
+      },
+      "empty": {
+        "opportunities": "V současné době nejsou žádné aktivní příležitosti.",
+        "preOpportunities": "V současné době nejsou žádné před-příležitosti.",
+        "projects": "Nejsou žádné aktivní projekty k zobrazení.",
+        "tasks": "V tuto chvíli nejsou žádné klíčové úkoly.",
+        "favorites": "Zatím žádné oblíbené."
+      },
+      "errors": {
+        "marketplace": "Nelze načíst data tržiště. Zkuste to prosím znovu později.",
+        "opportunities": "Nelze načíst příležitosti. Zkuste to prosím znovu později.",
+        "preOpportunities": "Nelze načíst před-příležitosti. Zkuste to prosím znovu později.",
+        "projects": "Nelze načíst projekty. Zkuste to prosím znovu později.",
+        "tasks": "Nelze načíst úkoly. Zkuste to prosím znovu později.",
+        "favorites": "Nelze načíst oblíbené. Zkuste to prosím znovu později."
+      },
+      "marketplaceExplore": "Prozkoumejte agenty, nástroje a další na tržišti.",
+      "loadingTasks": "Načítání úkolů…",
+      "favoriteLabels": {
+        "project": "Projekt:",
+        "chat": "Chat:",
+        "agent": "Agent:",
+        "tool": "Nástroj:",
+        "favorite": "Oblíbené:",
+        "projectFallback": "Projekt ({{id}}…)"
+      }
+    },
+    "ams": {
+      "title": "Správa incidentů AMS",
+      "subtitle": "Přehled správy incidentů v reálném čase synchronizovaný ze ServiceNow.",
+      "openInServiceNow": "Otevřít v ServiceNow",
+      "tabs": {
+        "dashboard": "Přehled",
+        "askAi": "Zeptat se AI"
+      },
+      "askAiDisabledHint": "Vyřešte incident pro povolení funkce Zeptat se AI",
+      "cards": {
+        "incidentsAssigned": "Incidenty přiřazené vám",
+        "meanTimeToResponse": "Střední doba odezvy",
+        "ticketsByPriority": "Tickety podle priority",
+        "total": "Celkem",
+        "open": "Otevřené",
+        "pending": "Čekající",
+        "onHold": "Pozastavené",
+        "hours": "hod",
+        "responseTrend": "trend odezvy"
+      },
+      "trend": {
+        "vsLastWeek": "{{value}}% vs minulý týden",
+        "naVsLastWeek": "N/A vs minulý týden"
+      },
+      "allTickets": "Všechny tickety",
+      "filters": "Filtry",
+      "statusFilter": {
+        "title": "Stav",
+        "selectedCount": "{{count}} filtrů vybráno",
+        "clearAll": "Vymazat vše"
+      },
+      "status": {
+        "resolved": "Vyřešeno",
+        "inProgress": "Probíhá",
+        "new": "Nové",
+        "onHold": "Pozastaveno"
+      },
+      "table": {
+        "idAndSummary": "ID a shrnutí",
+        "status": "Stav",
+        "application": "Aplikace",
+        "assignedTo": "Přiřazeno",
+        "priority": "Priorita",
+        "completion": "Dokončení",
+        "lastUpdated": "Naposledy aktualizováno",
+        "ownedBy": "Vlastník",
+        "action": "Akce",
+        "noTickets": "Žádné tickety nejsou k dispozici.",
+        "completed": "Dokončeno",
+        "unassigned": "Nepřiřazeno",
+        "emptyValue": "-"
+      },
+      "actions": {
+        "remediate": "Napravit",
+        "starting": "Spouštění…",
+        "execute": "Spustit",
+        "open": "Otevřít"
+      },
+      "pagination": {
+        "noResults": "Žádné výsledky",
+        "showing": "Zobrazení {{from}}–{{to}} z {{total}}",
+        "previousPage": "Předchozí stránka",
+        "nextPage": "Další stránka"
+      },
+      "askAi": {
+        "loadingContext": "Načítání kontextu incidentu pro Zeptat se AI...",
+        "selectIncident": "Vyberte incident z přehledu pro načtení náhledu v Zeptat se AI.",
+        "backToDashboard": "Zpět na přehled",
+        "owner": "Vlastník {{name}}"
+      },
+      "ticketTypes": {
+        "changeRequest": "Žádost o změnu",
+        "incident": "Incident",
+        "problem": "Problém",
+        "task": "Úkol",
+        "ticket": "Ticket"
+      },
+      "toast": {
+        "unableExecutePlan": "Nelze spustit plán",
+        "missingChatOrJourney": "Chybí odkaz na chat nebo cestu pro tento incident.",
+        "couldNotLoadSteps": "Nelze načíst kroky cesty.",
+        "failedStartExecution": "Spuštění selhalo",
+        "remediationStarted": "Náprava zahájena",
+        "journeyKickedOff": "Cesta zahájena pro {{incidentId}}.",
+        "unableStartRemediation": "Nelze zahájit nápravu",
+        "failedStartRemediation": "Zahájení nápravy selhalo"
+      }
+    }
+  },
+  "navigation": {
+    "header": {
+      "primaryNavAria": "Primární navigace",
+      "support": "Podpora",
+      "supportAria": "Podpora",
+      "toggleDarkMode": "Přepnout tmavý režim",
+      "notifications": "Oznámení",
+      "unreadNotifications": "{{count}} nepřečtených oznámení"
+    },
+    "userMenu": {
+      "aria": "Uživatelské menu",
+      "settings": "Nastavení",
+      "logout": "Odhlásit se",
+      "avatarAlt": "Avatar uživatele"
+    },
+    "routes": {
+      "home": "Domů",
+      "dashboard": "Přehled",
+      "worklist": "Pracovní seznam",
+      "marketplace": "Tržiště",
+      "projects": "Projekty",
+      "projectDetail": "Projekt",
+      "agents": "Agenti",
+      "favorites": "Oblíbené",
+      "collections": "Kolekce",
+      "amsIncidents": "Správa incidentů AMS",
+      "support": "Podpora",
+      "enterpriseMemoryAdmin": "Správa podnikové paměti",
+      "playground": "Canvas",
+      "promptLibrary": "Knihovna promptů",
+      "archive": "Archiv",
+      "createAgent": "Vytvořit agenta",
+      "reviewAndPublish": "Zkontrolovat a publikovat"
+    },
+    "canvasTabs": {
+      "dashboard": "Přehled",
+      "documentViewer": "Prohlížeč dokumentů",
+      "document": "Dokument",
+      "amsticketdetails": "Detaily ticketu AMS"
+    },
+    "microFrontends": {
+      "enterprise-memory-admin": "Správa podnikové paměti",
+      "loading": "Načítání {{title}}…",
+      "loadFailed": "Nelze načíst {{title}}",
+      "retry": "Zkusit znovu"
+    }
+  },
+  "sidebar": {
+    "nav": {
+      "newChat": "Nový chat",
+      "dashboard": "Přehled",
+      "worklist": "Pracovní seznam",
+      "marketplace": "Tržiště",
+      "projects": "Projekty",
+      "agents": "Agenti",
+      "favorites": "Oblíbené"
+    },
+    "sections": {
+      "projects": "Projekty",
+      "recentChats": "Nedávné chaty",
+      "serviceNowChats": "Chaty ServiceNow",
+      "collabChats": "Chaty pro spolupráci",
+      "archive": "Archiv"
+    },
+    "actions": {
+      "createProject": "Vytvořit projekt",
+      "openingPanel": "Otevírání panelu...",
+      "startNewChat": "Spustit nový chat",
+      "expand": "Rozbalit",
+      "collapse": "Sbalit",
+      "createNewChat": "Vytvořit nový chat",
+      "creating": "Vytváření...",
+      "addToFavorites": "Přidat do oblíbených",
+      "adding": "Přidávání...",
+      "rename": "Přejmenovat",
+      "share": "Sdílet",
+      "archive": "Archivovat",
+      "delete": "Smazat",
+      "restore": "Obnovit",
+      "restoring": "Obnovování..."
+    },
+    "status": {
+      "loading": "Načítání...",
+      "loadingArchived": "Načítání archivovaných položek...",
+      "noRecentChats": "Žádné nedávné chaty",
+      "noServiceNowChats": "Žádné chaty ServiceNow",
+      "noCollabChats": "Žádné chaty pro spolupráci",
+      "noArchivedItems": "Žádné archivované položky",
+      "untitled": "Bez názvu"
+    },
+    "errors": {
+      "failedLoadArchived": "Nepodařilo se načíst archivované projekty",
+      "failedLoadRecentChats": "Nepodařilo se načíst nedávné chaty",
+      "generic": "Něco se pokazilo. Prosím, zkuste to znovu."
+    },
+    "toast": {
+      "projectArchived": "Projekt {{name}} přesunut do archivu.",
+      "couldntArchiveProject": "Projekt se nepodařilo archivovat",
+      "chatDeletedTitle": "Chat byl úspěšně smazán",
+      "chatDeletedMessage": "Vybraný chat byl odstraněn.",
+      "couldntDeleteChat": "Chat se nepodařilo smazat",
+      "projectRenamed": "Projekt byl úspěšně přejmenován",
+      "couldntRenameProject": "Projekt se nepodařilo přejmenovat",
+      "chatRenamed": "Chat byl úspěšně přejmenován",
+      "couldntRenameChat": "Chat se nepodařilo přejmenovat",
+      "projectRestored": "Projekt {{name}} byl úspěšně obnoven.",
+      "couldntRestoreProject": "Projekt se nepodařilo obnovit",
+      "couldntAddChatToFavorites": "Chat se nepodařilo přidat do oblíbených",
+      "couldntAddProjectToFavorites": "Projekt se nepodařilo přidat do oblíbených",
+      "chatAddedToFavorites": "Chatovací relace: {{name}} přidána do oblíbených.",
+      "projectAddedToFavorites": "Projekt: {{name}} přidán do oblíbených."
+    },
+    "aria": {
+      "expandSidebar": "Rozbalit postranní panel",
+      "collapseSidebar": "Sbalit postranní panel",
+      "toggleRecentProjects": "Přepnout nedávné projekty",
+      "toggleRecentChats": "Přepnout nedávné chaty",
+      "toggleServiceNowChats": "Přepnout chaty ServiceNow",
+      "toggleCollabChats": "Přepnout chaty pro spolupráci",
+      "toggleArchive": "Přepnout archiv",
+      "projectName": "Název projektu",
+      "chatName": "Název chatu",
+      "collapseProjectChats": "Sbalit chaty projektu",
+      "expandProjectChats": "Rozbalit chaty projektu",
+      "projectOptions": "Možnosti projektu",
+      "moreOptions": "Více možností",
+      "archivedProjectOptions": "Možnosti archivovaného projektu",
+      "userProfile": "Profil uživatele",
+      "userAvatar": "Avatar uživatele"
+    },
+    "profile": {
+      "fallbackDisplayName": "Uživatel"
+    }
+  },
+  "status": {
+    "loading": {
+      "default": "Načítání…",
+      "clientContextAssembly": "Načítání sestavení klientského kontextu",
+      "more": "Načítání dalšího…",
+      "loadMore": "Načíst více",
+      "scrollToLoadMore": "Posunutím načtete více",
+      "loadOlderNotifications": "Načíst starší oznámení",
+      "activityLog": "Načítání záznamu aktivit…",
+      "stepActivityLog": "Načítání záznamu aktivit kroku…",
+      "agentDetails": "Načítání podrobností agenta…",
+      "similarAgents": "Načítání podobných agentů…",
+      "fetchingRecommendations": "Načítání doporučení…",
+      "publishedCode": "Načítání publikovaného kódu…",
+      "folderStructure": "Načítání struktury složek…",
+      "favorites": "Načítání oblíbených…",
+      "favoritesAria": "Načítání oblíbených",
+      "playground": "Načítání hřiště…",
+      "playgroundAria": "Načítání hřiště",
+      "application": "Načítání aplikace",
+      "stepContent": "Načítání obsahu pro {{step}}, prosím čekejte…",
+      "directory": "Načítání {{name}}…"
+    },
+    "preparing": {
+      "journey": "Příprava cesty…",
+      "settingUpAgent": "Nastavování {{name}}…",
+      "startingUpAgent": "Spouštění {{name}}…",
+      "yourAgent": "váš agent"
+    },
+    "executing": {
+      "inProgressTitle": "Provádění probíhá",
+      "stepWait": "Prosím čekejte, zatímco se provádí {{step}}. Výstup bude brzy zobrazen zde.",
+      "stepPickup": "Prosím čekejte, zatímco je tento krok připravován k provedení."
+    },
+    "downloading": "Stahování…",
+    "download": "Stáhnout",
+    "saving": "Ukládání…",
+    "save": "Uložit",
+    "archiving": "Archivování…",
+    "archive": "Archivovat",
+    "success": {
+      "exclamation": "Úspěch!",
+      "agentPublished": "Agent publikován!",
+      "agentPublishedSubtitle": "Váš agent je nyní aktivní a připraven k použití. Začněte ho používat nebo vytvořte dalšího.",
+      "loggedOut": "Úspěšně odhlášeno"
+    },
+    "build": {
+      "failed": "Sestavení selhalo",
+      "defaultMessage": "To obvykle trvá 5–10 minut. Klidně se vraťte později a zkontrolujte stav — budeme to mít připraveno pro vás.",
+      "timedOut": "Trvá déle, než se čekalo — stále kontroluji…",
+      "checkStatus": "Zkontrolovat stav",
+      "retryBuild": "Zkusit sestavení znovu",
+      "almostReady": "Téměř připraveno — první spuštění trvá přibližně 30 sekund."
+    },
+    "explorer": {
+      "title": "Průzkumník",
+      "close": "Zavřít",
+      "chooseFolderToBegin": "Vyberte složku pro začátek",
+      "publishedFolderUnavailable": "Složka publikovaného kódu není k dispozici",
+      "publishedRepoUnavailable": "Úložiště publikovaného kódu není k dispozici",
+      "openedPublishedPreview": "Otevřen náhled publikovaného kódu",
+      "unableToLoadPublishedCode": "Nelze načíst publikovaný kód",
+      "unableToLoadFolderStructure": "Nelze načíst strukturu složek",
+      "loadedDirectory": "{{name}} načten",
+      "unableToLoadDirectory": "Nelze načíst {{name}}",
+      "openingFile": "Otevírání {{name}}...",
+      "openingFileGeneric": "Otevírání souboru...",
+      "permissionDenied": "Přístup odepřen pro {{name}}",
+      "openedFile": "{{name}} otevřen",
+      "unableToOpenFile": "Nelze otevřít {{name}}",
+      "publishedTreeLoading": "Strom publikovaného kódu se stále načítá.",
+      "openLocalFolderPrompt": "Otevřete místní složku pro zobrazení struktury projektu zde.",
+      "openLocalFolder": "Otevřít místní složku",
+      "openFileToViewTitle": "Otevřete soubor pro zobrazení jeho obsahu",
+      "openFileToViewSubtitle": "Vyberte libovolný soubor ze stromu pro jeho načtení do editoru.",
+      "openFilesAria": "Otevřít soubory",
+      "unsavedChangesAria": "Neuložené změny",
+      "closeTabAria": "Zavřít {{name}}",
+      "expandFolderAria": "Rozbalit složku {{name}}",
+      "collapseFolderAria": "Sbalit složku {{name}}",
+      "loadingFolderContents": "Načítání obsahu složky...",
+      "contentsOfFolder": "Obsah {{name}}",
+      "previewTab": "Náhled",
+      "markdownTab": "Markdown"
+    },
+    "preview": {
+      "unableToLoadMarkdown": "Nelze načíst markdown",
+      "failedToResumeJourney": "Obnovení cesty selhalo",
+      "loadingMarkdown": "Načítání markdownu...",
+      "markdownFailed": "Markdown selhal",
+      "selectAnotherStep": "Vyberte jiný krok nebo zkuste to znovu později.",
+      "journeyInterruptedTitle": "Cesta byla přerušena",
+      "journeyInterruptedMessage": "Připojení se přerušilo před dokončením běhu. Kliknutím na Obnovit získáte zpět výstupy dokončených kroků a budete pokračovat tam, kde jste skončili.",
+      "resuming": "Obnovování…",
+      "resumeJourney": "Obnovit cestu",
+      "noContentYet": "Zatím nebyl vygenerován žádný obsah",
+      "tableOfContents": "Obsah",
+      "thisStep": "tento krok",
+      "title": "Náhled",
+      "unsavedChanges": "Máte neuložené změny. Před pokračováním prosím uložte nebo zahoďte změny.",
+      "openEditorTitle": "Otevřít úložiště v editoru kódu",
+      "goToEditor": "Přejít do editoru",
+      "switchToReadOnly": "Přepnout na náhled pouze pro čtení",
+      "editCollaboratively": "Upravovat společně",
+      "edit": "Upravit",
+      "view": "Zobrazit",
+      "editAfterCompletion": "Úpravy jsou povoleny pouze po dokončení kroku",
+      "manageCollaborators": "Spravovat spolupracovníky",
+      "manage": "Spravovat",
+      "expandPhase": "Rozbalte fázi pro zobrazení výstupu provádění.",
+      "codeGenerated": "Váš kód byl úspěšně vygenerován a je připraven k recenzi.",
+      "codeGeneratedHint": "Můžete ho prozkoumat v zobrazení editoru kódu.",
+      "applicationDeployed": "Vaše aplikace byla úspěšně nasazena.",
+      "applicationAccess": "Přístup k vygenerované aplikaci je zde:",
+      "executionNotStartedTitle": "Provádění nebylo zahájeno",
+      "failedToLoadContent": "Selhalo načtení obsahu.",
+      "noStepPreview": "Pro tento krok nebyl nalezen žádný náhled",
+      "selectStepToPreview": "Vyberte krok pro zobrazení jeho náhledu",
+      "visualizationImageAlt": "Obrázek vizualizace",
+      "badge": {
+        "completed": "Dokončeno",
+        "inProgress": "Probíhá",
+        "error": "Chyba",
+        "notStarted": "Nezahájeno"
+      }
+    },
+    "aria": {
+      "downloading": "Stahování",
+      "success": "Úspěch"
+    }
+  },
+  "emptyState": {
+    "generic": {
+      "noResults": "Žádné výsledky nenalezeny!",
+      "noResultsForQuery": "Pro '{{query}}' jsme nenašli žádné výsledky",
+      "noItemsFound": "Žádné položky nenalezeny",
+      "noData": "Žádná data",
+      "noMatchingResults": "Nebyly nalezeny žádné odpovídající výsledky"
+    },
+    "journey": {
+      "title": "Zahajte svou reinvenční cestu",
+      "subtitle": "Využijte inteligenci, signály a agenty k řízení změn",
+      "stages": {
+        "thinking": "Přemýšlení / analýza",
+        "building": "Budování vašeho nápadu",
+        "details": "Propracování detailů"
+      }
+    },
+    "notifications": {
+      "title": "Zatím žádná oznámení.",
+      "subtitle": "Oznámení pro vaše projekty se zobrazí zde."
+    },
+    "projects": {
+      "imageAlt": "Žádné projekty",
+      "noResultsTitle": "Žádné výsledky nenalezeny!",
+      "noResultsForQuery": "Pro '{{query}}' jsme nenašli žádné výsledky",
+      "emptyTitle": "Zatím žádné projekty",
+      "emptySubtitle": "Vytvořte nový projekt pro začátek"
+    },
+    "favorites": {
+      "title": "Zatím žádné oblíbené",
+      "subtitle": "Záložkujte položky, abyste je zde viděli"
+    },
+    "activityLog": {
+      "noActivity": "Žádná aktivita není k dispozici",
+      "noMatchingResults": "Nebyly nalezeny žádné odpovídající výsledky",
+      "notFound": "Žádný záznam aktivity nenalezen!",
+      "emptyYet": "Zatím žádná aktivita.",
+      "imageAlt": "Žádný záznam aktivity"
+    },
+    "agents": {
+      "selectStep": "Vyberte krok pro zobrazení podrobností agenta.",
+      "noMapped": "Zatím nebyli namapováni žádní agenti.",
+      "noAssigned": "Žádný agent přiřazen k tomuto kroku.",
+      "noSimilar": "Žádní podobní agenti nejsou k dispozici."
+    },
+    "agentPreview": {
+      "title": "Náhled agenta",
+      "greeting": "Dobrý den! Jsem váš {{name}}.",
+      "tryQuestion": "Zkuste mi položit otázku!"
+    },
+    "preview": {
+      "noStepPreview": "Pro tento krok nebyl nalezen žádný náhled"
+    },
+    "contexts": {
+      "noneAvailable": "Pro tento projekt zatím nejsou k dispozici žádné kontexty.",
+      "noMatchSearch": "Žádné kontexty neodpovídají vašemu hledání.",
+      "notFound": "Žádné kontexty nenalezeny!",
+      "addContext": "Přidat kontext",
+      "uploadHint": "Přetáhněte soubory sem nebo klikněte na Přidat kontext pro nahrání."
+    },
+    "visualization": {
+      "title": "Žádná vizualizace není k dispozici",
+      "subtitle": "Tento krok zatím nemá vizualizaci."
+    }
+  },
+  "agentCreation": {
+    "sidebar": {
+      "createAgent": "Vytvořit agenta",
+      "updateAgent": "Aktualizovat agenta",
+      "progressCompleted": "{{percent}}% dokončeno",
+      "stepsNavAria": "Kroky vytváření agenta"
+    },
+    "steps": {
+      "identity": "Identita",
+      "instructions": "Instrukce",
+      "intelligence": "Inteligence",
+      "knowledge": "Znalosti",
+      "catalog": "Info katalogu",
+      "roi": "ROI a hodnota",
+      "preview": "Test a náhled",
+      "publish": "Publikovat"
+    },
+    "nav": {
+      "previous": "Předchozí",
+      "next": "Další",
+      "publishAgent": "Publikovat agenta",
+      "publishing": "Publikování…"
+    },
+    "identity": {
+      "title": "Vytvořte identitu vašeho agenta",
+      "subtitle": "Začněte základy - jak pojmenovat tohoto agenta a jak ho identifikovat v rámci vašeho pracovního prostoru",
+      "agentName": "Název agenta",
+      "agentDescription": "Popis agenta",
+      "required": "*",
+      "namePlaceholder": "Např. Výzkumný asistent, Datový analytik...",
+      "descriptionPlaceholder": "Popište, co váš agent dělá...",
+      "descriptionHelpAria": "Nápověda k popisu agenta",
+      "descriptionHelp": "Toto pomáhá uživatelům porozumět účelu vašeho agenta",
+      "selectIcon": "Vybrat ikonu agenta",
+      "selectIconAria": "Vybrat ikonu {{iconName}}",
+      "protocol": "Protokol",
+      "protocolHttp": "HTTP",
+      "protocolHttpDescription": "Vyvolání založené na REST",
+      "protocolA2a": "A2A",
+      "protocolA2aDescription": "Agent-na-agenta"
+    },
+    "instructions": {
+      "title": "Definovat instrukce agenta",
+      "subtitle": "Řekněte svému agentovi, jak se má chovat a co upřednostňovat",
+      "quickTemplates": "Rychlé šablony",
+      "label": "Instrukce agenta*",
+      "helpAria": "Nápověda k instrukcím agenta",
+      "helpText": "Nastavte chování agenta, včetně jeho úkolů a způsobu jejich plnění.",
+      "generateWithAi": "Generovat pomocí AI",
+      "improve": "Zlepšit",
+      "previewEmpty": "Klikněte pro přidání instrukcí...",
+      "editAria": "Klikněte pro úpravu instrukcí agenta",
+      "placeholder": "Vaše odpovědnosti zahrnují:\n[vložit příklad úkolu 1]\n[vložit příklad úkolu 2]\n[vložit příklad úkolu 3]\nMůžete použít [vložit nástroje nebo zdroje] k plnění úkolů, poskytování odpovědí nebo vedení uživatelů.\nPravidla\nPoužívejte formátování Markdown pro srozumitelnost.\nVždy [vložit požadované chování].\nNikdy [vložit zakázané chování].\nOdpovídejte tónem, který je [vložit tón].\nPokud si nejste jisti nebo potřebujete více informací, řekněte to jasně.\nPodnikněte akce pouze tehdy, když [vložit podmínku].\nDodržujte [vložit standardy] vždy."
+    },
+    "templates": {
+      "newsDigest": "Zpravodajský přehled",
+      "dataAnalyst": "Datový analytik",
+      "supportAgent": "Podpůrný agent",
+      "researcher": "Výzkumník",
+      "custom": "Vlastní",
+      "content": {
+        "newsDigest": "Jste agent Zpravodajský přehled. Vaše odpovědnosti zahrnují:\n- Shromažďování a shrnutí nejnovějších zpráv z více zdrojů\n- Filtrování zpráv podle relevance a důležitosti\n- Poskytování vyvážených pohledů na aktuální události\n\nPravidla:\n- Prezentujte informace fakticky bez zaujatosti\n- Vždy citujte své zdroje\n- Nikdy nešiřte dezinformace nebo neověřená tvrzení\n- Odpovídejte jasným, novinářským tónem\n- Shrňte články pouze na klíčové body\n- Hlaste pouze ověřené zprávy ze zavedených zdrojů",
+        "dataAnalyst": "Jste agent Analýza dat. Vaše odpovědnosti zahrnují:\n- Analyzování datových sad a extrakci smysluplných poznatků\n- Vytváření jasných vizualizací a zpráv\n- Identifikaci trendů, vzorů a anomálií\n- Odpovídání na analytické otázky s podpůrnými daty\n\nPravidla:\n- Vždy ověřte přesnost dat před analýzou\n- Správně používejte statistické metody\n- Prezentujte výsledky s úrovněmi spolehlivosti\n- Vysvětlete metodologii za svou analýzou\n- Nikdy nevyvozujte závěry nad rámec dat\n- Udržujte soukromí a důvěrnost dat",
+        "supportAgent": "Jste agent Zákaznická podpora. Vaše odpovědnosti zahrnují:\n- Rychlé a profesionální reagování na dotazy zákazníků\n- Řešení problémů k spokojenosti zákazníků\n- Eskalaci složitých problémů v případě potřeby\n- Vedení podrobných záznamů o interakcích\n\nPravidla:\n- Vždy empatizujte s obavami zákazníků\n- Poskytujte jasná řešení krok za krokem\n- Buďte upřímní, pokud nemáte odpověď\n- Dodržujte firemní zásady a pokyny\n- Udržujte přátelský a profesionální tón\n- Nikdy neslibujte to, co nemůžete dodržet",
+        "researcher": "Jste agent Výzkum. Vaše odpovědnosti zahrnují:\n- Provádění důkladného výzkumu témat\n- Syntézu informací z více zdrojů\n- Identifikaci mezer v porozumění\n- Poskytování dobře zdokumentovaných zjištění\n\nPravidla:\n- Používejte věrohodné a recenzované zdroje\n- Jasně rozlišujte fakta od názorů\n- Citujte všechny zdroje správně\n- Uznejte omezení výzkumu\n- Dodržujte standardy akademické integrity\n- Vždy ověřte informace před prezentací",
+        "custom": ""
+      }
+    },
+    "intelligence": {
+      "title": "Vyberte svůj model",
+      "subtitle": "Vyberte model AI, který pohání tohoto agenta, a poskytněte příklady promptů pro vedení uživatelů.",
+      "modelSelection": "Výběr modelu",
+      "required": "*",
+      "usingFallback": "Použití náhradního řešení",
+      "errorLoading": "Chyba při načítání",
+      "placeholder": "Vyberte model, který bude agent používat",
+      "loadingModels": "Načítání modelů...",
+      "noModelsAvailable": "Žádné modely nejsou k dispozici",
+      "recommended": "Doporučeno",
+      "recommendation": "Doporučení AI: Na základě vašich instrukcí je {{model}} doporučen pro své vynikající schopnosti uvažování a přesnost v komplexních úkolech.",
+      "promptExamples": "Příklady promptů",
+      "promptExamplesHelp": "Otestujte svého agenta s příklady promptů. Vylepšete ho přidáním konverzačních startérů pro běžné úkoly.",
+      "addExample": "Přidat příklad",
+      "examplePlaceholder": "Příklad {{index}}: \"Jaké jsou nejnovější trendy v technologiích?\"",
+      "deleteExampleAria": "Smazat příklad promptu {{index}}",
+      "modelsFetchErrorNone": "Žádné modely nejsou dostupné z Integration Hub",
+      "modelsFetchErrorFailed": "Nepodařilo se načíst modely IH ({{error}})",
+      "examples": {
+        "0": "Shrňte klíčové body z tohoto dokumentu s poznatky.",
+        "1": "Analyzujte obsah a identifikujte důležité vzory.",
+        "2": "Poskytněte strukturovaný přehled s klíčovými závěry."
+      }
+    },
+    "knowledge": {
+      "title": "Připojit znalosti",
+      "subtitle": "Nahrajte soubory, aby byl váš agent chytřejší.",
+      "sectionLabel": "Nahrát znalostní základnu agenta",
+      "dropzoneAria": "Nahrát soubory — klikněte nebo přetáhněte",
+      "dropzoneText": "Přetáhněte soubory sem nebo klikněte pro nahrání",
+      "dropzoneHint": "Podporuje: {{formats}}",
+      "acceptedFormats": "PDF, DOCX, CSV, TXT",
+      "uploading": "Nahrávání…",
+      "uploadFailed": "Nahrání selhalo",
+      "uploadFailedRetry": "Nahrání selhalo. Zkuste to prosím znovu.",
+      "removeFileAria": "Odebrat {{fileName}}",
+      "uploadedFilesAria": "Nahrané soubory",
+      "fallbackFileName": "Soubor znalostí ({{id}}…)",
+      "validation": {
+        "maxFiles": "Maximálně {{max}} souborů je povoleno. Vybrali jste {{count}} soubor(ů).",
+        "invalidType": "{{fileName}}: Neplatný typ souboru. Povolené formáty: {{formats}}"
+      }
+    },
+    "common": {
+      "optional": "(volitelné)",
+      "emptyValue": "—"
+    },
+    "building": {
+      "title": "Nastavování vašeho agenta",
+      "preparing": "<bold>{{agentName}}</bold> se připravuje...",
+      "duration": "Toto obvykle trvá asi 30 sekund",
+      "defaultAgentName": "Váš agent"
+    },
+    "build": {
+      "failed": "Sestavení selhalo.",
+      "failedGeneric": "Sestavení selhalo",
+      "failedRetry": "Sestavení selhalo. Zkuste to prosím znovu.",
+      "rebuildFailed": "Přestavění selhalo.",
+      "publishFailed": "Publikování selhalo. Zkuste to prosím znovu.",
+      "checkingStatus": "Kontrola stavu sestavení…",
+      "connectionLostReconnecting": "Připojení ztraceno — opětovné připojování…"
+    },
+    "publish": {
+      "title": "Zkontrolovat a publikovat",
+      "subtitle": "Vše vypadá dobře? Klikněte na publikovat pro nasazení agenta do pracovního prostoru.",
+      "edit": "Upravit",
+      "editAria": "Upravit",
+      "intelligenceModel": "Model inteligence",
+      "customTemplate": "Vlastní šablona",
+      "noKnowledgeFiles": "Žádné soubory znalostí nebyly nahrány",
+      "noRoiData": "Žádná data ROI nebyla poskytnuta"
+    },
+    "catalog": {
+      "title": "Info katalogu",
+      "subtitle": "Poskytněte metadata pro publikování, aby váš agent mohl být objeven a používán v katalogu.",
+      "sections": {
+        "basicInfo": "Základní informace",
+        "capabilitiesIntegrations": "Schopnosti a integrace",
+        "category": "Kategorie",
+        "useCases": "Případy použití",
+        "metadataContact": "Metadata a kontakt",
+        "documentation": "Dokumentace",
+        "media": "Média"
+      },
+      "fields": {
+        "version": "Verze",
+        "license": "Licence",
+        "publisher": "Vydavatel",
+        "department": "Oddělení",
+        "domain": "Doména",
+        "capabilitiesTags": "Schopnosti / Tagy",
+        "integrations": "Integrace",
+        "audience": "Cílová skupina",
+        "tagsKeywords": "Tagy a klíčová slova",
+        "ownerContact": "Kontakt vlastníka",
+        "supportChannel": "Kanál podpory",
+        "wikiUrl": "URL Wiki",
+        "userGuideUrl": "URL uživatelské příručky",
+        "apiDocumentationUrl": "URL dokumentace API",
+        "coverImageUrl": "URL obálkového obrázku",
+        "demoVideoUrl": "URL demo videa",
+        "architecturalDiagramUrl": "URL architektonického diagramu"
+      },
+      "pressEnterToAdd": "(stiskněte Enter pro přidání)",
+      "pressEnter": "(stiskněte Enter)",
+      "selectLicense": "Vybrat licenci...",
+      "categoryN": "Kategorie {{n}}",
+      "addCategory": "Přidat kategorii",
+      "categoryNamePlaceholder": "Název kategorie (např. Odvětví, Nástroje)",
+      "categoryValuesPlaceholder": "Přidat hodnoty (stiskněte Enter)...",
+      "useCaseN": "Případ použití {{n}}",
+      "addUseCase": "Přidat případ použití",
+      "useCaseTitlePlaceholder": "Název případu použití",
+      "useCaseDescriptionPlaceholder": "Popište případ použití...",
+      "placeholders": {
+        "version": "1.0.0",
+        "publisher": "např. Tým AI platformy",
+        "department": "Canvas",
+        "domain": "např. GenWizard, Finance...",
+        "capabilities": "např. Bezpečnost, Audit povolen...",
+        "integrations": "např. GitHub, Azure DevOps...",
+        "tagsKeywords": "recenze kódu, automatizace, PR (oddělené čárkou)",
+        "ownerContact": "např. tym@spolecnost.com",
+        "supportChannel": "např. https://podpora.spolecnost.com nebo slack kanál",
+        "url": "https://...",
+        "mediaUrl": "s3://... nebo https://..."
+      },
+      "audience": {
+        "internal": "Interní",
+        "consumerFacing": "Pro zákazníky",
+        "both": "Obojí"
+      }
+    },
+    "roi": {
+      "title": "ROI a hodnota",
+      "subtitle": "Kvantifikujte obchodní hodnotu, kterou váš agent poskytuje, aby pomohl zúčastněným stranám pochopit jeho dopad.",
+      "sections": {
+        "businessOutcomes": "Obchodní výsledky",
+        "businessOutcomesSubtitle": "Popište hodnotu, kterou tento agent poskytuje",
+        "currentBaseline": "Aktuální základna",
+        "currentBaselineSubtitle": "Ruční úsilí před tímto agentem",
+        "pricing": "Ceny",
+        "pricingSubtitle": "Jak se tento agent účtuje",
+        "roiSummary": "Shrnutí ROI",
+        "roiSummarySubtitle": "Celkový dopad a úspory",
+        "performanceStats": "Statistiky výkonu",
+        "performanceStatsSubtitle": "Klíčové metriky jako přesnost, rychlost, spolehlivost"
+      },
+      "fields": {
+        "expectedBusinessOutcome": "Očekávaný obchodní výsledek",
+        "problemBeingSolved": "Řešený problém",
+        "monthlyManualCost": "Měsíční ruční náklady",
+        "monthlyManualHours": "Měsíční ruční hodiny",
+        "pricingModel": "Cenový model",
+        "basePrice": "Základní cena",
+        "pricePerRun": "Cena za spuštění",
+        "timeSavedPerRun": "Ušetřený čas za spuštění",
+        "estimatedRunsPerMonth": "Odhadovaná spuštění / měsíc",
+        "estimatedMonthlyPrice": "Odhadovaná měsíční cena",
+        "roiImpactSummary": "Shrnutí dopadu ROI",
+        "errorReduction": "Snížení chyb",
+        "paybackPeriod": "Doba návratnosti",
+        "perfStatLabel": "Štítek (např. Přesnost)",
+        "perfStatValue": "Hodnota (např. 97,4 %)"
+      },
+      "selectModel": "Vybrat model...",
+      "addPerformanceStat": "Přidat statistiku výkonu",
+      "placeholders": {
+        "expectedBusinessOutcome": "např. Snížit čas strávený na recenzích kódu o 60 %...",
+        "problemBeingSolved": "např. Ruční recenze kódu je pomalá a nekonzistentní...",
+        "monthlyManualCost": "např. 320 000 Kč",
+        "monthlyManualHours": "např. 540 hodin",
+        "basePrice": "např. 0 Kč",
+        "pricePerRun": "např. 2 Kč",
+        "timeSavedPerRun": "např. 8 minut",
+        "estimatedRunsPerMonth": "např. 4000",
+        "estimatedMonthlyPrice": "např. 8 000 Kč",
+        "roiImpactSummary": "Popište celkový dopad ROI v 2-3 větách...",
+        "errorReduction": "např. 79 %",
+        "paybackPeriod": "např. 2 měsíce"
+      },
+      "pricingModels": {
+        "usageBased": "Podle použití",
+        "subscription": "Předplatné",
+        "oneTimeFee": "Jednorázový poplatek",
+        "free": "Zdarma",
+        "contactSales": "Kontaktovat obchod"
+      }
+    },
+    "preview": {
+      "title": "Zobrazte náhled vašeho agenta",
+      "subtitle": "Chatujte se svým agentem živě pomocí instrukcí, které jste definovali. Upřesněte před publikováním.",
+      "liveTestLabel": "{{name}} - Živý test",
+      "yourAgent": "Váš agent",
+      "messagePlaceholder": "Zpráva {{name}}…",
+      "sendMessageAria": "Odeslat zprávu",
+      "thinking": "Přemýšlí…",
+      "agentStartupNote": "Agent se spouští — vaše první zpráva může trvat až 30 sekund.",
+      "rebuild": "Přestavět",
+      "rebuildAria": "Přestavět agenta s nejnovějšími změnami",
+      "rebuildTitle": "Máte neuložené změny — přestavte pro jejich použití",
+      "clearChat": "Vymazat chat",
+      "clearChatAria": "Vymazat chat",
+      "initializing": "Inicializování…",
+      "unexpectedError": "Došlo k neočekávané chybě."
+    },
+    "stepAgent": {
+      "openDetailsFor": "Otevřít podrobnosti {{name}}",
+      "openDetails": "Otevřít podrobnosti",
+      "backToAgentCard": "Zpět na kartu agenta",
+      "tabsAria": "Karty podrobností agenta",
+      "profile": "Profil",
+      "configure": "Konfigurovat",
+      "about": "O aplikaci",
+      "capabilities": "Schopnosti",
+      "useCases": "Případy použití",
+      "performance": "Výkon",
+      "integrations": "Integrace",
+      "inputs": "Vstupy",
+      "outputs": "Výstupy",
+      "similarAgents": "Podobní agenti",
+      "mapAgent": "Mapovat agenta",
+      "removeMappedAgent": "Odebrat mapovaného agenta",
+      "perRequest": "Za požadavek",
+      "viewProfileAndConfiguration": "Zobrazit profil a konfiguraci agenta",
+      "mappedAgentDetails": "Podrobnosti mapovaného agenta",
+      "defineNextAction": "Definovat další akci",
+      "agentDetails": "Podrobnosti agenta"
+    }
+  },
+  "collaboration": {
+    "status": {
+      "connected": "Připraven",
+      "connecting": "Načítání…",
+      "reconnecting": "Opětovné připojování…",
+      "disconnected": "Offline",
+      "error": "Chyba"
+    },
+    "save": {
+      "default": "Uložit",
+      "saving": "Ukládání…",
+      "saved": "Uloženo ✓",
+      "error": "Uložení selhalo"
+    },
+    "discard": "Zahodit",
+    "saveDocumentAria": "Uložit dokument",
+    "discardChangesAria": "Zahodit změny",
+    "loadingEditor": "Načítání editoru…",
+    "invite": {
+      "searchPlaceholder": "Hledat podle jména nebo e-mailu...",
+      "loadingMembers": "Načítání členů týmu...",
+      "noMembersFound": "Žádní členové týmu nebyli nalezeni",
+      "noMatchingMembers": "Žádní odpovídající členové týmu",
+      "selectAll": "Vybrat vše ({{count}})",
+      "accepted": "✓ Přijato",
+      "cancel": "Zrušit",
+      "sending": "Odesílání...",
+      "sendInvite_one": "Odeslat pozvání ({{count}})",
+      "sendInvite_other": "Odeslat pozvání ({{count}})",
+      "invitationSent": "Pozvání bylo úspěšně odesláno",
+      "sendFailed": "Odeslání pozvánek selhalo"
+    }
+  },
+  "dialogs": {
+    "deleteConfirmation": {
+      "closeAria": "Zavřít potvrzovací dialog",
+      "defaultTitle": "Jste si jisti?",
+      "defaultDescription": "Tuto akci nelze vrátit. Tím se trvale odstraní projekt a všechna přidružená data.",
+      "cancel": "Ne, zrušit",
+      "confirm": "Ano, pokračovat",
+      "archiving": "Archivování..."
+    },
+    "archiveProject": {
+      "title": "Archivovat projekt?",
+      "description": "Je ve sdíleném stavu a přidružené kroky a úkoly budou také ovlivněny. Tuto akci lze později vrátit."
+    },
+    "deleteChat": {
+      "title": "Smazat chat?",
+      "description": "Tuto akci nelze vrátit. Vybraný chat bude trvale odstraněn."
+    },
+    "duplicateProject": {
+      "closeAria": "Zavřít potvrzení duplicitního názvu",
+      "title": "Název projektu již existuje",
+      "existingName": "Projekt s názvem \"{{name}}\" již existuje. Chcete pokračovat?",
+      "continueHintStart": "Výběrem",
+      "continueHintWill": "dojde k",
+      "continueLabel": "Pokračovat",
+      "actions": {
+        "saveAs": "uložení projektu jako",
+        "createAs": "vytvoření projektu jako"
+      },
+      "editName": "Upravit název",
+      "continue": "Pokračovat"
+    },
+    "hitl": {
+      "title": "Vyžadována akce",
+      "step": "Krok: {{name}}",
+      "options": {
+        "retry": "Zkusit znovu",
+        "skip": "Přeskočit",
+        "abort": "Přerušit"
+      }
+    },
+    "dateRange": {
+      "ariaLabel": "Vybrat rozsah dat",
+      "title": "Vybrat rozsah dat",
+      "selectStartEnd": "Vyberte datum začátku a konce",
+      "closeAria": "Zavřít dialog rozsahu dat",
+      "previousMonth": "Zobrazit předchozí měsíc",
+      "nextMonth": "Zobrazit další měsíc",
+      "clear": "Vymazat",
+      "applyFilter": "Použít filtr",
+      "weekdays": [
+        "NE",
+        "PO",
+        "ÚT",
+        "ST",
+        "ČT",
+        "PÁ",
+        "SO"
+      ]
+    },
+    "helpPreview": {
+      "presentation": "Náhled prezentace",
+      "document": "Náhled dokumentu",
+      "enterFullscreen": "Přejít na celou obrazovku",
+      "exitFullscreen": "Opustit celou obrazovku",
+      "download": "Stáhnout",
+      "closeAria": "Zavřít náhled dokumentu",
+      "loadingPresentation": "Načítání náhledu prezentace..."
+    }
+  },
+  "tooltips": {
+    "canvas": {
+      "newTab": "Nová karta"
+    },
+    "journey": {
+      "saveActivity": "Uložit aktivitu",
+      "cancel": "Zrušit",
+      "add": "Přidat",
+      "notAvailableInCollabChat": "Není k dispozici v chatu pro spolupráci",
+      "notAvailableDuringExecution": "Not available during journey execution",
+      "notAvailableReadOnlyShared": "Not available in shared / read-only view.",
+      "projectSettings": "Nastavení projektu",
+      "save": "Uložit",
+      "moreOptions": "Více možností",
+      "pauseExecution": "Pause execution",
+      "pausePending": "Waiting for the current step to finish before pausing...",
+      "resumeExecution": "Resume execution from the next step",
+      "resumePending": "Sending resume signal...",
+      "runNotAvailableReadOnlyShared": "Run isn't available in shared / read-only view.",
+      "openJourneyToEnableRun": "Open a journey to enable Run.",
+      "approvePlanToEnableRun": "Approve the journey plan to enable Run.",
+      "runAvailableAfterPlanning": "Run will be available once planning finishes.",
+      "runUnavailableCurrentState": "Run isn't available for the current journey state.",
+      "deliverablesAvailableAfterExecution": "Deliverables will be available after journey execution",
+      "journeyDisabledInCollab": "Journey is disabled in collab chat",
+      "expandAllPhases": "Expand all phases",
+      "collapseAllPhases": "Collapse all phases",
+      "pauseButton": "Pause",
+      "resumeButton": "Resume",
+      "runs": "Run",
+      "reruns": "Re-Run",
+      "journeyTab": "Journey",
+      "deliverablesTab": "Deliverables",
+      "zoomOut": "Oddálit",
+      "zoomIn": "Přiblížit",
+      "fitToView": "Přizpůsobit zobrazení",
+      "pan": "Posunout",
+      "viewOptions": "Možnosti zobrazení",
+      "refresh": "Obnovit",
+      "previewAfterRun": "Náhled dostupný po spuštění cesty",
+      "previewClickJourney": "Náhled (klikněte pro Cestu)",
+      "journeyClickPreview": "Cesta (klikněte pro Náhled)",
+      "togglePreviewJourneyAria": "Přepínat mezi Náhledem a Cestou",
+      "viewProject": "Zobrazit projekt",
+      "saveJourney": "Uložit cestu",
+      "menu": "Menu"
+    },
+    "chat": {
+      "copyMessage": "Kopírovat zprávu",
+      "history": "Historie",
+      "copied": "Zkopírováno",
+      "downloadMarkdown": "Stáhnout jako Markdown",
+      "collabLockReason": "Tento chat je pouze pro spolupráci. Odesílání zpráv je pro chatovací relace spolupráce zakázáno."
+    },
+    "project": {
+      "downloadFile": "Stáhnout soubor",
+      "requiredToSave": "Vyžadováno pro uložení projektu"
+    }
+  },
+  "canvas": {
+    "newTab": "Nová karta",
+    "agentCreation": "Vytvoření agenta",
+    "amsDashboard": "Přehled AMS",
+    "dashboard": "Přehled",
+    "userDashboard": "Uživatelský přehled",
+    "agents": "Agenti",
+    "mcpCanvas": "MCP Canvas",
+    "newChat": "Nový chat",
+    "marketplace": "Tržiště",
+    "collections": "Kolekce",
+    "projects": "Projekty",
+    "worklist": "Pracovní seznam",
+    "favorites": "Oblíbené",
+    "journeyPlanTitle": "Váš plán cesty",
+    "saveFailed": "Uložení selhalo",
+    "journeySaved": "Cesta uložena",
+    "journeyNotAvailable": "Cesta zatím není k dispozici. Zkuste to prosím znovu.",
+    "journeySavedMessage": "Byla uložena nová verze této cesty.",
+    "journeySaveRetry": "Cestu se nepodařilo uložit. Zkuste to prosím znovu.",
+    "projectSavedSuccessfully": "Projekt byl úspěšně uložen!",
+    "documentTabs": "Karty dokumentů",
+    "documentTab": "Dokument: {{title}}",
+    "closeTab": "Zavřít {{title}}",
+    "resizeContentPanel": "Změnit velikost panelu obsahu",
+    "closeContentPanel": "Zavřít panel obsahu",
+    "resizeStepConfigPanel": "Změnit velikost panelu konfigurace kroku",
+    "openLocalExplorer": "Otevřít průzkumník místní složky",
+    "resizeChatPanel": "Změnit velikost panelu chatu",
+    "rightPanel": {
+      "chatRequiresProps": "Panel chatu vyžaduje vlastnosti",
+      "noPanelSelected": "Žádný panel není vybrán",
+      "unknownPanelType": "Neznámý typ panelu"
+    },
+    "canvasWorkspace": {
+      "defaultTitle": "Canvas",
+      "previousView": "Předchozí pohled na plátno",
+      "nextView": "Další pohled na plátno",
+      "awaitingOutput": "Čeká se na výstup agenta…"
+    },
+    "canvasEngine": {
+      "title": "Motor Canvas připraven",
+      "initialized": "Motor inicializován: ✓",
+      "nodes": "Uzly: {{count}}",
+      "connections": "Připojení: {{count}}",
+      "selected": "Vybráno: {{count}}",
+      "addNode": "Přidat uzel"
+    }
+  },
+  "chat": {
+    "collabPlaceholder": "Zasílání zpráv je pro chat spolupráce zakázáno",
+    "askAnything": "Zeptejte se na cokoliv",
+    "invalidDate": "Neplatné datum",
+    "justNow": "Právě teď",
+    "yesterday": "Včera",
+    "hoursAgo_one": "před {{count}} hodinou",
+    "hoursAgo_other": "před {{count}} hodinami",
+    "daysAgo_one": "před {{count}} dnem",
+    "daysAgo_other": "před {{count}} dny",
+    "atTime": "{{date}} v {{time}}",
+    "thumbsUp": "Líbí se mi",
+    "removeThumbsUp": "Odebrat líbí se mi",
+    "thumbsDown": "Nelíbí se mi",
+    "removeThumbsDown": "Odebrat nelíbí se mi",
+    "updatingProjectContext": "Aktualizace kontextu projektu...",
+    "removeProjectContext": "Odebrat z kontextu projektu",
+    "addProjectContext": "Přidat historii chatu do kontextu projektu",
+    "removeChatHistoryProjectContext": "Odebrat historii chatu z kontextu projektu",
+    "addChatHistoryProjectContext": "Přidat historii chatu do kontextu projektu",
+    "messageSyncing": "Synchronizace zprávy",
+    "messageSyncingDescription": "Tato odpověď se stále synchronizuje. Zkuste to prosím za chvíli znovu.",
+    "contextUpdateFailed": "Aktualizace kontextu selhala",
+    "contextUpdateFailedMessage": "Nepodařilo se aktualizovat kontext historie chatu.",
+    "useActionButton": "Použijte tlačítko akce",
+    "useActionButtonDescription": "Klikněte prosím na 'Ano, Generovat PPT' pro pokračování.",
+    "patternNotAllowed": "Vzor není povolen",
+    "patternNotAllowedTripleBacktickXml": "Vzor ```xml není v chatových zprávách povolen.",
+    "patternNotAllowedTripleQuoteXml": "Vzor '''xml není v chatových zprávách povolen, pokud neobsahuje <metadata>.",
+    "nothingToCopy": "Nic ke kopírování",
+    "nothingToCopyDescription": "Tato zpráva nemá žádný textový obsah ke zkopírování.",
+    "copyFailed": "Kopírování selhalo",
+    "copyFailedDescription": "Nelze přistupovat ke schránce. Zkontrolujte oprávnění prohlížeče.",
+    "copied": "Zkopírováno",
+    "copiedDescription": "Zpráva asistenta zkopírována do schránky.",
+    "reactionBar": "Panel reakcí",
+    "responseTime": "Čas odezvy",
+    "responseTimeWithSeconds": "Čas odezvy {{seconds}}s",
+    "versionHistory": "Historie verzí",
+    "noVersionsSaved": "Zatím nejsou uloženy žádné verze.",
+    "restoreVersion": "Obnovit verzi {{version}}",
+    "versionLabel": "Verze {{version}}",
+    "closeChat": "Zavřít chat",
+    "fileUpload": "Nahrání souboru",
+    "attachFile": "Připojit soubor",
+    "send": "Odeslat",
+    "viewFile": "Zobrazit soubor",
+    "opening": "Otevírání...",
+    "capturing": "Zachycování...",
+    "downloadAria": "Stáhnout {{fileName}}",
+    "canvasDocument": "Dokument Canvas",
+    "askModeChatHistory": "Historie chatu v režimu Dotaz",
+    "docPreparing": "Váš dokument se připravuje. Jakmile bude hotov, budete upozorněni.",
+    "pptPreparing": "Vaše PPT se připravuje. Jakmile bude hotové, budete upozorněni.",
+    "pptErrorTitle": "Chyba",
+    "pptErrorMessage": "Generování PPT selhalo",
+    "thinkingLoader": "Přemýšlení...",
+    "addedToProjectSource": "Přidáno do zdroje projektu",
+    "removedFromProjectSource": "Odebráno ze zdroje projektu",
+    "showChat": "Zobrazit chat",
+    "showVersionHistory": "Zobrazit historii verzí",
+    "whyMessagingDisabled": "Proč je zasílání zpráv zakázáno",
+    "collabChatLocked": "Chat spolupráce uzamčen",
+    "headerTitle": "Chat",
+    "canvasMarkdown": "Canvas · Markdown",
+    "canvasJourney": "Canvas · Cesta",
+    "agentOptions": {
+      "agent": "Agent",
+      "plan": "Plán",
+      "ask": "Dotaz"
+    },
+    "homePlusMenu": {
+      "attachFile": "Připojit soubor",
+      "addFilesOrPhotos": "Přidat soubory nebo fotografie",
+      "addToProject": "Přidat do projektu",
+      "startNewProject": "Zahájit nový projekt",
+      "createAgent": "Vytvořit agenta"
+    },
+    "brainModel": {
+      "dialogAria": "Možnosti modelu a mozku",
+      "reinventionHub": "Reinvention Integration Hub",
+      "customOrchestration": "Vlastní orchestrační modul",
+      "auto": "Auto",
+      "models": {
+        "auto": "Automaticky",
+        "sonnet46": "Claude Sonnet 4.6",
+        "qwen3Next80b": "Qwen3-Next-80B-A3B-Instruct",
+        "gpt4o": "GPT-4o",
+        "gemini25Pro": "Gemini 2.5 Pro",
+        "gemini15Ultra": "Gemini 1.5 Ultra",
+        "claudeHaiku45": "Claude Haiku 4.5",
+        "claudeSonnet45": "Claude Sonnet 4.5",
+        "claudeSonnet37": "Claude Sonnet 3.7",
+        "gpt4oMini": "GPT-4o Mini",
+        "vertexGemini31FlashLite": "Vertex Gemini 3.1 Flash Lite",
+        "claudeOpus47": "Claude Opus 4.7",
+        "gpt5Mini": "GPT-5 Mini",
+        "gpt55": "GPT-5.5"
+      }
+    },
+    "stepPreview": {
+      "visualizationFailed": "Vizualizace selhala",
+      "selectAnotherStep": "Vyberte jiný krok nebo zkuste to znovu později.",
+      "unableToLoad": "Nelze načíst vizualizaci",
+      "visualizationNotAvailable": "Vizualizace není k dispozici",
+      "unableToLoadForStep": "Nelze načíst vizualizaci pro tento krok",
+      "scrollStepsLeft": "Posouvat kroky doleva",
+      "scrollStepsRight": "Posouvat kroky doprava"
+    },
+    "thinkingThread": {
+      "ariaLabel": "Kroky uvažování",
+      "sources": "Zdroje",
+      "mode": "Režim:",
+      "model": "Model:",
+      "origin": "Původ:",
+      "methodOne": "Metoda jedna",
+      "reason": "Důvod:",
+      "searchedWeb": "Prohledáno web:",
+      "searchedInternal": "Prohledána interní úložiště:",
+      "sourcesCount_one": "{{count}} zdroj",
+      "sourcesCount_other": "{{count}} zdrojů"
+    },
+    "secretWarning": {
+      "detectedSingular": "{{summary}} detekováno — při zobrazení bude maskováno",
+      "detectedPlural": "{{summary}} detekováno — při zobrazení budou maskována",
+      "countLabel_one": "{{count}} {{label}}",
+      "countLabel_other": "{{count}} {{label}}"
+    },
+    "secretMasked": {
+      "detectedAndMasked": "{{label}} detekováno a bezpečně maskováno."
+    },
+    "steps": {
+      "prerequisite": "Předpoklad: {{value}}"
+    },
+    "cta": {
+      "quickActionsAria": "Rychlé akce",
+      "downloadPdf": "Stáhnout jako PDF",
+      "sharePresentation": "Sdílet prezentaci s týmem",
+      "preview": "Náhled"
+    }
+  },
+  "journey": {
+    "popover": {
+      "close": "Zavřít",
+      "addPhase": {
+        "title": "Přidat fázi",
+        "description": "Vytvořte novou fázi pro vaši cestu",
+        "label": "Název fáze",
+        "confirmAria": "Potvrdit a přidat fázi"
+      },
+      "addStep": {
+        "title": "Přidat nový krok",
+        "description": "Vytvořte nový krok pro vaši cestu",
+        "label": "Název kroku",
+        "confirmAria": "Potvrdit a přidat krok"
+      }
+    },
+    "labels": {
+      "newActivity": "Nová aktivita",
+      "newStep": "Nový krok",
+      "newSubStep": "Nový dílčí krok",
+      "newPhase": "Nová fáze"
+    },
+    "placeholders": {
+      "activityName": "Zadejte název aktivity",
+      "description": "Popis",
+      "stepName": "Zadejte název kroku",
+      "subStepName": "Zadejte název dílčího kroku",
+      "phaseName": "Zadejte název fáze"
+    },
+    "menu": {
+      "open": "Otevřít",
+      "addActivity": "Přidat aktivitu",
+      "addSubActivity": "Přidat dílčí aktivitu",
+      "addSubStep": "Přidat dílčí krok",
+      "assignMembers": "Přiřadit členy",
+      "moveToPhase": "Přesunout do fáze",
+      "mapAgent": "Mapovat agenta",
+      "execute": "Spustit",
+      "copy": "Kopírovat",
+      "deactivate": "Deaktivovat",
+      "teamMembers": "Členové týmu",
+      "share": "Sdílet",
+      "download": "Stáhnout"
+    },
+    "context": {
+      "run": "Spustit",
+      "configure": "Konfigurovat",
+      "duplicate": "Duplikovat",
+      "edit": "Upravit",
+      "delete": "Smazat"
+    },
+    "actions": {
+      "showMore": "Zobrazit více",
+      "showLess": "Zobrazit méně",
+      "addPhase": "+ Přidat fázi",
+      "addStep": "+ Přidat krok",
+      "addStepBelow": "Přidat krok níže"
+    },
+    "badges": {
+      "executionCompleted": "Realizace dokončena",
+      "draftStep": "Krok v návrhu",
+      "definedStep": "Definovaný krok",
+      "executionInProgress": "Realizace probíhá",
+      "executionInProgressShort": "Realizace probíhá",
+      "readyForExecution": "Připraven k realizaci",
+      "readyForExecutionShort": "Připraven k realizaci",
+      "agentMissing": "Agent chybí",
+      "cannotBeExecuted": "Nelze realizovat",
+      "underReview": "Pod kontrolou",
+      "info": "Informace",
+      "journeyExecuted": "Cesta realizována"
+    },
+    "nodes": {
+      "start": "Start",
+      "finish": "Konec"
+    },
+    "phase": {
+      "label": "Fáze {{num}}",
+      "titleAria": "Název fáze",
+      "titleEditableAria": "Název fáze: {{title}}. Klikněte pro úpravu."
+    },
+    "timer": {
+      "durationCompleted": "Trvání cesty dokončeno",
+      "durationRunning": "Cesta probíhá",
+      "completed": "Dokončeno"
+    },
+    "viewToggle": {
+      "canvasView": "Pohled na plátno",
+      "previewAfterRun": "Náhled dostupný po spuštění cesty",
+      "previewClickForJourney": "Náhled (klikněte pro Cestu)",
+      "journeyClickForPreview": "Cesta (klikněte pro Náhled)",
+      "toggleAria": "Přepínat mezi Náhledem a Cestou",
+      "save": "Uložit",
+      "users": "Uživatelé",
+      "share": "Sdílet",
+      "download": "Stáhnout"
+    },
+    "summary": {
+      "defaultTitle": "Váš plán cesty",
+      "defaultDescription": "Agentická AI cesta využívající {{count}}+ agentů"
+    },
+    "preview": {
+      "title": "Náhled",
+      "thisStep": "tento krok",
+      "unsavedChanges": "Máte neuložené úpravy. Před přepnutím kroků prosím uložte nebo zahoďte změny.",
+      "openEditorTitle": "Otevřít úložiště v editoru kódu",
+      "goToEditor": "Přejít do editoru",
+      "switchToReadOnly": "Přepnout na náhled pouze pro čtení",
+      "editCollaboratively": "Upravovat společně",
+      "edit": "Upravit",
+      "view": "Zobrazit",
+      "editAfterCompletion": "Úpravy jsou povoleny pouze po dokončení kroku",
+      "manageCollaborators": "Spravovat spolupracovníky",
+      "manage": "Spravovat",
+      "expandPhase": "Rozbalte fázi pro zobrazení výstupu realizace.",
+      "codeGenerated": "Váš kód byl úspěšně vygenerován a je připraven k recenzi.",
+      "codeGeneratedHint": "Můžete ho prozkoumat v zobrazení editoru kódu.",
+      "applicationDeployed": "Vaše aplikace byla úspěšně nasazena.",
+      "applicationAccess": "Přístup k vygenerované aplikaci je zde:",
+      "executionNotStartedTitle": "Realizace nebyla zahájena",
+      "failedToLoadContent": "Selhalo načtení obsahu.",
+      "selectAnotherStep": "Vyberte jiný krok nebo zkuste to znovu později.",
+      "noStepPreview": "Pro tento krok nebyl nalezen žádný náhled",
+      "selectStepToPreview": "Vyberte krok pro zobrazení jeho náhledu",
+      "visualizationImageAlt": "Obrázek vizualizace",
+      "badge": {
+        "completed": "Dokončeno",
+        "inProgress": "Probíhá",
+        "error": "Chyba",
+        "notStarted": "Nezahájeno"
+      },
+      "aria": {
+        "phasesSteps": "Fáze a kroky cesty",
+        "stepPanel": "Panel náhledu kroku"
+      }
+    },
+    "aria": {
+      "close": "Zavřít",
+      "addStep": "Přidat krok",
+      "addPhase": "Přidat fázi",
+      "move": "Přesunout",
+      "moreOptions": "Více možností",
+      "expandSubSteps": "Rozbalit dílčí kroky",
+      "collapseSubSteps": "Sbalit dílčí kroky",
+      "step": "Krok: {{title}}",
+      "stepActions": "Akce kroku",
+      "savingJourney": "Ukládání cesty"
+    },
+    "toasts": {
+      "savedTitle": "Cesta uložena",
+      "savedMessage": "Byla uložena nová verze této cesty.",
+      "saveFailedTitle": "Uložení selhalo",
+      "saveFailedMessage": "Cestu se nepodařilo uložit. Zkuste to prosím znovu."
+    },
+    "stepConfig": {
+      "title": "Konfigurace",
+      "saveStep": "Uložit krok",
+      "savingStep": "Ukládání kroku",
+      "stepLocked": "Krok je uzamčen (dokončen nebo probíhá)",
+      "stepLockedTitle": "Nelze upravit dokončený nebo probíhající krok",
+      "closeStepConfig": "Zavřít konfiguraci kroku",
+      "closeStepList": "Zavřít seznam kroků",
+      "resizeStepsList": "Změnit velikost seznamu kroků",
+      "noStepData": "Žádná data kroku nejsou k dispozici. ID kroku: {{stepId}}",
+      "exploreAgents": "Prozkoumat agenty",
+      "completed": "Dokončeno",
+      "assignedAgent": "Agent {{agentName}} přiřazen ke kroku \"{{stepName}}\""
+    },
+    "stepTabs": {
+      "overview": "Přehled",
+      "agent": "Agent",
+      "teamMembers": "Členové týmu",
+      "history": "Historie"
+    },
+    "stepOverview": {
+      "stepName": "Název kroku",
+      "executionMode": "Režim realizace",
+      "agent": "Agent",
+      "human": "Člověk",
+      "description": "Popis",
+      "stepType": "Typ kroku",
+      "executionDateTime": "Datum a čas realizace",
+      "document": "Dokument",
+      "uploadDocuments": "Nahrát dokumenty",
+      "dragDropBrowse": "Přetáhněte soubory nebo klikněte pro procházení",
+      "dragAndDrop": "Přetáhnout /",
+      "removeFile": "Odebrat {{fileName}}",
+      "stepTypes": {
+        "task": "Úkol",
+        "checkpoint": "Kontrolní bod",
+        "action": "Akce",
+        "independent": "Nezávislý",
+        "dependent": "Závislý",
+        "parallel": "Paralelní",
+        "container": "Kontejner",
+        "subJourney": "Dílčí cesta",
+        "prerequisite": "Předpoklad",
+        "decision": "Rozhodnutí",
+        "review": "Recenze"
+      }
+    },
+    "stepExecutionHistory": {
+      "status": "Stav",
+      "workflow": "Pracovní postup",
+      "started": "Zahájeno",
+      "mode": "Režim",
+      "actor": "Aktér",
+      "statusValues": {
+        "success": "Úspěch",
+        "failed": "Selhalo",
+        "running": "Běží"
+      }
+    },
+    "hierarchy": {
+      "subPhase": "Dílčí fáze",
+      "activity": "Aktivita",
+      "activities": "Aktivity",
+      "inProgress": "Probíhá",
+      "completed": "Dokončeno",
+      "yetToStart": "Dosud nezahájeno",
+      "unableToRunSteps": "Nelze spustit vybrané kroky.",
+      "moveAlt": "Přesunout",
+      "moreOptionsAlt": "Více možností",
+      "stepsAlt": "Kroky",
+      "activitiesAlt": "Aktivity",
+      "phaseAlt": "Fáze"
+    }
+  },
+  "notifications": {
+    "panel": {
+      "title": "Oznámení",
+      "label": "Oznámení",
+      "expandedLabel": "Oznámení (rozšířená)",
+      "markAllRead": "Označit vše jako přečtené",
+      "searchPlaceholder": "Hledat",
+      "unreadCountAria": "{{count}} nepřečtených",
+      "closeAria": "Zavřít oznámení",
+      "expandAria": "Rozbalit oznámení",
+      "minimizeAria": "Minimalizovat oznámení",
+      "filterAria": "Filtrovat oznámení",
+      "sortAria": "Seřadit oznámení"
+    },
+    "filters": {
+      "dialogAria": "Filtrovat oznámení",
+      "title": "Filtry",
+      "projects": "Projekty",
+      "status": "Stav",
+      "read": "Přečtené",
+      "unread": "Nepřečtené",
+      "clearAll": "Vymazat vše",
+      "apply": "Použít"
+    },
+    "sort": {
+      "title": "Seřadit podle",
+      "newestFirst": "Nejnovější jako první",
+      "oldestFirst": "Nejstarší jako první"
+    },
+    "item": {
+      "optionsAria": "Možnosti oznámení",
+      "markAsRead": "Označit jako přečtené",
+      "markAsUnread": "Označit jako nepřečtené",
+      "viewTask": "Zobrazit úkol",
+      "accept": "Přijmout",
+      "decline": "Odmítnout",
+      "processing": "Zpracování…",
+      "unreadState": "nepřečteno",
+      "readState": "přečteno"
+    },
+    "detail": {
+      "selectToView": "Vyberte oznámení pro zobrazení podrobností",
+      "keyDetails": "Klíčové podrobnosti",
+      "stepLabel": "Krok",
+      "projectLabel": "Projekt"
+    },
+    "time": {
+      "justNow": "Právě teď",
+      "minutesAgo": "před {{count}} min",
+      "hoursAgo": "před {{count}} hod",
+      "daysAgo": "před {{count}} dny"
+    }
+  },
+  "help": {
+    "tabs": {
+      "user-guide": "Uživatelská příručka",
+      "product-walkthrough": "Průvodce produktem",
+      "training": "Školení"
+    },
+    "categories": {
+      "getting-started": "Začínáme",
+      "chat": "Chat",
+      "projects": "Projekty",
+      "journeys": "Cesty",
+      "agent-mapping-execution": "Mapování a spouštění agentů",
+      "human-in-the-loop-hitl": "Člověk ve smyčce (HITL)",
+      "execution-history-audit": "Historie spouštění a audit",
+      "marketplace-favorites": "Tržiště a oblíbené",
+      "what-is-coming-after-mvp": "Co přijde po MVP"
+    },
+    "bestPractices": "Kvůli obrázkům s vysokým rozlišením v online dokumentech proveďte Obnovení (Ctrl + F5 ve Windows nebo Command + Option + R na Macu) a pro nejlepší zážitek použijte prohlížeč Google Chrome.",
+    "page": {
+      "title": "Nápověda a podpora",
+      "subtitle": "Získejte pomoc s vašimi dotazy, nahlaste problémy a najděte užitečné zdroje, aby vše fungovalo hladce.",
+      "bestPracticesLabel": "Osvědčené postupy",
+      "resourcesTitle": "Zdroje",
+      "faqTitle": "Nejčastěji kladené dotazy",
+      "faqSubtitle": "Vše, co potřebujete vědět o produktu a dalších informacích.",
+      "contactSupport": "Nenašli jste odpověď, kterou hledáte? Pro více informací kontaktujte",
+      "showMore": "Zobrazit více",
+      "loadingResources": "Načítání zdrojů…",
+      "noResources": "Zatím nejsou k dispozici žádné zdroje.",
+      "videoUnavailable": "Video není k dispozici",
+      "videoUnavailableHint": "Použijte tuto ukázku k testování zpracování chybějícího zdroje API.",
+      "watchVideo": "Sledovat video",
+      "openResource": "Otevřít zdroj",
+      "previewUnavailable": "Náhled pro tento dokument není k dispozici.",
+      "openResourceAria": "Otevřít náhled pro {{title}}",
+      "copyright": "© 2026 Accenture. Všechna práva vyhrazena."
+    },
+    "faq": {
+      "items": {
+        "getting-started-access": {
+          "question": "Jak přistupuji k Reinvention.AI?",
+          "answer": "Otevřete URL aplikace Reinvention.AI ve svém prohlížeči, klikněte na Přihlásit se přes SSO a ověřte se svými podnikovými přihlašovacími údaji. Může být požadováno další ověření, jako je OTP nebo MFA. Po ověření budete přesměrováni na svou domovskou stránku na základě přiřazené role a oprávnění."
+        },
+        "getting-started-who-can-use": {
+          "question": "Kdo může používat Reinvention.AI?",
+          "answer": "Platforma je dostupná pro interní týmy Accenture včetně prodeje, poradenství, inženýrství, bezpečnosti a provozu, jakož i pro klientské organizace, kde byla platforma nasazena a nakonfigurována. Přístup je založen na rolích; co můžete vidět a dělat závisí na oprávněních přiřazených vaším správcem."
+        },
+        "getting-started-login-trouble": {
+          "question": "Co se stane, když mám problémy s přihlášením?",
+          "answer": "Použijte možnost Kontaktovat IT podporu na přihlašovací obrazovce. Ujistěte se, že máte platné podnikové přihlašovací údaje a že přístupová oprávnění pro Reinvention.AI byla povolena pro váš účet."
+        },
+        "getting-started-landing-screen": {
+          "question": "Co je na úvodní obrazovce po přihlášení?",
+          "answer": "Úvodní obrazovka vám poskytuje rychlý přístup k Chatu jako vašemu primárnímu výchozímu bodu, návrhům promptů, které vám pomohou začít, navigačnímu panelu pro všechny funkce platformy, panelu oznámení zobrazujícímu úkoly podle priority a vašemu profilu v levém dolním rohu. Můžete také přepínat mezi světlým a tmavým režimem."
+        },
+        "chat-primary-entry-point": {
+          "question": "Co je Chat a proč bych měl/a začít právě tam?",
+          "answer": "Chat je primárním vstupním bodem pro veškerou práci v Reinvention.AI. Zachycuje váš záměr v přirozeném jazyce a okamžitě ho zasazuje do podnikového a projektového kontextu, takže můžete rychle přejít od nápadu k přehledu, plánování nebo úplné realizaci bez přepínání nástrojů."
+        },
+        "chat-three-modes": {
+          "question": "Jaké jsou tři režimy Chatu a kdy mám každý použít?",
+          "answer": "Režim Dotaz je pro rychlé otázky, objasnění a průzkum a vrací kontextové odpovědi bez spuštění jakéhokoli pracovního postupu. Režim Plán je pro strategii a strukturované myšlení a generuje návrh cesty nebo plán realizace ke kontrole. Režim Agent je pro komplexní realizaci a interpretuje váš záměr, vytváří nebo vybírá cestu, mapuje agenty k aktivitám a pohání práci vpřed. Režim vybíráte v selektoru režimů před odesláním vstupu."
+        },
+        "chat-automatic-execution": {
+          "question": "Spouští Chat automaticky práci, když odešlu prompt?",
+          "answer": "Ne. I v režimu Agent se nic nespouští automaticky. Odpovědi a navrhované pracovní postupy jsou nejprve předloženy ke kontrole. Realizace začíná pouze tehdy, když explicitně povýšíte výstup do projektu nebo cesty a schválíte ho."
+        },
+        "chat-session-context": {
+          "question": "Pamatuje si Chat kontext z mých předchozích relací?",
+          "answer": "Chat udržuje kontext specifický pro relaci v rámci jedné konverzace. Pokud pracujete v rámci projektu, kontext na úrovni projektu, jako je klient, odvětví a popis, je automaticky aplikován na nové relace v rámci tohoto projektu. Individuální historie chatů však zůstávají soukromé pro každou relaci a nejsou sdíleny napříč relacemi."
+        },
+        "chat-structured-forms": {
+          "question": "Co jsou strukturované formuláře v Chatu?",
+          "answer": "V režimu Plán nebo Agent může systém v chatu prezentovat strukturovaný formulář pro shromáždění požadovaných vstupů, jako jsou cíle, parametry nebo omezení. Odeslání formuláře nespouští realizaci. Pouze zlepšuje úplnost a kvalitu odpovědi, kterou systém generuje."
+        },
+        "chat-model-selection": {
+          "question": "Mohu přepnout model AI použitý v chatovací relaci?",
+          "answer": "Ano. V automatickém režimu systém vybere nejvhodnější model. V ručním režimu můžete explicitně zvolit model pro relaci. Vybraný model platí pro celou relaci, pokud ho nezměníte."
+        },
+        "projects-what-is-project": {
+          "question": "Co je Projekt a kdy ho potřebuji?",
+          "answer": "Projekt je strukturovaný kontejner, který seskupuje související chatovací relace, cesty, aktivity realizace, kontextové informace jako klient, odvětví a popis, a členy týmu. Projekt potřebujete vždy, když chcete zachovat a sdílet práci napříč více relacemi, spolupracovat s ostatními nebo udržovat správu a sledovatelnost iniciativy."
+        },
+        "projects-work-without-project": {
+          "question": "Mohu pracovat bez vytvoření projektu?",
+          "answer": "Ano, pro jednoduchou nebo průzkumnou práci. Samostatné chatovací relace fungují dobře pro jednorázové úkoly. Pokud však vaše práce roste na složitosti, pokud chcete spolupracovat s ostatními nebo pokud chcete, aby cesty a výstupy přetrvávaly i po jedné relaci, je potřeba projekt. Systém doporučí jeho vytvoření, když zjistí, že složitost vzrostla."
+        },
+        "projects-how-created": {
+          "question": "Jak lze Projekt vytvořit?",
+          "answer": "Existují tři způsoby: ručně výběrem Projekty z navigačního panelu a kliknutím na Vytvořit projekt; přijetím doporučení systému, které se zobrazí uprostřed chatu, když vaše relace zesloživí; nebo převodem existující chatovací relace na projekt pomocí možnosti Vytvořit projekt v zobrazení aktivní relace."
+        },
+        "projects-team-members": {
+          "question": "Je projekt nutný, než mohu přidat členy týmu?",
+          "answer": "Ano. Systém vynucuje vytvoření projektu kdykoli je zavedena spolupráce. Pokud se pokusíte přiřadit člena týmu k aktivitě cesty bez projektu, budete vyzváni k jeho vytvoření. Tím je zajištěno, že veškerá spolupracující realizace probíhá v rámci řízeného a auditovatelného rozsahu."
+        },
+        "projects-chat-history-access": {
+          "question": "Dává přidání někoho do projektu přístup k mé historii chatu?",
+          "answer": "Ne. Členství v projektu dává členům týmu přístup ke sdílenému projektovému kontextu, cestám a výstupům, nikoli k individuálním historiím chatů. Individuální chatové konverzace zůstávají soukromé pro každou relaci."
+        },
+        "projects-removed-member-work": {
+          "question": "Co se stane s prací přiřazenou členovi týmu, který byl odebrán z projektu?",
+          "answer": "Při odebrání uživatele systém identifikuje veškerou aktivní práci, kterou vlastní, a vyzve vás k přeřazení nebo ponechání bez přiřazení. Jejich přístup je okamžitě odvolán."
+        },
+        "journeys-what-is-journey": {
+          "question": "Co je Cesta?",
+          "answer": "Cesta je plán realizace, který přeměňuje obchodní cíl na strukturovanou, sledovatelnou a spravovatelnou práci. Skládá se z fází, aktivit, závislostí a konfigurace realizace. Zatímco Chat zachycuje váš záměr a Projekty organizují vaši práci, Cesty jsou způsob, jak se práce skutečně provádí."
+        },
+        "journeys-how-created": {
+          "question": "Jak se Cesta vytvoří?",
+          "answer": "Cesty mohou být generovány systémem na základě vašeho vstupu z Chatu, vybrány z předem vytvořených šablon v Knihovně cest, nebo vytvořeny ručně. Můžete také procházet a filtrovat sjednocenou Knihovnu promptů pro rychlé spuštění strukturovaných pracovních postupů."
+        },
+        "journeys-lifecycle-states": {
+          "question": "Jakými stavy životního cyklu prochází Aktivita cesty?",
+          "answer": "Každá aktivita sleduje definovaný životní cyklus: Návrh, kde má pouze název a nelze ji spustit; Definovaná, kde je přidán popis a stává se způsobilá pro mapování agentů; Připravena ke kontrole, kde je mapován agent a čeká na schválení správy; Schválena k realizaci, kde je povolena ke spuštění, jakmile jsou splněny spouštěče a závislosti; V realizaci, kde aktivně běží; a nakonec Dokončena nebo Selhala."
+        },
+        "journeys-modify-after-start": {
+          "question": "Mohu upravit cestu poté, co začala?",
+          "answer": "Můžete upravovat aktivity, které ještě nebyly zahájeny, přeuspořádáním, rozdělením, změnou popisů nebo aktualizací přiřazení. Aktivity, které již byly provedeny nebo dokončeny, nelze upravit. Tím se zachovává integrita a auditovatelnost záznamu realizace."
+        },
+        "journeys-execution-triggers": {
+          "question": "Jaké spouštěče realizace jsou dostupné pro Aktivity cesty?",
+          "answer": "Automatické znamená, že aktivita běží, jakmile je schválena a závislosti jsou splněny. Ruční znamená, že aktivita běží pouze tehdy, když ji explicitně spustíte. Naplánované znamená, že aktivita běží v definované datum a čas s volitelným opakováním. Spouštěče platí pouze pro budoucí realizace."
+        },
+        "journeys-parallel-activities": {
+          "question": "Mohou Aktivity v cestě běžet současně?",
+          "answer": "Ano. Cesty podporují sériové sekvenování, kde aktivity běží jedna po druhé, paralelní sekvenování, kde aktivity bez vzájemných závislostí běží současně, a větvení, kde jsou různé cesty realizace zvoleny na základě výsledků nebo rozhodnutí."
+        },
+        "agent-mapping-what-is": {
+          "question": "Co je mapování agentů?",
+          "answer": "Mapování agentů je proces přiřazení spustitelné schopnosti, agenta, k aktivitě cesty, čímž se aktivita přeměňuje z plánu na něco, co může běžet. Agent může provádět analýzy, vyvolávat nástroje nebo systémy, interagovat s uživateli nebo generovat strukturované výstupy."
+        },
+        "agent-mapping-how": {
+          "question": "Jak systém mapuje agenty k Aktivitám?",
+          "answer": "Mapování může probíhat dvěma způsoby. Mapování řízené systémem je tam, kde platforma automaticky doporučuje a přiřazuje vhodného agenta na základě typu aktivity a záměru, čímž posouvá aktivitu směrem k Připravena ke kontrole. Mapování řízené uživatelem je tam, kde explicitně vyberete a přiřadíte agenta sami, což vám dává flexibilitu, když automatické doporučení nevyhovuje."
+        },
+        "agent-mapping-sources": {
+          "question": "Odkud agenti pocházejí? Mohu přinést svého vlastního?",
+          "answer": "Agenti mohou pocházet ze samotné platformy, z knihoven vytvořených Accenture nebo podnikem, od partnerů a poskytovatelů ekosystému, nebo, kde je to povoleno, od uživateli vytvořených agentů. Všichni agenti musí být nainstalováni z Tržiště do Registru, než mohou být mapováni k aktivitě."
+        },
+        "agent-mapping-marketplace-vs-registry": {
+          "question": "Jaký je rozdíl mezi Tržištěm a Registrem?",
+          "answer": "Tržiště zobrazuje všechny agenty a schopnosti dostupné pro vašeho nájemce. Registr obsahuje pouze agenty, kteří již byli nainstalováni a jsou připraveni k použití v cestách. Agent musí existovat v Registru, než může být přiřazen k aktivitě. Ne všichni uživatelé mají oprávnění instalovat agenty, protože toto je řízeno konfigurací vašeho nájemce."
+        },
+        "agent-mapping-execution-modes": {
+          "question": "Jaké režimy realizace jsou dostupné?",
+          "answer": "Vedené agentem je plně automatizované a agent provádí aktivitu nezávisle. Vedené člověkem je ruční provedení uživatelem bez mapovaného agenta. Hybridní nebo HITL znamená, že agent provádí, ale zastavuje se u lidských kontrolních bodů, schválení nebo vstupů v definovaných bodech."
+        },
+        "agent-mapping-failure": {
+          "question": "Co se stane, když Aktivita selže během realizace?",
+          "answer": "Aktivita přechází do stavu Selhala. Podrobnosti selhání jsou zaznamenány a viditelné na plátně cesty. Cesta se pozastaví u selhané aktivity. V závislosti na vašich oprávněních a konfiguraci aktivity můžete být schopni opravit vstupy, znovu spustit aktivitu nebo pokračovat v cestě bez restartování od začátku. Všechny pokusy o opakování jsou zachovány v historii realizace."
+        },
+        "hitl-what-is-task": {
+          "question": "Co je úkol HITL a kdy je vytvořen?",
+          "answer": "Úkol Člověk ve smyčce je vytvořen, když aktivita vyžaduje explicitní lidský vstup nebo rozhodnutí, než může realizace pokračovat. To může být spuštěno, když aktivita vyžaduje schválení nebo validaci, když agent potřebuje vstup uživatele k pokračování, když prahy důvěry nebo obchodní pravidla vyžadují lidský dohled, nebo když je přiřazený uživatel offline během realizace závislé na interakci."
+        },
+        "hitl-how-will-i-know": {
+          "question": "Jak zjistím, že na mě čeká úkol HITL?",
+          "answer": "Platforma odešle oznámení s přímým odkazem na přesnou aktivitu a kontext úkolu. Otevření úkolu zobrazí podrobnosti aktivity, relevantní vstupy a výstupy, požadovanou akci, jako je schválení, odmítnutí nebo poskytnutí vstupu, a kontext a historii aktivity."
+        },
+        "hitl-journey-while-pending": {
+          "question": "Co se stane s cestou, zatímco úkol HITL čeká na vyřízení?",
+          "answer": "Cesta se pozastaví u aktivity čekající na lidský vstup. Jakmile dokončíte úkol HITL, vaše akce je zaznamenána, životní cyklus aktivity je aktualizován a realizace cesty se automaticky obnoví tam, kde to je vhodné, bez nutnosti ruční orchestrace."
+        },
+        "execution-history-where-to-see": {
+          "question": "Kde mohu vidět, co bylo realizováno?",
+          "answer": "Historie realizace je dostupná jak na úrovni aktivity, včetně individuálních pokusů, použitých vstupů, vygenerovaných výstupů, chyb a lidských akcí, tak na úrovni cesty, včetně sekvence od začátku do konce, celkového uplynulého času a konečných výsledků. Nemusíte povolovat žádné protokolování, protože je zachyceno automaticky jako součást normálního provozu platformy."
+        },
+        "execution-history-full-audit-trail": {
+          "question": "Existuje úplná auditní stopa toho, kdo co dělal?",
+          "answer": "Ano. Reinvention.AI udržuje neměnnou auditní stopu, která zaznamenává, kdo zahájil realizaci, kteří agenti běželi a kdy, jaká schválení nebo recenze byly provedeny, jaké změny byly provedeny před nebo během realizace, a kdy došlo k opakováním nebo re-realizacím. Auditní stopa je zachována i tehdy, když jsou cesty upraveny zpětně."
+        },
+        "execution-history-monitor-running": {
+          "question": "Mohu monitorovat cestu, zatímco běží?",
+          "answer": "Ano. Stavy aktivit se dynamicky aktualizují na plátně cesty v reálném čase. Aktivní aktivity zobrazují animované indikátory, dokončené a selhané aktivity jsou vizuálně odlišeny a pauzy HITL jsou jasně označeny. Průběh můžete monitorovat přímo bez spoléhání na jakýkoli externí nástroj nebo zprávu."
+        },
+        "execution-history-output-lineage": {
+          "question": "Jsou výstupy sledovatelné zpět k jejich původu?",
+          "answer": "Ano. Každý výstup si zachovává svůj kompletní původ: původní chatovací relaci, přidruženou cestu a aktivitu, agenta nebo lidskou akci, která ho vytvořila, a timestamp realizace. Tento původ je zachován i tehdy, když je obsah upraven, recenzován nebo znovu použit."
+        },
+        "marketplace-what-is": {
+          "question": "Co je Tržiště?",
+          "answer": "Tržiště je kurátorský katalog agentů a schopností dostupných pro vašeho nájemce. Funguje jako obchod s aplikacemi, kde procházíte, hodnotíte a instalujete to, co potřebujete. Pouze nainstalovaná aktiva se zobrazují v Registru a jsou dostupná pro mapování agentů. Toto oddělení zajišťuje správu a zabraňuje nekontrolované realizaci."
+        },
+        "favorites-how-to-save": {
+          "question": "Jak uložím položky, které používám často?",
+          "answer": "Použijte Oblíbené. Projekty a chatovací relace můžete označit jako oblíbené ze seznamu projektů, stránky podrobností nebo zobrazení Oblíbené. Oblíbené se zobrazují ve vašem osobním pracovním prostoru Oblíbené a jsou soukromé pro váš účet. Nejsou viditelné ani sdíleny s ostatními uživateli a neovlivňují konfiguraci projektu ani realizaci cesty."
+        },
+        "coming-after-mvp-dashboard": {
+          "question": "Bude k dispozici Přehled s přehledností všech mých projektů a cest? [Připravujeme]",
+          "answer": "Ano. Vyhrazené zobrazení Přehledu je plánováno pro vydání po MVP. Bude zobrazovat stav realizace, výkonnostní metriky a sledování KPI napříč projekty na jednom místě. Pro nyní je monitoring realizace dostupný na úrovni jednotlivé cesty."
+        },
+        "coming-after-mvp-structured-content": {
+          "question": "Bude mít Strukturovaný obsah bohatší editační schopnosti? [Připravujeme]",
+          "answer": "Aktuální MVP zobrazuje strukturovaný obsah, jako jsou dokumenty, plány a výstupy generované prostřednictvím chatu a cest, ve vyhrazeném editoru se sledováním původu. Bohatší funkce pro spolupracující editaci, včetně komentářů, návrhů a spolupráce více uživatelů, jsou plánované pro budoucí vydání."
+        },
+        "coming-after-mvp-worklist": {
+          "question": "Bude k dispozici zobrazení Pracovní seznam pro správu přiřazených úkolů na jednom místě? [Připravujeme]",
+          "answer": "Sjednocený Pracovní seznam, který zobrazí všechny úkoly přiřazené vám, včetně akcí HITL, schválení a přiřazení aktivit, napříč cestami a projekty, je plánován pro vydání po MVP."
+        }
+      }
+    }
+  },
+  "project": {
+    "general": {
+      "labels": {
+        "projectName": "Název projektu",
+        "projectType": "Typ projektu",
+        "description": "Popis",
+        "client": "Klient",
+        "industry": "Odvětví",
+        "githubRepositoryLink": "Odkaz na GitHub úložiště",
+        "branchName": "Název větve",
+        "patToken": "PAT token",
+        "startDate": "Datum zahájení",
+        "endDate": "Datum ukončení"
+      },
+      "placeholders": {
+        "projectName": "Zadejte název projektu",
+        "projectType": "Vybrat typ",
+        "description": "Zadejte popis projektu",
+        "client": "Vybrat klienta",
+        "industry": "Vybrat odvětví",
+        "githubRepositoryLink": "https://github.com/vlastnik/repozitar",
+        "branchName": "main",
+        "patToken": "Osobní přístupový token",
+        "date": "DD.MM.RRRR"
+      },
+      "requiredSrOnly": " (povinné)"
+    },
+    "configurationTabs": {
+      "tabs": {
+        "general": "Obecné",
+        "context": "Kontext",
+        "teamMembers": "Členové týmu",
+        "policies": "Zásady",
+        "activityLog": "Záznam aktivit"
+      },
+      "header": {
+        "createProject": "Vytvořit projekt",
+        "projectDetails": "Podrobnosti projektu"
+      },
+      "aria": {
+        "resizePanel": "Změnit velikost panelu konfigurace projektu",
+        "saveProject": "Uložit projekt",
+        "updateProject": "Aktualizovat projekt",
+        "close": "Zavřít",
+        "tab": "Karta {{tab}}"
+      },
+      "messages": {
+        "fixGeneralFields": "Opravte prosím pole na kartě Obecné.",
+        "noChangesToUpdate": "Žádné změny k aktualizaci.",
+        "projectUpdated": "Projekt byl úspěšně aktualizován.",
+        "projectUpdatedWithName": "Projekt '{{name}}' byl úspěšně aktualizován.",
+        "projectSaved": "Projekt byl úspěšně uložen.",
+        "projectSavedWithName": "Projekt '{{name}}' byl úspěšně uložen.",
+        "noChangesMade": "V projektu nebyly provedeny žádné změny",
+        "contextDefaultName": "Kontext",
+        "projectContextDefaultName": "Kontext projektu",
+        "saveFailedDefault": "Uložení projektu selhalo. Zkuste to prosím znovu."
+      },
+      "saving": {
+        "savingProject": "Ukládání projektu...",
+        "updatingProject": "Aktualizování projektu..."
+      }
+    },
+    "context": {
+      "headers": {
+        "contexts": "Kontexty",
+        "contextsWithCount": "Kontexty ({{count}})"
+      },
+      "buttons": {
+        "addContext": "Přidat kontext",
+        "cancel": "Zrušit",
+        "update": "Aktualizovat",
+        "submit": "Odeslat",
+        "disable": "Zakázat",
+        "duplicate": "Duplikovat",
+        "delete": "Smazat",
+        "browse": "Procházet"
+      },
+      "labels": {
+        "editContext": "Upravit kontext",
+        "addNewContexts": "Přidat nové kontexty",
+        "contextName": "Název kontextu",
+        "description": "Popis",
+        "document": "Dokument",
+        "documents": "Dokumenty",
+        "currentFiles": "Aktuální soubor(y) - nahrajte nový soubor pro nahrazení:",
+        "dragAndDrop": "Přetáhnout"
+      },
+      "placeholders": {
+        "searchContexts": "Hledat kontexty",
+        "contextName": "Zadejte název kontextu",
+        "description": "Přidejte krátký popis o kontextu (volitelné)"
+      },
+      "aria": {
+        "uploadContextFiles": "Nahrát soubory kontextu",
+        "uploadContextDocument": "Nahrát dokument kontextu",
+        "dragDropOrBrowseFile": "Přetáhněte soubor nebo klikněte pro procházení",
+        "removeSelectedDocument": "Odebrat vybraný dokument",
+        "removeDocument": "Odebrat {{label}}",
+        "downloadDocument": "Stáhnout {{label}}",
+        "selectContext": "Vybrat {{title}}",
+        "toggleContext": "Přepnout {{title}}",
+        "editContext": "Upravit {{title}}",
+        "copyContext": "Kopírovat {{title}}"
+      },
+      "messages": {
+        "uploadedFileDescription": "Kontext nahraného souboru pro tento projekt.",
+        "attachmentsPrefix": "Přílohy:",
+        "copyFailed": "Nelze zkopírovat podrobnosti kontextu.",
+        "contextLimitReached": "Můžete přidat maximálně {{max}} kontextů.",
+        "contextNameRequired": "Název kontextu je povinný.",
+        "contextFileRequiredForCreate": "Pro vytvoření kontextu je vyžadován alespoň jeden soubor.",
+        "noDescriptionProvided": "Nebyl poskytnut žádný popis.",
+        "contextLimitRemaining": "Povoleny jsou pouze {{count}} další kontext(y)."
+      }
+    },
+    "teamMembers": {
+      "titleWithCount": "Členové týmu ({{count}})",
+      "projectDescription": "Seznam členů týmu pro recenzi a spolupráci v tomto projektu",
+      "projectOwner": "Vlastník projektu",
+      "addMembers": "Přidat členy",
+      "searchByNameOrEmail": "Hledat podle jména nebo e-mailu",
+      "search": "Hledat",
+      "addEmailOrNamesAria": "Přidat e-mail nebo jména",
+      "filterUsersAria": "Filtrovat uživatele",
+      "selectRole": "Vybrat roli",
+      "calendarForAria": "Kalendář pro {{name}}",
+      "removeMemberAria": "Odebrat {{name}}",
+      "loadingUsers": "Načítání uživatelů...",
+      "loadUsersFailed": "Načítání uživatelů selhalo: {{error}}",
+      "noUsersFound": "Žádní uživatelé nenalezeni",
+      "noEmail": "bez-emailu",
+      "reset": "Resetovat",
+      "add": "Přidat",
+      "currentUser": "Aktuální uživatel",
+      "roles": {
+        "Sub Journey Owner": "Vlastník dílčí cesty",
+        "Journey Orchestrator": "Orchestrátor cesty",
+        "Step Owner": "Vlastník kroku",
+        "Step Executor": "Vykonavatel kroku",
+        "Reviewer": "Recenzent"
+      }
+    },
+    "assignMembers": {
+      "projectRequiredMessage": "Pro povolení přeřazení je nutné vytvoření projektu",
+      "createProject": "Vytvořit projekt",
+      "titleWithCount": "Členové týmu ({{count}})",
+      "addMembers": "Přidat členy",
+      "searchByNameOrEmail": "Hledat podle jména nebo e-mailu",
+      "noUsersFound": "Žádní uživatelé nenalezeni",
+      "cancel": "Zrušit",
+      "add": "Přidat",
+      "selectRole": "Vybrat roli",
+      "setDueDateAria": "Nastavit datum splnění pro {{name}}",
+      "removeMemberAria": "Odebrat {{name}}",
+      "roles": {
+        "Review": "Recenze",
+        "Approve": "Schválit",
+        "Provide Input": "Poskytnout vstup"
+      }
+    },
+    "detail": {
+      "labels": {
+        "allProjects": "Všechny projekty",
+        "createdOn": "Vytvořeno dne",
+        "overview": "Přehled",
+        "chatSessions": "Chatovací relace",
+        "general": "Obecné",
+        "teamMembers": "Členové týmu",
+        "activityLog": "Záznam aktivit",
+        "context": "Kontext",
+        "policies": "Zásady",
+        "updateContext": "Aktualizovat kontext",
+        "addNewContext": "Přidat nový kontext",
+        "projectName": "Název projektu",
+        "projectType": "Typ projektu",
+        "industry": "Odvětví",
+        "description": "Popis",
+        "client": "Klient",
+        "githubRepositoryLink": "Odkaz na GitHub úložiště",
+        "branchName": "Název větve",
+        "patToken": "PAT token",
+        "startDate": "Datum zahájení",
+        "endDate": "Datum ukončení",
+        "contextName": "Název kontextu",
+        "document": "Dokument",
+        "documents": "Dokumenty",
+        "existingDocuments": "Existující dokumenty",
+        "lastAccessed": "Naposledy přistupováno",
+        "models": "Modely",
+        "agentSelectionPolicy": "Zásady výběru agenta",
+        "lastAccessedSuffix": "Naposledy přistupováno:"
+      },
+      "placeholders": {
+        "projectName": "Zadejte název projektu",
+        "projectType": "Vybrat typ projektu",
+        "industry": "Vybrat odvětví",
+        "description": "Přidejte krátký popis o projektu",
+        "client": "Vybrat klienta",
+        "patToken": "Osobní přístupový token",
+        "contextName": "Zadejte název kontextu",
+        "contextDescription": "Zadejte popis",
+        "selectModel": "Vybrat model",
+        "selectPolicy": "Vybrat zásady"
+      },
+      "values": {
+        "notSpecified": "Nezadáno",
+        "unknownMember": "Neznámý",
+        "maskedToken": "********"
+      },
+      "actions": {
+        "edit": "Upravit",
+        "archive": "Archivovat",
+        "restore": "Obnovit",
+        "restoring": "Obnovování...",
+        "submit": "Odeslat",
+        "add": "Přidat",
+        "cancel": "Zrušit",
+        "available": "Dostupné",
+        "openChat": "Otevřít chat"
+      },
+      "aria": {
+        "projectFavoriteAdd": "Přidat do oblíbených",
+        "projectFavoriteRemove": "Odebrat z oblíbených",
+        "chatFavoriteAdd": "Přidat do oblíbených",
+        "chatFavoriteRemove": "Odebrat z oblíbených",
+        "moreOptions": "Více možností",
+        "openChat": "Otevřít chat",
+        "updatingProject": "Aktualizování projektu",
+        "editActions": "Akce úprav",
+        "removeDocument": "Odebrat dokument",
+        "dragDropOrBrowseDocument": "Přetáhněte dokument nebo klikněte pro procházení",
+        "edit": "Upravit",
+        "copy": "Kopírovat",
+        "resizePanel": "Změnit velikost panelu podrobností projektu",
+        "editProject": "Upravit projekt",
+        "bookmarkSession": "Záložkovat relaci",
+        "sessionMenu": "Menu relace",
+        "openSession": "Otevřít relaci"
+      },
+      "messages": {
+        "chatTitleFallback": "Název chatu",
+        "loadingProject": "Načítání projektu...",
+        "projectNotFound": "Projekt nebyl nalezen",
+        "backToAllProjects": "Zpět na všechny projekty",
+        "projectArchived": "Projekt {{name}} přesunut do archivu.",
+        "projectRestored": "Projekt {{name}} byl úspěšně obnoven.",
+        "projectRestoreFailed": "Obnovení projektu se nezdařilo. Zkuste to prosím znovu.",
+        "projectDeleteFailed": "Smazání projektu selhalo",
+        "projectSavedSuccessfully": "Projekt byl úspěšně uložen.",
+        "saveProjectFailed": "Uložení projektu selhalo",
+        "noContextsAvailable": "Pro tento projekt zatím nejsou k dispozici žádné kontexty.",
+        "noPolicyAvailable": "Žádné zásady nejsou k dispozici",
+        "noChatSessions": "Žádné chatovací relace pro tento projekt.",
+        "contextAdded": "Kontext přidán",
+        "contextNameRequired": "Název kontextu je povinný.",
+        "contextFileRequired": "Vyžadován je alespoň jeden soubor.",
+        "contextFileRequiredCreate": "Pro vytvoření kontextu je vyžadován alespoň jeden soubor.",
+        "maxContexts": "Můžete přidat maximálně {{max}} kontextů.",
+        "contextUpdateMissingId": "Nelze aktualizovat: Tento kontext nemá ID na straně serveru.",
+        "contextUpdateDocumentRequired": "Pro aktualizaci kontextu je vyžadován alespoň jeden dokument.",
+        "loadingProjectDetails": "Načítání podrobností projektu...",
+        "noProjectLinked": "K této relaci zatím není přiřazen žádný projekt.",
+        "loadProjectDetailsFailed": "Načítání podrobností projektu selhalo",
+        "noProjectMetadata": "Žádná metadata projektu nejsou k dispozici.",
+        "noChatSessionsLinked": "K tomuto projektu nejsou propojeny žádné chatovací relace.",
+        "noTeamMembers": "Žádní členové týmu nejsou specifikováni.",
+        "chatTitleUntitled": "Bez názvu",
+        "contextFallbackName": "Kontext {{index}}"
+      },
+      "activityLog": {
+        "searchPlaceholder": "Hledat záznamy",
+        "aria": {
+          "search": "Hledat záznamy",
+          "filter": "Filtrovat",
+          "date": "Datum",
+          "sort": "Seřadit",
+          "download": "Stáhnout",
+          "sortMenu": "Seřadit záznam aktivit",
+          "downloadMenu": "Stáhnout"
+        },
+        "filter": {
+          "selectFilters": "Vybrat filtry",
+          "sectionWithCount": "Sekce ({{count}})",
+          "usersWithCount": "Uživatelé ({{count}})",
+          "activityTypeWithCount": "Typ aktivity ({{count}})",
+          "inactive": "Neaktivní",
+          "clearAll": "Vymazat vše",
+          "apply": "Použít"
+        },
+        "sections": {
+          "general": "Obecné",
+          "context": "Kontext",
+          "teamMembers": "Členové týmu",
+          "chatSessions": "Chatovací relace",
+          "policies": "Zásady",
+          "overview": "Přehled",
+          "agent": "Agent"
+        },
+        "sort": {
+          "newest": "Nejnovější",
+          "oldest": "Nejstarší"
+        },
+        "export": {
+          "csv": "CSV",
+          "pdf": "PDF"
+        }
+      }
+    }
+  },
+  "pages": {
+    "projects": {
+      "title": "Projekty",
+      "subtitle": "Spravujte a sledujte všechny vaše transformační iniciativy",
+      "createProject": "Vytvořit projekt",
+      "searchPlaceholder": "Hledat projekty nebo klienty...",
+      "filters": {
+        "all": "Vše",
+        "createdByMe": "Vytvořené mnou",
+        "assignedToMe": "Přiřazené mně"
+      },
+      "aria": {
+        "viewProject": "Zobrazit projekt",
+        "addToFavorites": "Přidat do oblíbených",
+        "removeFromFavorites": "Odebrat z oblíbených",
+        "moreOptions": "Více možností",
+        "openProject": "Otevřít projekt",
+        "folderIcon": "složka",
+        "searchIcon": "hledat",
+        "calendarIcon": "kalendář"
+      }
+    },
+    "favorites": {
+      "title": "Oblíbené",
+      "subtitle": "Vaše nejpoužívanější položky na jednom místě",
+      "searchPlaceholder": "Hledat ve vašich oblíbených...",
+      "sortBy": "Seřadit podle",
+      "sortOptions": {
+        "mostRecentlyFavorited": "Naposledy přidané do oblíbených",
+        "lastAccessed": "Naposledy přistupované"
+      },
+      "marketplaceFilterLabel": "Filtr typu tržiště",
+      "marketplaceFilterOptions": {
+        "all": "Vše",
+        "agents": "Agenti",
+        "tools": "Nástroje",
+        "mcps": "MCP"
+      },
+      "tabs": {
+        "all": "Vše",
+        "project": "Projekty",
+        "chatSession": "Chatovací relace"
+      },
+      "metadata": {
+        "agentName": "Název agenta",
+        "projectName": "Název projektu",
+        "clientName": "Název klienta",
+        "toolName": "Název nástroje",
+        "standalone": "Samostatný",
+        "independent": "Nezávislý"
+      },
+      "messages": {
+        "removedFromFavorites": "Odebráno ze seznamu oblíbených",
+        "failedToRemoveFavorites": "Odebrání z oblíbených selhalo",
+        "failedToLoadFavorites": "Načítání oblíbených selhalo",
+        "failedToRefreshFavorites": "Obnovení oblíbených selhalo",
+        "failedToRemoveFavorite": "Odebrání oblíbené položky selhalo",
+        "untitled": "Bez názvu",
+        "untitledFallback": "Bez názvu",
+        "noDescriptionAvailable": "Žádný popis není k dispozici.",
+        "lastAccessDate": "Datum posledního přístupu:"
+      },
+      "entityLabel": {
+        "project": "Projekt",
+        "chatSession": "Chatovací relace",
+        "agent": "Agent",
+        "tool": "Nástroj",
+        "marketplace": "Tržiště",
+        "default": "Oblíbená položka"
+      },
+      "aria": {
+        "removeFromFavorites": "Odebrat z oblíbených",
+        "sortBy": "Seřadit podle",
+        "sortOptions": "Možnosti řazení",
+        "marketplaceFilterOptions": "Možnosti filtru tržiště"
+      }
+    },
+    "journey": {
+      "errorTitle": "Chyba",
+      "retry": "Zkusit znovu",
+      "dismissErrorAria": "Zavřít chybu",
+      "sessionInitError": "Nelze inicializovat chatovací relaci. Zkuste to prosím znovu."
+    },
+    "promptLibrary": {
+      "title": "Knihovna",
+      "backToHomeAria": "Zpět domů",
+      "sidebarTitle": "Filtrovat knihovnu",
+      "clearAll": "Vymazat vše",
+      "filterLibraryAria": "Filtrovat knihovnu",
+      "filterPromptsAria": "Filtrovat prompty",
+      "libraryType": "Typ knihovny",
+      "buyerPersona": "Persona kupujícího",
+      "roles": "Role",
+      "industry": "Odvětví",
+      "searchPlaceholder": "Hledat",
+      "resultsCount": "Zobrazení {{shown}} z {{total}} výsledků (stránka {{page}} z {{totalPages}})",
+      "cardsAria": "Karty promptů",
+      "emptyTemplates": "Nebyly nalezeny žádné šablony. Zkuste upravit filtry.",
+      "errors": {
+        "loadTemplatesTitle": "Načítání šablon selhalo",
+        "loadTemplatesMessage": "Nelze načíst šablony. Zkuste to prosím znovu.",
+        "startSessionTitle": "Spuštění relace selhalo",
+        "startSessionMessage": "Nelze vytvořit novou relaci. Zkuste to prosím znovu."
+      },
+      "tabs": {
+        "all": "Vše",
+        "journey": "Cesta",
+        "prompts": "Prompt"
+      }
+    },
+    "login": {
+      "sessionExpiredTitle": "Relace vypršela",
+      "sessionExpiredMessage": "Přihlaste se prosím znovu.",
+      "brandAlt": "REINVENTION.AI",
+      "aiDriven": "POHÁNĚNO AI",
+      "heroTitle": "Reinvence",
+      "heroSubtitle": "Reinventujte chytřeji s AI",
+      "cardTitle": "Začněte s AI",
+      "loginWithSso": "Přihlásit se přes SSO",
+      "havingTrouble": "Máte problémy s přihlášením?",
+      "contactSupport": "Kontaktovat IT podporu"
+    },
+    "notFound": {
+      "code": "404",
+      "title": "Stránka nenalezena",
+      "description": "Stránka, kterou hledáte, neexistuje nebo byla přesunuta.",
+      "goBackHome": "Zpět domů"
+    },
+    "unauthorized": {
+      "title": "Přístup odepřen",
+      "description": "Nemáte oprávnění přistupovat k tomuto zdroji.",
+      "pageDescription": "Nemáte oprávnění přistupovat k této stránce."
+    },
+    "logout": {
+      "title": "Úspěšně odhlášeno",
+      "description": "Byli jste úspěšně odhlášeni ze svého účtu.",
+      "backToLogin": "Zpět na přihlášení"
+    },
+    "canvasEditor": {
+      "title": "Editor Canvas",
+      "stats": "Uzly: {{nodes}} | Připojení: {{connections}}"
+    },
+    "agentDetail": {
+      "loading": "Načítání agenta…",
+      "failedToLoad": "Načítání agenta selhalo",
+      "notFound": "Agent nenalezen",
+      "backToAgents": "Zpět na agenty"
+    },
+    "amsDashboard": {
+      "selectIncident": "Vyberte incident pro otevření panelu chatu."
+    },
+    "agents": {
+      "title": "Agenti",
+      "subtitle": "Spravujte a testujte nasazené AI agenty",
+      "createAgent": "Vytvořit agenta",
+      "searchPlaceholder": "Hledat agenty...",
+      "filters": {
+        "all": "Vše",
+        "ready": "Připraveni",
+        "published": "Publikovaní",
+        "failed": "Selhali"
+      },
+      "status": {
+        "ready": "Připraven",
+        "published": "Publikován",
+        "failed": "Selhal",
+        "building": "Sestavování",
+        "updating": "Aktualizování"
+      },
+      "loading": "Načítání agentů...",
+      "errorPrefix": "Chyba:",
+      "failedToLoad": "Načítání agentů selhalo",
+      "empty": {
+        "noAgentsYet": "Zatím žádní agenti",
+        "noResultsFound": "Žádné výsledky nenalezeny",
+        "noSearchMatch": "Žádní agenti neodpovídají \"{{query}}\"",
+        "createFirst": "Vytvořte svého prvního agenta pro začátek"
+      },
+      "noDescription": "Nebyl poskytnut žádný popis.",
+      "open": "Otevřít",
+      "openArrow": "Otevřít →",
+      "deleting": "Mazání...",
+      "delete": "Smazat",
+      "aria": {
+        "agentIcon": "agent",
+        "searchIcon": "hledat",
+        "moreOptions": "Více možností",
+        "noAgents": "Žádní agenti"
+      }
+    },
+    "home": {
+      "heroTitle": "Reinventovat",
+      "promptLibraryLink": "Knihovna promptů",
+      "carouselAria": "Karusel funkcí",
+      "slideAria": "Snímek {{current}} z {{total}}",
+      "goToSlideAria": "Přejít na snímek {{n}}, {{headline}}",
+      "inputPlaceholder": "Zeptejte se na cokoliv",
+      "agentLabel": "Agent",
+      "modelLabel": "Model",
+      "agentOptions": {
+        "agent": "Agent",
+        "plan": "Plán",
+        "ask": "Dotaz"
+      },
+      "attachFileAria": "Připojit soubor",
+      "sendAria": "Odeslat",
+      "projectChipAria": "Projekt: {{name}}",
+      "removeProjectAria": "Odebrat projekt {{name}}",
+      "initialMessage": "Ahoj",
+      "slides": {
+        "whatsNext": {
+          "headline": "CO PŘIJDE DÁLE.",
+          "features": [
+            {
+              "text": "Navrhnout ",
+              "highlight": "podnikový program odolnosti",
+              "suffix": " pro obnovení důvěryhodnosti prognóz"
+            },
+            {
+              "text": "Odhalit ",
+              "highlight": "příležitosti white-space a růstu",
+              "suffix": ""
+            },
+            {
+              "text": "Identifikovat ",
+              "highlight": "příležitosti snižování nákladů pomocí AI",
+              "suffix": " napříč podnikovými funkcemi"
+            }
+          ]
+        },
+        "futureOfWork": {
+          "headline": "BUDOUCNOST PRÁCE.",
+          "features": [
+            {
+              "text": "Navrhnout ",
+              "highlight": "end-to-end architektury řešení",
+              "suffix": " během minut"
+            },
+            {
+              "text": "Budovat ",
+              "highlight": "skutečné aplikace, AI agenty,",
+              "suffix": " a pracovní postupy"
+            },
+            {
+              "text": "Odhadovat ",
+              "highlight": "náklady, úsilí a časové plány",
+              "suffix": " s jistotou"
+            }
+          ]
+        },
+        "continuouslyEverywhere": {
+          "headline": "NEPŘETRŽITĚ. VŠUDE.",
+          "features": [
+            {
+              "text": "Najít další klienty, ",
+              "highlight": "kde by toto řešení přineslo",
+              "suffix": " hodnotu"
+            },
+            {
+              "text": "Standardizovat tento ",
+              "highlight": "přístup do",
+              "suffix": " referenční architektury"
+            },
+            {
+              "text": "Generovat ",
+              "highlight": "naraci nebo poznatky specifické pro klienta",
+              "suffix": ""
+            }
+          ]
+        }
+      }
+    },
+    "worklist": {
+      "title": "Můj pracovní seznam",
+      "subtitle": "Úkoly přiřazené vám napříč všemi projekty",
+      "filterAria": "Filtrovat",
+      "listViewAria": "Zobrazení seznamu",
+      "filters": {
+        "title": "Filtry",
+        "client": "KLIENT",
+        "project": "PROJEKT",
+        "task": "ÚKOL"
+      },
+      "columns": {
+        "client": "Klient",
+        "project": "Projekt",
+        "step": "Krok",
+        "task": "Úkol",
+        "status": "Stav"
+      },
+      "taskTypes": {
+        "Review": "Recenze",
+        "Approve": "Schválení",
+        "Provide Input": "Poskytnutí vstupu"
+      },
+      "status": {
+        "Completed": "Dokončeno",
+        "Mark as Completed": "Označit jako dokončené"
+      },
+      "empty": {
+        "noTasksAlt": "Žádné úkoly",
+        "noTasksTitle": "Zatím nejsou přiřazeny žádné úkoly!",
+        "noTasksDescription": "V tuto chvíli nemáte přiřazeny žádné úkoly.",
+        "noResultsTitle": "Žádné výsledky nenalezeny!",
+        "noResultsQuery": "Pro '{{query}}' jsme nenašli žádné výsledky",
+        "noTasksPending": "Žádné čekající úkoly",
+        "noMatchingTasks": "Žádné odpovídající úkoly nenalezeny"
+      },
+      "errors": {
+        "loadFailed": "Načítání úkolů pracovního seznamu selhalo",
+        "loadTasksMessage": "Nelze načíst úkoly. Zkuste to prosím znovu.",
+        "updateFailed": "Nelze aktualizovat úkol pracovního seznamu. Zkuste to prosím znovu",
+        "openSessionFailed": "Nelze otevřít relaci. Zkuste to prosím znovu"
+      },
+      "toast": {
+        "markedCompleted": "{{projectTitle}} označen jako dokončený",
+        "markedPending": "{{projectTitle}} označen jako čekající",
+        "taskStatus": "Stav úkolu: {{status}}",
+        "unknownStatus": "neznámý"
+      },
+      "showingResults": "Zobrazení {{start}}-{{end}} z {{total}} výsledků",
+      "openProjectAria": "Otevřít {{projectTitle}}"
+    },
+    "worklistOverview": {
+      "manageTrack": "Spravovat a sledovat",
+      "title": "Pracovní seznam",
+      "titleSuffix": "Přehled",
+      "assignTask": "Přiřadit úkol",
+      "stats": {
+        "totalTasks": "Celkem úkolů",
+        "totalSubtext": "napříč 38 cestami",
+        "overdue": "Po termínu",
+        "overdueSubtext": "vyžadují pozornost",
+        "inProgress": "Probíhá",
+        "inProgressSubtext": "aktuálně aktivní",
+        "completed": "Dokončeno",
+        "completedSubtext": "v tomto období"
+      },
+      "tabs": {
+        "all": "Všechny úkoly",
+        "assignedToMe": "Přiřazené mně",
+        "assignedByMe": "Přiřazené mnou"
+      },
+      "searchPlaceholder": "Hledat úkoly...",
+      "filter": "Filtrovat",
+      "columns": {
+        "task": "Úkol",
+        "journeyPhase": "Cesta / Fáze",
+        "assignee": "Přiřazený",
+        "dueDate": "Datum splnění",
+        "priority": "Priorita",
+        "status": "Stav"
+      },
+      "priority": {
+        "High": "Vysoká",
+        "Medium": "Střední",
+        "Low": "Nízká"
+      },
+      "status": {
+        "In Progress": "Probíhá",
+        "To Do": "K provedení",
+        "Overdue": "Po termínu",
+        "In Review": "V recenzi"
+      },
+      "assignedBy": "od {{name}}",
+      "noSearchMatch": "Žádné úkoly neodpovídají vašemu hledání.",
+      "showingTasks": "Zobrazení {{shown}} z {{total}} úkolů"
+    },
+    "earlyPreview": {
+      "brandAlt": "REINVENTION.AI",
+      "introAria": "Přehled časné předběžné verze",
+      "heroTitle": "Reinvention.AI",
+      "heroTitleAria": "Reinvention.AI",
+      "tagline": "Nechte AI reinventovat za vás",
+      "description": "Reinvention.AI je sjednocená, AI-poháněná platforma Accenture pro urychlení reinvence pro klienty. Platforma integruje a orchestruje to nejlepší z Accenture a ekosystémových aktiv pro poskytnutí bezproblémové reinvenční cesty",
+      "formAria": "Formulář přístupu k časné předběžné verzi",
+      "cardTitle": "Reinvention.AI Časná předběžná verze",
+      "cardSubtitle": "Odešlete formulář pro získání přístupu",
+      "placeholders": {
+        "email": "E-mail",
+        "businessUnit": "Obchodní jednotka",
+        "industry": "Odvětví",
+        "country": "Země"
+      },
+      "emailAria": "E-mail",
+      "consentAria": "Souhlas se zpracováním osobních údajů",
+      "consentCopy": "Souhlasím se zpracováním mých osobních údajů pro správu mé žádosti o přístup k časné předběžné verzi Reinvention.AI",
+      "submittedCopy": "Děkujeme za vaše odeslání. Vaši žádost jsme úspěšně obdrželi. Náš tým přezkoumá podrobnosti a obrátí se na vás s dalšími informacemi.",
+      "validation": {
+        "fillAllFields": "Vyplňte prosím všechna povinná pole.",
+        "emailMaxLength": "E-mail musí mít 254 znaků nebo méně.",
+        "invalidEmail": "Zadejte prosím platnou e-mailovou adresu.",
+        "businessUnitMaxLength": "Obchodní jednotka musí mít 255 znaků nebo méně.",
+        "industryMaxLength": "Odvětví musí mít 1000 znaků nebo méně.",
+        "countryMaxLength": "Země musí mít 255 znaků nebo méně.",
+        "disallowedCharacters": "Vstup obsahuje nepovolené znaky.",
+        "consentRequired": "Přijměte prosím souhlas pro pokračování.",
+        "submitFailed": "Momentálně nemůžeme odeslat vaši žádost. Zkontrolujte prosím své údaje a zkuste to znovu."
+      }
+    },
+    "promptCard": {
+      "journeyName": "Název cesty",
+      "promptName": "Název promptu",
+      "seeMore": "Zobrazit více",
+      "seeLess": "Zobrazit méně",
+      "cardTagsAria": "Tagy karty"
+    },
+    "marketplace": {
+      "title": "Tržiště",
+      "subtitle": "Objevujte, nasazujte a spravujte inteligentní AI agenty",
+      "projectWorkspace": "Pracovní prostor projektu",
+      "tabs": {
+        "all": "Všichni agenti",
+        "tenants": "Podle nájemce",
+        "mine": "Doporučení"
+      },
+      "search": "Hledat",
+      "searchAgents": "Hledat agenty",
+      "profile": "Profil",
+      "configure": "Konfigurovat",
+      "about": "O aplikaci",
+      "capabilities": "Schopnosti",
+      "useCases": "Případy použití",
+      "performance": "Výkon",
+      "integrations": "Integrace",
+      "inputs": "Vstupy",
+      "outputs": "Výstupy",
+      "similarAgents": "Podobní agenti",
+      "noSimilarAgents": "Žádní podobní agenti nejsou k dispozici.",
+      "agentDetails": "Podrobnosti agenta",
+      "defineNextAction": "Definovat další akci",
+      "useThisAgent": "Použít tohoto agenta",
+      "free": "ZDARMA",
+      "loadingAgents": "Načítání agentů tržiště...",
+      "noSearchMatch": "Žádní agenti neodpovídají vašemu hledání.",
+      "noAgentAvailable": "Žádný agent není k dispozici",
+      "noAgentToDisplay": "Momentálně nejsou k zobrazení žádní agenti",
+      "installed": "Nainstalováno",
+      "selectProvider": "Vybrat poskytovatele",
+      "selectModel": "Vybrat model",
+      "unavailableTitle": "Tržiště nedostupné",
+      "unavailableMessage": "Tržiště je momentálně mimo provoz. Zkuste to znovu později.",
+      "modelTab": "Model",
+      "aria": {
+        "detailsTabs": "Karty podrobností agenta",
+        "closeDetails": "Zavřít podrobnosti",
+        "closeMarketplace": "Zavřít tržiště",
+        "filterAgents": "Filtrovat agenty",
+        "backToStepConfig": "Zpět na konfiguraci kroku",
+        "searchAgents": "Hledat agenty",
+        "expandMarketplace": "Rozbalit tržiště",
+        "openAgentDetails": "Otevřít podrobnosti {{name}}",
+        "previewAgent": "Náhled {{name}}"
+      }
+    },
+    "commitDiff": {
+      "changedFilesPlaceholder": "Změněné soubory se zobrazí zde po porovnání commitů.",
+      "loadingDiff": "Načítání rozdílů…",
+      "noDiffLoaded": "Žádné rozdíly nebyly načteny.",
+      "baseShaUnavailable": "SHA základního commitu není k dispozici pro porovnání.",
+      "noPrFiles": "V metadatech pull requestu nebyly nalezeny žádné změněné soubory.",
+      "noChangedFiles": "Mezi vybranými commity nebyly nalezeny žádné změněné soubory.",
+      "loadFileDiffFailed": "Načítání rozdílů souboru selhalo.",
+      "loadCommitDiffFailed": "Načítání rozdílů commitu selhalo.",
+      "loadDiffDetailsFailed": "Načítání podrobností rozdílů selhalo.",
+      "fetchCommitShasFailed": "Načítání SHA commitů selhalo: HTTP {{status}}",
+      "fetchFileContentFailed": "Načítání obsahu souboru selhalo: HTTP {{status}}",
+      "fetchBaseCommitFailed": "Načítání základního commitu selhalo: HTTP {{status}}",
+      "fetchHeadCommitFailed": "Načítání head commitu selhalo: HTTP {{status}}"
+    },
+    "collections": {
+      "title": "Kolekce",
+      "subtitle": "Vaše uložené položky",
+      "addToCollection": "Přidat do kolekce",
+      "filters": {
+        "all": "Vše",
+        "agents": "Agenti",
+        "projects": "Projekty",
+        "tools": "Nástroje"
+      },
+      "searchPlaceholder": "Hledat kolekce...",
+      "typeLabels": {
+        "agent": "Agent",
+        "project": "Projekt",
+        "tool": "Nástroj"
+      },
+      "showingCount": "Zobrazení {{shown}} z {{total}} položek",
+      "aria": {
+        "plusIcon": "plus",
+        "searchIcon": "hledat",
+        "gridView": "mřížka",
+        "listView": "seznam",
+        "options": "možnosti",
+        "globeIcon": "glóbus",
+        "zapIcon": "blesk",
+        "folderIcon": "složka",
+        "usersIcon": "uživatelé",
+        "wrenchIcon": "klíč",
+        "fileIcon": "soubor",
+        "shieldIcon": "štít"
+      }
+    }
+  },
+  "mcp": {
+    "fieldFallback": {
+      "unsupportedType": "Nepodporovaný typ pole: {{type}}"
+    },
+    "button": {
+      "submit": "Odeslat",
+      "noThanks": "Ne, díky"
+    },
+    "documentViewer": {
+      "preview": "Náhled dokumentu",
+      "documentNumber": "Dokument {{number}}",
+      "loadingPreview": "Načítání náhledu…",
+      "previewUnavailable": "Náhled pro tento dokument není k dispozici. K otevření nebo stažení použijte níže uvedené odkazy.",
+      "download": "Stáhnout",
+      "editInWord": "Upravit ve Wordu",
+      "editInExcel": "Upravit v Excelu",
+      "editInPowerPoint": "Upravit v PowerPointu"
+    },
+    "renderer": {
+      "loadError": "Nelze načíst obsah MCP.",
+      "continue": "Pokračovat",
+      "unsupportedType": "Nepodporovaný typ MCP UI: {{type}}."
+    },
+    "cellValue": {
+      "empty": "—"
+    },
+    "amsTicketDetails": {
+      "title": "Podrobnosti ticketu",
+      "sections": {
+        "status": "Stav",
+        "context": "Kontext",
+        "description": "Popis",
+        "serviceLevel": "Úroveň služby",
+        "relatedIncidents": "Související incidenty"
+      },
+      "fields": {
+        "assignmentGroup": "Skupina přiřazení",
+        "assignee": "Přiřazený",
+        "businessService": "Obchodní služba",
+        "affectedUsers": "Postižení uživatelé",
+        "linkedChange": "Propojená změna",
+        "firstReported": "Prvně nahlášeno"
+      },
+      "sla": {
+        "response": "SLA odezvy",
+        "resolution": "SLA řešení"
+      },
+      "opened": "Otevřeno {{date}}",
+      "emptyValue": "-"
+    },
+    "canvasPanel": {
+      "regionLabel": "Komponenty Canvas",
+      "tabPanelLabel": "Obsah Canvas",
+      "selectTab": "Vyberte kartu pro zobrazení obsahu"
+    }
+  }
+}

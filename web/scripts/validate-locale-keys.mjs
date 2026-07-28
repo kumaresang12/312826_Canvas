@@ -16,7 +16,9 @@ function collectKeys(value, prefix = '') {
   });
 }
 
-const enDir = path.join(localesDir, 'en');
+const enPath = path.join(localesDir, 'en', 'en.json');
+const en = JSON.parse(fs.readFileSync(enPath, 'utf8'));
+
 const localeDirs = fs
   .readdirSync(localesDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && entry.name !== 'en')
@@ -25,30 +27,25 @@ const localeDirs = fs
 let hasMismatch = false;
 
 for (const locale of localeDirs) {
-  const localeDir = path.join(localesDir, locale);
+  const localeFile = path.join(localesDir, locale, `${locale}.json`);
 
-  for (const file of fs.readdirSync(enDir).filter((name) => name.endsWith('.json'))) {
-    const en = JSON.parse(fs.readFileSync(path.join(enDir, file), 'utf8'));
-    const localeFile = path.join(localeDir, file);
+  if (!fs.existsSync(localeFile)) {
+    hasMismatch = true;
+    console.log(`${locale}/${locale}.json: missing file`);
+    continue;
+  }
 
-    if (!fs.existsSync(localeFile)) {
-      hasMismatch = true;
-      console.log(`${locale}/${file}: missing file`);
-      continue;
-    }
+  const translated = JSON.parse(fs.readFileSync(localeFile, 'utf8'));
+  const enKeys = new Set(collectKeys(en));
+  const localeKeys = new Set(collectKeys(translated));
+  const missing = [...enKeys].filter((key) => !localeKeys.has(key));
+  const extra = [...localeKeys].filter((key) => !enKeys.has(key));
 
-    const translated = JSON.parse(fs.readFileSync(localeFile, 'utf8'));
-    const enKeys = new Set(collectKeys(en));
-    const localeKeys = new Set(collectKeys(translated));
-    const missing = [...enKeys].filter((key) => !localeKeys.has(key));
-    const extra = [...localeKeys].filter((key) => !enKeys.has(key));
-
-    if (missing.length || extra.length) {
-      hasMismatch = true;
-      console.log(`${locale}/${file}: missing=${missing.length}, extra=${extra.length}`);
-      if (missing.length) console.log('  missing:', missing.slice(0, 5).join(', '));
-      if (extra.length) console.log('  extra:', extra.slice(0, 5).join(', '));
-    }
+  if (missing.length || extra.length) {
+    hasMismatch = true;
+    console.log(`${locale}/${locale}.json: missing=${missing.length}, extra=${extra.length}`);
+    if (missing.length) console.log('  missing:', missing.slice(0, 5).join(', '));
+    if (extra.length) console.log('  extra:', extra.slice(0, 5).join(', '));
   }
 }
 

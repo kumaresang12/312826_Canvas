@@ -1,0 +1,2654 @@
+{
+  "common": {
+    "language": {
+      "label": "언어",
+      "select": "언어 선택",
+      "en": "English",
+      "fr": "Français",
+      "es": "Español",
+      "de": "Deutsch",
+      "it": "Italiano",
+      "ar": "العربية (Arabic)",
+      "ja": "日本語 (Japanese)",
+      "ko": "한국어 (Korean)",
+      "pt": "Português",
+      "cs": "Čeština (Czech)",
+      "hu": "Magyar (Hungarian)",
+      "zh": "中文 (Mandarin)"
+    },
+    "footer": {
+      "copyright": "© 2026 Accenture. 모든 권리 보유."
+    },
+    "error": {
+      "title": "오류",
+      "failedToLoadSession": "세션을 로드하지 못했습니다.",
+      "unexpectedError": "세션을 로드하는 동안 예상치 못한 오류가 발생했습니다."
+    },
+    "errorMessages": {
+      "genericFallback": "문제가 발생했습니다. 다시 시도해 주세요.",
+      "codes": {
+        "BAD_REQUEST": "요청을 처리할 수 없습니다. 입력값을 확인해 주세요.",
+        "UNAUTHORIZED": "권한이 없습니다. 로그인 후 다시 시도해 주세요.",
+        "FORBIDDEN": "이 작업을 수행할 권한이 없습니다.",
+        "NOT_FOUND": "요청한 리소스를 찾을 수 없습니다.",
+        "CONFLICT": "충돌이 발생했습니다. 리소스가 이미 존재할 수 있습니다.",
+        "VALIDATION_ERROR": "제출한 데이터가 올바르지 않습니다. 입력값을 확인해 주세요.",
+        "RATE_LIMIT_EXCEEDED": "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+        "INTERNAL_SERVER_ERROR": "예기치 않은 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+        "BAD_GATEWAY": "서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+        "SERVICE_UNAVAILABLE": "서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+        "GATEWAY_TIMEOUT": "요청 시간이 초과되었습니다. 다시 시도해 주세요.",
+        "MULTILINGUAL_LANGUAGE_NOT_SUPPORTED": "선택한 언어는 지원되지 않습니다.",
+        "MULTILINGUAL_TRANSLATION_FAILED": "번역에 실패했습니다. 다시 시도해 주세요.",
+        "SESSION_EXPIRED": "세션이 만료되었습니다. 다시 로그인해 주세요.",
+        "PR_NOT_FOUND": "프로젝트를 찾을 수 없습니다.",
+        "PR_ACCESS_DENIED": "이 프로젝트에 접근할 수 없습니다.",
+        "PR_ALREADY_EXISTS": "같은 이름의 프로젝트가 이미 존재합니다.",
+        "PR_METADATA_EDIT_DISABLED": "이 프로젝트에서는 메타데이터 편집이 비활성화되어 있습니다.",
+        "PR_VALIDATION_ERROR": "프로젝트 데이터가 올바르지 않습니다. 입력값을 확인해 주세요.",
+        "PR_UNAUTHORIZED": "이 프로젝트 작업을 수행할 권한이 없습니다.",
+        "PR_EXTERNAL_SERVICE_ERROR": "외부 서비스를 일시적으로 사용할 수 없습니다. 다시 시도해 주세요.",
+        "PR_CREATE_FAILED": "프로젝트 생성에 실패했습니다. 다시 시도해 주세요.",
+        "PR_UPDATE_FAILED": "프로젝트 업데이트에 실패했습니다. 다시 시도해 주세요.",
+        "PR_DELETE_FAILED": "프로젝트 삭제에 실패했습니다. 다시 시도해 주세요.",
+        "PR_RESTORE_FAILED": "프로젝트 복원에 실패했습니다. 다시 시도해 주세요.",
+        "PR_FETCH_FAILED": "프로젝트를 불러오지 못했습니다. 다시 시도해 주세요.",
+        "PR_LIST_FAILED": "프로젝트 목록을 불러오지 못했습니다. 다시 시도해 주세요.",
+        "PROJECT_NOT_FOUND": "프로젝트를 찾을 수 없습니다.",
+        "ACCESS_TO_PROJECT_DENIED": "이 프로젝트에 접근할 수 없습니다.",
+        "CH_SESSION_NOT_FOUND": "채팅 세션을 찾을 수 없습니다.",
+        "CH_PROJECT_NOT_FOUND": "이 채팅에 연결된 프로젝트를 찾을 수 없습니다.",
+        "CH_STREAM_FAILED": "채팅 스트림에서 오류가 발생했습니다. 다시 시도해 주세요.",
+        "CH_ACCESS_DENIED": "이 채팅 세션에 접근할 수 없습니다.",
+        "CH_UNAUTHORIZED": "이 채팅에 접근할 권한이 없습니다.",
+        "CH_DATABASE_ERROR": "채팅 서비스에서 데이터베이스 오류가 발생했습니다. 다시 시도해 주세요.",
+        "AR_UPLOAD_FAILED": "파일 업로드에 실패했습니다. 다시 시도해 주세요.",
+        "AR_SESSION_NOT_FOUND": "업로드 세션을 찾을 수 없습니다.",
+        "AR_PRESIGNED_URL_FAILED": "업로드 URL 생성에 실패했습니다. 다시 시도해 주세요.",
+        "AR_MISSING_PARAMS": "필수 업로드 파라미터가 누락되었습니다.",
+        "AR_UNAUTHORIZED": "파일을 업로드할 권한이 없습니다.",
+        "AG_NOT_FOUND": "에이전트를 찾을 수 없습니다.",
+        "AG_NOT_READY": "에이전트가 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.",
+        "AG_BUILD_FAILED": "에이전트 빌드에 실패했습니다. 다시 시도해 주세요.",
+        "AG_REBUILD_FAILED": "에이전트 재빌드에 실패했습니다. 다시 시도해 주세요.",
+        "AG_DELETE_FAILED": "에이전트 삭제에 실패했습니다. 다시 시도해 주세요.",
+        "AG_ALREADY_EXISTS": "해당 설정의 에이전트가 이미 존재합니다.",
+        "AG_UNAUTHORIZED": "에이전트를 관리할 권한이 없습니다.",
+        "JR_NOT_FOUND": "여정을 찾을 수 없습니다.",
+        "JR_ACCESS_DENIED": "이 여정에 접근할 수 없습니다.",
+        "JR_UNAUTHORIZED": "이 여정에 접근할 권한이 없습니다.",
+        "JR_DATABASE_ERROR": "여정 서비스에서 데이터베이스 오류가 발생했습니다. 다시 시도해 주세요.",
+        "WL_NOT_FOUND": "워크리스트 작업을 찾을 수 없습니다.",
+        "WL_INVALID_TASK_TYPE": "유효하지 않은 작업 유형입니다. 허용 값: Review, Approve, Provide Input.",
+        "WL_VALIDATION_ERROR": "워크리스트 데이터가 올바르지 않습니다. 입력값을 확인해 주세요.",
+        "WL_UNAUTHORIZED": "워크리스트 작업을 관리할 권한이 없습니다.",
+        "WL_DATABASE_ERROR": "워크리스트 서비스에서 데이터베이스 오류가 발생했습니다. 다시 시도해 주세요.",
+        "WL_FETCH_FAILED": "워크리스트 데이터를 불러오지 못했습니다. 다시 시도해 주세요.",
+        "US_TOKEN_INVALID": "세션 토큰이 유효하지 않습니다. 다시 로그인해 주세요.",
+        "US_NOT_FOUND": "사용자를 찾을 수 없습니다.",
+        "US_UNAUTHORIZED": "권한이 없습니다.",
+        "US_FETCH_FAILED": "사용자 데이터를 불러오지 못했습니다. 다시 시도해 주세요.",
+        "US_VALIDATION_ERROR": "사용자 데이터가 올바르지 않습니다. 입력값을 확인해 주세요.",
+        "TL_EXECUTION_FAILED": "도구 실행에 실패했습니다. 다시 시도해 주세요.",
+        "TL_UNAUTHORIZED": "이 도구를 사용할 권한이 없습니다.",
+        "TL_VALIDATION_ERROR": "도구 요청이 올바르지 않습니다. 입력값을 확인해 주세요.",
+        "TL_FETCH_FAILED": "도구 데이터를 불러오지 못했습니다. 다시 시도해 주세요.",
+        "IH_UNAVAILABLE": "통합 서비스를 일시적으로 사용할 수 없습니다. 다시 시도해 주세요.",
+        "IH_REQUEST_FAILED": "통합 요청에 실패했습니다. 다시 시도해 주세요.",
+        "IH_UNAUTHORIZED": "통합 서비스를 사용할 권한이 없습니다.",
+        "IH_FETCH_FAILED": "통합 데이터를 불러오지 못했습니다. 다시 시도해 주세요.",
+        "EM_PROJECT_ALREADY_EXISTS": "지식 베이스에 같은 이름의 프로젝트가 이미 존재합니다.",
+        "EM_TOKEN_EXCHANGE_FAILED": "지식 베이스 인증에 실패했습니다. 다시 시도해 주세요.",
+        "EM_SERVICE_NOT_CONFIGURED": "지식 베이스 서비스가 구성되어 있지 않습니다.",
+        "EM_INIT_FAILED": "지식 베이스 프로젝트 초기화에 실패했습니다. 다시 시도해 주세요.",
+        "EM_INVALID_RESPONSE": "지식 베이스 서비스가 올바르지 않은 응답을 반환했습니다. 다시 시도해 주세요.",
+        "DATABASE_ERROR": "데이터베이스 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+        "EXTERNAL_EM_ERROR": "지식 베이스 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+        "EXTERNAL_IH_ERROR": "통합 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+        "EXTERNAL_SERVICE_ERROR": "외부 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
+      }
+    },
+    "actions": {
+      "retry": "재시도",
+      "apply": "적용",
+      "clearAll": "지우기 전체",
+      "submit": "제출",
+      "close": "닫기",
+      "cancel": "취소",
+      "download": "다운로드",
+      "saving": "저장 중…",
+      "browse": "찾아보기"
+    },
+    "na": "NA",
+    "filePreview": {
+      "pdfLoading": "PDF 미리보기 로드 중...",
+      "pdfUnavailable": "이 PDF에서는 미리보기를 사용할 수 없습니다.",
+      "pdfOpenFromDownload": "열기 {{title}} 대신 다운로드 버튼을 누르세요.",
+      "pdfSourceMissing": "PDF 미리보기 소스가 없습니다.",
+      "pdfLoadError": "PDF 미리보기를 로드할 수 없습니다.",
+      "pptLoading": "프레젠테이션 미리보기 로드 중...",
+      "pptUnavailable": "이 프리젠테이션에는 미리보기를 사용할 수 없습니다.",
+      "pptLoadError": "프레젠테이션 미리보기를 로드할 수 없습니다.",
+      "videoLoading": "로드 중 동영상...",
+      "videoLoadingHint": "이 동영상의 스트림 소스를 가져오는 중입니다.",
+      "videoUnavailable": "동영상을 사용할 수 없습니다",
+      "videoStreamError": "동영상 스트림을 로드할 수 없습니다.",
+      "videoNoPreviewSource": "이 샘플 항목에는 아직 미리보기 소스가 없습니다. 향후 API 대체 상태를 테스트하는 데 사용하세요.",
+      "miniPlayer": "Mini Player",
+      "closeVideoPreview": "동영상 미리보기 닫기",
+      "resizeVideoPreview": "동영상 미리보기 크기 조정"
+    },
+    "pagination": {
+      "previous": "이전",
+      "next": "다음",
+      "previousPage": "이전 페이지",
+      "nextPage": "다음 페이지",
+      "page": "페이지 {{n}}",
+      "resultsPerPage": "페이지당 결과"
+    },
+    "emptyValue": "—",
+    "optional": "(선택 사항)"
+  },
+  "dashboard": {
+    "header": {
+      "title": "모든 대시보드",
+      "subtitle": "도구 전체에서 선호하는 대시보드 컬렉션입니다.",
+      "showMore": "더 보기"
+    },
+    "filters": {
+      "recent": "최근의",
+      "ownedByMe": "내가 소유함",
+      "sharedWithMe": "나와 공유됨"
+    },
+    "emptyState": {
+      "noDashboards": "이 섹션에는 대시보드가 ​​없습니다."
+    },
+    "items": {
+      "amsIncidentManagement": "AMS 사고 관리",
+      "worklist": "작업 목록",
+      "userDashboard": "사용자 대시보드",
+      "enterpriseMemoryAdmin": "엔터프라이즈 메모리 관리자"
+    },
+    "thumbnail": {
+      "active": "활동적인",
+      "previewAlt": "{{title}} 썸네일 미리보기"
+    },
+    "overview": {
+      "welcomeBack": "돌아온 것을 환영합니다, {{name}} 👋",
+      "welcome": "환영합니다👋",
+      "snapshotLine": "실시간 작업공간 스냅샷은 다음과 같습니다.",
+      "viewAll": "모두 보기",
+      "openProject": "프로젝트 열기: {{title}}",
+      "openFavorite": "즐겨찾기 열기: {{label}}",
+      "untitledProject": "제목 없는 프로젝트",
+      "emptyDash": "—",
+      "summaryNone": "{{label}}: 없음",
+      "summaryCount": "{{label}}: {{count}}",
+      "sections": {
+        "marketplace": "시장",
+        "activeOpportunities": "활성 기회",
+        "preOpportunities": "사전 기회",
+        "activeProjects": "활성 프로젝트",
+        "keyTasks": "주요 업무",
+        "favorites": "즐겨찾기"
+      },
+      "stats": {
+        "activeOpportunities": "활성 기회",
+        "activeProjects": "활성 프로젝트",
+        "keyTasks": "주요 업무",
+        "favorites": "즐겨찾기"
+      },
+      "marketplaceStats": {
+        "aiAgents": "AI 에이전트",
+        "industries": "산업",
+        "newAgents": "신규 에이전트",
+        "inLast30Days": "지난 30일 동안"
+      },
+      "empty": {
+        "opportunities": "현재 활성화된 기회가 없습니다.",
+        "preOpportunities": "현재 사전 기회가 없습니다.",
+        "projects": "표시할 활성 프로젝트가 없습니다.",
+        "tasks": "현재는 주요 업무가 없습니다.",
+        "favorites": "아직 즐겨찾기가 없습니다."
+      },
+      "errors": {
+        "marketplace": "마켓플레이스 데이터를 로드할 수 없습니다. 나중에 다시 시도해 주세요.",
+        "opportunities": "추천을 로드할 수 없습니다. 나중에 다시 시도해 주세요.",
+        "preOpportunities": "사전 기회를 로드할 수 없습니다. 나중에 다시 시도해 주세요.",
+        "projects": "프로젝트를 로드할 수 없습니다. 나중에 다시 시도해 주세요.",
+        "tasks": "작업을 로드할 수 없습니다. 나중에 다시 시도해 주세요.",
+        "favorites": "즐겨찾기를 로드할 수 없습니다. 나중에 다시 시도해 주세요."
+      },
+      "marketplaceExplore": "마켓플레이스에서 에이전트, 도구 등을 살펴보세요.",
+      "loadingTasks": "작업 로드 중…",
+      "favoriteLabels": {
+        "project": "프로젝트:",
+        "chat": "채팅:",
+        "agent": "대리인:",
+        "tool": "도구:",
+        "favorite": "가장 좋아하는:",
+        "projectFallback": "프로젝트 ({{id}}…)"
+      }
+    },
+    "ams": {
+      "title": "AMS 사고 관리",
+      "subtitle": "Service Now에서 동기화된 실시간 사고 관리 대시보드입니다.",
+      "openInServiceNow": "ServiceNow에서 열기",
+      "tabs": {
+        "dashboard": "계기반",
+        "askAi": "AI에게 물어보세요"
+      },
+      "askAiDisabledHint": "Ask AI를 활성화하기 위해 사고 해결",
+      "cards": {
+        "incidentsAssigned": "귀하에게 할당된 사고",
+        "meanTimeToResponse": "평균 응답 시간",
+        "ticketsByPriority": "우선순위 티켓",
+        "total": "총",
+        "open": "열려 있는",
+        "pending": "보류 중",
+        "onHold": "보류 중",
+        "hours": "시간",
+        "responseTrend": "반응 추세"
+      },
+      "trend": {
+        "vsLastWeek": "지난주 대비 {{value}}%",
+        "naVsLastWeek": "해당 없음 및 지난주"
+      },
+      "allTickets": "모든 티켓",
+      "filters": "필터",
+      "statusFilter": {
+        "title": "상태",
+        "selectedCount": "{{count}} 필터가 선택됨",
+        "clearAll": "모두 지우기"
+      },
+      "status": {
+        "resolved": "해결됨",
+        "inProgress": "진행 중",
+        "new": "새로운",
+        "onHold": "보류 중"
+      },
+      "table": {
+        "idAndSummary": "ID 및 요약",
+        "status": "상태",
+        "application": "애플리케이션",
+        "assignedTo": "할당됨",
+        "priority": "우선 사항",
+        "completion": "완성",
+        "lastUpdated": "마지막 업데이트",
+        "ownedBy": "소유자",
+        "action": "행동",
+        "noTickets": "이용 가능한 티켓이 없습니다.",
+        "completed": "완전한",
+        "unassigned": "할당되지 않음",
+        "emptyValue": "-"
+      },
+      "actions": {
+        "remediate": "교정",
+        "starting": "시작 중…",
+        "execute": "실행하다",
+        "open": "열려 있는"
+      },
+      "pagination": {
+        "noResults": "결과 없음",
+        "showing": "{{from}}~{{to}}/{{total}} 표시 중",
+        "previousPage": "이전 페이지",
+        "nextPage": "다음 페이지"
+      },
+      "askAi": {
+        "loadingContext": "Ask AI에 대한 사건 컨텍스트 로드 중...",
+        "selectIncident": "대시보드에서 사건을 선택하여 Ask AI에서 미리보기를 로드하세요.",
+        "backToDashboard": "대시보드로 돌아가기",
+        "owner": "소유자 {{name}}"
+      },
+      "ticketTypes": {
+        "changeRequest": "변경요청",
+        "incident": "사건",
+        "problem": "문제",
+        "task": "일",
+        "ticket": "표"
+      },
+      "toast": {
+        "unableExecutePlan": "계획을 실행할 수 없습니다",
+        "missingChatOrJourney": "이 사건에 대한 채팅 또는 여정 참조가 누락되었습니다.",
+        "couldNotLoadSteps": "여행 단계를 로드할 수 없습니다.",
+        "failedStartExecution": "실행을 시작하지 못했습니다.",
+        "remediationStarted": "해결이 시작되었습니다.",
+        "journeyKickedOff": "{{incidentId}}의 여정이 시작되었습니다.",
+        "unableStartRemediation": "해결을 시작할 수 없습니다.",
+        "failedStartRemediation": "해결을 시작하지 못했습니다."
+      }
+    }
+  },
+  "navigation": {
+    "header": {
+      "primaryNavAria": "기본 탐색",
+      "support": "지원",
+      "supportAria": "지원",
+      "toggleDarkMode": "다크 모드 전환",
+      "notifications": "알림",
+      "unreadNotifications": "{{count}} 읽지 않은 알림"
+    },
+    "userMenu": {
+      "aria": "사용자 메뉴",
+      "settings": "설정",
+      "logout": "로그아웃",
+      "avatarAlt": "사용자 아바타"
+    },
+    "routes": {
+      "home": "홈",
+      "dashboard": "대시보드",
+      "worklist": "워크리스트",
+      "marketplace": "마켓플레이스",
+      "projects": "프로젝트",
+      "projectDetail": "프로젝트",
+      "agents": "에이전트",
+      "favorites": "즐겨찾기",
+      "collections": "컬렉션",
+      "amsIncidents": "AMS 사건 관리",
+      "support": "지원",
+      "enterpriseMemoryAdmin": "엔터프라이즈 메모리 관리자",
+      "playground": "캔버스",
+      "promptLibrary": "프롬프트 라이브러리",
+      "archive": "아카이브",
+      "createAgent": "에이전트 생성",
+      "reviewAndPublish": "검토 및 게시"
+    },
+    "canvasTabs": {
+      "dashboard": "대시보드",
+      "documentViewer": "문서 뷰어",
+      "document": "문서",
+      "amsticketdetails": "AMS 티켓 세부정보"
+    },
+    "microFrontends": {
+      "enterprise-memory-admin": "Enterprise Memory Admin",
+      "loading": "Loading {{title}}…",
+      "loadFailed": "Unable to load {{title}}",
+      "retry": "재시도"
+    }
+  },
+  "sidebar": {
+    "nav": {
+      "newChat": "새 채팅",
+      "dashboard": "대시보드",
+      "worklist": "작업 목록",
+      "marketplace": "Marketplace",
+      "projects": "프로젝트",
+      "agents": "에이전트",
+      "favorites": "즐겨찾기"
+    },
+    "sections": {
+      "projects": "프로젝트",
+      "recentChats": "최근 채팅",
+      "serviceNowChats": "ServiceNow 채팅",
+      "collabChats": "협동 채팅",
+      "archive": "보관"
+    },
+    "actions": {
+      "createProject": "프로젝트 생성",
+      "openingPanel": "패널 열기...",
+      "startNewChat": "새 채팅 시작",
+      "expand": "확장",
+      "collapse": "접기",
+      "createNewChat": "새로 만들기 채팅",
+      "creating": "만드는 중...",
+      "addToFavorites": "다음에 추가 즐겨찾기",
+      "adding": "추가 중...",
+      "rename": "이름 바꾸기",
+      "share": "공유",
+      "archive": "보관",
+      "delete": "삭제",
+      "restore": "복원",
+      "restoring": "복원 중..."
+    },
+    "status": {
+      "loading": "로드 중...",
+      "loadingArchived": "보관된 항목 로드 중 항목...",
+      "noRecentChats": "최근 채팅 없음",
+      "noServiceNowChats": "ServiceNow 채팅 없음",
+      "noCollabChats": "콜라보 채팅 없음",
+      "noArchivedItems": "보관된 항목 없음",
+      "untitled": "제목 없음"
+    },
+    "errors": {
+      "failedLoadArchived": "보관된 프로젝트 로드 실패",
+      "failedLoadRecentChats": "최근 채팅 로드 실패",
+      "generic": "문제가 발생했습니다. 다시 시도해 주세요."
+    },
+    "toast": {
+      "projectArchived": "{{name}} 프로젝트가 보관 파일로 이동되었습니다.",
+      "couldntArchiveProject": "프로젝트를 보관할 수 없습니다",
+      "chatDeletedTitle": "채팅이 삭제되었습니다.",
+      "chatDeletedMessage": "선택한 채팅이 삭제되었습니다.",
+      "couldntDeleteChat": "채팅을 삭제할 수 없습니다",
+      "projectRenamed": "프로젝트 이름이 변경되었습니다. 성공적으로",
+      "couldntRenameProject": "프로젝트 이름을 바꿀 수 없습니다",
+      "chatRenamed": "채팅 이름이 바뀌었습니다",
+      "couldntRenameChat": "채팅 이름을 바꿀 수 없습니다",
+      "projectRestored": "{{name}} 프로젝트가 성공적으로 복원되었습니다.",
+      "couldntRestoreProject": "프로젝트를 복원할 수 없습니다",
+      "couldntAddChatToFavorites": "채팅을 추가할 수 없습니다 즐겨찾기",
+      "couldntAddProjectToFavorites": "프로젝트를 즐겨찾기에 추가할 수 없습니다",
+      "chatAddedToFavorites": "채팅 세션: {{name}}가 즐겨찾기에 추가되었습니다.",
+      "projectAddedToFavorites": "프로젝트: {{name}}이 즐겨찾기에 추가되었습니다."
+    },
+    "aria": {
+      "expandSidebar": "사이드바 확장",
+      "collapseSidebar": "접기 사이드바",
+      "toggleRecentProjects": "최근 프로젝트 토글",
+      "toggleRecentChats": "최근 채팅 토글",
+      "toggleServiceNowChats": "ServiceNow 채팅 토글",
+      "toggleCollabChats": "협업 채팅 토글",
+      "toggleArchive": "아카이브 토글",
+      "projectName": "프로젝트 이름",
+      "chatName": "채팅 이름",
+      "collapseProjectChats": "프로젝트 축소 채팅",
+      "expandProjectChats": "프로젝트 채팅 확장",
+      "projectOptions": "프로젝트 옵션",
+      "moreOptions": "추가 옵션",
+      "archivedProjectOptions": "보관된 프로젝트 옵션",
+      "userProfile": "사용자 프로필",
+      "userAvatar": "사용자 아바타"
+    },
+    "profile": {
+      "fallbackDisplayName": "사용자"
+    }
+  },
+  "status": {
+    "loading": {
+      "default": "로드 중…",
+      "clientContextAssembly": "클라이언트 컨텍스트 어셈블리 로드 중",
+      "more": "더 로드 중…",
+      "loadMore": "더 로드 중",
+      "scrollToLoadMore": "더 로드하려면 스크롤",
+      "loadOlderNotifications": "이전 알림 로드",
+      "activityLog": "활동 로그 로드 중…",
+      "stepActivityLog": "단계 활동 로그 로드 중…",
+      "agentDetails": "에이전트 로드 중 세부정보…",
+      "similarAgents": "유사 에이전트 로드 중…",
+      "fetchingRecommendations": "추천 가져오는 중…",
+      "publishedCode": "게시된 코드 로드 중…",
+      "folderStructure": "폴더 구조 로드 중…",
+      "favorites": "즐겨찾기 로드 중…",
+      "favoritesAria": "즐겨찾기 로드 중",
+      "playground": "플레이그라운드 로드 중…",
+      "playgroundAria": "로드 중 놀이터",
+      "application": "애플리케이션 로드 중",
+      "stepContent": "{{step}} 콘텐츠 로드 중, 잠시만 기다려 주세요…",
+      "directory": "{{name}} 로드 중…"
+    },
+    "preparing": {
+      "journey": "여행 준비 중…",
+      "settingUpAgent": "{{name}} 설정 중…",
+      "startingUpAgent": "시작 중 {{name}}…",
+      "yourAgent": "에이전트"
+    },
+    "executing": {
+      "inProgressTitle": "실행 중",
+      "stepWait": "{{step}}이 실행되는 동안 잠시 기다려 주세요. 여기에 출력이 곧 표시됩니다.",
+      "stepPickup": "이 단계가 선택되는 동안 잠시 기다려 주십시오. 실행."
+    },
+    "downloading": "다운로드 중…",
+    "download": "다운로드",
+    "saving": "저장 중…",
+    "save": "저장",
+    "archiving": "보관 중…",
+    "archive": "보관",
+    "success": {
+      "exclamation": "성공!",
+      "agentPublished": "에이전트 게시!",
+      "agentPublishedSubtitle": "에이전트가 이제 활성화되어 준비되었습니다. 사용합니다. 사용을 시작하거나 다른 계정을 생성하세요.",
+      "loggedOut": "로그아웃 성공"
+    },
+    "build": {
+      "failed": "빌드 실패",
+      "defaultMessage": "대개 5~10분 정도 소요됩니다. 나중에 다시 돌아와서 상태를 확인하세요.",
+      "timedOut": "예상보다 시간이 오래 걸리고 있습니다. 아직 확인 중입니다…",
+      "checkStatus": "상태 확인",
+      "retryBuild": "빌드 재시도",
+      "almostReady": "거의 준비됨 — 첫 번째 실행에는 약 30초가 소요됩니다."
+    },
+    "explorer": {
+      "title": "탐색기",
+      "close": "닫기",
+      "chooseFolderToBegin": "선택 시작할 폴더",
+      "publishedFolderUnavailable": "게시된 코드 폴더를 사용할 수 없습니다",
+      "publishedRepoUnavailable": "게시된 코드 저장소를 사용할 수 없습니다",
+      "openedPublishedPreview": "공개된 코드 미리 보기를 열었습니다",
+      "unableToLoadPublishedCode": "게시된 코드를 로드할 수 없습니다",
+      "unableToLoadFolderStructure": "폴더 구조를 로드할 수 없습니다",
+      "loadedDirectory": "로드됨 {{name}}",
+      "unableToLoadDirectory": "로드할 수 없습니다 {{name}}",
+      "openingFile": "열기 {{name}}...",
+      "openingFileGeneric": "파일 열기...",
+      "permissionDenied": "에 대한 권한이 거부되었습니다. {{name}}",
+      "openedFile": "열림 {{name}}",
+      "unableToOpenFile": "열 수 없습니다. {{name}}",
+      "publishedTreeLoading": "게시된 코드 트리가 아직 로드 중입니다.",
+      "openLocalFolderPrompt": "여기에서 프로젝트 구조를 렌더링하려면 로컬 폴더를 엽니다.",
+      "openLocalFolder": "로컬 폴더 열기",
+      "openFileToViewTitle": "파일을 열어 내용을 확인합니다",
+      "openFileToViewSubtitle": "트리에서 파일을 선택하여 편집기에 로드합니다.",
+      "openFilesAria": "열기 파일",
+      "unsavedChangesAria": "저장되지 않은 변경 사항",
+      "closeTabAria": "닫기 {{name}}",
+      "expandFolderAria": "폴더 확장 {{name}}",
+      "collapseFolderAria": "폴더 접기 {{name}}",
+      "loadingFolderContents": "폴더 내용 로드 중...",
+      "contentsOfFolder": "내용 {{name}}",
+      "previewTab": "미리보기",
+      "markdownTab": "마크다운"
+    },
+    "preview": {
+      "unableToLoadMarkdown": "마크다운을 로드할 수 없습니다.",
+      "failedToResumeJourney": "여정 재개 실패",
+      "loadingMarkdown": "마크다운 로드 중...",
+      "markdownFailed": "마크다운 실패",
+      "selectAnotherStep": "다른 단계를 선택하거나 나중에 다시 시도하세요.",
+      "journeyInterruptedTitle": "여행이 중단되었습니다",
+      "journeyInterruptedMessage": "실행이 완료되기 전에 연결이 끊겼습니다. 완료된 단계 출력을 복구하고 중단된 부분부터 계속하려면 재개를 클릭하세요.",
+      "resuming": "재개 중…",
+      "resumeJourney": "여정 재개",
+      "noContentYet": "아직 콘텐츠가 생성되지 않았습니다",
+      "tableOfContents": "목차",
+      "thisStep": "이 단계",
+      "title": "미리 보기",
+      "unsavedChanges": "저장되지 않은 변경 사항이 있습니다. 계속하기 전에 변경 사항을 저장하거나 취소하십시오.",
+      "openEditorTitle": "코드 편집기에서 저장소 열기",
+      "goToEditor": "편집기로 이동",
+      "switchToReadOnly": "읽기 전용 미리보기로 전환",
+      "editCollaboratively": "공동 편집",
+      "edit": "편집",
+      "view": "보기",
+      "editAfterCompletion": "편집은 단계가 완료된 후에만 활성화됩니다",
+      "manageCollaborators": "관리 협력자",
+      "manage": "관리",
+      "expandPhase": "단계를 확장하여 실행 결과를 확인하세요.",
+      "codeGenerated": "코드가 성공적으로 생성되었으며 검토할 준비가 되었습니다.",
+      "codeGeneratedHint": "코드 편집기 보기에서 코드를 탐색할 수 있습니다.",
+      "applicationDeployed": "애플리케이션이 성공적으로 배포되었습니다.",
+      "applicationAccess": "생성된 애플리케이션에 액세스할 수 있습니다. 여기:",
+      "executionNotStartedTitle": "실행이 시작되지 않았습니다",
+      "failedToLoadContent": "콘텐츠를 로드하지 못했습니다.",
+      "noStepPreview": "이 단계에 대한 미리보기가 없습니다",
+      "selectStepToPreview": "미리보기를 보려면 단계를 선택하세요",
+      "visualizationImageAlt": "시각화 이미지",
+      "badge": {
+        "completed": "완료됨",
+        "inProgress": "In 진행",
+        "error": "오류",
+        "notStarted": "시작되지 않음"
+      }
+    },
+    "aria": {
+      "downloading": "다운로드 중",
+      "success": "성공"
+    }
+  },
+  "emptyState": {
+    "generic": {
+      "noResults": "검색 결과가 없습니다!",
+      "noResultsForQuery": "'{{query}}'에 대한 결과를 찾을 수 없습니다",
+      "noItemsFound": "항목을 찾을 수 없습니다",
+      "noData": "데이터가 없습니다",
+      "noMatchingResults": "일치하는 결과가 없습니다"
+    },
+    "journey": {
+      "title": "재창조 여정을 시작하세요",
+      "subtitle": "인텔리전스, 신호 및 에이전트를 활용하여 운전하세요 변화",
+      "stages": {
+        "thinking": "생각/분석",
+        "building": "아이디어 구축",
+        "details": "세부 사항 작업"
+      }
+    },
+    "notifications": {
+      "title": "아직 알림이 없습니다.",
+      "subtitle": "프로젝트에 대한 알림이 여기에 표시됩니다."
+    },
+    "projects": {
+      "imageAlt": "프로젝트가 없습니다",
+      "noResultsTitle": "결과가 없습니다!",
+      "noResultsForQuery": "에 대한 결과를 찾을 수 없습니다. '{{query}}'",
+      "emptyTitle": "아직 프로젝트가 없습니다",
+      "emptySubtitle": "시작하려면 새 프로젝트를 만드세요"
+    },
+    "favorites": {
+      "title": "아직 즐겨찾기가 없습니다",
+      "subtitle": "여기에서 볼 수 있는 북마크 항목"
+    },
+    "activityLog": {
+      "noActivity": "사용 가능한 활동이 없습니다",
+      "noMatchingResults": "일치하는 결과가 없습니다",
+      "notFound": "활동 로그가 없습니다 발견!",
+      "emptyYet": "아직 활동이 없습니다.",
+      "imageAlt": "활동 로그가 없습니다"
+    },
+    "agents": {
+      "selectStep": "에이전트 세부정보를 보려면 단계를 선택하세요.",
+      "noMapped": "아직 매핑된 에이전트가 없습니다.",
+      "noAssigned": "이 단계에 할당된 에이전트가 없습니다.",
+      "noSimilar": "유사한 에이전트가 없습니다."
+    },
+    "agentPreview": {
+      "title": "미리보기 에이전트",
+      "greeting": "안녕하세요! 저는 당신의 {{name}}입니다.",
+      "tryQuestion": "질문을 해보세요!"
+    },
+    "preview": {
+      "noStepPreview": "이 단계에 대한 미리보기가 없습니다"
+    },
+    "contexts": {
+      "noneAvailable": "이 프로젝트에 아직 사용 가능한 컨텍스트가 없습니다.",
+      "noMatchSearch": "검색어와 일치하는 컨텍스트가 없습니다.",
+      "notFound": "컨텍스트가 없습니다!",
+      "addContext": "추가 컨텍스트",
+      "uploadHint": "여기에 파일을 드래그 앤 드롭하거나 컨텍스트 추가를 클릭하여 업로드하세요."
+    },
+    "visualization": {
+      "title": "시각화를 사용할 수 없습니다",
+      "subtitle": "이 단계에는 아직 시각화가 없습니다."
+    }
+  },
+  "agentCreation": {
+    "sidebar": {
+      "createAgent": "에이전트 생성",
+      "updateAgent": "업데이트 에이전트",
+      "progressCompleted": "{{percent}}% 완료됨",
+      "stepsNavAria": "에이전트 생성 단계"
+    },
+    "steps": {
+      "identity": "신원",
+      "instructions": "지침",
+      "intelligence": "지능",
+      "knowledge": "지식",
+      "catalog": "카탈로그 정보",
+      "roi": "ROI 및 가치",
+      "preview": "테스트 및 미리보기",
+      "publish": "게시"
+    },
+    "nav": {
+      "previous": "이전의",
+      "next": "다음",
+      "publishAgent": "게시 에이전트",
+      "publishing": "출판…"
+    },
+    "identity": {
+      "title": "에이전트 신원 만들기",
+      "subtitle": "기본 사항부터 시작하세요. 이 에이전트를 뭐라고 부르는지, 작업 공간 전체에서 에이전트를 식별하는 방법을 알아보세요.",
+      "agentName": "대리인 이름",
+      "agentDescription": "대리인 설명",
+      "required": "*",
+      "namePlaceholder": "예: 연구 조교, 데이터 분석가...",
+      "descriptionPlaceholder": "에이전트가 하는 일을 설명하세요.",
+      "descriptionHelpAria": "상담사 설명 도움말",
+      "descriptionHelp": "이는 사용자가 에이전트의 목적을 이해하는 데 도움이 됩니다.",
+      "selectIcon": "에이전트 아이콘 선택",
+      "selectIconAria": "{{iconName}} 아이콘을 선택하세요.",
+      "protocol": "규약",
+      "protocolHttp": "HTTP",
+      "protocolHttpDescription": "REST 기반 호출",
+      "protocolA2a": "A2A",
+      "protocolA2aDescription": "에이전트 대 에이전트"
+    },
+    "instructions": {
+      "title": "에이전트 지침 정의",
+      "subtitle": "상담원에게 행동 방법과 우선순위를 알려주세요.",
+      "quickTemplates": "빠른 템플릿",
+      "label": "대리인 지침*",
+      "helpAria": "상담원 안내 도움말",
+      "helpText": "작업 및 작업 완료 방법을 포함하여 에이전트의 동작을 지시합니다.",
+      "generateWithAi": "AI로 생성",
+      "improve": "개선하다",
+      "previewEmpty": "지침을 추가하려면 클릭하세요...",
+      "editAria": "상담사 지침을 수정하려면 클릭하세요.",
+      "placeholder": "귀하의 책임은 다음과 같습니다:\n[예제 작업 1 삽입]\n[예제 작업 2 삽입]\n[예제 작업 3 삽입]\n작업을 수행하거나 답변을 제공하거나 사용자를 안내하기 위해 [도구 또는 리소스 삽입]을 사용할 수 있습니다.\n규칙\n명확성을 위해 마크다운 형식을 사용하세요(예: 글머리 기호, 제목, 코드 블록).\n항상 [필요한 행동을 삽입하세요. 예를 들어 답변하기 전에 사실을 확인하세요].\n절대 [금지된 행동 삽입(예: 불확실할 때 추측)]하지 마세요.\n[어조 삽입, 예: 전문적, 친근함, 기술적] 어조로 응답하세요.\n확실하지 않거나 추가 정보가 필요한 경우 명확하게 말하세요.\n[조건 삽입, 예: 모든 필수 데이터를 사용할 수 있는 경우]에만 조치를 취하세요.\n항상 [데이터 개인 정보 보호, 규정 준수 지침, 내부 정책 등의 표준 삽입]을 유지하세요."
+    },
+    "templates": {
+      "newsDigest": "뉴스 다이제스트",
+      "dataAnalyst": "데이터 분석가",
+      "supportAgent": "지원 에이전트",
+      "researcher": "연구원",
+      "custom": "관습",
+      "content": {
+        "newsDigest": "당신은 뉴스 다이제스트 에이전트입니다. 귀하의 책임은 다음과 같습니다:\n- 다양한 소스로부터 최신 뉴스를 수집하고 요약\n- 관련성과 중요성에 따라 뉴스 필터링\n- 시사 문제에 대한 균형 잡힌 시각 제공\n\n규칙:\n- 편견 없이 사실대로 정보를 제시합니다.\n- 항상 출처를 인용하세요.\n- 잘못된 정보나 확인되지 않은 주장을 퍼뜨리지 마세요.\n- 명확하고 저널리즘적인 어조로 응답합니다.\n- 핵심 내용만 기사 요약\n- 검증된 출처의 뉴스만 보고하세요",
+        "dataAnalyst": "당신은 데이터 분석 대리인입니다. 귀하의 책임은 다음과 같습니다:\n- 데이터 세트를 분석하고 의미 있는 인사이트 추출\n- 명확한 시각화 및 보고서 작성\n- 추세, 패턴, 이상 징후 식별\n- 지원 데이터를 사용하여 분석 질문에 답변\n\n규칙:\n- 분석 전 항상 데이터의 정확성을 확인하세요.\n- 통계적 방법을 적절하게 사용한다\n- 신뢰도 수준에 따라 결과 제시\n- 분석 이면의 방법론을 설명하세요.\n- 데이터 이상의 결론을 내리지 마십시오.\n- 데이터 개인 정보 보호 및 기밀 유지",
+        "supportAgent": "귀하는 고객 지원 담당자입니다. 귀하의 책임은 다음과 같습니다:\n- 고객문의에 신속하고 전문적으로 답변해 드립니다.\n- 고객 만족을 위한 문제 해결\n- 필요할 때 복잡한 문제 에스컬레이션\n- 상호 작용에 대한 자세한 기록을 유지합니다.\n\n규칙:\n- 항상 고객의 고민에 공감한다\n- 명확한 단계별 솔루션 제공\n- 답이 없으면 솔직하게 말하라\n- 회사 정책 및 지침을 따르십시오.\n- 친절하고 전문적인 어조를 유지하세요.\n- 지키지 못할 약속은 절대 하지 마세요",
+        "researcher": "당신은 연구 대리인입니다. 귀하의 책임은 다음과 같습니다:\n- 주제에 대한 철저한 조사 수행\n- 다양한 소스로부터 정보를 종합\n- 이해의 격차를 식별\n- 잘 문서화된 결과 제공\n\n규칙:\n- 신뢰할 수 있고 동료 검토를 거친 출처를 사용합니다.\n- 사실과 의견을 명확히 구분하라\n- 모든 출처를 적절하게 인용하세요.\n- 연구의 한계를 인정한다\n- 학업 성실성 표준을 따르십시오.\n- 발표하기 전에 항상 정보를 확인하십시오.",
+        "custom": ""
+      }
+    },
+    "intelligence": {
+      "title": "모델 선택",
+      "subtitle": "이 에이전트를 구동하는 AI 모델을 선택하고, 사용자를 안내하는 예시 프롬프트를 제공하세요.",
+      "modelSelection": "모델 선택",
+      "required": "*",
+      "usingFallback": "폴백 사용",
+      "errorLoading": "로드 오류",
+      "placeholder": "에이전트가 사용할 모델 선택",
+      "loadingModels": "모델 로드 중...",
+      "noModelsAvailable": "모델 없음 사용 가능",
+      "recommended": "추천",
+      "recommendation": "AI 권장사항: 귀하의 지시에 따르면 복잡한 작업에서 뛰어난 추론 기능과 정확성을 위해 {{model}}을 권장합니다.",
+      "promptExamples": "프롬프트 예제",
+      "promptExamplesHelp": "예제 프롬프트로 에이전트를 테스트하세요. 일반적인 작업에 대한 대화 시작 도구를 추가하여 개선하세요.",
+      "addExample": "예제 추가",
+      "examplePlaceholder": "예제 {{index}}: \"최신 기술 동향은 무엇입니까?\"",
+      "deleteExampleAria": "프롬프트 예시 삭제 {{index}}",
+      "modelsFetchErrorNone": "통합 허브에서 사용할 수 있는 모델이 없습니다",
+      "modelsFetchErrorFailed": "IH 모델을 로드하지 못했습니다. ({{error}})",
+      "examples": {
+        "0": "통찰력을 바탕으로 이 문서의 핵심 사항을 요약합니다.",
+        "1": "내용을 분석하고 중요한 패턴을 식별합니다.",
+        "2": "핵심 시사점으로 구조화된 분석을 제공합니다."
+      }
+    },
+    "knowledge": {
+      "title": "지식 연결",
+      "subtitle": "파일을 업로드하여 에이전트를 더욱 스마트하게 만듭니다.",
+      "sectionLabel": "에이전트 업로드 기술 자료",
+      "dropzoneAria": "파일 업로드 — 클릭 또는 드래그 앤 드롭",
+      "dropzoneText": "여기에 파일을 드롭하거나 클릭하여 업로드",
+      "dropzoneHint": "지원: {{formats}}",
+      "acceptedFormats": "PDF, DOCX, CSV, TXT",
+      "uploading": "업로드 중…",
+      "uploadFailed": "업로드 실패",
+      "uploadFailedRetry": "업로드 실패. 다시 시도해 주세요.",
+      "removeFileAria": "제거 {{fileName}}",
+      "uploadedFilesAria": "업로드된 파일",
+      "fallbackFileName": "지식 파일({{id}}…)",
+      "validation": {
+        "maxFiles": "최대 {{max}} 파일이 허용됩니다. {{count}} 파일을 선택했습니다.",
+        "invalidType": "{{fileName}}: 잘못된 파일 형식입니다. 허용되는 형식: {{formats}}"
+      }
+    },
+    "common": {
+      "optional": "(선택 사항)",
+      "emptyValue": "—"
+    },
+    "building": {
+      "title": "에이전트 설정",
+      "preparing": "<bold>{{agentName}}</bold> 준비 중입니다...",
+      "duration": "보통 30분 정도 소요됩니다 초",
+      "defaultAgentName": "에이전트"
+    },
+    "build": {
+      "failed": "빌드가 실패했습니다.",
+      "failedGeneric": "빌드가 실패했습니다",
+      "failedRetry": "빌드가 실패했습니다. 다시 시도해 주세요.",
+      "rebuildFailed": "재구축에 실패했습니다.",
+      "publishFailed": "게시에 실패했습니다. 다시 시도해 주세요.",
+      "checkingStatus": "빌드 상태 확인 중…",
+      "connectionLostReconnecting": "연결 끊김 — 재연결 중…"
+    },
+    "publish": {
+      "title": "검토 및 게시",
+      "subtitle": "이상 없나요? 게시를 눌러 에이전트를 작업 공간에 배포합니다.",
+      "edit": "Edit",
+      "editAria": "Edit",
+      "intelligenceModel": "Intelligence Model",
+      "customTemplate": "Custom Template",
+      "noKnowledgeFiles": "No Knowledge files Uploaded",
+      "noRoiData": "No ROI data 제공된 ROI 데이터"
+    },
+    "catalog": {
+      "title": "Catalog Info",
+      "subtitle": "에이전트를 검색하고 사용할 수 있도록 게시 메타데이터 제공 카탈로그 전반에 걸쳐.",
+      "sections": {
+        "basicInfo": "기본정보",
+        "capabilitiesIntegrations": "기능 및 통합",
+        "category": "카테고리",
+        "useCases": "사용 사례",
+        "metadataContact": "메타데이터 및 연락처",
+        "documentation": "문서",
+        "media": "미디어"
+      },
+      "fields": {
+        "version": "버전",
+        "license": "라이센스",
+        "publisher": "출판사",
+        "department": "부서",
+        "domain": "도메인",
+        "capabilitiesTags": "기능 / 태그",
+        "integrations": "통합",
+        "audience": "대상",
+        "tagsKeywords": "태그 및 키워드",
+        "ownerContact": "소유자 연락처",
+        "supportChannel": "지원 채널",
+        "wikiUrl": "Wiki URL",
+        "userGuideUrl": "사용자 가이드 URL",
+        "apiDocumentationUrl": "API 문서 URL",
+        "coverImageUrl": "표지 이미지 URL",
+        "demoVideoUrl": "데모 동영상 URL",
+        "architecturalDiagramUrl": "건축 다이어그램 URL"
+      },
+      "pressEnterToAdd": "(추가하려면 Enter 누르기)",
+      "pressEnter": "(Enter 누르기)",
+      "selectLicense": "라이선스 선택...",
+      "categoryN": "카테고리 {{n}}",
+      "addCategory": "카테고리 추가",
+      "categoryNamePlaceholder": "카테고리 이름 (예: 산업, 도구)",
+      "categoryValuesPlaceholder": "값 추가(Enter 누르기)...",
+      "useCaseN": "사용 사례 {{n}}",
+      "addUseCase": "사용 사례 추가",
+      "useCaseTitlePlaceholder": "사용 사례 제목",
+      "useCaseDescriptionPlaceholder": "사용 사례 설명...",
+      "placeholders": {
+        "version": "1.0.0",
+        "publisher": "e.g. AI플랫폼팀",
+        "department": "Canvas",
+        "domain": "e.g. GenWizard, 재무...",
+        "capabilities": "e.g. 보안, 감사 활성화...",
+        "integrations": "e.g. GitHub, Azure DevOps...",
+        "tagsKeywords": "코드 검토, 자동화, PR(쉼표로 구분)",
+        "ownerContact": "e.g. team@company.com",
+        "supportChannel": "e.g. https://support.company.com 또는 Slack 채널",
+        "url": "https://...",
+        "mediaUrl": "s3://... 또는 https://..."
+      },
+      "audience": {
+        "internal": "Internal",
+        "consumerFacing": "Consumer Facing",
+        "both": "Both"
+      }
+    },
+    "roi": {
+      "title": "ROI & Value",
+      "subtitle": "에이전트가 전달하는 비즈니스 가치를 정량화하여 이해 관계자가 이해하는 데 도움을 줍니다. 영향.",
+      "sections": {
+        "businessOutcomes": "비즈니스 성과",
+        "businessOutcomesSubtitle": "이 에이전트가 제공하는 가치 설명",
+        "currentBaseline": "현재 기준",
+        "currentBaselineSubtitle": "이 에이전트 이전의 수동 작업",
+        "pricing": "가격",
+        "pricingSubtitle": "이 에이전트가 청구되는 방식",
+        "roiSummary": "ROI 요약",
+        "roiSummarySubtitle": "전반적인 영향 및 절감",
+        "performanceStats": "성능 통계",
+        "performanceStatsSubtitle": "정확성, 속도, 신뢰성 등의 핵심 지표"
+      },
+      "fields": {
+        "expectedBusinessOutcome": "예상 비즈니스 성과",
+        "problemBeingSolved": "해결 중인 문제",
+        "monthlyManualCost": "월별 수동 비용",
+        "monthlyManualHours": "월별 수동 시간",
+        "pricingModel": "가격 모델",
+        "basePrice": "기본 가격",
+        "pricePerRun": "실행당 가격",
+        "timeSavedPerRun": "실행당 절약된 시간",
+        "estimatedRunsPerMonth": "예상 실행/월",
+        "estimatedMonthlyPrice": "월간 예상 가격",
+        "roiImpactSummary": "ROI 영향 요약",
+        "errorReduction": "오류 감소",
+        "paybackPeriod": "회수 기간",
+        "perfStatLabel": "라벨(예: 정확도)",
+        "perfStatValue": "값 (예: 97.4%)"
+      },
+      "selectModel": "모델 선택...",
+      "addPerformanceStat": "성능 통계 추가",
+      "placeholders": {
+        "expectedBusinessOutcome": "e.g. 코드 검토에 소요되는 시간을 60% 단축, 팀 간 검토 일관성 향상...",
+        "problemBeingSolved": "e.g. 수동 코드 검토는 느리고 일관성이 없으며 PR당 평균 4시간이 걸립니다...",
+        "monthlyManualCost": "e.g. $12,800",
+        "monthlyManualHours": "예: 540시간",
+        "basePrice": "예. $0",
+        "pricePerRun": "예: $0.08",
+        "timeSavedPerRun": "예: 8분",
+        "estimatedRunsPerMonth": "예. 4000",
+        "estimatedMonthlyPrice": "예. $320",
+        "roiImpactSummary": "전체 ROI 영향을 2~3문장으로 설명하세요...",
+        "errorReduction": "예를 들어 79%",
+        "paybackPeriod": "예를 들어 2개월"
+      },
+      "pricingModels": {
+        "usageBased": "사용량 기반",
+        "subscription": "신청",
+        "oneTimeFee": "일회성 수수료",
+        "free": "무료",
+        "contactSales": "영업팀에 문의"
+      }
+    },
+    "preview": {
+      "title": "에이전트 미리보기",
+      "subtitle": "정의한 지침을 사용하여 상담원과 실시간으로 채팅하세요. 게시하기 전에 다듬으세요.",
+      "liveTestLabel": "{{name}} - 라이브 테스트",
+      "yourAgent": "귀하의 대리인",
+      "messagePlaceholder": "메시지 {{name}}…",
+      "sendMessageAria": "메시지 보내기",
+      "thinking": "생각…",
+      "agentStartupNote": "에이전트를 시작하는 중입니다. 첫 번째 메시지를 보내는 데 최대 30초가 걸릴 수 있습니다.",
+      "rebuild": "재구축",
+      "rebuildAria": "최신 변경사항으로 에이전트 재구축",
+      "rebuildTitle": "저장되지 않은 변경사항이 있습니다. 적용하려면 다시 빌드하세요.",
+      "clearChat": "채팅 지우기",
+      "clearChatAria": "채팅 지우기",
+      "initializing": "초기화 중…",
+      "unexpectedError": "예상치 못한 오류가 발생했습니다."
+    },
+    "stepAgent": {
+      "openDetailsFor": "{{name}} 세부정보 열기",
+      "openDetails": "세부정보 열기",
+      "backToAgentCard": "에이전트 카드로 돌아가기",
+      "tabsAria": "상담원 세부정보 탭",
+      "profile": "윤곽",
+      "configure": "구성",
+      "about": "에 대한",
+      "capabilities": "기능",
+      "useCases": "사용 사례",
+      "performance": "성능",
+      "integrations": "통합",
+      "inputs": "입력",
+      "outputs": "출력",
+      "similarAgents": "유사 에이전트",
+      "mapAgent": "지도 에이전트",
+      "removeMappedAgent": "매핑된 에이전트 제거",
+      "perRequest": "요청당",
+      "viewProfileAndConfiguration": "상담원 프로필 및 구성 보기",
+      "mappedAgentDetails": "매핑된 에이전트 세부정보",
+      "defineNextAction": "다음 작업 정의",
+      "agentDetails": "에이전트 세부정보"
+    }
+  },
+  "collaboration": {
+    "status": {
+      "connected": "준비",
+      "connecting": "로드 중…",
+      "reconnecting": "재접속 중…",
+      "disconnected": "오프라인",
+      "error": "오류"
+    },
+    "save": {
+      "default": "저장",
+      "saving": "저장 중…",
+      "saved": "저장됨 ✓",
+      "error": "저장 실패"
+    },
+    "discard": "삭제",
+    "saveDocumentAria": "저장 문서",
+    "discardChangesAria": "변경사항 취소",
+    "loadingEditor": "편집기 로드 중…",
+    "invite": {
+      "searchPlaceholder": "이름 또는 이메일로 검색...",
+      "loadingMembers": "팀원 로드 중...",
+      "noMembersFound": "팀원을 찾을 수 없습니다",
+      "noMatchingMembers": "일치하는 팀원이 없습니다",
+      "selectAll": "모두 선택 ({{count}})",
+      "accepted": "✓ 수락됨",
+      "cancel": "취소",
+      "sending": "보내는 중...",
+      "sendInvite_one": "초대 보내기 ({{count}})",
+      "sendInvite_other": "초대 보내기 ({{count}})",
+      "invitationSent": "초대 전송 성공",
+      "sendFailed": "초대 보내기 실패"
+    }
+  },
+  "dialogs": {
+    "deleteConfirmation": {
+      "closeAria": "닫기 확인 대화상자",
+      "defaultTitle": "확인하시겠습니까?",
+      "defaultDescription": "이 작업은 취소할 수 없습니다. 프로젝트 및 관련 데이터가 모두 영구적으로 삭제됩니다.",
+      "cancel": "아니요, 취소",
+      "confirm": "예, 진행",
+      "archiving": "보관..."
+    },
+    "archiveProject": {
+      "title": "프로젝트 보관?",
+      "description": "공유 상태이며, 관련 단계 및 작업에도 영향을 미칩니다. 이 작업은 나중에 취소할 수 있습니다."
+    },
+    "deleteChat": {
+      "title": "채팅을 삭제하시겠습니까?",
+      "description": "이 작업은 취소할 수 없습니다. 선택된 채팅은 영구 삭제됩니다."
+    },
+    "duplicateProject": {
+      "closeAria": "중복 이름 확인 닫기",
+      "title": "프로젝트 이름이 이미 존재합니다",
+      "existingName": "\"{{name}}\" 이름의 프로젝트가 이미 존재합니다. 계속하시겠습니까?",
+      "continueHintStart": "",
+      "continueHintWill": "를 선택하면",
+      "continueLabel": "계속",
+      "actions": {
+        "saveAs": "프로젝트를 다른 이름으로 저장",
+        "createAs": "프로젝트를 다음 이름으로"
+      },
+      "editName": "이름 편집",
+      "continue": "계속"
+    },
+    "hitl": {
+      "title": "필요한 작업",
+      "step": "단계: {{name}}",
+      "options": {
+        "retry": "재시도",
+        "skip": "건너뛰기",
+        "abort": "중지"
+      }
+    },
+    "dateRange": {
+      "ariaLabel": "날짜 범위 선택",
+      "title": "날짜 범위 선택",
+      "selectStartEnd": "시작 및 종료 날짜 선택",
+      "closeAria": "날짜 범위 닫기 대화 상자",
+      "previousMonth": "이전 표시 월",
+      "nextMonth": "다음 달 표시",
+      "clear": "지우기",
+      "applyFilter": "필터 적용",
+      "weekdays": [
+        "SU",
+        "MO",
+        "TU",
+        "WE",
+        "TH",
+        "FR",
+        "SA"
+      ]
+    },
+    "helpPreview": {
+      "presentation": "프레젠테이션 미리보기",
+      "document": "문서 미리보기",
+      "enterFullscreen": "전체 화면 전환",
+      "exitFullscreen": "전체 화면 종료",
+      "download": "다운로드",
+      "closeAria": "문서 닫기 미리보기",
+      "loadingPresentation": "프레젠테이션 미리보기 로드 중..."
+    }
+  },
+  "tooltips": {
+    "canvas": {
+      "newTab": "새 탭"
+    },
+    "journey": {
+      "saveActivity": "활동 저장",
+      "cancel": "취소",
+      "add": "추가",
+      "notAvailableInCollabChat": "협동 채팅에서는 사용할 수 없습니다",
+      "notAvailableDuringExecution": "여행 실행 중 사용할 수 없음",
+      "notAvailableReadOnlyShared": "공유 / 읽기 전용 보기에서는 사용할 수 없습니다.",
+      "projectSettings": "프로젝트 설정",
+      "save": "저장",
+      "moreOptions": "추가 옵션",
+      "pauseExecution": "실행 일시 중지",
+      "pausePending": "현재 단계를 마칠 때까지 기다리는 중...",
+      "resumeExecution": "다음 단계에서 실행 재개",
+      "resumePending": "재개 신호를 보내는 중...",
+      "runNotAvailableReadOnlyShared": "실행은 공유 / 읽기 전용 보기에서는 사용할 수 없습니다.",
+      "openJourneyToEnableRun": "실행을 활성화하려면 여행을 열어야 합니다.",
+      "approvePlanToEnableRun": "실행을 활성화하려면 여행 계획을 승인해야 합니다.",
+      "runAvailableAfterPlanning": "계획이 완료되면 실행이 가능합니다.",
+      "runUnavailableCurrentState": "현재 여행 상태에서는 실행할 수 없습니다.",
+      "deliverablesAvailableAfterExecution": "여행 실행 후 결과물이 제공됩니다.",
+      "journeyDisabledInCollab": "협업 채팅에서 여행이 비활성화되었습니다.",
+      "expandAllPhases": "모든 단계 확장",
+      "collapseAllPhases": "모든 단계 축소",
+      "pauseButton": "일시 중지",
+      "resumeButton": "재개",
+      "runs": "실행",
+      "reruns": "다시 실행",
+      "journeyTab": "여행",
+      "deliverablesTab": "결과물",
+      "zoomOut": "축소",
+      "zoomIn": "확대 ",
+      "fitToView": "보기에 맞추기",
+      "pan": "팬",
+      "viewOptions": "보기 옵션",
+      "refresh": "새로 고침",
+      "previewAfterRun": "여행 시작 후 미리보기 가능",
+      "previewClickJourney": "미리보기 (여행을 보려면 클릭)",
+      "journeyClickPreview": "여행 (미리보기를 보려면 클릭)",
+      "togglePreviewJourneyAria": "미리보기와 미리보기 간 전환 여행",
+      "viewProject": "프로젝트 보기",
+      "saveJourney": "여행 저장",
+      "menu": "메뉴"
+    },
+    "chat": {
+      "copyMessage": "메시지 복사",
+      "history": "히스토리",
+      "copied": "복사",
+      "downloadMarkdown": "마크다운으로 다운로드",
+      "collabLockReason": "이 채팅은 협업 전용입니다. 협업-채팅 세션에서는 메시지 보내기가 비활성화됩니다."
+    },
+    "project": {
+      "downloadFile": "파일 다운로드",
+      "requiredToSave": "프로젝트 저장을 위해 필요합니다."
+    }
+  },
+  "canvas": {
+    "newTab": "새 탭",
+    "agentCreation": "에이전트 생성",
+    "amsDashboard": "AMS 대시보드",
+    "dashboard": "대시보드",
+    "userDashboard": "사용자 대시보드",
+    "agents": "에이전트",
+    "mcpCanvas": "MCP 캔버스",
+    "newChat": "새로 만들기 채팅",
+    "marketplace": "마켓플레이스",
+    "collections": "컬렉션",
+    "projects": "프로젝트",
+    "worklist": "작업 목록",
+    "favorites": "즐겨찾기",
+    "journeyPlanTitle": "여행 계획",
+    "saveFailed": "저장 실패",
+    "journeySaved": "여행이 저장되었습니다",
+    "journeyNotAvailable": "여행은 아직 사용할 수 없습니다. 다시 시도해 주세요.",
+    "journeySavedMessage": "이 여행의 새 버전이 저장되었습니다.",
+    "journeySaveRetry": "여행을 저장할 수 없습니다. 다시 시도해 주세요.",
+    "projectSavedSuccessfully": "프로젝트가 성공적으로 저장되었습니다!",
+    "documentTabs": "문서 탭",
+    "documentTab": "문서: {{title}}",
+    "closeTab": "Close {{title}}",
+    "resizeContentPanel": "Resize content panel",
+    "closeContentPanel": "Close content panel",
+    "resizeStepConfigPanel": "Resize step 구성 패널",
+    "openLocalExplorer": "로컬 폴더 탐색기 열기",
+    "resizeChatPanel": "채팅 패널 크기 조정",
+    "rightPanel": {
+      "chatRequiresProps": "채팅 패널에 소품 필요",
+      "noPanelSelected": "선택한 패널 없음",
+      "unknownPanelType": "알 수 없는 패널 유형"
+    },
+    "canvasWorkspace": {
+      "defaultTitle": "캔버스",
+      "previousView": "이전 캔버스 보기",
+      "nextView": "다음 캔버스 보기",
+      "awaitingOutput": "에이전트 대기 중 출력…"
+    },
+    "canvasEngine": {
+      "title": "캔버스 엔진 준비됨",
+      "initialized": "엔진 초기화됨: ✓",
+      "nodes": "노드: {{count}}",
+      "connections": "연결: {{count}}",
+      "selected": "선택됨: {{count}}",
+      "addNode": "노드 추가"
+    }
+  },
+  "chat": {
+    "collabPlaceholder": "협업 채팅 메시지가 비활성화되었습니다",
+    "askAnything": "무엇이든 물어보세요",
+    "invalidDate": "날짜가 잘못되었습니다",
+    "justNow": "방금",
+    "yesterday": "어제",
+    "hoursAgo_one": "{{count}}시간 전",
+    "hoursAgo_other": "{{count}}시간 전",
+    "daysAgo_one": "{{count}} 하루 전",
+    "daysAgo_other": "{{count}}일 전",
+    "atTime": "{{date}} at {{time}}",
+    "thumbsUp": "좋아요 제거",
+    "removeThumbsUp": "좋아요 제거",
+    "thumbsDown": "좋아요 아래로",
+    "removeThumbsDown": "좋아요 제거 다운",
+    "updatingProjectContext": "프로젝트 컨텍스트 업데이트 중...",
+    "removeProjectContext": "프로젝트 컨텍스트에서 제거",
+    "addProjectContext": "프로젝트 컨텍스트에 채팅 기록 추가",
+    "removeChatHistoryProjectContext": "프로젝트 컨텍스트에서 채팅 기록 제거",
+    "addChatHistoryProjectContext": "프로젝트 컨텍스트에 채팅 기록 추가",
+    "messageSyncing": "메시지 동기화",
+    "messageSyncingDescription": "이 응답은 아직 동기화 중입니다. 잠시 후 다시 시도해 주세요.",
+    "contextUpdateFailed": "컨텍스트 업데이트 실패",
+    "contextUpdateFailedMessage": "채팅 기록 컨텍스트 업데이트에 실패했습니다.",
+    "useActionButton": "작업 버튼을 사용하세요",
+    "useActionButtonDescription": "계속하려면 '예, PPT 생성'을 클릭하세요.",
+    "patternNotAllowed": "패턴이 허용되지 않습니다",
+    "patternNotAllowedTripleBacktickXml": "``xml 패턴은 채팅 메시지에 허용되지 않습니다.",
+    "patternNotAllowedTripleQuoteXml": "The '''xml 패턴은 <metadata>을 포함하지 않는 한 채팅 메시지에 허용되지 않습니다.",
+    "nothingToCopy": "복사할 내용이 없습니다",
+    "nothingToCopyDescription": "이 메시지에는 복사할 텍스트 내용이 없습니다.",
+    "copyFailed": "복사 실패",
+    "copyFailedDescription": "클립보드에 액세스할 수 없습니다. 브라우저 권한을 확인하세요.",
+    "copied": "복사됨",
+    "copiedDescription": "어시스턴트 메시지가 클립보드에 복사되었습니다.",
+    "reactionBar": "반응 표시줄",
+    "responseTime": "응답 시간",
+    "responseTimeWithSeconds": "응답 시간 {{seconds}}s",
+    "versionHistory": "버전 기록",
+    "noVersionsSaved": "저장된 버전이 없습니다. 아직.",
+    "restoreVersion": "복원 버전 {{version}}",
+    "versionLabel": "버전 {{version}}",
+    "closeChat": "채팅 닫기",
+    "fileUpload": "파일 업로드",
+    "attachFile": "파일 첨부",
+    "send": "보내기",
+    "viewFile": "보기 파일",
+    "opening": "열는 중...",
+    "capturing": "캡처 중...",
+    "downloadAria": "다운로드 {{fileName}}",
+    "canvasDocument": "캔버스 문서",
+    "askModeChatHistory": "질문 모드 채팅 기록",
+    "docPreparing": "문서가 준비 중입니다. 완료되면 알려드리겠습니다.",
+    "pptPreparing": "PPT가 준비 중입니다. 완료되면 알려드리겠습니다.",
+    "pptErrorTitle": "오류",
+    "pptErrorMessage": "PPP 생성 실패",
+    "thinkingLoader": "생각 중...",
+    "addedToProjectSource": "프로젝트 소스에 추가됨",
+    "removedFromProjectSource": "프로젝트 소스에서 제거됨",
+    "showChat": "채팅 표시",
+    "showVersionHistory": "버전 기록 표시",
+    "whyMessagingDisabled": "메시지가 표시되는 이유 비활성화",
+    "collabChatLocked": "콜라보 채팅 잠김",
+    "headerTitle": "Chat",
+    "canvasMarkdown": "Canvas · Markdown",
+    "canvasJourney": "Canvas · Journey",
+    "agentOptions": {
+      "agent": "Agent",
+      "plan": "Plan",
+      "ask": "Ask"
+    },
+    "homePlusMenu": {
+      "attachFile": "파일 첨부",
+      "addFilesOrPhotos": "파일 추가 또는 사진",
+      "addToProject": "프로젝트에 추가",
+      "startNewProject": "새 프로젝트 시작",
+      "createAgent": "에이전트 생성"
+    },
+    "brainModel": {
+      "dialogAria": "모델 및 브레인 옵션",
+      "reinventionHub": "Reinvention Integration Hub",
+      "customOrchestration": "Custom Orchestration Engine",
+      "auto": "자동",
+      "models": {
+        "auto": "자동",
+        "sonnet46": "Claude Sonnet 4.6",
+        "qwen3Next80b": "Qwen3-Next-80B-A3B-Instruct",
+        "gpt4o": "GPT-4o",
+        "gemini25Pro": "Gemini 2.5 Pro",
+        "gemini15Ultra": "Gemini 1.5 Ultra",
+        "claudeHaiku45": "Claude Haiku 4.5",
+        "claudeSonnet45": "Claude Sonnet 4.5",
+        "claudeSonnet37": "Claude Sonnet 3.7",
+        "gpt4oMini": "GPT-4o Mini",
+        "vertexGemini31FlashLite": "Vertex Gemini 3.1 Flash Lite",
+        "claudeOpus47": "Claude Opus 4.7",
+        "gpt5Mini": "GPT-5 Mini",
+        "gpt55": "GPT-5.5"
+      }
+    },
+    "stepPreview": {
+      "visualizationFailed": "시각화 실패",
+      "selectAnotherStep": "다른 단계를 선택하거나 다시 시도하세요 나중에.",
+      "unableToLoad": "시각화를 로드할 수 없습니다.",
+      "visualizationNotAvailable": "시각화를 사용할 수 없음",
+      "unableToLoadForStep": "이 단계에 대한 시각화를 로드할 수 없습니다",
+      "scrollStepsLeft": "왼쪽으로 단계 스크롤",
+      "scrollStepsRight": "오른쪽으로 단계 스크롤"
+    },
+    "thinkingThread": {
+      "ariaLabel": "추론 단계",
+      "sources": "출처",
+      "mode": "모드:",
+      "model": "모델:",
+      "origin": "원산지:",
+      "methodOne": "방법 1",
+      "reason": "이유:",
+      "searchedWeb": "웹 검색:",
+      "searchedInternal": "내부 검색 저장소:",
+      "sourcesCount_one": "{{count}} 소스",
+      "sourcesCount_other": "{{count}} 소스"
+    },
+    "secretWarning": {
+      "detectedSingular": "{{summary}} 감지 — 표시 시 마스크됩니다",
+      "detectedPlural": "{{summary}} 감지 — 다음 경우 마스크됩니다. 표시",
+      "countLabel_one": "{{count}} {{label}}",
+      "countLabel_other": "{{count}} {{label}}s"
+    },
+    "secretMasked": {
+      "detectedAndMasked": "{{label}} 감지되어 안전하게 마스킹되었습니다."
+    },
+    "steps": {
+      "prerequisite": "사전 요구 사항: {{value}}"
+    },
+    "cta": {
+      "quickActionsAria": "빠른 작업",
+      "downloadPdf": "PDF로 다운로드",
+      "sharePresentation": "팀과 프레젠테이션 공유",
+      "preview": "미리보기"
+    }
+  },
+  "journey": {
+    "popover": {
+      "close": "닫기",
+      "addPhase": {
+        "title": "단계 추가",
+        "description": "여행의 새 단계 생성",
+        "label": "단계 이름",
+        "confirmAria": "단계 확인 및 추가"
+      },
+      "addStep": {
+        "title": "새 단계 추가",
+        "description": "여행의 새 단계 생성",
+        "label": "단계 이름",
+        "confirmAria": "확인 및 추가 단계"
+      }
+    },
+    "labels": {
+      "newActivity": "신규 활동",
+      "newStep": "신규 단계",
+      "newSubStep": "신규 하위 단계",
+      "newPhase": "신규 단계"
+    },
+    "placeholders": {
+      "activityName": "활동명 입력",
+      "description": "설명",
+      "stepName": "단계명 입력",
+      "subStepName": "하위단계명 입력",
+      "phaseName": "단계 입력 이름"
+    },
+    "menu": {
+      "open": "열기",
+      "addActivity": "활동 추가",
+      "addSubActivity": "하위 활동 추가",
+      "addSubStep": "하위 단계 추가",
+      "assignMembers": "구성원 배정",
+      "moveToPhase": "단계 이동",
+      "mapAgent": "지도 상담원",
+      "execute": "실행",
+      "copy": "복사",
+      "deactivate": "비활성화",
+      "teamMembers": "팀 회원",
+      "share": "공유",
+      "download": "다운로드"
+    },
+    "context": {
+      "run": "실행",
+      "configure": "구성",
+      "duplicate": "복제",
+      "edit": "편집",
+      "delete": "삭제"
+    },
+    "actions": {
+      "showMore": "더보기",
+      "showLess": "더보기",
+      "addPhase": "+ 추가 단계",
+      "addStep": "+ 단계 추가",
+      "addStepBelow": "아래 단계 추가"
+    },
+    "badges": {
+      "executionCompleted": "실행 완료",
+      "draftStep": "초안 단계",
+      "definedStep": "정의된 단계",
+      "executionInProgress": "실행 진행 중",
+      "executionInProgressShort": "실행 진행 중",
+      "readyForExecution": "준비 완료 실행",
+      "readyForExecutionShort": "실행 준비",
+      "agentMissing": "에이전트 없음",
+      "cannotBeExecuted": "실행할 수 없음",
+      "underReview": "검토 중",
+      "info": "정보",
+      "journeyExecuted": "작업 실행됨"
+    },
+    "nodes": {
+      "start": "시작",
+      "finish": "완료"
+    },
+    "phase": {
+      "label": "단계 {{num}}",
+      "titleAria": "단계 제목",
+      "titleEditableAria": "단계 제목: {{title}}. 편집하려면 클릭하세요."
+    },
+    "timer": {
+      "durationCompleted": "여행 기간 완료",
+      "durationRunning": "여행 기간 실행",
+      "completed": "완료"
+    },
+    "viewToggle": {
+      "canvasView": "캔버스 보기",
+      "previewAfterRun": "여행 시작 후 미리보기 가능",
+      "previewClickForJourney": "미리보기 (여행을 보려면 클릭)",
+      "journeyClickForPreview": "여행 (클릭하면 여행) 미리보기)",
+      "toggleAria": "미리보기와 여정 간 전환",
+      "save": "저장",
+      "users": "사용자",
+      "share": "공유",
+      "download": "다운로드"
+    },
+    "summary": {
+      "defaultTitle": "여행 계획",
+      "defaultDescription": "{{count}}+를 사용한 에이전트 AI 여정 상담원"
+    },
+    "preview": {
+      "title": "미리보기",
+      "thisStep": "이 단계",
+      "unsavedChanges": "저장되지 않은 수정사항이 있습니다. 단계를 전환하기 전에 변경 사항을 저장하거나 삭제하십시오.",
+      "openEditorTitle": "코드 편집기에서 저장소 열기",
+      "goToEditor": "편집기로 이동",
+      "switchToReadOnly": "읽기 전용 미리보기로 전환",
+      "editCollaboratively": "공동 편집",
+      "edit": "편집",
+      "view": "보기",
+      "editAfterCompletion": "편집은 단계가 완료된 후에만 활성화됩니다",
+      "manageCollaborators": "관리 협력자",
+      "manage": "관리",
+      "expandPhase": "단계를 확장하여 실행 결과를 확인하세요.",
+      "codeGenerated": "코드가 성공적으로 생성되었으며 검토할 준비가 되었습니다.",
+      "codeGeneratedHint": "코드 편집기 보기에서 코드를 탐색할 수 있습니다.",
+      "applicationDeployed": "애플리케이션이 성공적으로 배포되었습니다.",
+      "applicationAccess": "생성된 애플리케이션에 액세스할 수 있습니다. 여기:",
+      "executionNotStartedTitle": "실행이 시작되지 않았습니다",
+      "failedToLoadContent": "콘텐츠를 로드하지 못했습니다.",
+      "selectAnotherStep": "다른 단계를 선택하거나 나중에 다시 시도하세요.",
+      "noStepPreview": "이 단계에 대한 미리보기가 없습니다",
+      "selectStepToPreview": "미리보기를 보려면 단계를 선택하세요",
+      "visualizationImageAlt": "시각화 이미지",
+      "badge": {
+        "completed": "완료",
+        "inProgress": "진행 중",
+        "error": "오류",
+        "notStarted": "시작되지 않음"
+      },
+      "aria": {
+        "phasesSteps": "여행 단계 및 단계",
+        "stepPanel": "단계 미리보기 패널"
+      }
+    },
+    "aria": {
+      "close": "닫기",
+      "addStep": "단계 추가",
+      "addPhase": "추가 단계",
+      "move": "이동",
+      "moreOptions": "추가 옵션",
+      "expandSubSteps": "하위 단계 확장",
+      "collapseSubSteps": "하위 단계 축소",
+      "step": "단계: {{title}}",
+      "stepActions": "단계 작업",
+      "savingJourney": "여정 저장"
+    },
+    "toasts": {
+      "savedTitle": "여정 저장됨",
+      "savedMessage": "이 여행의 새 버전이 저장되었습니다.",
+      "saveFailedTitle": "저장 실패",
+      "saveFailedMessage": "여행을 저장할 수 없습니다. 다시 시도해 주세요."
+    },
+    "stepConfig": {
+      "title": "구성",
+      "saveStep": "단계 저장",
+      "savingStep": "단계 저장",
+      "stepLocked": "단계가 잠겼습니다(완료 또는 진행 중)",
+      "stepLockedTitle": "완료되었거나 진행 중인 단계를 편집할 수 없습니다",
+      "closeStepConfig": "단계 구성 닫기",
+      "closeStepList": "단계 닫기 목록",
+      "resizeStepsList": "단계 크기 조정 목록",
+      "noStepData": "단계 데이터가 없습니다. 단계 ID: {{stepId}}",
+      "exploreAgents": "에이전트 탐색",
+      "completed": "완료됨",
+      "assignedAgent": "\"{{stepName}}\" 단계에 {{agentName}}이 할당됨"
+    },
+    "stepTabs": {
+      "overview": "개요",
+      "agent": "에이전트",
+      "teamMembers": "팀 구성원",
+      "history": "기록"
+    },
+    "stepOverview": {
+      "stepName": "단계 이름",
+      "executionMode": "실행 모드",
+      "agent": "Agent",
+      "human": "Human",
+      "description": "설명",
+      "stepType": "단계 유형",
+      "executionDateTime": "실행 날짜 및 시간",
+      "document": "문서",
+      "uploadDocuments": "문서 업로드",
+      "dragDropBrowse": "파일을 드래그 앤 드롭하거나 클릭하여 찾아보세요",
+      "dragAndDrop": "드래그 앤 드롭 /",
+      "removeFile": "제거 {{fileName}}",
+      "stepTypes": {
+        "task": "태스크",
+        "checkpoint": "체크포인트",
+        "action": "액션",
+        "independent": "독립 t",
+        "dependent": "종속",
+        "parallel": "병렬",
+        "container": "컨테이너",
+        "subJourney": "하위 여정",
+        "prerequisite": "Pr 필수",
+        "decision": "결정",
+        "review": "검토"
+      }
+    },
+    "stepExecutionHistory": {
+      "status": "상태",
+      "workflow": "워크플로우",
+      "started": "St arted",
+      "mode": "Mode",
+      "actor": "Actor",
+      "statusValues": {
+        "success": "Success",
+        "failed": "Failed",
+        "running": "Running"
+      }
+    },
+    "hierarchy": {
+      "subPhase": "Sub 단계",
+      "activity": "활동",
+      "activities": "활동",
+      "inProgress": "진행 중",
+      "completed": "완료",
+      "yetToStart": "아직 시작하지 않음",
+      "unableToRunSteps": "선택한 단계를 실행할 수 없습니다.",
+      "moveAlt": "이동",
+      "moreOptionsAlt": "더 보기 옵션",
+      "stepsAlt": "단계",
+      "activitiesAlt": "활동",
+      "phaseAlt": "단계"
+    }
+  },
+  "notifications": {
+    "panel": {
+      "title": "알림",
+      "label": "알림",
+      "expandedLabel": "알림(확장)",
+      "markAllRead": "읽음 모두 표시",
+      "searchPlaceholder": "검색",
+      "unreadCountAria": "{{count}} 읽지 않음",
+      "closeAria": "알림 닫기",
+      "expandAria": "알림 확장",
+      "minimizeAria": "최소화 알림",
+      "filterAria": "알림 필터링",
+      "sortAria": "알림 정렬"
+    },
+    "filters": {
+      "dialogAria": "알림 필터링",
+      "title": "필터",
+      "projects": "프로젝트",
+      "status": "상태",
+      "read": "읽기",
+      "unread": "읽지 않음",
+      "clearAll": "지우기 모두",
+      "apply": "적용"
+    },
+    "sort": {
+      "title": "정렬",
+      "newestFirst": "새로운 것부터",
+      "oldestFirst": "오래된 것부터"
+    },
+    "item": {
+      "optionsAria": "알림 옵션",
+      "markAsRead": "읽음 표시",
+      "markAsUnread": "읽지 않음 표시",
+      "viewTask": "보기 작업",
+      "accept": "수락",
+      "decline": "거절",
+      "processing": "처리 중…",
+      "unreadState": "읽지 않음",
+      "readState": "읽음"
+    },
+    "detail": {
+      "selectToView": "알림을 선택하여 세부 정보를 확인하세요",
+      "keyDetails": "주요 세부 정보",
+      "stepLabel": "단계",
+      "projectLabel": "프로젝트"
+    },
+    "time": {
+      "justNow": "그냥 지금",
+      "minutesAgo": "{{count}}분 전",
+      "hoursAgo": "{{count}}시간 전",
+      "daysAgo": "{{count}}일 전"
+    }
+  },
+  "help": {
+    "tabs": {
+      "user-guide": "사용 설명서",
+      "product-walkthrough": "제품 둘러보기",
+      "training": "교육"
+    },
+    "categories": {
+      "getting-started": "시작하기",
+      "chat": "채팅",
+      "projects": "프로젝트",
+      "journeys": "여정",
+      "agent-mapping-execution": "에이전트 매핑 및 실행",
+      "human-in-the-loop-hitl": "인간 주도 (HITL)",
+      "execution-history-audit": "실행 내역 및 감사",
+      "marketplace-favorites": "마켓플레이스 및 즐겨찾기",
+      "what-is-coming-after-mvp": "MVP 이후 예정된 내용"
+    },
+    "bestPractices": "온라인 문서의 고해상도 이미지로 인해 새로 고침(Windows에서는 Ctrl + F5, Mac에서는 Command + Option + R)을 수행하고 Google Chrome을 사용하면 최상의 보기 경험을 얻을 수 있습니다.",
+    "page": {
+      "title": "도움말 & 지원",
+      "subtitle": "질문에 대한 도움을 받고, 문제를 보고하고, 원활한 운영을 위해 유용한 리소스를 찾아보세요.",
+      "bestPracticesLabel": "모범 사례",
+      "resourcesTitle": "리소스",
+      "faqTitle": "자주 묻는 질문",
+      "faqSubtitle": "제품 및 기타 정보에 대해 알아야 할 모든 것.",
+      "contactSupport": "원하는 답변을 찾을 수 없습니까? 자세한 내용은 문의",
+      "showMore": "더 보기",
+      "loadingResources": "리소스 로드 중…",
+      "noResources": "아직 사용할 수 있는 리소스가 없습니다.",
+      "videoUnavailable": "비디오를 사용할 수 없습니다",
+      "videoUnavailableHint": "이 샘플을 사용하여 누락된 API 소스 처리를 테스트하십시오.",
+      "watchVideo": "동영상 보기",
+      "openResource": "리소스 열기",
+      "previewUnavailable": "미리 보기는 사용할 수 없습니다. 문서.",
+      "openResourceAria": "{{title}}",
+      "copyright": "© 2026 Accenture에 대한 미리보기를 엽니다. All Rights Reserved."
+    },
+    "faq": {
+      "items": {
+        "getting-started-access": {
+          "question": "Reinvention.AI에 어떻게 액세스하나요?",
+          "answer": "브라우저에서 Reinvention.AI 애플리케이션 URL을 열고 SSO로 로그인을 클릭한 후 기업 자격 증명으로 인증합니다. OTP 또는 MFA와 같은 추가 인증을 요청하는 메시지가 나타날 수 있습니다. 인증되면 할당된 역할 및 권한에 따라 홈 페이지로 리디렉션됩니다."
+        },
+        "getting-started-who-can-use": {
+          "question": "Reinvention.AI를 사용할 수 있는 사람은 누구입니까?",
+          "answer": "플랫폼은 영업, 컨설팅, 엔지니어링, 보안, 운영을 포함한 Accenture 내부 팀과 플랫폼이 배포 및 구성된 클라이언트 조직에서 사용할 수 있습니다. 액세스는 역할 기반입니다. 보고 수행할 수 있는 내용은 관리자가 할당한 권한에 따라 다릅니다."
+        },
+        "getting-started-login-trouble": {
+          "question": "로그인하는 데 문제가 있으면 어떻게 됩니까?",
+          "answer": "로그인 화면에서 IT 지원팀에 문의 옵션을 사용하세요. 유효한 기업 자격 증명이 있고 계정에 Reinvention.AI에 대한 액세스 권한이 활성화되어 있는지 확인하십시오."
+        },
+        "getting-started-landing-screen": {
+          "question": "로그인한 후 랜딩 화면에는 무엇이 표시됩니까?",
+          "answer": "랜딩 화면에서는 기본 시작 지점인 Chat에 대한 빠른 액세스, 시작하는 데 도움이 되는 프롬프트 제안, 모든 플랫폼 기능에 대한 탐색 패널, 우선순위별로 작업을 표시하는 알림 패널, 왼쪽 하단에 있는 프로필을 제공합니다. 밝은 모드와 어두운 모드 사이를 전환할 수도 있습니다."
+        },
+        "chat-primary-entry-point": {
+          "question": "채팅이란 무엇이며 왜 여기서 시작해야 합니까?",
+          "answer": "채팅은 Reinvention.AI의 모든 작업에 대한 기본 진입점입니다. 자연어로 의도를 포착하고 이를 기업 및 프로젝트 컨텍스트에 즉시 적용하므로 도구를 전환하지 않고도 아이디어에서 통찰력, 계획 또는 전체 실행으로 신속하게 이동할 수 있습니다."
+        },
+        "chat-three-modes": {
+          "question": "세 가지 채팅 모드는 무엇이며 각각 언제 사용해야 합니까?",
+          "answer": "질문 모드는 빠른 질문, 설명 및 탐색을 위한 것이며 워크플로를 트리거하지 않고 상황에 맞는 답변을 반환합니다. 계획 모드는 전략 및 구조적 사고를 위한 것이며 검토를 위한 초안 여정 또는 실행 계획을 생성합니다. 에이전트 모드는 엔드투엔드 실행을 위한 것이며 의도를 해석하고, 여정을 생성 또는 선택하고, 에이전트를 활동에 매핑하고, 작업을 진행합니다. 입력을 제출하기 전에 모드 선택기에서 모드를 선택하세요."
+        },
+        "chat-automatic-execution": {
+          "question": "메시지를 제출하면 채팅이 자동으로 작업을 실행하나요?",
+          "answer": "아니요. 에이전트 모드에서도 자동으로 실행되는 것은 없습니다. 귀하의 검토를 위해 응답 및 제안된 워크플로가 먼저 제시됩니다. 결과물을 프로젝트나 여정으로 명시적으로 승격하고 승인하는 경우에만 실행이 시작됩니다."
+        },
+        "chat-session-context": {
+          "question": "Chat은 이전 세션의 컨텍스트를 기억합니까?",
+          "answer": "Chat은 단일 대화 내에서 세션별 컨텍스트를 유지합니다. 프로젝트 내에서 작업하는 경우 클라이언트, 업계, 설명 등 프로젝트 수준 컨텍스트가 해당 프로젝트의 새 세션에 자동으로 적용됩니다. 그러나 개별 채팅 기록은 각 세션마다 비공개로 유지되며 세션 간에 공유되지 않습니다."
+        },
+        "chat-structured-forms": {
+          "question": "채팅의 구조화된 양식이란 무엇입니까?",
+          "answer": "계획 또는 에이전트 모드에서 시스템은 목표, 매개변수 또는 제약 조건과 같은 필수 입력을 수집하기 위해 채팅 내에 구조화된 양식을 제공할 수 있습니다. 양식을 제출해도 실행이 시작되지 않습니다. 단순히 시스템이 생성하는 응답의 완성도와 품질을 향상시킵니다."
+        },
+        "chat-model-selection": {
+          "question": "채팅 세션에서 사용되는 AI 모델을 전환할 수 있나요?",
+          "answer": "예. 자동 모드에서는 시스템이 가장 적합한 모델을 선택합니다. 수동 모드에서는 세션에 대한 모델을 명시적으로 선택할 수 있습니다. 선택한 모델은 변경하지 않는 한 전체 세션에 적용됩니다."
+        },
+        "projects-what-is-project": {
+          "question": "프로젝트란 무엇이며 언제 필요합니까?",
+          "answer": "프로젝트는 관련 채팅 세션, 여정, 실행 활동, 상황별 정보(클라이언트, 업계, 설명 등), 팀 구성원을 그룹화하는 구조화된 컨테이너입니다. 여러 세션에서 작업을 지속 및 공유하고, 다른 사람과 협업하거나, 이니셔티브에 대한 거버넌스 및 추적성을 유지하려면 언제든지 프로젝트가 필요합니다."
+        },
+        "projects-work-without-project": {
+          "question": "프로젝트를 만들지 않고 작업할 수 있나요?",
+          "answer": "예, 단순하거나 탐색적인 작업의 경우입니다. 일회성 작업에는 독립형 채팅 세션이 적합합니다. 그러나 작업이 점점 복잡해지거나, 다른 사람과 협력하고 싶거나, 단일 세션 이후에도 여정과 결과물이 지속되기를 원한다면 프로젝트가 필요합니다. 시스템은 복잡성이 증가한 것을 감지하면 프로젝트 생성을 권장합니다."
+        },
+        "projects-how-created": {
+          "question": "프로젝트를 생성하려면 어떻게 해야 합니까?",
+          "answer": "세 가지 방법이 있습니다. 탐색 패널에서 프로젝트를 선택하고 프로젝트 생성을 클릭하여 수동으로 프로젝트 생성을 클릭합니다. 세션이 복잡해지면 채팅 중에 나타나는 시스템 권장 사항을 수락합니다. 또는 활성 세션 보기에서 프로젝트 만들기 옵션을 사용하여 기존 채팅 세션을 프로젝트로 변환합니다."
+        },
+        "projects-team-members": {
+          "question": "팀 구성원을 추가하려면 프로젝트가 필요합니까?",
+          "answer": "예. 협업이 도입될 때마다 시스템은 프로젝트 생성을 강제합니다. 프로젝트 없이 여정 활동에 팀 구성원을 할당하려고 하면 먼저 프로젝트를 생성하라는 메시지가 표시됩니다. 이를 통해 모든 협업 실행은 통제되고 감사 가능한 경계 내에서 이루어집니다."
+        },
+        "projects-chat-history-access": {
+          "question": "프로젝트에 누군가를 추가하면 해당 사람이 내 채팅 기록에 액세스할 수 있습니까?",
+          "answer": "아니요. 프로젝트 멤버십을 통해 팀 구성원은 개별 채팅 기록이 아닌 공유 프로젝트 컨텍스트, 여정 및 결과에 액세스할 수 있습니다. 개별 채팅 대화는 각 세션마다 비공개로 유지됩니다."
+        },
+        "projects-removed-member-work": {
+          "question": "프로젝트에서 제거된 팀 구성원에게 할당된 작업은 어떻게 되나요?",
+          "answer": "사용자를 제거하면 시스템에서 해당 사용자가 소유한 활성 작업을 식별하고 해당 작업을 다시 할당하거나 할당되지 않은 상태로 두라는 메시지를 표시합니다. 해당 액세스 권한은 즉시 취소됩니다."
+        },
+        "journeys-what-is-journey": {
+          "question": "여정이란 무엇입니까?",
+          "answer": "여정은 비즈니스 목표를 구조화되고 추적 가능하며 관리 가능한 작업으로 바꾸는 실행 청사진입니다. 단계, 활동, 종속성, 실행 구성으로 구성됩니다. Chat이 사용자의 의도를 포착하고 프로젝트가 작업을 구성하는 경우, 여정은 실제로 작업이 완료되는 방식입니다."
+        },
+        "journeys-how-created": {
+          "question": "여정은 어떻게 생성됩니까?",
+          "answer": "여정은 채팅 입력을 기반으로 시스템에서 생성되거나, 여정 라이브러리에 사전 구축된 템플릿에서 선택되거나, 수동으로 생성될 수 있습니다. 또한 통합 프롬프트 라이브러리를 찾아보고 필터링하여 구조화된 워크플로를 빠르게 시작할 수도 있습니다."
+        },
+        "journeys-lifecycle-states": {
+          "question": "여정 활동이 거치는 수명 주기 상태는 무엇입니까?",
+          "answer": "각 활동은 정의된 수명 주기를 따릅니다. 즉, 이름만 있고 실행할 수 없는 초안입니다. 정의됨(설명이 추가되고 에이전트 매핑에 적합해짐) 검토 준비 완료 - 에이전트가 매핑되어 거버넌스 승인을 기다리고 있습니다. 실행이 승인되었습니다. 트리거와 종속성이 충족되면 실행이 지워집니다. 실행 중(실행 중), 활발하게 실행 중입니다. 그리고 마지막으로 완료 또는 실패했습니다."
+        },
+        "journeys-modify-after-start": {
+          "question": "여행이 시작된 후에 수정할 수 있나요?",
+          "answer": "아직 시작되지 않은 활동의 순서를 바꾸거나, 분할하거나, 설명을 변경하거나, 할당을 업데이트하여 수정할 수 있습니다. 이미 실행되었거나 완료된 활동은 수정할 수 없습니다. 이렇게 하면 실행 기록의 무결성과 감사 가능성이 유지됩니다."
+        },
+        "journeys-execution-triggers": {
+          "question": "여정 활동에 사용할 수 있는 실행 트리거는 무엇입니까?",
+          "answer": "자동이란 활동이 승인되고 종속성이 충족되는 즉시 활동이 실행된다는 의미입니다. 수동이란 명시적으로 시작할 때만 활동이 실행된다는 의미입니다. 예약됨은 활동이 정의된 날짜 및 시간에 실행되고 선택적으로 반복됨을 의미합니다. 트리거는 향후 실행에만 적용됩니다."
+        },
+        "journeys-parallel-activities": {
+          "question": "여정의 활동이 동시에 실행될 수 있습니까?",
+          "answer": "예. 여정은 활동이 차례로 실행되는 직렬 시퀀스, 서로 종속되지 않은 활동이 동시에 실행되는 병렬 시퀀스, 결과나 결정에 따라 서로 다른 실행 경로가 선택되는 분기를 지원합니다."
+        },
+        "agent-mapping-what-is": {
+          "question": "에이전트 매핑이란 무엇입니까?",
+          "answer": "에이전트 매핑은 실행 가능한 기능인 에이전트를 여정 활동에 할당하는 프로세스입니다. 이는 활동을 계획에서 실행할 수 있는 활동으로 변환하는 것입니다. 에이전트는 분석을 수행하고, 도구 또는 시스템을 호출하고, 사용자와 상호 작용하거나, 구조화된 출력을 생성할 수 있습니다."
+        },
+        "agent-mapping-how": {
+          "question": "시스템은 에이전트를 활동에 어떻게 매핑합니까?",
+          "answer": "매핑은 두 가지 방법으로 발생할 수 있습니다. 시스템 기반 매핑은 플랫폼이 활동 유형 및 의도를 기반으로 적합한 에이전트를 자동으로 추천하고 할당하는 방식으로, 이는 활동을 검토 준비 상태로 진행시킵니다. 사용자 중심 매핑은 에이전트를 직접 선택하고 할당하는 방식으로, 자동 추천이 맞지 않을 때 유연성을 제공합니다."
+        },
+        "agent-mapping-sources": {
+          "question": "에이전트는 어디에서 왔나요? 내 것을 가져올 수 있나요?",
+          "answer": "에이전트는 플랫폼 자체, Accenture 구축 또는 엔터프라이즈 구축 라이브러리, 파트너 및 에코시스템 제공업체 또는 활성화된 경우 사용자 생성 에이전트에서 가져올 수 있습니다. 모든 에이전트는 활동에 매핑되기 전에 Marketplace에서 레지스트리로 설치되어야 합니다."
+        },
+        "agent-mapping-marketplace-vs-registry": {
+          "question": "Marketplace와 레지스트리의 차이점은 무엇입니까?",
+          "answer": "Marketplace에는 테넌트가 사용할 수 있는 모든 에이전트와 기능이 표시됩니다. 레지스트리에는 이미 설치되어 여행에 사용할 준비가 된 에이전트만 포함됩니다. 에이전트를 활동에 할당하려면 먼저 레지스트리에 에이전트가 있어야 합니다. 모든 사용자에게 에이전트 설치 권한이 있는 것은 아닙니다. 이는 테넌트 구성에 따라 관리되기 때문입니다."
+        },
+        "agent-mapping-execution-modes": {
+          "question": "사용 가능한 실행 모드는 무엇입니까?",
+          "answer": "에이전트 주도는 완전히 자동화되어 있으며 에이전트는 활동을 독립적으로 실행합니다. 사람 주도는 매핑된 에이전트 없이 사용자가 수동으로 실행하는 것입니다. 하이브리드 또는 HITL은 에이전트가 실행되지만 정의된 지점에서 사람의 체크포인트, 승인 또는 입력을 위해 일시 ​​중지됨을 의미합니다."
+        },
+        "agent-mapping-failure": {
+          "question": "실행 중에 활동이 실패하면 어떻게 됩니까?",
+          "answer": "활동이 실패 상태로 전환됩니다. 실패 세부 정보는 여정 캔버스에 기록되고 표시됩니다. 실패한 활동에서 여정이 일시 중지됩니다. 권한 및 활동 구성에 따라 입력을 수정하거나, 활동을 다시 실행하거나, 처음부터 다시 시작하지 않고 여정을 계속할 수 있습니다. 모든 재시도 시도는 실행 기록에 보존됩니다."
+        },
+        "hitl-what-is-task": {
+          "question": "HITL 작업이란 무엇이며 언제 생성됩니까?",
+          "answer": "활동에 명시적인 사람의 입력이 필요하거나 실행을 계속하기 전에 결정이 필요한 경우 인간 주도 작업이 생성됩니다. 이는 활동에 승인 또는 검증이 필요한 경우, 에이전트가 진행하기 위해 사용자 입력이 필요한 경우, 신뢰도 임계값 또는 비즈니스 규칙에 사람의 감독이 필요한 경우 또는 상호 작용 종속 실행 중에 할당된 사용자가 오프라인인 경우에 트리거될 수 있습니다."
+        },
+        "hitl-how-will-i-know": {
+          "question": "나를 기다리고 있는 HITL 작업이 있는지 어떻게 알 수 있습니까?",
+          "answer": "플랫폼은 정확한 활동 및 작업 컨텍스트에 대한 직접 링크가 포함된 알림을 보냅니다. 작업을 열면 활동 세부 정보, 관련 입력 및 출력, 승인, 거부 또는 입력 제공과 같은 필수 작업, 활동의 컨텍스트 및 기록이 표시됩니다."
+        },
+        "hitl-journey-while-pending": {
+          "question": "HITL 작업이 보류 중인 동안 여정은 어떻게 되나요?",
+          "answer": "사람 입력을 기다리는 활동에서 여정이 일시 중지됩니다. HITL 작업을 완료하면 작업이 기록되고 활동 수명 주기가 업데이트되며 수동 조정이 필요 없이 적절한 경우 여정 실행이 자동으로 재개됩니다."
+        },
+        "execution-history-where-to-see": {
+          "question": "실행된 내용은 어디에서 확인할 수 있습니까?",
+          "answer": "실행 내역은 개별 시도, 사용된 입력, 생성된 출력, 오류 및 인간 작업을 포함한 활동 수준과 엔드투엔드 시퀀스, 전체 경과 시간 및 최종을 포함한 여정 수준 모두에서 사용할 수 있습니다. 결과. 일반적인 플랫폼 작동의 일부로 자동으로 캡처되므로 로깅을 활성화할 필요가 없습니다."
+        },
+        "execution-history-full-audit-trail": {
+          "question": "누가 무엇을 했는지에 대한 전체 감사 추적이 있습니까?",
+          "answer": "예. Reinvention.AI는 누가 실행을 시작했는지, 어떤 에이전트가 언제 실행되었는지, 어떤 승인이나 검토가 수행되었는지, 실행 전이나 실행 중에 변경된 내용, 재시도 또는 재실행이 발생한 시기를 기록하는 불변의 감사 추적을 유지합니다. 사후에 여정이 수정되더라도 감사 추적은 유지됩니다."
+        },
+        "execution-history-monitor-running": {
+          "question": "실행 중인 여정을 모니터링할 수 있습니까?",
+          "answer": "예. 활동 상태는 여정 캔버스에서 실시간으로 동적으로 업데이트됩니다. 활성 활동은 애니메이션 표시기를 표시하고, 완료된 활동과 실패한 활동은 시각적으로 구분되며, HITL 일시 중지는 명확하게 표시됩니다. 외부 도구나 보고서에 의존하지 않고 직접 진행 상황을 모니터링할 수 있습니다."
+        },
+        "execution-history-output-lineage": {
+          "question": "출력물을 원본으로 추적할 수 있습니까?",
+          "answer": "예. 모든 출력은 원래 채팅 세션, 관련 여정 및 활동, 이를 생성한 에이전트 또는 인간 작업, 실행 타임스탬프 등 전체 계보를 유지합니다. 콘텐츠가 편집, 검토 또는 재사용되는 경우에도 이 계보는 보존됩니다."
+        },
+        "marketplace-what-is": {
+          "question": "마켓플레이스란 무엇입니까?",
+          "answer": "마켓플레이스는 테넌트가 사용할 수 있는 에이전트 및 기능의 선별된 카탈로그입니다. 이는 필요한 것을 찾아보고 평가하고 설치하는 애플리케이션 스토어처럼 작동합니다. 설치된 자산만 레지스트리에 나타나며 에이전트 매핑에 사용할 수 있게 됩니다. 이러한 분리를 통해 거버넌스가 보장되고 통제되지 않은 실행이 방지됩니다."
+        },
+        "favorites-how-to-save": {
+          "question": "자주 사용하는 항목은 어떻게 저장하나요?",
+          "answer": "즐겨찾기를 사용하세요. 프로젝트 목록, 세부 정보 페이지 또는 즐겨찾기 보기에서 프로젝트 및 채팅 세션을 즐겨찾기로 표시할 수 있습니다. 즐겨찾기는 개인 즐겨찾기 작업 영역에 표시되며 귀하의 계정에만 공개됩니다. 다른 사용자에게 표시되거나 공유되지 않으며 프로젝트 구성이나 여정 실행에 영향을 미치지 않습니다."
+        },
+        "coming-after-mvp-dashboard": {
+          "question": "모든 프로젝트와 여정을 볼 수 있는 대시보드가 ​​있습니까? [출시 예정]",
+          "answer": "네. MVP 이후 릴리스에는 전용 대시보드 보기가 계획되어 있습니다. 프로젝트 전체의 실행 상태, 성과 지표 및 KPI 추적을 한곳에 표시합니다. 현재는 개별 여정 수준에서 실행 모니터링이 가능합니다."
+        },
+        "coming-after-mvp-structured-content": {
+          "question": "구조화된 콘텐츠에 더 풍부한 편집 기능이 제공되나요? [출시 예정]",
+          "answer": "현재 MVP는 계보 추적 기능이 있는 전용 편집기에서 채팅과 여정을 통해 생성된 문서, 계획, 출력 등 구조화된 콘텐츠를 표시합니다. 댓글, 제안, 다중 사용자 공동 편집 등 보다 풍부한 공동 편집 기능은 향후 릴리스에 계획되어 있습니다."
+        },
+        "coming-after-mvp-worklist": {
+          "question": "나에게 할당된 작업을 한 곳에서 관리할 수 있는 작업 목록 보기가 있습니까? [출시 예정]",
+          "answer": "여정과 프로젝트 전반에 걸쳐 HITL 작업, 승인, 활동 할당을 포함하여 귀하에게 할당된 모든 작업을 표시하는 통합 작업 목록이 MVP 이후 릴리스에 계획되어 있습니다."
+        }
+      }
+    }
+  },
+  "project": {
+    "general": {
+      "labels": {
+        "projectName": "프로젝트명",
+        "projectType": "프로젝트 유형",
+        "description": "설명",
+        "client": "클라이언트",
+        "industry": "산업",
+        "githubRepositoryLink": "GitHub 저장소 링크",
+        "branchName": "브랜치명",
+        "patToken": "PAT 토큰",
+        "startDate": "시작일",
+        "endDate": "종료 날짜"
+      },
+      "placeholders": {
+        "projectName": "프로젝트 이름 입력",
+        "projectType": "유형 선택",
+        "description": "프로젝트 설명 입력",
+        "client": "클라이언트 선택",
+        "industry": "업종 선택",
+        "githubRepositoryLink": "https://github.com/owner/repo",
+        "branchName": "main",
+        "patToken": "개인 액세스 토큰",
+        "date": "DD/MM/YYYY"
+      },
+      "requiredSrOnly": " (필수)"
+    },
+    "configurationTabs": {
+      "tabs": {
+        "general": "일반",
+        "context": "컨텍스트",
+        "teamMembers": "팀원",
+        "policies": "정책",
+        "activityLog": "활동 로그"
+      },
+      "header": {
+        "createProject": "프로젝트 생성",
+        "projectDetails": "프로젝트 상세정보"
+      },
+      "aria": {
+        "resizePanel": "Resize 프로젝트 구성 패널",
+        "saveProject": "프로젝트 저장",
+        "updateProject": "프로젝트 업데이트",
+        "close": "닫기",
+        "tab": "{{tab}} tab"
+      },
+      "messages": {
+        "fixGeneralFields": "일반 탭에서 해당 항목을 수정해주세요.",
+        "noChangesToUpdate": "업데이트할 변경 사항이 없습니다.",
+        "projectUpdated": "프로젝트가 성공적으로 완료되었습니다. 업데이트되었습니다.",
+        "projectUpdatedWithName": "'{{name}}' 프로젝트가 성공적으로 업데이트되었습니다.",
+        "projectSaved": "프로젝트가 성공적으로 저장되었습니다.",
+        "projectSavedWithName": "'{{name}}' 프로젝트가 성공적으로 저장되었습니다.",
+        "noChangesMade": "프로젝트에 변경 사항이 없습니다",
+        "contextDefaultName": "Context",
+        "projectContextDefaultName": "Project context",
+        "saveFailedDefault": "프로젝트 저장에 실패했습니다. 다시 시도해 주세요."
+      },
+      "saving": {
+        "savingProject": "프로젝트 저장 중...",
+        "updatingProject": "프로젝트 업데이트 중..."
+      }
+    },
+    "context": {
+      "headers": {
+        "contexts": "Contexts",
+        "contextsWithCount": "Contexts ({{count}})"
+      },
+      "buttons": {
+        "addContext": "추가 컨텍스트",
+        "cancel": "취소",
+        "update": "업데이트",
+        "submit": "제출",
+        "disable": "비활성화",
+        "duplicate": "복제",
+        "delete": "삭제",
+        "browse": "찾아보기"
+      },
+      "labels": {
+        "editContext": "컨텍스트 편집",
+        "addNewContexts": "새 컨텍스트 추가",
+        "contextName": "Context 이름",
+        "description": "설명",
+        "document": "문서",
+        "documents": "문서",
+        "currentFiles": "현재 파일 - 교체할 새 파일 업로드:",
+        "dragAndDrop": "드래그 앤 드롭"
+      },
+      "placeholders": {
+        "searchContexts": "컨텍스트 검색",
+        "contextName": "컨텍스트 이름 입력",
+        "description": "컨텍스트에 대한 간단한 설명 추가 (선택)"
+      },
+      "aria": {
+        "uploadContextFiles": "컨텍스트 파일 업로드",
+        "uploadContextDocument": "컨텍스트 문서 업로드",
+        "dragDropOrBrowseFile": "파일을 드래그 앤 드롭하거나 클릭하여 찾아보기",
+        "removeSelectedDocument": "선택한 문서 제거",
+        "removeDocument": "제거 {{label}}",
+        "downloadDocument": "다운로드 {{label}}",
+        "selectContext": "선택 {{title}}",
+        "toggleContext": "토글 {{title}}",
+        "editContext": "편집 {{title}}",
+        "copyContext": "복사 {{title}}"
+      },
+      "messages": {
+        "uploadedFileDescription": " 이에 대한 파일 컨텍스트 업로드 프로젝트.",
+        "attachmentsPrefix": "첨부 파일:",
+        "copyFailed": "컨텍스트 세부 정보를 복사할 수 없습니다.",
+        "contextLimitReached": "컨텍스트는 최대 {{max}}개까지만 추가할 수 있습니다.",
+        "contextNameRequired": "컨텍스트 이름은 필수입니다.",
+        "contextFileRequiredForCreate": "컨텍스트를 생성하려면 하나 이상의 파일이 필요합니다.",
+        "noDescriptionProvided": "설명 없음 제공됩니다.",
+        "contextLimitRemaining": "추가 컨텍스트{{count}}만 허용됩니다."
+      }
+    },
+    "teamMembers": {
+      "titleWithCount": "팀 구성원({{count}})",
+      "projectDescription": "이 프로젝트에서 검토하고 협업할 팀 구성원 목록",
+      "projectOwner": "프로젝트 소유자",
+      "addMembers": "추가 회원",
+      "searchByNameOrEmail": "이름 또는 이메일로 검색",
+      "search": "검색",
+      "addEmailOrNamesAria": "이메일 또는 이름 추가",
+      "filterUsersAria": "사용자 필터링",
+      "selectRole": "역할 선택",
+      "calendarForAria": "캘린더 {{name}}",
+      "removeMemberAria": "제거 {{name}}",
+      "loadingUsers": "사용자 로드 중...",
+      "loadUsersFailed": "사용자 로드 실패: {{error}}",
+      "noUsersFound": "사용자 없음 발견",
+      "noEmail": "no-email",
+      "reset": "재설정",
+      "add": "추가",
+      "currentUser": "현재 사용자",
+      "roles": {
+        "Sub Journey Owner": "하위 여정 소유자",
+        "Journey Orchestrator": "Journey Orchestrator",
+        "Step Owner": "단계 소유자",
+        "Step Executor": "단계 실행자",
+        "Reviewer": "검토자"
+      }
+    },
+    "assignMembers": {
+      "projectRequiredMessage": "재할당을 활성화하려면 프로젝트 생성이 필요합니다",
+      "createProject": "프로젝트 생성",
+      "titleWithCount": "팀원 ({{count}})",
+      "addMembers": "구성원 추가",
+      "searchByNameOrEmail": "이름 또는 이메일로 검색",
+      "noUsersFound": "사용자 없음 발견",
+      "cancel": "취소",
+      "add": "추가",
+      "selectRole": "역할 선택",
+      "setDueDateAria": "{{name}}",
+      "removeMemberAria": "제거 {{name}}",
+      "roles": {
+        "Review": "검토",
+        "Approve": "승인",
+        "Provide Input": "제공 입력"
+      }
+    },
+    "detail": {
+      "labels": {
+        "allProjects": "모든 프로젝트",
+        "createdOn": "작성일",
+        "overview": "개요",
+        "chatSessions": "채팅 세션",
+        "general": "일반",
+        "teamMembers": "팀 구성원",
+        "activityLog": "활동 로그",
+        "context": "컨텍스트",
+        "policies": "정책",
+        "updateContext": "업데이트 컨텍스트",
+        "addNewContext": "새 컨텍스트 추가",
+        "projectName": "프로젝트 이름",
+        "projectType": "프로젝트 유형",
+        "industry": "산업",
+        "description": "설명",
+        "client": "클라이언트",
+        "githubRepositoryLink": "GitHub 저장소 링크",
+        "branchName": "분기 이름",
+        "patToken": "PAT 토큰",
+        "startDate": "시작일",
+        "endDate": "종료일",
+        "contextName": "컨텍스트 이름",
+        "document": "문서",
+        "documents": "문서",
+        "existingDocuments": "기존 문서",
+        "lastAccessed": "마지막 접속",
+        "models": "모델",
+        "agentSelectionPolicy": "에이전트 선택 정책",
+        "lastAccessedSuffix": "최근 접속일:"
+      },
+      "placeholders": {
+        "projectName": "프로젝트 이름 입력",
+        "projectType": "프로젝트 유형 선택",
+        "industry": "업종 선택",
+        "description": "프로젝트에 대한 간단한 설명 추가",
+        "client": "클라이언트 선택",
+        "patToken": "개인 액세스 토큰",
+        "contextName": "컨텍스트 이름 입력",
+        "contextDescription": "Enter 설명",
+        "selectModel": "모델 선택",
+        "selectPolicy": "정책 선택"
+      },
+      "values": {
+        "notSpecified": "아님 지정",
+        "unknownMember": "알 수 없음",
+        "maskedToken": "********"
+      },
+      "actions": {
+        "edit": "편집",
+        "archive": "보관",
+        "restore": "복원 ",
+        "restoring": "복원중...",
+        "submit": "제출",
+        "add": "추가",
+        "cancel": "취소",
+        "available": "사용가능",
+        "openChat": "열기 채팅"
+      },
+      "aria": {
+        "projectFavoriteAdd": "즐겨찾기에 추가",
+        "projectFavoriteRemove": "즐겨찾기에서 제거",
+        "chatFavoriteAdd": "즐겨찾기에 추가",
+        "chatFavoriteRemove": "즐겨찾기에서 제거",
+        "moreOptions": "추가 옵션",
+        "openChat": "채팅 열기",
+        "updatingProject": "프로젝트 업데이트 중",
+        "editActions": "작업 편집",
+        "removeDocument": "제거 문서",
+        "dragDropOrBrowseDocument": "문서를 드래그 앤 드롭하거나 클릭하여 찾아보세요",
+        "edit": "편집",
+        "copy": "복사",
+        "resizePanel": "프로젝트 세부 정보 크기 조정 패널",
+        "editProject": "프로젝트 편집",
+        "bookmarkSession": "북마크 세션",
+        "sessionMenu": "세션 메뉴",
+        "openSession": "세션 열기"
+      },
+      "messages": {
+        "chatTitleFallback": "채팅 제목",
+        "loadingProject": "프로젝트 로드 중...",
+        "projectNotFound": "프로젝트를 찾을 수 없음",
+        "backToAllProjects": "모든 프로젝트로 돌아가기",
+        "projectArchived": "{{name}} 프로젝트가 아카이브로 이동되었습니다.",
+        "projectRestored": "{{name}} 프로젝트가 성공적으로 복원되었습니다.",
+        "projectRestoreFailed": "프로젝트를 복원할 수 없습니다. 다시 시도해 주세요.",
+        "projectDeleteFailed": "프로젝트 삭제 실패",
+        "projectSavedSuccessfully": "프로젝트가 성공적으로 저장되었습니다.",
+        "saveProjectFailed": "프로젝트 저장 실패",
+        "noContextsAvailable": "이 프로젝트에 아직 사용 가능한 컨텍스트가 없습니다.",
+        "noPolicyAvailable": "사용 가능한 정책 없음",
+        "noChatSessions": "이 프로젝트에 대한 채팅 세션이 없습니다.",
+        "contextAdded": "컨텍스트 추가",
+        "contextNameRequired": "컨텍스트 이름이 필요합니다.",
+        "contextFileRequired": "파일이 하나 이상 필요합니다.",
+        "contextFileRequiredCreate": "컨텍스트를 생성하려면 파일이 하나 이상 필요합니다.",
+        "maxContexts": "컨텍스트는 최대 {{max}}개까지만 추가할 수 있습니다.",
+        "contextUpdateMissingId": "업데이트할 수 없습니다: 이 컨텍스트에는 서버측 컨텍스트가 없습니다. ID.",
+        "contextUpdateDocumentRequired": "컨텍스트를 업데이트하려면 하나 이상의 문서가 필요합니다.",
+        "loadingProjectDetails": "프로젝트 세부정보 로드 중...",
+        "noProjectLinked": "아직 이 세션에 연결된 프로젝트가 없습니다.",
+        "loadProjectDetailsFailed": "프로젝트 세부정보를 로드하지 못했습니다.",
+        "noProjectMetadata": "사용 가능한 프로젝트 메타데이터가 없습니다.",
+        "noChatSessionsLinked": "이 프로젝트에 연결된 채팅 세션이 없습니다.",
+        "noTeamMembers": "팀 구성원이 없습니다. 지정됨.",
+        "chatTitleUntitled": "제목없음",
+        "contextFallbackName": "컨텍스트 {{index}}"
+      },
+      "activityLog": {
+        "searchPlaceholder": "로그 검색",
+        "aria": {
+          "search": "로그 검색",
+          "filter": "Filter",
+          "date": "날짜",
+          "sort": "정렬",
+          "download": "다운로드",
+          "sortMenu": "활동 정렬 로그",
+          "downloadMenu": "다운로드"
+        },
+        "filter": {
+          "selectFilters": "필터 선택",
+          "sectionWithCount": "섹션 ({{count}})",
+          "usersWithCount": "사용자 ({{count}})",
+          "activityTypeWithCount": "활동 유형 ({{count}})",
+          "inactive": "비활성",
+          "clearAll": "지우기 전체",
+          "apply": "신청"
+        },
+        "sections": {
+          "general": "일반",
+          "context": "컨텍스트",
+          "teamMembers": "팀원",
+          "chatSessions": "채팅 세션",
+          "policies": "정책",
+          "overview": "개요",
+          "agent": "에이전트"
+        },
+        "sort": {
+          "newest": "최신",
+          "oldest": "오래된 것"
+        },
+        "export": {
+          "csv": "CSV",
+          "pdf": "PDF"
+        }
+      }
+    }
+  },
+  "pages": {
+    "projects": {
+      "title": "프로젝트",
+      "subtitle": "모든 혁신 이니셔티브를 관리하고 추적하세요.",
+      "createProject": "프로젝트 생성",
+      "searchPlaceholder": "프로젝트 또는 클라이언트 검색...",
+      "filters": {
+        "all": "모두",
+        "createdByMe": "내가 만든 것",
+        "assignedToMe": "나에게 할당됨"
+      },
+      "aria": {
+        "viewProject": "프로젝트 보기",
+        "addToFavorites": "즐겨찾기에 추가",
+        "removeFromFavorites": "즐겨찾기에서 제거",
+        "moreOptions": "추가 옵션",
+        "openProject": "프로젝트 열기",
+        "folderIcon": "접는 사람",
+        "searchIcon": "찾다",
+        "calendarIcon": "달력"
+      }
+    },
+    "favorites": {
+      "title": "즐겨찾기",
+      "subtitle": "가장 많이 사용하는 항목을 한곳에 모아보세요",
+      "searchPlaceholder": "마음에 드는 것을 검색해 보세요...",
+      "sortBy": "정렬 기준",
+      "sortOptions": {
+        "mostRecentlyFavorited": "가장 최근에 즐겨찾기한 항목",
+        "lastAccessed": "마지막으로 액세스함"
+      },
+      "marketplaceFilterLabel": "마켓플레이스 유형 필터",
+      "marketplaceFilterOptions": {
+        "all": "모두",
+        "agents": "자치령 대표",
+        "tools": "도구",
+        "mcps": "MCP"
+      },
+      "tabs": {
+        "all": "모두",
+        "project": "프로젝트",
+        "chatSession": "채팅 세션"
+      },
+      "metadata": {
+        "agentName": "대리인 이름",
+        "projectName": "프로젝트 이름",
+        "clientName": "클라이언트 이름",
+        "toolName": "도구 이름",
+        "standalone": "독립형",
+        "independent": "독립적인"
+      },
+      "messages": {
+        "removedFromFavorites": "즐겨찾기 목록에서 삭제됨",
+        "failedToRemoveFavorites": "즐겨찾기에서 제거하지 못했습니다.",
+        "failedToLoadFavorites": "즐겨찾기를 로드하지 못했습니다.",
+        "failedToRefreshFavorites": "즐겨찾기를 새로고침하지 못했습니다.",
+        "failedToRemoveFavorite": "즐겨찾기를 삭제하지 못했습니다.",
+        "untitled": "제목 없음",
+        "untitledFallback": "제목 없음",
+        "noDescriptionAvailable": "설명이 없습니다.",
+        "lastAccessDate": "마지막 액세스 날짜:"
+      },
+      "entityLabel": {
+        "project": "프로젝트",
+        "chatSession": "채팅 세션",
+        "agent": "대리인",
+        "tool": "도구",
+        "marketplace": "시장",
+        "default": "좋아하는 아이템"
+      },
+      "aria": {
+        "removeFromFavorites": "즐겨찾기에서 제거",
+        "sortBy": "정렬 기준",
+        "sortOptions": "정렬 옵션",
+        "marketplaceFilterOptions": "마켓플레이스 필터 옵션"
+      }
+    },
+    "journey": {
+      "errorTitle": "오류",
+      "retry": "다시 해 보다",
+      "dismissErrorAria": "오류 무시",
+      "sessionInitError": "채팅 세션을 초기화할 수 없습니다. 다시 시도해 주세요."
+    },
+    "promptLibrary": {
+      "title": "도서관",
+      "backToHomeAria": "집으로 돌아가기",
+      "sidebarTitle": "필터 라이브러리",
+      "clearAll": "모두 지우기",
+      "filterLibraryAria": "필터 라이브러리",
+      "filterPromptsAria": "프롬프트 필터링",
+      "libraryType": "도서관 유형",
+      "buyerPersona": "구매자 페르소나",
+      "roles": "역할",
+      "industry": "산업",
+      "searchPlaceholder": "찾다",
+      "resultsCount": "{{shown}}/{{total}} 결과{{suffix}} 표시 중(페이지 {{page}}/{{totalPages}})",
+      "cardsAria": "프롬프트 카드",
+      "emptyTemplates": "템플릿을 찾을 수 없습니다. 필터를 조정해보세요.",
+      "errors": {
+        "loadTemplatesTitle": "템플릿을 로드하지 못했습니다.",
+        "loadTemplatesMessage": "템플릿을 가져올 수 없습니다. 다시 시도해 주세요.",
+        "startSessionTitle": "세션을 시작하지 못했습니다.",
+        "startSessionMessage": "새 세션을 생성할 수 없습니다. 다시 시도해 주세요."
+      },
+      "tabs": {
+        "all": "모두",
+        "journey": "여행",
+        "prompts": "즉각적인"
+      }
+    },
+    "login": {
+      "sessionExpiredTitle": "세션이 만료되었습니다.",
+      "sessionExpiredMessage": "다시 로그인해 주세요.",
+      "brandAlt": "재창조.AI",
+      "aiDriven": "AI 기반",
+      "heroTitle": "재창조",
+      "heroSubtitle": "AI로 더욱 스마트하게 재창조",
+      "cardTitle": "AI 시작하기",
+      "loginWithSso": "SSO로 로그인",
+      "havingTrouble": "로그인하는 데 문제가 있나요?",
+      "contactSupport": "IT 지원팀에 문의"
+    },
+    "notFound": {
+      "code": "404",
+      "title": "페이지를 찾을 수 없음",
+      "description": "찾으시는 페이지가 존재하지 않거나 이동되었습니다.",
+      "goBackHome": "집으로 돌아가기"
+    },
+    "unauthorized": {
+      "title": "접근 불가",
+      "description": "이 리소스에 액세스할 수 있는 권한이 없습니다.",
+      "pageDescription": "이 페이지에 액세스할 수 있는 권한이 없습니다."
+    },
+    "logout": {
+      "title": "성공적으로 로그아웃되었습니다",
+      "description": "귀하의 계정에서 성공적으로 로그아웃되었습니다.",
+      "backToLogin": "로그인으로 돌아가기"
+    },
+    "canvasEditor": {
+      "title": "Canvas Editor",
+      "stats": "노드: {{nodes}} | 연결: {{connections}}"
+    },
+    "agentDetail": {
+      "loading": "에이전트 로드 중…",
+      "failedToLoad": "에이전트 로드 실패",
+      "notFound": "에이전트를 찾을 수 없음",
+      "backToAgents": "에이전트로 돌아가기"
+    },
+    "amsDashboard": {
+      "selectIncident": "사건을 선택하여 채팅 패널을 엽니다."
+    },
+    "agents": {
+      "title": "에이전트",
+      "subtitle": "배포된 AI를 관리하고 테스트합니다. 에이전트",
+      "createAgent": "에이전트 생성",
+      "searchPlaceholder": "검색 에이전트...",
+      "filters": {
+        "all": "모두",
+        "ready": "준비",
+        "published": "게시됨",
+        "failed": "실패"
+      },
+      "status": {
+        "ready": "준비",
+        "published": "게시됨",
+        "failed": "실패",
+        "building": "구축 중",
+        "updating": "업데이트 중"
+      },
+      "loading": "로드 중 에이전트...",
+      "errorPrefix": "오류:",
+      "failedToLoad": "에이전트 로드 실패",
+      "empty": {
+        "noAgentsYet": "에이전트 없음",
+        "noResultsFound": "결과 없음",
+        "noSearchMatch": "\"{{query}}\"과 일치하는 에이전트 없음",
+        "createFirst": "시작하려면 첫 번째 에이전트 만들기"
+      },
+      "noDescription": "설명 없음 제공됩니다.",
+      "open": "열기",
+      "openArrow": "열기 →",
+      "deleting": "삭제 중...",
+      "delete": "삭제",
+      "aria": {
+        "agentIcon": "에이전트",
+        "searchIcon": "검색",
+        "moreOptions": "추가 옵션",
+        "noAgents": "에이전트 없음"
+      }
+    },
+    "home": {
+      "heroTitle": "재발명",
+      "promptLibraryLink": "프롬프트 라이브러리",
+      "carouselAria": "기능 캐러셀",
+      "slideAria": "슬라이드 {{current}} of {{total}}",
+      "goToSlideAria": "슬라이드 {{n}}, {{headline}}",
+      "inputPlaceholder": "로 이동하기 무엇이든",
+      "agentLabel": "에이전트",
+      "modelLabel": "모델",
+      "agentOptions": {
+        "agent": "에이전트",
+        "plan": "계획",
+        "ask": "Ask"
+      },
+      "attachFileAria": "파일 첨부",
+      "sendAria": "전송",
+      "projectChipAria": "프로젝트: {{name}}",
+      "removeProjectAria": "프로젝트 제거 {{name}}",
+      "initialMessage": "안녕하세요",
+      "slides": {
+        "whatsNext": {
+          "headline": "다음 작업",
+          "features": [
+            {
+              "text": "Design an ",
+              "highlight": "enterprise resilience programme",
+              "suffix": " to restore forecast credibility"
+            },
+            {
+              "text": "Surface ",
+              "highlight": "white-space and growth opportunities",
+              "suffix": ""
+            },
+            {
+              "text": "Identify ",
+              "highlight": "AI-driven cost takeout opportunities",
+              "suffix": " across enterprise functions"
+            }
+          ]
+        },
+        "futureOfWork": {
+          "headline": "일의 미래",
+          "features": [
+            {
+              "text": "Design ",
+              "highlight": "end-to-end solution architectures",
+              "suffix": " in minutes"
+            },
+            {
+              "text": "Build ",
+              "highlight": "real applications, AI agents,",
+              "suffix": " and workflows"
+            },
+            {
+              "text": "Estimate ",
+              "highlight": "cost, effort, and timelines",
+              "suffix": " with confidence"
+            }
+          ]
+        },
+        "continuouslyEverywhere": {
+          "headline": "계속됩니다. EVERYWHERE.",
+          "features": [
+            {
+              "text": "Find other clients ",
+              "highlight": "where this solution would deliver",
+              "suffix": " value"
+            },
+            {
+              "text": "Standardize this ",
+              "highlight": "approach into a",
+              "suffix": " reference architecture"
+            },
+            {
+              "text": "Generate ",
+              "highlight": "client specific narration",
+              "suffix": " or insights"
+            }
+          ]
+        }
+      }
+    },
+    "worklist": {
+      "title": "내 작업 목록",
+      "subtitle": "모든 프로젝트에서 나에게 할당된 작업",
+      "filterAria": "Filter",
+      "listViewAria": "List 보기",
+      "filters": {
+        "title": "필터",
+        "client": "CLIENT",
+        "project": "PROJECT",
+        "task": "TASK"
+      },
+      "columns": {
+        "client": "Client",
+        "project": "Pro 프로젝트",
+        "step": "단계",
+        "task": "작업",
+        "status": "상태"
+      },
+      "taskTypes": {
+        "Review": "검토",
+        "Approve": "승인",
+        "Provide Input": "제공 입력"
+      },
+      "status": {
+        "Completed": "완료",
+        "Mark as Completed": "완료로 표시"
+      },
+      "empty": {
+        "noTasksAlt": "작업 없음",
+        "noTasksTitle": "아직 할당된 작업이 없습니다!",
+        "noTasksDescription": "현재 할당된 작업이 없습니다.",
+        "noResultsTitle": "결과가 없습니다!",
+        "noResultsQuery": "에 대한 결과를 찾을 수 없습니다. '{{query}}'",
+        "noTasksPending": "보류 중인 작업이 없습니다",
+        "noMatchingTasks": "일치하는 작업이 없습니다"
+      },
+      "errors": {
+        "loadFailed": "작업 목록 작업을 로드하지 못했습니다",
+        "loadTasksMessage": "작업을 로드할 수 없습니다. 다시 시도해 주세요.",
+        "updateFailed": "작업 목록 작업을 업데이트할 수 없습니다. 다시 시도해 주세요",
+        "openSessionFailed": "세션을 열 수 없습니다. 다시 시도해 주세요"
+      },
+      "toast": {
+        "markedCompleted": "{{projectTitle}} 완료됨으로 표시됨",
+        "markedPending": "{{projectTitle}} 보류됨으로 표시됨",
+        "taskStatus": "작업 상태: {{status}}",
+        "unknownStatus": "알 수 없음"
+      },
+      "showingResults": "표시 중 {{start}}-{{end}}/{{total}} 결과",
+      "openProjectAria": "열기 {{projectTitle}}"
+    },
+    "worklistOverview": {
+      "manageTrack": "관리 및 추적",
+      "title": "작업 목록",
+      "titleSuffix": "개요",
+      "assignTask": "작업 할당",
+      "stats": {
+        "totalTasks": "전체 작업",
+        "totalSubtext": "38개 여정에 걸쳐",
+        "overdue": "기한이 지났습니다",
+        "overdueSubtext": "주의가 필요합니다",
+        "inProgress": "진행 중",
+        "inProgressSubtext": "현재 활성",
+        "completed": "완료",
+        "completedSubtext": "이 기간"
+      },
+      "tabs": {
+        "all": "모든 작업",
+        "assignedToMe": "에 할당됨 나",
+        "assignedByMe": "내가 할당함"
+      },
+      "searchPlaceholder": "작업 검색...",
+      "filter": "필터",
+      "columns": {
+        "task": "작업",
+        "journeyPhase": "여행/단계",
+        "assignee": "담당자",
+        "dueDate": "기한 날짜",
+        "priority": "우선순위",
+        "status": "상태"
+      },
+      "priority": {
+        "High": "높음",
+        "Medium": "보통",
+        "Low": "낮음"
+      },
+      "status": {
+        "In Progress": "진행중",
+        "To Do": "해야할 일",
+        "Overdue": "기한이 지났습니다",
+        "In Review": "검토 중"
+      },
+      "assignedBy": "별 {{name}}",
+      "noSearchMatch": " 검색과 일치하는 작업이 없습니다.",
+      "showingTasks": " {{total}} 작업 중 {{shown}} 표시"
+    },
+    "earlyPreview": {
+      "brandAlt": "REINVENTION.AI",
+      "introAria": "조기 미리보기 개요",
+      "heroTitle": "Reinvention.AI",
+      "heroTitleAria": "Reinvention.AI",
+      "tagline": "Make AI Reinvent for you",
+      "description": "Reinvention.AI는 고객의 재발명을 가속화하는 Accenture의 통합 AI 기반 플랫폼입니다. 플랫폼은 최고의 Accenture 및 생태계 자산을 통합하고 조정하여 원활한 재창조 여정을 제공합니다",
+      "formAria": "조기 미리보기 액세스 양식",
+      "cardTitle": "Reinvention.AI Early Preview",
+      "cardSubtitle": "액세스하려면 양식 제출",
+      "placeholders": {
+        "email": "이메일",
+        "businessUnit": "비즈니스 단위",
+        "industry": "산업",
+        "country": "국가"
+      },
+      "emailAria": "이메일",
+      "consentAria": "개인정보 처리에 대한 동의",
+      "consentCopy": "Reinvention.AI",
+      "submittedCopy": "제출에 대한 사전 미리보기 요청 관리를 위한 개인정보 처리에 동의합니다. 귀하의 요청이 성공적으로 접수되었습니다. 담당팀에서 세부정보를 검토한 후 추가 정보를 제공해 드리겠습니다.",
+      "validation": {
+        "fillAllFields": "필수 항목을 모두 작성해 주세요.",
+        "emailMaxLength": "이메일은 254자 이하여야 합니다.",
+        "invalidEmail": "유효한 이메일 주소를 입력해 주세요.",
+        "businessUnitMaxLength": "사업부는 255자 이하여야 합니다.",
+        "industryMaxLength": "업종은 1000자 이상이어야 합니다. 더 적습니다.",
+        "countryMaxLength": "국가는 255자 이하여야 합니다.",
+        "disallowedCharacters": "입력에 허용되지 않는 문자가 포함되어 있습니다.",
+        "consentRequired": "계속하려면 동의를 수락해 주세요.",
+        "submitFailed": "지금은 요청을 제출할 수 없습니다. 세부정보를 확인하신 후 다시 시도해 주세요."
+      }
+    },
+    "promptCard": {
+      "journeyName": "여행명",
+      "promptName": "프롬프트 이름",
+      "seeMore": "자세히 보기",
+      "seeLess": "간략히 보기",
+      "cardTagsAria": "카드 태그"
+    },
+    "marketplace": {
+      "title": "Marketplace",
+      "subtitle": "지능형 AI 에이전트 검색, 배포, 관리",
+      "projectWorkspace": "프로젝트 Workspace",
+      "tabs": {
+        "all": "모든 에이전트",
+        "tenants": "테넌트별",
+        "mine": "권장"
+      },
+      "search": "검색",
+      "searchAgents": "검색 에이전트",
+      "profile": "프로필",
+      "configure": "구성",
+      "about": "정보",
+      "capabilities": "기능",
+      "useCases": "사용 사례",
+      "performance": "성능",
+      "integrations": "통합",
+      "inputs": "입력",
+      "outputs": "출력",
+      "similarAgents": "유사 에이전트",
+      "noSimilarAgents": "유사 에이전트가 없습니다.",
+      "agentDetails": "에이전트 세부 정보",
+      "defineNextAction": "다음 작업 정의",
+      "useThisAgent": "사용 에이전트",
+      "free": "FREE",
+      "loadingAgents": "마켓 에이전트 로드 중...",
+      "noSearchMatch": "검색어와 일치하는 에이전트가 없습니다.",
+      "noAgentAvailable": "사용 가능한 에이전트가 없습니다.",
+      "noAgentToDisplay": "현재 표시할 에이전트가 없습니다",
+      "installed": "설치됨",
+      "selectProvider": "공급업체 선택",
+      "selectModel": "모델 선택",
+      "unavailableTitle": "마켓플레이스 이용 불가",
+      "unavailableMessage": "마켓플레이스가 현재 다운되었습니다. 나중에 다시 시도하세요.",
+      "modelTab": "모델",
+      "aria": {
+        "detailsTabs": "에이전트 세부정보 탭",
+        "closeDetails": "세부정보 닫기",
+        "closeMarketplace": "마켓플레이스 닫기",
+        "filterAgents": "필터 에이전트",
+        "backToStepConfig": "단계 구성으로 돌아가기",
+        "searchAgents": "에이전트 검색",
+        "expandMarketplace": "마켓플레이스 확장",
+        "openAgentDetails": "열기 {{name}} 세부 정보",
+        "previewAgent": "미리 보기 {{name}}"
+      }
+    },
+    "commitDiff": {
+      "changedFilesPlaceholder": "커밋을 비교한 후 변경된 파일이 여기에 표시됩니다.",
+      "loadingDiff": "Diff 로드 중…",
+      "noDiffLoaded": "Diff가 로드되지 않았습니다.",
+      "baseShaUnavailable": "기본 커밋 SHA는 비교에 사용할 수 없습니다.",
+      "noPrFiles": "풀 요청에서 변경된 파일을 찾을 수 없습니다. 메타데이터.",
+      "noChangedFiles": "선택한 커밋 사이에 변경된 파일이 없습니다.",
+      "loadFileDiffFailed": "파일 diff를 로드하지 못했습니다.",
+      "loadCommitDiffFailed": "커밋 diff를 로드하지 못했습니다.",
+      "loadDiffDetailsFailed": "diff 세부 정보를 로드하지 못했습니다.",
+      "fetchCommitShasFailed": "커밋 SHA를 가져오지 못했습니다. HTTP {{status}}",
+      "fetchFileContentFailed": "파일을 가져오지 못했습니다. 콘텐츠: HTTP {{status}}",
+      "fetchBaseCommitFailed": "기본 커밋 가져오기 실패: HTTP {{status}}",
+      "fetchHeadCommitFailed": "헤드 커밋 가져오기 실패: HTTP {{status}}"
+    },
+    "collections": {
+      "title": "컬렉션",
+      "subtitle": "저장된 항목",
+      "addToCollection": "추가 컬렉션",
+      "filters": {
+        "all": "전체",
+        "agents": "에이전트",
+        "projects": "프로젝트",
+        "tools": "도구"
+      },
+      "searchPlaceholder": "컬렉션 검색...",
+      "typeLabels": {
+        "agent": "에이전트",
+        "project": "프로젝트",
+        "tool": "Tool"
+      },
+      "showingCount": "다음 중 {{shown}} 표시 중 {{total}} 항목",
+      "aria": {
+        "plusIcon": "plus",
+        "searchIcon": "검색",
+        "gridView": "그리드",
+        "listView": "목록",
+        "options": "옵션",
+        "globeIcon": "gl obe",
+        "zapIcon": "zap",
+        "folderIcon": "폴더",
+        "usersIcon": "users",
+        "wrenchIcon": "wrench",
+        "fileIcon": "file",
+        "shieldIcon": "shield"
+      }
+    }
+  },
+  "mcp": {
+    "fieldFallback": {
+      "unsupportedType": "지원되지 않는 필드 유형: {{type}}"
+    },
+    "button": {
+      "submit": "제출",
+      "noThanks": "아니요, 감사합니다"
+    },
+    "documentViewer": {
+      "preview": "문서 미리보기",
+      "documentNumber": "문서 {{number}}",
+      "loadingPreview": "미리보기 로드 중…",
+      "previewUnavailable": "이 문서에서는 미리보기를 사용할 수 없습니다. 아래 링크를 사용하여 열거나 다운로드하세요.",
+      "download": "다운로드",
+      "editInWord": "Word에서 편집",
+      "editInExcel": "Excel에서 편집",
+      "editInPowerPoint": "PowerPoint에서 편집"
+    },
+    "renderer": {
+      "loadError": "MCP 콘텐츠를 로드할 수 없습니다.",
+      "continue": "계속",
+      "unsupportedType": "지원되지 않는 MCP UI 유형: {{type}}."
+    },
+    "cellValue": {
+      "empty": "—"
+    },
+    "amsTicketDetails": {
+      "title": "티켓 세부정보",
+      "sections": {
+        "status": "상태",
+        "context": "Context",
+        "description": "설명",
+        "serviceLevel": "서비스 수준",
+        "relatedIncidents": "관련 사건"
+      },
+      "fields": {
+        "assignmentGroup": "과제 그룹",
+        "assignee": "담당자",
+        "businessService": "비즈니스 서비스",
+        "affectedUsers": "해당 사용자",
+        "linkedChange": "링크된 변경",
+        "firstReported": "첫 번째 보고"
+      },
+      "sla": {
+        "response": "응답 SLA",
+        "resolution": "해결 SLA"
+      },
+      "opened": "열림 {{date}}",
+      "emptyValue": "-"
+    },
+    "canvasPanel": {
+      "regionLabel": "캔버스 구성요소",
+      "tabPanelLabel": "캔버스 내용",
+      "selectTab": "탭을 선택하여 내용을 확인하세요"
+    }
+  }
+}

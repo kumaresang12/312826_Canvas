@@ -1,0 +1,85 @@
+Target language: zh
+
+matches[0].phase_description
+  EN: Establish the current application estate baseline and identify modernization scope, risks, dependencies, and constraints.
+  zh: 建立当前应用程序资产基线，并确定现代化范围、风险、依赖关系和约束条件。
+
+matches[0].sub_phase_description
+  EN: Assess applications, integrations, data flows, infrastructure dependencies, and operational complexity across the legacy estate.
+  zh: 评估遗留资产中的应用程序、集成、数据流、基础设施依赖关系和运营复杂性。
+
+matches[0].step_description
+  EN: Assess the 20-plus legacy application portfolio, dependencies, data flows, and operational risks. Produce a prioritized modernization inventory for cloud migration planning.
+  zh: 评估20多个遗留应用程序组合、依赖关系、数据流和运营风险。为云迁移规划生成优先级现代化清单。
+
+matches[1].phase_description
+  EN: Establish the current application estate baseline and identify modernization scope, risks, dependencies, and constraints.
+  zh: 建立当前应用程序资产基线，并确定现代化范围、风险、依赖关系和约束条件。
+
+matches[1].sub_phase_description
+  EN: Evaluate each application against modernization patterns, business criticality, technical complexity, and migration readiness.
+  zh: 根据现代化模式、业务关键性、技术复杂性和迁移就绪情况评估每个应用程序。
+
+matches[1].step_description
+  EN: Classify each application using rehost, replatform, refactor, retire, replace, or retain patterns. Deliver a disposition matrix with sequencing rationale and business impact.
+  zh: 使用重新托管、重新平台化、重构、停用、替换或保留模式对每个应用程序进行分类。交付包含排序理由和业务影响的处置矩阵。
+
+matches[2].phase_description
+  EN: Define the target cloud strategy, operating model, migration patterns, and architectural guardrails.
+  zh: 定义目标云策略、运营模式、迁移模式和架构护栏。
+
+matches[2].sub_phase_description
+  EN: Design cloud foundations, integration patterns, security controls, data services, and platform standards.
+  zh: 设计云基础、集成模式、安全控制、数据服务和平台标准。
+
+matches[2].step_description
+  EN: Design the target cloud architecture, landing zones, integration patterns, and security controls. Produce architecture blueprints aligned to scalability, compliance, and Samsung operating standards.
+  zh: 设计目标云架构、登陆区、集成模式和安全控制。生成与可扩展性、合规性和三星运营标准相一致的架构蓝图。
+
+matches[3].phase_description
+  EN: Define the target cloud strategy, operating model, migration patterns, and architectural guardrails.
+  zh: 定义目标云策略、运营模式、迁移模式和架构护栏。
+
+matches[3].sub_phase_description
+  EN: Create migration waves, sequencing logic, release governance, rollback planning, and stakeholder checkpoints.
+  zh: 创建迁移波次、排序逻辑、发布治理、回滚规划和利益相关者检查点。
+
+matches[3].step_description
+  EN: Build a wave-based migration roadmap covering dependencies, environments, release windows, and rollback plans. Deliver a phased execution plan for predictable cloud migration.
+  zh: 构建涵盖依赖关系、环境、发布窗口和回滚计划的基于波次的迁移路线图。交付用于可预测云迁移的分阶段执行计划。
+
+matches[4].phase_description
+  EN: Execute the modernization and migration work through a controlled, automated, and repeatable delivery model.
+  zh: 通过受控、自动化和可重复的交付模式执行现代化和迁移工作。
+
+matches[4].sub_phase_description
+  EN: Implement cloud foundations, modernize application components, migrate workloads, and configure deployment automation.
+  zh: 实施云基础、现代化应用程序组件、迁移工作负载和配置部署自动化。
+
+matches[4].step_description
+  EN: Modernize application components and migrate workloads using approved cloud patterns and automation pipelines. Deliver migrated application waves ready for validation and controlled release.
+  zh: 使用批准的云模式和自动化管道现代化应用程序组件并迁移工作负载。交付已迁移的应用程序波次，准备好进行验证和受控发布。
+
+matches[5].phase_description
+  EN: Validate migrated applications against functional, performance, security, integration, and operational acceptance criteria.
+  zh: 根据功能、性能、安全性、集成和运营验收标准验证已迁移的应用程序。
+
+matches[5].sub_phase_description
+  EN: Execute regression, integration, performance, security, and operational readiness testing across migrated application waves.
+  zh: 在已迁移的应用程序波次中执行回归、集成、性能、安全性和运营就绪测试。
+
+matches[5].step_description
+  EN: Validate migrated applications against functional, performance, security, and integration acceptance criteria. Produce test evidence, defect reports, and release readiness recommendations.
+  zh: 根据功能、性能、安全性和集成验收标准验证已迁移的应用程序。生成测试证据、缺陷报告和发布就绪建议。
+
+matches[6].phase_description
+  EN: Complete production transition, stabilize migrated applications, transfer knowledge, and optimize cloud operations.
+  zh: 完成生产过渡、稳定已迁移的应用程序、转移知识和优化云运营。
+
+matches[6].sub_phase_description
+  EN: Manage production cutover, hypercare, monitoring, operational handover, and post-migration optimization activities.
+  zh: 管理生产切换、超级护理、监控、运营交接和迁移后优化活动。
+
+matches[6].step_description
+  EN: Execute production cutover, monitor stability, and complete operational handover for migrated applications. Deliver a post-migration optimization report with cost, performance, and resilience recommendations.
+  zh: 执行生产切换、监控稳定性并完成已迁移应用程序的运营交接。交付包含成本、性能和弹性建议的迁移后优化报告。

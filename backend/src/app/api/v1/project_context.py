@@ -40,6 +40,7 @@ from app.services.guardrails import (
 	check_documents_batch as guardrails_check_documents_batch,
 	check_prompt as guardrails_check_prompt,
 )
+from app.helpers.translation_helpers import parse_accept_language, resolve_language
 from app.utils.file_validation import (
 	read_upload_file_bytes,
 	resolve_content_type_for_validation,
@@ -209,6 +210,7 @@ async def create_batch_contexts(
 	project_id: str = Form(...),
 	contexts: str = Form(...),
 	files: list[UploadFile] = File(default=[]),
+	accept_language_header: str | None = Header(default=None, alias="Accept-Language"),
 	credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
 	"""Create multiple project contexts with file uploads to Enterprise Memory.
@@ -336,6 +338,8 @@ async def create_batch_contexts(
 				detail="Missing authorization credentials",
 			)
 
+		accept_language = resolve_language(parse_accept_language(accept_language_header))
+
 		# Guardrails check — scan context names and descriptions for injection
 		text_fields = " | ".join(
 			f"{ctx_data.get('name', '')} {ctx_data.get('desc', '')}".strip()
@@ -347,6 +351,7 @@ async def create_batch_contexts(
 				message=text_fields,
 				chat_id=str(project_uuid),
 				workflow_context=f"project_id={project_uuid}",
+				accept_language=accept_language,
 			)
 			if text_decision.block:
 				raise HTTPException(
@@ -367,6 +372,7 @@ async def create_batch_contexts(
 				],
 				chat_id=str(project_uuid),
 				workflow_context=f"project_id={project_uuid}",
+				accept_language=accept_language,
 			)
 			if batch_decision.requires_user_confirmation:
 				first_soft = batch_decision.soft_blocked_documents[0] if batch_decision.soft_blocked_documents else None
@@ -823,6 +829,7 @@ async def edit_context(
     document_list: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     x_api_key: str | None = Header(default=None, alias="x-api-key"),
+    accept_language_header: str | None = Header(default=None, alias="Accept-Language"),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     """Update project context with mixed file handling (existing + new + replacement)."""
@@ -906,6 +913,8 @@ async def edit_context(
 
         access_token = _require_access_token(credentials)
 
+        accept_language = resolve_language(parse_accept_language(accept_language_header))
+
         # Guardrails check — scan context title and description for injection
         text_fields = " | ".join(
             filter(None, [
@@ -918,6 +927,7 @@ async def edit_context(
                 message=text_fields,
                 chat_id=str(project_uuid),
                 workflow_context=f"project_id={project_uuid}",
+                accept_language=accept_language,
             )
             if text_decision.block:
                 raise HTTPException(
@@ -938,6 +948,7 @@ async def edit_context(
                 ],
                 chat_id=str(project_uuid),
                 workflow_context=f"project_id={project_uuid}",
+                accept_language=accept_language,
             )
             if batch_decision.requires_user_confirmation:
                 first_soft = batch_decision.soft_blocked_documents[0] if batch_decision.soft_blocked_documents else None

@@ -16,12 +16,22 @@ import httpx
 
 from app.core.config import settings
 from app.core.keycloak_config import CLIENT_ID, CLIENT_SECRET, KEYCLOAK_URL, REALM
+from app.helpers.translation_helpers import resolve_language
 
 logger = logging.getLogger(__name__)
 
 _service_token_cache: str | None = None
 _service_token_expires_at: float = 0.0
 _service_token_lock = asyncio.Lock()
+
+
+def _request_headers(*, service_token: str, accept_language: str | None = None) -> dict[str, str]:
+    """Build headers matching the Guardrails Service contract (Auth + Accept-Language)."""
+    return {
+        "Authorization": f"Bearer {service_token}",
+        "Content-Type": "application/json",
+        "Accept-Language": resolve_language(accept_language),
+    }
 
 
 async def _get_service_token() -> str:
@@ -101,9 +111,24 @@ async def check_prompt(
     enabled_rules: list[str] | None = None,
     skip_default_rules: list[str] | None = None,
     policy_descriptions: list[str] | None = None,
+    accept_language: str | None = None,
 ) -> RailDecision:
+    resolved_lang = resolve_language(accept_language)
     if not settings.guardrails_service_url:
+        logger.warning(
+            "guardrails.check_prompt SKIPPED chat=%s — guardrails_service_url not configured",
+            chat_id,
+        )
         return _fail_open()
+
+    url = f"{settings.guardrails_service_url.rstrip('/')}/v1/check/prompt"
+    logger.info(
+        "guardrails.check_prompt CALLING chat=%s accept_language=%s url=%s prompt_len=%d",
+        chat_id,
+        resolved_lang,
+        url,
+        len(message or ""),
+    )
 
     payload: dict[str, Any] = {
         "module_id": "canvas-backend-core",
@@ -126,17 +151,24 @@ async def check_prompt(
         service_token = await _get_service_token()
         async with httpx.AsyncClient(timeout=settings.guardrails_service_timeout) as http:
             resp = await http.post(
-                f"{settings.guardrails_service_url.rstrip('/')}/v1/check/prompt",
+                url,
                 json=payload,
-                headers={
-                    "Authorization": f"Bearer {service_token}",
-                    "Content-Type": "application/json",
-                },
+                headers=_request_headers(
+                    service_token=service_token,
+                    accept_language=resolved_lang,
+                ),
             )
             if resp.status_code == 422:
                 logger.error("guardrails.check_prompt 422 body: %s", resp.text)
             resp.raise_for_status()
-            return _parse(resp.json())
+            response_body = resp.json()
+            logger.info(
+                "guardrails.check_prompt RESPONSE chat=%s status=%s body=%s",
+                chat_id,
+                resp.status_code,
+                response_body,
+            )
+            return _parse(response_body)
     except Exception as exc:
         logger.error("guardrails.check_prompt failed: %s — failing open", exc)
         return _fail_open()
@@ -207,6 +239,7 @@ async def check_documents_batch(
     enabled_rules: list[str] | None = None,
     skip_default_rules: list[str] | None = None,
     policy_descriptions: list[str] | None = None,
+    accept_language: str | None = None,
 ) -> BatchDocumentDecision:
     file_names = [d["file_name"] for d in documents]
     if not settings.guardrails_service_url:
@@ -243,15 +276,22 @@ async def check_documents_batch(
             resp = await http.post(
                 f"{settings.guardrails_service_url.rstrip('/')}/v1/check/documents",
                 json=payload,
-                headers={
-                    "Authorization": f"Bearer {service_token}",
-                    "Content-Type": "application/json",
-                },
+                headers=_request_headers(
+                    service_token=service_token,
+                    accept_language=accept_language,
+                ),
             )
             if resp.status_code == 422:
                 logger.error("guardrails.check_documents 422 body: %s", resp.text)
             resp.raise_for_status()
-            return _parse_batch(resp.json())
+            response_body = resp.json()
+            logger.info(
+                "guardrails.check_documents RESPONSE chat=%s status=%s body=%s",
+                chat_id,
+                resp.status_code,
+                response_body,
+            )
+            return _parse_batch(response_body)
     except Exception as exc:
         logger.error("guardrails.check_documents failed: %s — failing open", exc)
         return _fail_open_batch(file_names)
@@ -266,6 +306,7 @@ async def check_document(
     workflow_context: str = "",
     project_context: str = "",
     confirmations: list[str] | None = None,
+    accept_language: str | None = None,
 ) -> RailDecision:
     """Single-document check — delegates to the batch endpoint."""
     if not settings.guardrails_service_url:
@@ -289,15 +330,22 @@ async def check_document(
             resp = await http.post(
                 f"{settings.guardrails_service_url.rstrip('/')}/v1/check/documents",
                 json=payload,
-                headers={
-                    "Authorization": f"Bearer {service_token}",
-                    "Content-Type": "application/json",
-                },
+                headers=_request_headers(
+                    service_token=service_token,
+                    accept_language=accept_language,
+                ),
             )
             if resp.status_code == 422:
                 logger.error("guardrails.check_document 422 body: %s", resp.text)
             resp.raise_for_status()
             batch = resp.json()
+            logger.info(
+                "guardrails.check_document RESPONSE chat=%s file=%s status=%s body=%s",
+                chat_id,
+                file_name,
+                resp.status_code,
+                batch,
+            )
             hard = batch.get("hard_blocked_documents") or []
             soft = batch.get("soft_blocked_documents") or []
             if hard:

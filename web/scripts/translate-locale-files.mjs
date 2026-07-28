@@ -46,7 +46,9 @@ function shouldSkipTranslation(keyPath, value) {
 
   const segments = keyPath.split('.');
   const lastKey = segments[segments.length - 1];
-  return segments[0] === 'language' && LOCALE_CODES.has(lastKey);
+  // Preserve language-picker labels: common.language.en / language.en
+  const languageIdx = segments.indexOf('language');
+  return languageIdx >= 0 && LOCALE_CODES.has(lastKey);
 }
 
 function collectEntries(value, keyPath = '', out = []) {
@@ -142,18 +144,24 @@ async function translateEntries(entries, targetLang) {
   return translatedByPath;
 }
 
-async function translateLocaleFile(fileName, targetLang) {
-  const sourcePath = path.join(localesDir, sourceLocale, fileName);
-  const targetPath = path.join(localesDir, targetLang, fileName);
+async function translateLocaleFile(sourceFileName, targetLang) {
+  const sourcePath = path.join(localesDir, sourceLocale, sourceFileName);
+  const targetFileName = `${targetLang}.json`;
+  const targetDir = path.join(localesDir, targetLang);
+  const targetPath = path.join(targetDir, targetFileName);
   const sourceJson = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
   const existingJson = fs.existsSync(targetPath)
     ? JSON.parse(fs.readFileSync(targetPath, 'utf8'))
     : null;
 
+  if (!fs.existsSync(targetDir)) {
+    fs.mkdirSync(targetDir, { recursive: true });
+  }
+
   const entries = collectEntries(sourceJson);
   if (entries.length === 0) {
     fs.writeFileSync(targetPath, `${JSON.stringify(sourceJson, null, 2)}\n`, 'utf8');
-    console.log(`skipped ${targetLang}/${fileName} (no translatable strings)`);
+    console.log(`skipped ${targetLang}/${targetFileName} (no translatable strings)`);
     return;
   }
 
@@ -161,21 +169,26 @@ async function translateLocaleFile(fileName, targetLang) {
 
   let outputJson = applyTranslations(sourceJson, '', translatedByPath);
 
-  if (existingJson?.language) {
+  if (existingJson?.common?.language) {
     outputJson = {
       ...outputJson,
-      language: existingJson.language,
+      common: {
+        ...outputJson.common,
+        language: existingJson.common.language,
+      },
     };
   }
 
   fs.writeFileSync(targetPath, `${JSON.stringify(outputJson, null, 2)}\n`, 'utf8');
-  console.log(`translated ${targetLang}/${fileName} (${entries.length} strings)`);
+  console.log(`translated ${targetLang}/${targetFileName} (${entries.length} strings)`);
 }
 
 async function main() {
-  const files = (onlyFiles.length > 0 ? onlyFiles : fs
-    .readdirSync(path.join(localesDir, sourceLocale)))
-    .filter((name) => name.endsWith('.json'));
+  // Default: translate the merged per-language file (en/en.json → {lang}/{lang}.json).
+  const files =
+    onlyFiles.length > 0
+      ? onlyFiles.map((name) => (name.includes('/') ? path.basename(name) : name))
+      : [`${sourceLocale}.json`];
 
   for (const targetLang of targetLocales) {
     console.log(`\n=== ${targetLang} ===`);

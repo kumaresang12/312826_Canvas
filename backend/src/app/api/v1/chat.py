@@ -1110,6 +1110,12 @@ async def stream_chat_handler(
                 logger.exception("Failed to build workflow context for guardrails; falling back to project_id")
                 guardrail_workflow_context = f"project_id={project_id}"
 
+        # Resolve language early so guardrails and conversation logging share
+        # the same preference: payload field → Accept-Language header → en.
+        preferred_language = resolve_language(
+            payload.preferred_language or parse_accept_language(request.headers.get("Accept-Language"))
+        )
+
         # Run input guardrails before we touch IH.
         # In shadow mode the decision is only logged. In enforce mode (or when
         # the violated rule is in ``guardrails_enforced_rules``), reply with a
@@ -1133,8 +1139,17 @@ async def stream_chat_handler(
             else payload.message
         )
         if payload.guardrails_message == "":
+            logger.info(
+                "chat.stream.guardrails SKIPPED chat=%s reason=empty_guardrails_message",
+                chat_id,
+            )
             rail_decision = RailDecision(allowed=True)
         else:
+            logger.info(
+                "chat.stream.guardrails INVOKING chat=%s accept_language=%s",
+                chat_id,
+                preferred_language,
+            )
             rail_decision = await guardrails_check_prompt(
                 message=_guardrails_text,
                 workflow_context=guardrail_workflow_context,
@@ -1143,6 +1158,7 @@ async def stream_chat_handler(
                 chat_id=str(chat_id),
                 guardrails_confirmed=_skip_context_switch_check,
                 project_context=guardrail_project_context,
+                accept_language=preferred_language,
             )
         if rail_decision.block:
             return StreamingResponse(
@@ -1251,12 +1267,7 @@ async def stream_chat_handler(
 
         version_seq, version_tag = get_version_draft_context(payload.version_id)
 
-        # Resolve language: payload field → Accept-Language header → English fallback.
-        preferred_language = resolve_language(
-            payload.preferred_language or parse_accept_language(request.headers.get("Accept-Language"))
-        )
-
-        # Persist resolved language back to the chat session so all callers share a consistent value.
+        # Persist language resolved earlier (before guardrails) so all callers share it.
         update_chat_session_preferred_language(chat_id=str(chat_id), preferred_language=preferred_language)
 
         # Log user message to conversation history

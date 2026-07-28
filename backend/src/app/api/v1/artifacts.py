@@ -29,6 +29,7 @@ from app.helpers.conversation_helpers import (
     get_latest_context_reset_at,
     update_conversation_system_event,
 )
+from app.helpers.translation_helpers import parse_accept_language, resolve_language
 from app.utils.file_validation import (
     read_upload_file_bytes,
     resolve_content_type_for_validation,
@@ -139,6 +140,7 @@ def _format_rule_category(rule: str | None) -> str:
     summary="Upload one or more documents and stream IH response",
 )
 async def upload_document(
+    request: Request,
     chat_id: UUID = Query(..., description="Chat ID (UUID)"),
     project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
     message: str | None = Query(None, description="Optional message to send with the upload"),
@@ -181,6 +183,10 @@ async def upload_document(
                 "Missing user_id in access token",
                 code=ArtifactErrors.UNAUTHORIZED,
             )
+
+        accept_language = resolve_language(
+            parse_accept_language(request.headers.get("Accept-Language"))
+        )
 
         artifact_service = ArtifactService()
 
@@ -341,6 +347,7 @@ async def upload_document(
             project_context=guardrail_project_context,
             guardrails_confirmed=guardrails_confirmed,
             confidential_confirmed=confidential_confirmed,
+            accept_language=accept_language,
         )
         logger.info(
             "upload.guardrails.batch.decision chat=%s allowed=%d soft=%d hard=%d "
@@ -430,6 +437,7 @@ async def upload_document(
                 chat_id=str(chat_id),
                 guardrails_confirmed=guardrails_confirmed,
                 project_context=guardrail_project_context,
+                accept_language=accept_language,
             )
             if prompt_decision.requires_confirmation and not guardrails_confirmed:
                 raise HTTPException(

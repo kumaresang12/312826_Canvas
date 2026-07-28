@@ -1,0 +1,2714 @@
+{
+  "common": {
+    "language": {
+      "label": "Nyelv",
+      "select": "Válasszon nyelvet",
+      "en": "English",
+      "fr": "Français",
+      "es": "Español",
+      "de": "Deutsch",
+      "it": "Italiano",
+      "ar": "العربية (Arabic)",
+      "ja": "日本語 (Japanese)",
+      "ko": "한국어 (Korean)",
+      "pt": "Português",
+      "cs": "Čeština (Czech)",
+      "hu": "Magyar (Hungarian)",
+      "zh": "中文 (Mandarin)"
+    },
+    "footer": {
+      "copyright": "© 2026 Accenture. Minden jog fenntartva."
+    },
+    "error": {
+      "title": "Hiba",
+      "failedToLoadSession": "Munkamenet betöltése sikertelen",
+      "unexpectedError": "Váratlan hiba történt a munkamenet betöltése közben."
+    },
+    "errorMessages": {
+      "genericFallback": "Valami hiba történt. Kérjük, próbálja újra.",
+      "codes": {
+        "BAD_REQUEST": "Kérése nem dolgozható fel. Kérjük, ellenőrizze a bevitelt.",
+        "UNAUTHORIZED": "Nincs jogosultsága. Kérjük, jelentkezzen be, és próbálja újra.",
+        "FORBIDDEN": "Nincs engedélye ezen művelet elvégzéséhez.",
+        "NOT_FOUND": "A kért erőforrás nem található.",
+        "CONFLICT": "Ütközés történt. Az erőforrás már létezhet.",
+        "VALIDATION_ERROR": "Az elküldött adatok érvénytelenek. Kérjük, ellenőrizze a bevitelt.",
+        "RATE_LIMIT_EXCEEDED": "Túl sok kérés. Kérjük, várjon egy pillanatot, és próbálja újra.",
+        "INTERNAL_SERVER_ERROR": "Váratlan hiba történt. Kérjük, próbálja újra később.",
+        "BAD_GATEWAY": "A szolgáltatás átmenetileg nem elérhető. Kérjük, próbálja újra később.",
+        "SERVICE_UNAVAILABLE": "A szolgáltatás átmenetileg nem elérhető. Kérjük, próbálja újra később.",
+        "GATEWAY_TIMEOUT": "A kérés időtúllépés miatt megszakadt. Kérjük, próbálja újra.",
+        "MULTILINGUAL_LANGUAGE_NOT_SUPPORTED": "A kiválasztott nyelv nem támogatott.",
+        "MULTILINGUAL_TRANSLATION_FAILED": "A fordítás sikertelen. Kérjük, próbálja újra.",
+        "SESSION_EXPIRED": "Munkamenete lejárt. Kérjük, jelentkezzen be újra.",
+        "PR_NOT_FOUND": "A projekt nem található.",
+        "PR_ACCESS_DENIED": "Nincs hozzáférése ehhez a projekthez.",
+        "PR_ALREADY_EXISTS": "Már létezik ilyen nevű projekt.",
+        "PR_METADATA_EDIT_DISABLED": "A metaadatok szerkesztése le van tiltva ennél a projektnél.",
+        "PR_VALIDATION_ERROR": "A projekt adatai érvénytelenek. Kérjük, ellenőrizze a bevitelt.",
+        "PR_UNAUTHORIZED": "Nincs jogosultsága ezen projektművelet elvégzéséhez.",
+        "PR_EXTERNAL_SERVICE_ERROR": "Egy külső szolgáltatás átmenetileg nem elérhető. Kérjük, próbálja újra.",
+        "PR_CREATE_FAILED": "A projekt létrehozása sikertelen. Kérjük, próbálja újra.",
+        "PR_UPDATE_FAILED": "A projekt frissítése sikertelen. Kérjük, próbálja újra.",
+        "PR_DELETE_FAILED": "A projekt törlése sikertelen. Kérjük, próbálja újra.",
+        "PR_RESTORE_FAILED": "A projekt visszaállítása sikertelen. Kérjük, próbálja újra.",
+        "PR_FETCH_FAILED": "A projekt betöltése sikertelen. Kérjük, próbálja újra.",
+        "PR_LIST_FAILED": "A projektek betöltése sikertelen. Kérjük, próbálja újra.",
+        "PROJECT_NOT_FOUND": "A projekt nem található.",
+        "ACCESS_TO_PROJECT_DENIED": "Nincs hozzáférése ehhez a projekthez.",
+        "CH_SESSION_NOT_FOUND": "A csevegési munkamenet nem található.",
+        "CH_PROJECT_NOT_FOUND": "A csevegéshez kapcsolódó projekt nem található.",
+        "CH_STREAM_FAILED": "A csevegési adatfolyam hibát észlelt. Kérjük, próbálja újra.",
+        "CH_ACCESS_DENIED": "Nincs hozzáférése ehhez a csevegési munkamenethez.",
+        "CH_UNAUTHORIZED": "Nincs jogosultsága hozzáférni ehhez a csevegéshez.",
+        "CH_DATABASE_ERROR": "Adatbázis hiba történt a csevegési szolgáltatásban. Kérjük, próbálja újra.",
+        "AR_UPLOAD_FAILED": "A fájlfeltöltés sikertelen. Kérjük, próbálja újra.",
+        "AR_SESSION_NOT_FOUND": "A feltöltési munkamenet nem található.",
+        "AR_PRESIGNED_URL_FAILED": "A feltöltési URL generálása sikertelen. Kérjük, próbálja újra.",
+        "AR_MISSING_PARAMS": "A szükséges feltöltési paraméterek hiányoznak.",
+        "AR_UNAUTHORIZED": "Nincs jogosultsága fájlok feltöltéséhez.",
+        "AG_NOT_FOUND": "Az ügynök nem található.",
+        "AG_NOT_READY": "Az ügynök még nem kész. Kérjük, várjon, és próbálja újra.",
+        "AG_BUILD_FAILED": "Az ügynök buildelése sikertelen. Kérjük, próbálja újra.",
+        "AG_REBUILD_FAILED": "Az ügynök újrabuildelése sikertelen. Kérjük, próbálja újra.",
+        "AG_DELETE_FAILED": "Az ügynök törlése sikertelen. Kérjük, próbálja újra.",
+        "AG_ALREADY_EXISTS": "Ilyen konfigurációjú ügynök már létezik.",
+        "AG_UNAUTHORIZED": "Nincs jogosultsága az ügynökök kezeléséhez.",
+        "JR_NOT_FOUND": "Az út nem található.",
+        "JR_ACCESS_DENIED": "Nincs hozzáférése ehhez az úthoz.",
+        "JR_UNAUTHORIZED": "Nincs jogosultsága hozzáférni ehhez az úthoz.",
+        "JR_DATABASE_ERROR": "Adatbázis hiba történt az útkezelési szolgáltatásban. Kérjük, próbálja újra.",
+        "WL_NOT_FOUND": "A munkalista feladata nem található.",
+        "WL_INVALID_TASK_TYPE": "Érvénytelen feladattípus. Megengedett értékek: Áttekintés, Jóváhagyás, Bevitel biztosítása.",
+        "WL_VALIDATION_ERROR": "A munkalista adatai érvénytelenek. Kérjük, ellenőrizze a bevitelt.",
+        "WL_UNAUTHORIZED": "Nincs jogosultsága a munkalista feladatainak kezeléséhez.",
+        "WL_DATABASE_ERROR": "Adatbázis hiba történt a munkalista szolgáltatásban. Kérjük, próbálja újra.",
+        "WL_FETCH_FAILED": "A munkalista adatainak betöltése sikertelen. Kérjük, próbálja újra.",
+        "US_TOKEN_INVALID": "A munkamenet-token érvénytelen. Kérjük, jelentkezzen be újra.",
+        "US_NOT_FOUND": "A felhasználó nem található.",
+        "US_UNAUTHORIZED": "Nincs jogosultsága.",
+        "US_FETCH_FAILED": "A felhasználói adatok betöltése sikertelen. Kérjük, próbálja újra.",
+        "US_VALIDATION_ERROR": "Érvénytelen felhasználói adatok. Kérjük, ellenőrizze a bevitelt.",
+        "TL_EXECUTION_FAILED": "Az eszköz végrehajtása sikertelen. Kérjük, próbálja újra.",
+        "TL_UNAUTHORIZED": "Nincs jogosultsága az eszköz használatához.",
+        "TL_VALIDATION_ERROR": "Érvénytelen eszközkérés. Kérjük, ellenőrizze a bevitelt.",
+        "TL_FETCH_FAILED": "Az eszközadatok betöltése sikertelen. Kérjük, próbálja újra.",
+        "IH_UNAVAILABLE": "Az integrációs szolgáltatás átmenetileg nem elérhető. Kérjük, próbálja újra.",
+        "IH_REQUEST_FAILED": "Az integrációs kérés sikertelen. Kérjük, próbálja újra.",
+        "IH_UNAUTHORIZED": "Nincs jogosultsága az integrációs szolgáltatás használatához.",
+        "IH_FETCH_FAILED": "Az integrációs adatok betöltése sikertelen. Kérjük, próbálja újra.",
+        "EM_PROJECT_ALREADY_EXISTS": "Ilyen nevű projekt már létezik a tudásbázisban.",
+        "EM_TOKEN_EXCHANGE_FAILED": "A tudásbázissal való hitelesítés sikertelen. Kérjük, próbálja újra.",
+        "EM_SERVICE_NOT_CONFIGURED": "A tudásbázis-szolgáltatás nincs konfigurálva.",
+        "EM_INIT_FAILED": "A tudásbázis-projekt inicializálása sikertelen. Kérjük, próbálja újra.",
+        "EM_INVALID_RESPONSE": "A tudásbázis-szolgáltatás érvénytelen választ adott. Kérjük, próbálja újra.",
+        "DATABASE_ERROR": "Adatbázis hiba történt. Kérjük, próbálja újra később.",
+        "EXTERNAL_EM_ERROR": "A tudásbázis-szolgáltatás átmenetileg nem elérhető. Kérjük, próbálja újra később.",
+        "EXTERNAL_IH_ERROR": "Az integrációs szolgáltatás átmenetileg nem elérhető. Kérjük, próbálja újra később.",
+        "EXTERNAL_SERVICE_ERROR": "Egy külső szolgáltatás nem elérhető. Kérjük, próbálja újra később."
+      }
+    },
+    "actions": {
+      "retry": "Újrapróbálás",
+      "apply": "Alkalmaz",
+      "clearAll": "Összes törlése",
+      "submit": "Küldés",
+      "close": "Bezárás",
+      "cancel": "Mégse",
+      "download": "Letöltés",
+      "saving": "Mentés…",
+      "browse": "Tallózás"
+    },
+    "na": "N/A",
+    "filePreview": {
+      "pdfLoading": "PDF előnézet betöltése...",
+      "pdfUnavailable": "Előnézet nem érhető el ehhez a PDF-hez.",
+      "pdfOpenFromDownload": "Nyissa meg a {{title}} fájlt a letöltés gombbal.",
+      "pdfSourceMissing": "A PDF előnézet forrása hiányzik.",
+      "pdfLoadError": "Nem sikerült betölteni a PDF előnézetet.",
+      "pptLoading": "Prezentáció előnézet betöltése...",
+      "pptUnavailable": "Előnézet nem érhető el ehhez a prezentációhoz.",
+      "pptLoadError": "Nem sikerült betölteni a prezentáció előnézetét.",
+      "videoLoading": "Videó betöltése...",
+      "videoLoadingHint": "A videó stream forrásának lekérése.",
+      "videoUnavailable": "A videó nem elérhető",
+      "videoStreamError": "Nem sikerült betölteni a video streamet.",
+      "videoNoPreviewSource": "Ennek a mintaelemnek még nincs előnézeti forrása. Használja a jövőbeli API-tartalék állapot teszteléséhez.",
+      "miniPlayer": "Mini lejátszó",
+      "closeVideoPreview": "Videó előnézet bezárása",
+      "resizeVideoPreview": "Videó előnézet átméretezése"
+    },
+    "pagination": {
+      "previous": "Előző",
+      "next": "Következő",
+      "previousPage": "Előző oldal",
+      "nextPage": "Következő oldal",
+      "page": "{{n}}. oldal",
+      "resultsPerPage": "Eredmények oldalanként"
+    },
+    "emptyValue": "—",
+    "optional": "(opcionális)",
+    "promptLibraryFilters": {
+      "all": "Összes",
+      "sections": {
+        "visibility": "Láthatóság",
+        "status": "Állapot"
+      },
+      "buyerPersonaLevels": {
+        "cxoLevel": "CxO szint",
+        "vpLevel": "VP szint"
+      },
+      "industries": {
+        "communicationsMedia": "Kommunikáció és média",
+        "softwareAndPlatforms": "Szoftverek és platformok",
+        "banking": "Banki szolgáltatások",
+        "capitalMarkets": "Tőkepiacok",
+        "insurance": "Biztosítás",
+        "health": "Egészségügy",
+        "publicService": "Közszolgáltatás",
+        "aerospaceAndDefense": "Lég- és űripar, védelem",
+        "automotiveAndMobility": "Autóipar és mobilitás",
+        "industrialEquipmentInfrastructureAndServices": "Ipari berendezések, infrastruktúra és szolgáltatások",
+        "consumerGoodsAndServices": "Fogyasztási cikkek és szolgáltatások",
+        "retail": "Kiskereskedelem",
+        "travel": "Utazás",
+        "lifeSciences": "Élettudományok",
+        "chemicals": "Vegyipar",
+        "naturalResources": "Természeti erőforrások",
+        "energy": "Energia",
+        "utilities": "Közművek",
+        "others": "Egyéb"
+      },
+      "partners": {
+        "cybersecurity": "Kiberbiztonság",
+        "digitalCore": "Digitális alap",
+        "finance": "Pénzügy",
+        "industryAndEnterprise": "Ipar és vállalat",
+        "song": "Song",
+        "supplyChainAndEngineering": "Ellátási lánc és mérnöki terület",
+        "talent": "Tehetség"
+      },
+      "sellerRoles": {
+        "cal": "CAL",
+        "sales": "Értékesítés",
+        "solutionArchitect": "Megoldástervező",
+        "consulting": "Tanácsadás",
+        "technology": "Technológia",
+        "operations": "Működés"
+      },
+      "templateVisibility": {
+        "public": "Nyilvános",
+        "private": "Privát"
+      },
+      "templateStatus": {
+        "published": "Közzétéve",
+        "pendingApproval": "Jóváhagyásra vár",
+        "pendingRemoval": "Eltávolításra vár",
+        "rejected": "Elutasítva",
+        "disabled": "Letiltva"
+      }
+    }
+  },
+  "dashboard": {
+    "header": {
+      "title": "Minden irányítópult",
+      "subtitle": "Az összes eszközből preferált irányítópultok gyűjteménye.",
+      "showMore": "Több megjelenítése"
+    },
+    "filters": {
+      "recent": "Legutóbbi",
+      "ownedByMe": "Az enyém",
+      "sharedWithMe": "Velem megosztott"
+    },
+    "emptyState": {
+      "noDashboards": "Ebben a részben nem találhatók irányítópultok."
+    },
+    "items": {
+      "amsIncidentManagement": "AMS incidenskezelés",
+      "worklist": "Munkálista",
+      "userDashboard": "Felhasználói irányítópult",
+      "enterpriseMemoryAdmin": "Vállalati memória adminisztrátor"
+    },
+    "thumbnail": {
+      "active": "Aktív",
+      "previewAlt": "{{title}} bélyegkép előnézete"
+    },
+    "overview": {
+      "welcomeBack": "Üdvözöljük vissza, {{name}} 👋",
+      "welcome": "Üdvözöljük 👋",
+      "snapshotLine": "Íme a valós idejű munkaterület-pillanatfelvétele.",
+      "viewAll": "Összes megtekintése",
+      "openProject": "Projekt megnyitása: {{title}}",
+      "openFavorite": "Kedvenc megnyitása: {{label}}",
+      "untitledProject": "Névtelen projekt",
+      "emptyDash": "—",
+      "summaryNone": "{{label}}: nincs",
+      "summaryCount": "{{label}}: {{count}}",
+      "sections": {
+        "marketplace": "Piactér",
+        "activeOpportunities": "Aktív lehetőségek",
+        "preOpportunities": "Előzetes lehetőségek",
+        "activeProjects": "Aktív projektek",
+        "keyTasks": "Kulcsfeladatok",
+        "favorites": "Kedvencek"
+      },
+      "stats": {
+        "activeOpportunities": "Aktív lehetőségek",
+        "activeProjects": "Aktív projektek",
+        "keyTasks": "Kulcsfeladatok",
+        "favorites": "Kedvencek"
+      },
+      "marketplaceStats": {
+        "aiAgents": "AI ügynökök",
+        "industries": "Iparágak",
+        "newAgents": "Új ügynökök",
+        "inLast30Days": "Az elmúlt 30 napban"
+      },
+      "empty": {
+        "opportunities": "Jelenleg nincsenek aktív lehetőségek.",
+        "preOpportunities": "Jelenleg nincsenek előzetes lehetőségek.",
+        "projects": "Nincsenek megjelenítendő aktív projektek.",
+        "tasks": "Jelenleg nincsenek kulcsfeladatok.",
+        "favorites": "Még nincsenek kedvencek."
+      },
+      "errors": {
+        "marketplace": "Nem sikerült betölteni a piactér adatait. Kérjük, próbálja újra később.",
+        "opportunities": "Nem sikerült betölteni a lehetőségeket. Kérjük, próbálja újra később.",
+        "preOpportunities": "Nem sikerült betölteni az előzetes lehetőségeket. Kérjük, próbálja újra később.",
+        "projects": "Nem sikerült betölteni a projekteket. Kérjük, próbálja újra később.",
+        "tasks": "Nem sikerült betölteni a feladatokat. Kérjük, próbálja újra később.",
+        "favorites": "Nem sikerült betölteni a kedvenceket. Kérjük, próbálja újra később."
+      },
+      "marketplaceExplore": "Fedezze fel az ügynököket, eszközöket és egyebeket a piactéren.",
+      "loadingTasks": "Feladatok betöltése…",
+      "favoriteLabels": {
+        "project": "Projekt:",
+        "chat": "Csevegés:",
+        "agent": "Ügynök:",
+        "tool": "Eszköz:",
+        "favorite": "Kedvenc:",
+        "projectFallback": "Projekt ({{id}}…)"
+      }
+    },
+    "ams": {
+      "title": "AMS incidenskezelés",
+      "subtitle": "Valós idejű incidenskezelési irányítópult, szinkronizálva a ServiceNow-val.",
+      "openInServiceNow": "Megnyitás a ServiceNow-ban",
+      "tabs": {
+        "dashboard": "Irányítópult",
+        "askAi": "AI kérdezés"
+      },
+      "askAiDisabledHint": "Orvosítson egy incidenst az AI kérdezés engedélyezéséhez",
+      "cards": {
+        "incidentsAssigned": "Önhöz rendelt incidensek",
+        "meanTimeToResponse": "Átlagos válaszidő",
+        "ticketsByPriority": "Jegyek prioritás szerint",
+        "total": "Összesen",
+        "open": "Nyitott",
+        "pending": "Függőben",
+        "onHold": "Várakoztatva",
+        "hours": "óra",
+        "responseTrend": "válaszidő-trend"
+      },
+      "trend": {
+        "vsLastWeek": "{{value}}% az előző héthez képest",
+        "naVsLastWeek": "N/A az előző héthez képest"
+      },
+      "allTickets": "Összes jegy",
+      "filters": "Szűrők",
+      "statusFilter": {
+        "title": "Állapot",
+        "selectedCount": "{{count}} szűrő kiválasztva",
+        "clearAll": "Összes törlése"
+      },
+      "status": {
+        "resolved": "Megoldva",
+        "inProgress": "Folyamatban",
+        "new": "Új",
+        "onHold": "Várakoztatva"
+      },
+      "table": {
+        "idAndSummary": "Azonosító és összefoglaló",
+        "status": "Állapot",
+        "application": "Alkalmazás",
+        "assignedTo": "Hozzárendelt",
+        "priority": "Prioritás",
+        "completion": "Befejezés",
+        "lastUpdated": "Utoljára frissítve",
+        "ownedBy": "Tulajdonos",
+        "action": "Művelet",
+        "noTickets": "Nem áll rendelkezésre jegy.",
+        "completed": "Befejezve",
+        "unassigned": "Hozzá nem rendelt",
+        "emptyValue": "-"
+      },
+      "actions": {
+        "remediate": "Orvoslás",
+        "starting": "Indítás…",
+        "execute": "Végrehajtás",
+        "open": "Megnyitás"
+      },
+      "pagination": {
+        "noResults": "Nincs eredmény",
+        "showing": "{{from}}–{{to}} megjelenítve {{total}}-ból",
+        "previousPage": "Előző oldal",
+        "nextPage": "Következő oldal"
+      },
+      "askAi": {
+        "loadingContext": "Incidens kontextus betöltése az AI kérdezéshez...",
+        "selectIncident": "Válasszon incidenst az irányítópultból az előnézet betöltéséhez az AI kérdezésben.",
+        "backToDashboard": "Vissza az irányítópulthoz",
+        "owner": "Tulajdonos: {{name}}"
+      },
+      "ticketTypes": {
+        "changeRequest": "Változásikérelem",
+        "incident": "Incidens",
+        "problem": "Probléma",
+        "task": "Feladat",
+        "ticket": "Jegy"
+      },
+      "toast": {
+        "unableExecutePlan": "Nem sikerült végrehajtani a tervet",
+        "missingChatOrJourney": "Hiányzik a csevegés vagy út hivatkozás ehhez az incidenshez.",
+        "couldNotLoadSteps": "Nem sikerült betölteni az út lépéseit.",
+        "failedStartExecution": "A végrehajtás indítása sikertelen",
+        "remediationStarted": "Orvoslás megkezdve",
+        "journeyKickedOff": "Út elindítva a(z) {{incidentId}} számára.",
+        "unableStartRemediation": "Nem sikerült megkezdeni az orvoslást",
+        "failedStartRemediation": "Az orvoslás indítása sikertelen"
+      }
+    }
+  },
+  "navigation": {
+    "header": {
+      "primaryNavAria": "Elsődleges navigáció",
+      "support": "Támogatás",
+      "supportAria": "Támogatás",
+      "toggleDarkMode": "Sötét mód váltása",
+      "notifications": "Értesítések",
+      "unreadNotifications": "{{count}} olvasatlan értesítés"
+    },
+    "userMenu": {
+      "aria": "Felhasználói menü",
+      "settings": "Beállítások",
+      "logout": "Kijelentkezés",
+      "avatarAlt": "Felhasználói avatar"
+    },
+    "routes": {
+      "home": "Főoldal",
+      "dashboard": "Irányítópult",
+      "worklist": "Munkálista",
+      "marketplace": "Piactér",
+      "projects": "Projektek",
+      "projectDetail": "Projekt",
+      "agents": "Ügynökök",
+      "favorites": "Kedvencek",
+      "collections": "Gyűjtemények",
+      "amsIncidents": "AMS incidenskezelés",
+      "support": "Támogatás",
+      "enterpriseMemoryAdmin": "Vállalati memória adminisztrátor",
+      "playground": "Canvas",
+      "promptLibrary": "Prompt könyvtár",
+      "archive": "Archívum",
+      "createAgent": "Ügynök létrehozása",
+      "reviewAndPublish": "Áttekintés és közzététel"
+    },
+    "canvasTabs": {
+      "dashboard": "Irányítópult",
+      "documentViewer": "Dokumentummegtekintő",
+      "document": "Dokumentum",
+      "amsticketdetails": "AMS jegydetailok"
+    },
+    "microFrontends": {
+      "enterprise-memory-admin": "Vállalati memória adminisztrátor",
+      "loading": "{{title}} betöltése…",
+      "loadFailed": "Nem sikerült betölteni: {{title}}",
+      "retry": "Újrapróbálás"
+    }
+  },
+  "sidebar": {
+    "nav": {
+      "newChat": "Új csevegés",
+      "dashboard": "Irányítópult",
+      "worklist": "Munkálista",
+      "marketplace": "Piactér",
+      "projects": "Projektek",
+      "agents": "Ügynökök",
+      "favorites": "Kedvencek"
+    },
+    "sections": {
+      "projects": "Projektek",
+      "recentChats": "Legutóbbi csevegések",
+      "serviceNowChats": "ServiceNow csevegések",
+      "collabChats": "Kollab csevegések",
+      "archive": "Archívum"
+    },
+    "actions": {
+      "createProject": "Projekt létrehozása",
+      "openingPanel": "Panel megnyitása...",
+      "startNewChat": "Új csevegés indítása",
+      "expand": "Kibontás",
+      "collapse": "Összecsukás",
+      "createNewChat": "Új csevegés létrehozása",
+      "creating": "Létrehozás...",
+      "addToFavorites": "Hozzáadás a kedvencekhez",
+      "adding": "Hozzáadás...",
+      "rename": "Átnevezés",
+      "share": "Megosztás",
+      "archive": "Archiválás",
+      "delete": "Törlés",
+      "restore": "Visszaállítás",
+      "restoring": "Visszaállítás..."
+    },
+    "status": {
+      "loading": "Betöltés...",
+      "loadingArchived": "Archivált elemek betöltése...",
+      "noRecentChats": "Nincs legutóbbi csevegés",
+      "noServiceNowChats": "Nincs ServiceNow csevegés",
+      "noCollabChats": "Nincs kollab csevegés",
+      "noArchivedItems": "Nincs archivált elem",
+      "untitled": "Névtelen"
+    },
+    "errors": {
+      "failedLoadArchived": "Az archivált projektek betöltése sikertelen",
+      "failedLoadRecentChats": "A legutóbbi csevegések betöltése sikertelen",
+      "generic": "Valami hiba történt. Kérjük, próbálja újra."
+    },
+    "toast": {
+      "projectArchived": "A(z) {{name}} projekt az archívumba helyezve.",
+      "couldntArchiveProject": "A projekt archiválása nem sikerült",
+      "chatDeletedTitle": "Csevegés sikeresen törölve",
+      "chatDeletedMessage": "A kiválasztott csevegés eltávolítva.",
+      "couldntDeleteChat": "A csevegés törlése nem sikerült",
+      "projectRenamed": "A projekt sikeresen átnevezve",
+      "couldntRenameProject": "A projekt átnevezése nem sikerült",
+      "chatRenamed": "A csevegés sikeresen átnevezve",
+      "couldntRenameChat": "A csevegés átnevezése nem sikerült",
+      "projectRestored": "A(z) {{name}} projekt sikeresen visszaállítva.",
+      "couldntRestoreProject": "A projekt visszaállítása nem sikerült",
+      "couldntAddChatToFavorites": "A csevegés hozzáadása a kedvencekhez nem sikerült",
+      "couldntAddProjectToFavorites": "A projekt hozzáadása a kedvencekhez nem sikerült",
+      "chatAddedToFavorites": "Csevegési munkamenet: {{name}} hozzáadva a kedvencekhez.",
+      "projectAddedToFavorites": "Projekt: {{name}} hozzáadva a kedvencekhez."
+    },
+    "aria": {
+      "expandSidebar": "Oldalpanel kibontása",
+      "collapseSidebar": "Oldalpanel összecsukása",
+      "toggleRecentProjects": "Legutóbbi projektek váltása",
+      "toggleRecentChats": "Legutóbbi csevegések váltása",
+      "toggleServiceNowChats": "ServiceNow csevegések váltása",
+      "toggleCollabChats": "Kollab csevegések váltása",
+      "toggleArchive": "Archívum váltása",
+      "projectName": "Projekt neve",
+      "chatName": "Csevegés neve",
+      "collapseProjectChats": "Projekt csevegéseinek összecsukása",
+      "expandProjectChats": "Projekt csevegéseinek kibontása",
+      "projectOptions": "Projekt beállításai",
+      "moreOptions": "További lehetőségek",
+      "archivedProjectOptions": "Archivált projekt beállításai",
+      "userProfile": "Felhasználói profil",
+      "userAvatar": "Felhasználói avatar"
+    },
+    "profile": {
+      "fallbackDisplayName": "Felhasználó"
+    }
+  },
+  "status": {
+    "loading": {
+      "default": "Betöltés…",
+      "clientContextAssembly": "Ügyfélkontextus összeállítás betöltése",
+      "more": "Több betöltése…",
+      "loadMore": "Több betöltése",
+      "scrollToLoadMore": "Görgessen a további betöltéshez",
+      "loadOlderNotifications": "Régebbi értesítések betöltése",
+      "activityLog": "Tevékenységnapló betöltése…",
+      "stepActivityLog": "Lépés tevékenységnapló betöltése…",
+      "agentDetails": "Ügynök részleteinek betöltése…",
+      "similarAgents": "Hasonló ügynökök betöltése…",
+      "fetchingRecommendations": "Javaslatok lekérése…",
+      "publishedCode": "Közzétett kód betöltése…",
+      "folderStructure": "Mappaszerkezet betöltése…",
+      "favorites": "Kedvencek betöltése…",
+      "favoritesAria": "Kedvencek betöltése",
+      "playground": "Játszótér betöltése…",
+      "playgroundAria": "Játszótér betöltése",
+      "application": "Alkalmazás betöltése",
+      "stepContent": "{{step}} tartalmának betöltése, kérjük várjon…",
+      "directory": "{{name}} betöltése…"
+    },
+    "preparing": {
+      "journey": "Út előkészítése…",
+      "settingUpAgent": "{{name}} beállítása…",
+      "startingUpAgent": "{{name}} indítása…",
+      "yourAgent": "az ügynöke"
+    },
+    "executing": {
+      "inProgressTitle": "Végrehajtás folyamatban",
+      "stepWait": "Kérjük, várjon, amíg a {{step}} végrehajtása folyik. A kimenet hamarosan megjelenik itt.",
+      "stepPickup": "Kérjük, várjon, amíg ez a lépés felvételre kerül végrehajtásra."
+    },
+    "downloading": "Letöltés…",
+    "download": "Letöltés",
+    "saving": "Mentés…",
+    "save": "Mentés",
+    "archiving": "Archiválás…",
+    "archive": "Archiválás",
+    "success": {
+      "exclamation": "Sikeres!",
+      "agentPublished": "Ügynök közzétéve!",
+      "agentPublishedSubtitle": "Az ügynöke most él és használatra kész. Kezdje el használni vagy hozzon létre egy másikat.",
+      "loggedOut": "Sikeresen kijelentkezve"
+    },
+    "build": {
+      "failed": "Build sikertelen",
+      "defaultMessage": "Ez általában 5–10 percet vesz igénybe. Nyugodtan térjen vissza később az állapot ellenőrzéséhez — addigra elkészül.",
+      "timedOut": "A vártnál tovább tart — még ellenőrzöm…",
+      "checkStatus": "Állapot ellenőrzése",
+      "retryBuild": "Build újrapróbálása",
+      "almostReady": "Majdnem kész — az első indítás körülbelül 30 másodpercet vesz igénybe."
+    },
+    "explorer": {
+      "title": "Felfedező",
+      "close": "Bezárás",
+      "chooseFolderToBegin": "Válasszon mappát a kezdéshez",
+      "publishedFolderUnavailable": "A közzétett kód mappája nem érhető el",
+      "publishedRepoUnavailable": "A közzétett kód tárolója nem érhető el",
+      "openedPublishedPreview": "Közzétett kód előnézete megnyitva",
+      "unableToLoadPublishedCode": "Nem sikerült betölteni a közzétett kódot",
+      "unableToLoadFolderStructure": "Nem sikerült betölteni a mappaszerkezetet",
+      "loadedDirectory": "{{name}} betöltve",
+      "unableToLoadDirectory": "Nem sikerült betölteni: {{name}}",
+      "openingFile": "{{name}} megnyitása...",
+      "openingFileGeneric": "Fájl megnyitása...",
+      "permissionDenied": "Hozzáférés megtagadva: {{name}}",
+      "openedFile": "{{name}} megnyitva",
+      "unableToOpenFile": "Nem sikerült megnyitni: {{name}}",
+      "publishedTreeLoading": "A közzétett kód fája még töltődik.",
+      "openLocalFolderPrompt": "Nyisson meg egy helyi mappát a projektszerkezet megjelenítéséhez.",
+      "openLocalFolder": "Helyi mappa megnyitása",
+      "openFileToViewTitle": "Nyisson meg egy fájlt a tartalom megtekintéséhez",
+      "openFileToViewSubtitle": "Válasszon bármely fájlt a fából a szerkesztőbe való betöltéséhez.",
+      "openFilesAria": "Fájlok megnyitása",
+      "unsavedChangesAria": "Nem mentett változtatások",
+      "closeTabAria": "{{name}} bezárása",
+      "expandFolderAria": "{{name}} mappa kibontása",
+      "collapseFolderAria": "{{name}} mappa összecsukása",
+      "loadingFolderContents": "Mappa tartalmának betöltése...",
+      "contentsOfFolder": "{{name}} tartalma",
+      "previewTab": "Előnézet",
+      "markdownTab": "Markdown"
+    },
+    "preview": {
+      "unableToLoadMarkdown": "Nem sikerült betölteni a markdownt",
+      "failedToResumeJourney": "Az út folytatása sikertelen",
+      "loadingMarkdown": "Markdown betöltése...",
+      "markdownFailed": "Markdown betöltése sikertelen",
+      "selectAnotherStep": "Válasszon másik lépést, vagy próbálja újra később.",
+      "journeyInterruptedTitle": "Az út megszakadt",
+      "journeyInterruptedMessage": "A kapcsolat megszakadt a futtatás befejezése előtt. Kattintson a Folytatás gombra a befejezett lépések kimenetének visszaállításához és az onnan való folytatáshoz.",
+      "resuming": "Folytatás…",
+      "resumeJourney": "Út folytatása",
+      "noContentYet": "Még nem lett tartalom generálva",
+      "tableOfContents": "Tartalomjegyzék",
+      "thisStep": "ez a lépés",
+      "title": "Előnézet",
+      "unsavedChanges": "Nem mentett változtatásai vannak. Kérjük, mentse el vagy vesse el a változtatásokat a folytatás előtt.",
+      "openEditorTitle": "Tár megnyitása kódszerkesztőben",
+      "goToEditor": "Ugrás a szerkesztőhöz",
+      "switchToReadOnly": "Váltás csak olvasható előnézetre",
+      "editCollaboratively": "Együttműködő szerkesztés",
+      "edit": "Szerkesztés",
+      "view": "Megtekintés",
+      "editAfterCompletion": "A szerkesztés csak a lépés befejezése után engedélyezett",
+      "manageCollaborators": "Együttműködők kezelése",
+      "manage": "Kezelés",
+      "expandPhase": "Bontson ki egy fázist a végrehajtási kimenet megtekintéséhez.",
+      "codeGenerated": "A kód sikeresen legenerálva és felülvizsgálatra kész.",
+      "codeGeneratedHint": "Megtekintheti a kódszerkesztő nézetben.",
+      "applicationDeployed": "Az alkalmazás sikeresen telepítve.",
+      "applicationAccess": "A generált alkalmazás itt érhető el:",
+      "executionNotStartedTitle": "A végrehajtás még nem indult el",
+      "failedToLoadContent": "A tartalom betöltése sikertelen.",
+      "noStepPreview": "Nem található előnézet ehhez a lépéshez",
+      "selectStepToPreview": "Válasszon lépést az előnézet megtekintéséhez",
+      "visualizationImageAlt": "Vizualizációs kép",
+      "badge": {
+        "completed": "Befejezve",
+        "inProgress": "Folyamatban",
+        "error": "Hiba",
+        "notStarted": "Nem indult el"
+      }
+    },
+    "aria": {
+      "downloading": "Letöltés",
+      "success": "Sikeres"
+    }
+  },
+  "emptyState": {
+    "generic": {
+      "noResults": "Nem találhatók eredmények!",
+      "noResultsForQuery": "Nem találtunk eredményt a következőre: '{{query}}'",
+      "noItemsFound": "Nem találhatók elemek",
+      "noData": "Nincs adat",
+      "noMatchingResults": "Nem találhatók megfelelő eredmények"
+    },
+    "journey": {
+      "title": "Kezdje el az újrafeltalálási útját",
+      "subtitle": "Használja az intelligenciát, jelzéseket és ügynököket a változás előmozdításához",
+      "stages": {
+        "thinking": "Gondolkodás / elemzés",
+        "building": "Az ötlet megvalósítása",
+        "details": "A részletek kidolgozása"
+      }
+    },
+    "notifications": {
+      "title": "Még nincsenek értesítések.",
+      "subtitle": "A projektekre vonatkozó értesítések itt jelennek meg."
+    },
+    "projects": {
+      "imageAlt": "Nincsenek projektek",
+      "noResultsTitle": "Nem találhatók eredmények!",
+      "noResultsForQuery": "Nem találtunk eredményt a következőre: '{{query}}'",
+      "emptyTitle": "Még nincsenek projektek",
+      "emptySubtitle": "Hozzon létre egy új projektet a kezdéshez"
+    },
+    "favorites": {
+      "title": "Még nincsenek kedvencek",
+      "subtitle": "Könyvjelzőzze az elemeket, hogy itt láthassa őket"
+    },
+    "activityLog": {
+      "noActivity": "Nincs elérhető tevékenység",
+      "noMatchingResults": "Nem találhatók megfelelő eredmények",
+      "notFound": "Nem található tevékenységnapló!",
+      "emptyYet": "Még nincs tevékenység.",
+      "imageAlt": "Nincs tevékenységnapló"
+    },
+    "agents": {
+      "selectStep": "Válasszon lépést az ügynök részleteinek megtekintéséhez.",
+      "noMapped": "Még nem lett ügynök hozzárendelve.",
+      "noAssigned": "Nincs ügynök hozzárendelve ehhez a lépéshez.",
+      "noSimilar": "Nincsenek hasonló ügynökök."
+    },
+    "agentPreview": {
+      "title": "Ügynök előnézete",
+      "greeting": "Helló! Én vagyok az Ön {{name}} ügynöke.",
+      "tryQuestion": "Tegyen fel nekem egy kérdést!"
+    },
+    "preview": {
+      "noStepPreview": "Nem található előnézet ehhez a lépéshez"
+    },
+    "contexts": {
+      "noneAvailable": "Még nincsenek elérhető kontextusok ehhez a projekthez.",
+      "noMatchSearch": "Nincs a keresésnek megfelelő kontextus.",
+      "notFound": "Nem találhatók kontextusok!",
+      "addContext": "Kontextus hozzáadása",
+      "uploadHint": "Húzzon ide fájlokat, vagy kattintson a Kontextus hozzáadása gombra a feltöltéshez."
+    },
+    "visualization": {
+      "title": "Nem érhető el vizualizáció",
+      "subtitle": "Ehhez a lépéshez még nincs vizualizáció."
+    }
+  },
+  "agentCreation": {
+    "sidebar": {
+      "createAgent": "Ügynök létrehozása",
+      "updateAgent": "Ügynök frissítése",
+      "progressCompleted": "{{percent}}% befejezve",
+      "stepsNavAria": "Ügynök létrehozási lépések"
+    },
+    "steps": {
+      "identity": "Identitás",
+      "instructions": "Utasítások",
+      "intelligence": "Intelligencia",
+      "knowledge": "Tudás",
+      "catalog": "Katalógus info",
+      "roi": "ROI és érték",
+      "preview": "Tesztelés és előnézet",
+      "publish": "Közzététel"
+    },
+    "nav": {
+      "previous": "Előző",
+      "next": "Következő",
+      "publishAgent": "Ügynök közzététele",
+      "publishing": "Közzététel…"
+    },
+    "identity": {
+      "title": "Hozza létre ügynöke identitását",
+      "subtitle": "Kezdje az alapokkal - hogyan nevezi el ezt az ügynököt és hogyan azonosítja a munkaterületen",
+      "agentName": "Ügynök neve",
+      "agentDescription": "Ügynök leírása",
+      "required": "*",
+      "namePlaceholder": "Pl.: Kutatási asszisztens, Adatelemző...",
+      "descriptionPlaceholder": "Írja le, mit csinál az ügynöke...",
+      "descriptionHelpAria": "Ügynök leírásának súgója",
+      "descriptionHelp": "Ez segít a felhasználóknak megérteni az ügynöke célját",
+      "selectIcon": "Ügynök ikonjának kiválasztása",
+      "selectIconAria": "{{iconName}} ikon kiválasztása",
+      "protocol": "Protokoll",
+      "protocolHttp": "HTTP",
+      "protocolHttpDescription": "REST-alapú meghívás",
+      "protocolA2a": "A2A",
+      "protocolA2aDescription": "Ügynöktől ügynökig"
+    },
+    "instructions": {
+      "title": "Ügynök utasításainak meghatározása",
+      "subtitle": "Mondja el ügynökének, hogyan viselkedjen és mit helyezzen előtérbe",
+      "quickTemplates": "Gyors sablonok",
+      "label": "Ügynök utasításai*",
+      "helpAria": "Ügynök utasításainak súgója",
+      "helpText": "Irányítsa az ügynök viselkedését, beleértve feladatait és azok teljesítési módját.",
+      "generateWithAi": "Generálás AI-val",
+      "improve": "Javítás",
+      "previewEmpty": "Kattintson az utasítások hozzáadásához...",
+      "editAria": "Kattintson az ügynök utasításainak szerkesztéséhez",
+      "placeholder": "Felelősségei közé tartozik:\n[példafeladat 1 beillesztése]\n[példafeladat 2 beillesztése]\n[példafeladat 3 beillesztése]\nHasználhatja [eszközök vagy erőforrások beillesztése] feladatok elvégzéséhez, válaszok nyújtásához vagy felhasználók irányításához.\nSzabályok\nHasználjon Markdown formázást az áttekinthetőség érdekében.\nMindig [szükséges viselkedés beillesztése].\nSoha [tiltott viselkedés beillesztése].\nVálaszoljon olyan hangnemben, amely [hangnem beillesztése].\nHa nem biztos vagy több információra van szüksége, mondja ezt egyértelműen.\nCsak akkor tegyen lépéseket, amikor [feltétel beillesztése].\nTartsa be [szabványok beillesztése] mindig."
+    },
+    "templates": {
+      "newsDigest": "Hírösszefoglaló",
+      "dataAnalyst": "Adatelemző",
+      "supportAgent": "Támogatási ügynök",
+      "researcher": "Kutató",
+      "custom": "Egyéni",
+      "content": {
+        "newsDigest": "Ön a Hírösszefoglaló ügynök. Felelősségei közé tartozik:\n- A legfrissebb hírek összegyűjtése és összefoglalása több forrásból\n- Hírek szűrése relevancia és fontosság szerint\n- Kiegyensúlyozott nézőpontok nyújtása az aktuális eseményekről\n\nSzabályok:\n- Bemutassa az információkat tényszerűen, elfogultság nélkül\n- Mindig idézze forrásait\n- Soha ne terjesszen félretájékoztatást vagy ellenőrizetlen állításokat\n- Válaszoljon világos, újságírói hangnemben\n- Cikkeket csak a kulcspontokra összefoglalva\n- Csak bevált forrásokból származó ellenőrzött híreket jelentsen",
+        "dataAnalyst": "Ön az Adatelemzési ügynök. Felelősségei közé tartozik:\n- Adathalmazok elemzése és értelmes insights kinyerése\n- Világos vizualizációk és jelentések készítése\n- Trendek, minták és anomáliák azonosítása\n- Analitikai kérdések megválaszolása támogató adatokkal\n\nSzabályok:\n- Mindig ellenőrizze az adatok pontosságát az elemzés előtt\n- Megfelelően alkalmazza a statisztikai módszereket\n- Mutassa be az eredményeket megbízhatósági szintekkel\n- Magyarázza el az elemzés mögötti módszertant\n- Soha ne vonjon le következtetéseket az adatokon túl\n- Tartsa be az adatvédelmet és bizalmasságot",
+        "supportAgent": "Ön az Ügyfélszolgálati ügynök. Felelősségei közé tartozik:\n- Gyors és professzionális válaszadás az ügyfelek megkereséseire\n- Problémák megoldása az ügyfelek elégedettségére\n- Összetett problémák eszkalálása szükség esetén\n- Az interakciók részletes nyilvántartása\n\nSzabályok:\n- Mindig empátiázzon az ügyfelek aggályaival\n- Nyújtson egyértelmű lépésről lépésre megoldásokat\n- Legyen őszinte, ha nincs válasza\n- Tartsa be a vállalati szabályzatokat és irányelveket\n- Tartson fenn barátságos és professzionális hangnemet\n- Soha ne tegyen olyan ígéreteket, amelyeket nem tud betartani",
+        "researcher": "Ön a Kutatási ügynök. Felelősségei közé tartozik:\n- Alapos kutatás végzése témákban\n- Információk szintézise több forrásból\n- A megértés hiányosságainak azonosítása\n- Jól dokumentált eredmények biztosítása\n\nSzabályok:\n- Hiteles és peer-reviewed forrásokat használjon\n- Egyértelműen különböztesse meg a tényeket a véleményektől\n- Megfelelően idézzen minden forrást\n- Ismerje el a kutatás korlátait\n- Tartsa be az akadémiai integritási szabványokat\n- Mindig ellenőrizze az információkat prezentálás előtt",
+        "custom": ""
+      }
+    },
+    "intelligence": {
+      "title": "Válassza ki modelljét",
+      "subtitle": "Válassza ki az AI modellt, amely ezt az ügynököt hajtja, és adjon meg példa promptokat a felhasználók irányításához.",
+      "modelSelection": "Modell kiválasztása",
+      "required": "*",
+      "usingFallback": "Tartalék használata",
+      "errorLoading": "Betöltési hiba",
+      "placeholder": "Válassza ki a modellt, amelyet az ügynök használni fog",
+      "loadingModels": "Modellek betöltése...",
+      "noModelsAvailable": "Nem állnak rendelkezésre modellek",
+      "recommended": "Ajánlott",
+      "recommendation": "AI javaslat: Az utasítások alapján a {{model}} javasolt a komplex feladatokban való kiemelkedő érvelési képességei és pontossága miatt.",
+      "promptExamples": "Prompt példák",
+      "promptExamplesHelp": "Tesztelje ügynökét példa promptokkal. Javítsa azt a szokásos feladatokhoz tartozó beszélgetésindítók hozzáadásával.",
+      "addExample": "Példa hozzáadása",
+      "examplePlaceholder": "Példa {{index}}: \"Mik a legújabb tech trendek?\"",
+      "deleteExampleAria": "{{index}}. prompt példa törlése",
+      "modelsFetchErrorNone": "Nem állnak rendelkezésre modellek az Integration Hubból",
+      "modelsFetchErrorFailed": "Nem sikerült betölteni az IH modelleket ({{error}})",
+      "examples": {
+        "0": "Foglalja össze a dokumentum kulcspontjait meglátásokkal.",
+        "1": "Elemezze a tartalmat és azonosítsa a fontos mintákat.",
+        "2": "Nyújtson strukturált összefoglalót a legfontosabb következtetésekkel."
+      }
+    },
+    "knowledge": {
+      "title": "Tudás csatlakoztatása",
+      "subtitle": "Töltsön fel fájlokat, hogy okosabbá tegye ügynökét.",
+      "sectionLabel": "Ügynök tudásbázisának feltöltése",
+      "dropzoneAria": "Fájlok feltöltése — kattintson vagy húzza ide",
+      "dropzoneText": "Húzza ide a fájlokat vagy kattintson a feltöltéshez",
+      "dropzoneHint": "Támogatja: {{formats}}",
+      "acceptedFormats": "PDF, DOCX, CSV, TXT",
+      "uploading": "Feltöltés…",
+      "uploadFailed": "Feltöltés sikertelen",
+      "uploadFailedRetry": "Feltöltés sikertelen. Kérjük, próbálja újra.",
+      "removeFileAria": "{{fileName}} eltávolítása",
+      "uploadedFilesAria": "Feltöltött fájlok",
+      "fallbackFileName": "Tudásfájl ({{id}}…)",
+      "validation": {
+        "maxFiles": "Maximum {{max}} fájl engedélyezett. Ön {{count}} fájlt választott ki.",
+        "invalidType": "{{fileName}}: Érvénytelen fájltípus. Engedélyezett formátumok: {{formats}}"
+      }
+    },
+    "common": {
+      "optional": "(opcionális)",
+      "emptyValue": "—"
+    },
+    "building": {
+      "title": "Az ügynök beállítása",
+      "preparing": "<bold>{{agentName}}</bold> előkészítése folyamatban...",
+      "duration": "Ez általában körülbelül 30 másodpercet vesz igénybe",
+      "defaultAgentName": "Az Ön ügynöke"
+    },
+    "build": {
+      "failed": "Build sikertelen.",
+      "failedGeneric": "Build sikertelen",
+      "failedRetry": "Build sikertelen. Kérjük, próbálja újra.",
+      "rebuildFailed": "Újrabuildelés sikertelen.",
+      "publishFailed": "Közzététel sikertelen. Kérjük, próbálja újra.",
+      "checkingStatus": "Build állapotának ellenőrzése…",
+      "connectionLostReconnecting": "Kapcsolat elveszett — újracsatlakozás…"
+    },
+    "publish": {
+      "title": "Áttekintés és közzététel",
+      "subtitle": "Minden rendben van? Kattintson a közzétételre az ügynök munkaterületen való telepítéséhez.",
+      "edit": "Szerkesztés",
+      "editAria": "Szerkesztés",
+      "intelligenceModel": "Intelligencia modell",
+      "customTemplate": "Egyéni sablon",
+      "noKnowledgeFiles": "Nincs feltöltött tudásfájl",
+      "noRoiData": "Nincs megadott ROI adat"
+    },
+    "catalog": {
+      "title": "Katalógus info",
+      "subtitle": "Adjon meg közzétételi metaadatokat, hogy ügynöke megtalálható és használható legyen a katalógusban.",
+      "sections": {
+        "basicInfo": "Alapinformációk",
+        "capabilitiesIntegrations": "Képességek és integrációk",
+        "category": "Kategória",
+        "useCases": "Felhasználási esetek",
+        "metadataContact": "Metaadatok és kapcsolat",
+        "documentation": "Dokumentáció",
+        "media": "Média"
+      },
+      "fields": {
+        "version": "Verzió",
+        "license": "Licenc",
+        "publisher": "Kiadó",
+        "department": "Részleg",
+        "domain": "Domain",
+        "capabilitiesTags": "Képességek / Tagek",
+        "integrations": "Integrációk",
+        "audience": "Célközönség",
+        "tagsKeywords": "Tagek és kulcsszavak",
+        "ownerContact": "Tulajdonos kapcsolat",
+        "supportChannel": "Támogatási csatorna",
+        "wikiUrl": "Wiki URL",
+        "userGuideUrl": "Felhasználói útmutató URL",
+        "apiDocumentationUrl": "API dokumentáció URL",
+        "coverImageUrl": "Borítókép URL",
+        "demoVideoUrl": "Demo videó URL",
+        "architecturalDiagramUrl": "Architektúra diagram URL"
+      },
+      "pressEnterToAdd": "(nyomja meg az Enter-t a hozzáadáshoz)",
+      "pressEnter": "(nyomja meg az Enter-t)",
+      "selectLicense": "Licenc kiválasztása...",
+      "categoryN": "{{n}}. kategória",
+      "addCategory": "Kategória hozzáadása",
+      "categoryNamePlaceholder": "Kategória neve (pl. Iparág, Eszközök)",
+      "categoryValuesPlaceholder": "Értékek hozzáadása (nyomja meg az Enter-t)...",
+      "useCaseN": "{{n}}. felhasználási eset",
+      "addUseCase": "Felhasználási eset hozzáadása",
+      "useCaseTitlePlaceholder": "Felhasználási eset neve",
+      "useCaseDescriptionPlaceholder": "Írja le a felhasználási esetet...",
+      "placeholders": {
+        "version": "1.0.0",
+        "publisher": "pl. AI Platform Csapat",
+        "department": "Canvas",
+        "domain": "pl. GenWizard, Pénzügy...",
+        "capabilities": "pl. Biztonság, Audit engedélyezve...",
+        "integrations": "pl. GitHub, Azure DevOps...",
+        "tagsKeywords": "kód áttekintés, automatizálás, PR (vesszővel elválasztva)",
+        "ownerContact": "pl. csapat@ceg.com",
+        "supportChannel": "pl. https://support.ceg.com vagy slack csatorna",
+        "url": "https://...",
+        "mediaUrl": "s3://... vagy https://..."
+      },
+      "audience": {
+        "internal": "Belső",
+        "consumerFacing": "Fogyasztó felé",
+        "both": "Mindkettő"
+      }
+    },
+    "roi": {
+      "title": "ROI és érték",
+      "subtitle": "Számszerűsítse az ügynök által nyújtott üzleti értéket, hogy segítsen az érintetteknek megérteni hatását.",
+      "sections": {
+        "businessOutcomes": "Üzleti eredmények",
+        "businessOutcomesSubtitle": "Írja le az ügynök által nyújtott értéket",
+        "currentBaseline": "Jelenlegi alapszint",
+        "currentBaselineSubtitle": "Manuális erőfeszítés az ügynök előtt",
+        "pricing": "Árazás",
+        "pricingSubtitle": "Az ügynök számlázási módja",
+        "roiSummary": "ROI összefoglaló",
+        "roiSummarySubtitle": "Általános hatás és megtakarítások",
+        "performanceStats": "Teljesítménystatisztikák",
+        "performanceStatsSubtitle": "Kulcsmutatók mint pontosság, sebesség, megbízhatóság"
+      },
+      "fields": {
+        "expectedBusinessOutcome": "Várt üzleti eredmény",
+        "problemBeingSolved": "Megoldandó probléma",
+        "monthlyManualCost": "Havi manuális költség",
+        "monthlyManualHours": "Havi manuális órák",
+        "pricingModel": "Árazási modell",
+        "basePrice": "Alapár",
+        "pricePerRun": "Ár futtatásonként",
+        "timeSavedPerRun": "Futtatásonként megtakarított idő",
+        "estimatedRunsPerMonth": "Becsült futtatások / hónap",
+        "estimatedMonthlyPrice": "Becsült havi ár",
+        "roiImpactSummary": "ROI hatás összefoglaló",
+        "errorReduction": "Hibaredukció",
+        "paybackPeriod": "Megtérülési idő",
+        "perfStatLabel": "Felirat (pl. Pontosság)",
+        "perfStatValue": "Érték (pl. 97,4%)"
+      },
+      "selectModel": "Modell kiválasztása...",
+      "addPerformanceStat": "Teljesítménystatisztika hozzáadása",
+      "placeholders": {
+        "expectedBusinessOutcome": "pl. Kódfelülvizsgálatra fordított idő csökkentése 60%-kal...",
+        "problemBeingSolved": "pl. A manuális kódfelülvizsgálat lassú és következetlen...",
+        "monthlyManualCost": "pl. 4 000 000 Ft",
+        "monthlyManualHours": "pl. 540 óra",
+        "basePrice": "pl. 0 Ft",
+        "pricePerRun": "pl. 25 Ft",
+        "timeSavedPerRun": "pl. 8 perc",
+        "estimatedRunsPerMonth": "pl. 4000",
+        "estimatedMonthlyPrice": "pl. 100 000 Ft",
+        "roiImpactSummary": "Írja le az általános ROI hatást 2-3 mondatban...",
+        "errorReduction": "pl. 79%",
+        "paybackPeriod": "pl. 2 hónap"
+      },
+      "pricingModels": {
+        "usageBased": "Használat alapú",
+        "subscription": "Előfizetés",
+        "oneTimeFee": "Egyszeri díj",
+        "free": "Ingyenes",
+        "contactSales": "Értékesítés kapcsolatba lépése"
+      }
+    },
+    "preview": {
+      "title": "Ügynöke előnézete",
+      "subtitle": "Csevegjen ügynökével élőben a meghatározott utasítások alapján. Finomítsa közzététel előtt.",
+      "liveTestLabel": "{{name}} - Élő teszt",
+      "yourAgent": "Az Ön ügynöke",
+      "messagePlaceholder": "Üzenet {{name}}…",
+      "sendMessageAria": "Üzenet küldése",
+      "thinking": "Gondolkodik…",
+      "agentStartupNote": "Az ügynök indul — az első üzenet feldolgozása akár 30 másodpercet is igénybe vehet.",
+      "rebuild": "Újrabuildelés",
+      "rebuildAria": "Ügynök újrabuildelése a legújabb változtatásokkal",
+      "rebuildTitle": "Nem mentett változtatásai vannak — buildelje újra az alkalmazáshoz",
+      "clearChat": "Csevegés törlése",
+      "clearChatAria": "Csevegés törlése",
+      "initializing": "Inicializálás…",
+      "unexpectedError": "Váratlan hiba történt."
+    },
+    "stepAgent": {
+      "openDetailsFor": "{{name}} részleteinek megnyitása",
+      "openDetails": "Részletek megnyitása",
+      "backToAgentCard": "Vissza az ügynök kártyájára",
+      "tabsAria": "Ügynök részletek lapjai",
+      "profile": "Profil",
+      "configure": "Konfigurálás",
+      "about": "Névjegy",
+      "capabilities": "Képességek",
+      "useCases": "Felhasználási esetek",
+      "performance": "Teljesítmény",
+      "integrations": "Integrációk",
+      "inputs": "Bemenetek",
+      "outputs": "Kimenetek",
+      "similarAgents": "Hasonló ügynökök",
+      "mapAgent": "Ügynök hozzárendelése",
+      "removeMappedAgent": "Hozzárendelt ügynök eltávolítása",
+      "perRequest": "Kérésenként",
+      "viewProfileAndConfiguration": "Ügynök profiljának és konfigurációjának megtekintése",
+      "mappedAgentDetails": "Hozzárendelt ügynök részletei",
+      "defineNextAction": "Következő művelet meghatározása",
+      "agentDetails": "Ügynök részletei"
+    }
+  },
+  "collaboration": {
+    "status": {
+      "connected": "Kész",
+      "connecting": "Betöltés…",
+      "reconnecting": "Újracsatlakozás…",
+      "disconnected": "Offline",
+      "error": "Hiba"
+    },
+    "save": {
+      "default": "Mentés",
+      "saving": "Mentés…",
+      "saved": "Mentve ✓",
+      "error": "Mentés sikertelen"
+    },
+    "discard": "Elvetés",
+    "saveDocumentAria": "Dokumentum mentése",
+    "discardChangesAria": "Változtatások elvetése",
+    "loadingEditor": "Szerkesztő betöltése…",
+    "invite": {
+      "searchPlaceholder": "Keresés név vagy e-mail alapján...",
+      "loadingMembers": "Csapattagok betöltése...",
+      "noMembersFound": "Nem találhatók csapattagok",
+      "noMatchingMembers": "Nem található megfelelő csapattag",
+      "selectAll": "Az összes kiválasztása ({{count}})",
+      "accepted": "✓ Elfogadva",
+      "cancel": "Mégse",
+      "sending": "Küldés...",
+      "sendInvite_one": "Meghívó küldése ({{count}})",
+      "sendInvite_other": "Meghívók küldése ({{count}})",
+      "invitationSent": "A meghívó sikeresen elküldve",
+      "sendFailed": "A meghívók küldése sikertelen"
+    }
+  },
+  "dialogs": {
+    "deleteConfirmation": {
+      "closeAria": "Megerősítő párbeszédpanel bezárása",
+      "defaultTitle": "Biztos benne?",
+      "defaultDescription": "Ez a művelet nem vonható vissza. Ez véglegesen törli a projektet és az összes kapcsolódó adatot.",
+      "cancel": "Nem, mégse",
+      "confirm": "Igen, folytatom",
+      "archiving": "Archiválás..."
+    },
+    "archiveProject": {
+      "title": "Archiválja a projektet?",
+      "description": "Megosztott állapotban van, és a kapcsolódó lépések és feladatok is érintve lesznek. Ez a művelet később visszavonható."
+    },
+    "deleteChat": {
+      "title": "Törli a csevegést?",
+      "description": "Ez a művelet nem vonható vissza. A kiválasztott csevegés véglegesen törlődik."
+    },
+    "duplicateProject": {
+      "closeAria": "Duplikált névmegerősítés bezárása",
+      "title": "A projekt neve már létezik",
+      "existingName": "Már létezik \"{{name}}\" nevű projekt. Szeretne folytatni?",
+      "continueHintStart": "A kiválasztás",
+      "continueHintWill": "fogja",
+      "continueLabel": "Folytatás",
+      "actions": {
+        "saveAs": "a projektet menteni mint",
+        "createAs": "a projektet létrehozni mint"
+      },
+      "editName": "Név szerkesztése",
+      "continue": "Folytatás"
+    },
+    "hitl": {
+      "title": "Beavatkozás szükséges",
+      "step": "Lépés: {{name}}",
+      "options": {
+        "retry": "Újrapróbálás",
+        "skip": "Kihagyás",
+        "abort": "Megszakítás"
+      }
+    },
+    "dateRange": {
+      "ariaLabel": "Dátumtartomány kiválasztása",
+      "title": "Dátumtartomány kiválasztása",
+      "selectStartEnd": "Válasszon kezdő- és végdátumot",
+      "closeAria": "Dátumtartomány párbeszédpanel bezárása",
+      "previousMonth": "Előző hónap megjelenítése",
+      "nextMonth": "Következő hónap megjelenítése",
+      "clear": "Törlés",
+      "applyFilter": "Szűrő alkalmazása",
+      "weekdays": [
+        "V",
+        "H",
+        "K",
+        "SZ",
+        "CS",
+        "P",
+        "SZ"
+      ]
+    },
+    "helpPreview": {
+      "presentation": "Prezentáció előnézete",
+      "document": "Dokumentum előnézete",
+      "enterFullscreen": "Teljes képernyő",
+      "exitFullscreen": "Kilépés a teljes képernyőből",
+      "download": "Letöltés",
+      "closeAria": "Dokumentum előnézet bezárása",
+      "loadingPresentation": "Prezentáció előnézetének betöltése..."
+    }
+  },
+  "tooltips": {
+    "canvas": {
+      "newTab": "Új lap"
+    },
+    "journey": {
+      "saveActivity": "Tevékenység mentése",
+      "cancel": "Mégse",
+      "add": "Hozzáadás",
+      "notAvailableInCollabChat": "Nem elérhető a kollab csevegésben",
+      "notAvailableDuringExecution": "Not available during journey execution",
+      "notAvailableReadOnlyShared": "Not available in shared / read-only view.",
+      "projectSettings": "Projektbeállítások",
+      "save": "Mentés",
+      "moreOptions": "További lehetőségek",
+      "pauseExecution": "Pause execution",
+      "pausePending": "Waiting for the current step to finish before pausing...",
+      "resumeExecution": "Resume execution from the next step",
+      "resumePending": "Sending resume signal...",
+      "runNotAvailableReadOnlyShared": "Run isn't available in shared / read-only view.",
+      "openJourneyToEnableRun": "Open a journey to enable Run.",
+      "approvePlanToEnableRun": "Approve the journey plan to enable Run.",
+      "runAvailableAfterPlanning": "Run will be available once planning finishes.",
+      "runUnavailableCurrentState": "Run isn't available for the current journey state.",
+      "deliverablesAvailableAfterExecution": "Deliverables will be available after journey execution",
+      "journeyDisabledInCollab": "Journey is disabled in collab chat",
+      "expandAllPhases": "Expand all phases",
+      "collapseAllPhases": "Collapse all phases",
+      "pauseButton": "Pause",
+      "resumeButton": "Resume",
+      "runs": "Run",
+      "reruns": "Re-Run",
+      "journeyTab": "Journey",
+      "deliverablesTab": "Deliverables",
+      "zoomOut": "Kicsinyítés",
+      "zoomIn": "Nagyítás",
+      "fitToView": "Illesztés nézethez",
+      "pan": "Mozgatás",
+      "viewOptions": "Nézeti beállítások",
+      "refresh": "Frissítés",
+      "previewAfterRun": "Az előnézet az út futtatása után érhető el",
+      "previewClickJourney": "Előnézet (kattintson az Úthoz)",
+      "journeyClickPreview": "Út (kattintson az Előnézethez)",
+      "togglePreviewJourneyAria": "Váltás az Előnézet és az Út között",
+      "viewProject": "Projekt megtekintése",
+      "saveJourney": "Út mentése",
+      "menu": "Menü"
+    },
+    "chat": {
+      "copyMessage": "Üzenet másolása",
+      "history": "Előzmények",
+      "copied": "Másolva",
+      "downloadMarkdown": "Letöltés Markdown formátumban",
+      "collabLockReason": "Ez a csevegés csak együttműködésre szolgál. Üzenetek küldése le van tiltva kollab csevegési munkamenetekhez."
+    },
+    "project": {
+      "downloadFile": "Fájl letöltése",
+      "requiredToSave": "A projekt mentéséhez szükséges"
+    }
+  },
+  "canvas": {
+    "newTab": "Új lap",
+    "agentCreation": "Ügynök létrehozása",
+    "amsDashboard": "AMS irányítópult",
+    "dashboard": "Irányítópult",
+    "userDashboard": "Felhasználói irányítópult",
+    "agents": "Ügynökök",
+    "mcpCanvas": "MCP Canvas",
+    "newChat": "Új csevegés",
+    "marketplace": "Piactér",
+    "collections": "Gyűjtemények",
+    "projects": "Projektek",
+    "worklist": "Munkálista",
+    "favorites": "Kedvencek",
+    "journeyPlanTitle": "Az Ön útiterve",
+    "saveFailed": "Mentés sikertelen",
+    "journeySaved": "Út elmentve",
+    "journeyNotAvailable": "Az út még nem érhető el. Kérjük, próbálja újra.",
+    "journeySavedMessage": "Az út új verziója el lett mentve.",
+    "journeySaveRetry": "Nem sikerült elmenteni az utat. Kérjük, próbálja újra.",
+    "projectSavedSuccessfully": "A projekt sikeresen mentve!",
+    "documentTabs": "Dokumentum lapok",
+    "documentTab": "Dokumentum: {{title}}",
+    "closeTab": "{{title}} bezárása",
+    "resizeContentPanel": "Tartalompanel átméretezése",
+    "closeContentPanel": "Tartalompanel bezárása",
+    "resizeStepConfigPanel": "Lépéskonfigurációs panel átméretezése",
+    "openLocalExplorer": "Helyi mappa tallózójának megnyitása",
+    "resizeChatPanel": "Csevegőpanel átméretezése",
+    "rightPanel": {
+      "chatRequiresProps": "A csevegőpanelhoz tulajdonságok szükségesek",
+      "noPanelSelected": "Nincs panel kiválasztva",
+      "unknownPanelType": "Ismeretlen paneltípus"
+    },
+    "canvasWorkspace": {
+      "defaultTitle": "Canvas",
+      "previousView": "Előző vászon nézet",
+      "nextView": "Következő vászon nézet",
+      "awaitingOutput": "Ügynök kimenetére várakozás…"
+    },
+    "canvasEngine": {
+      "title": "Canvas motor kész",
+      "initialized": "Motor inicializálva: ✓",
+      "nodes": "Csomópontok: {{count}}",
+      "connections": "Kapcsolatok: {{count}}",
+      "selected": "Kiválasztva: {{count}}",
+      "addNode": "Csomópont hozzáadása"
+    }
+  },
+  "chat": {
+    "collabPlaceholder": "Az üzenetküldés le van tiltva az együttműködési csevegésnél",
+    "askAnything": "Kérdezzen bármit",
+    "invalidDate": "Érvénytelen dátum",
+    "justNow": "Épp most",
+    "yesterday": "Tegnap",
+    "hoursAgo_one": "{{count}} órája",
+    "hoursAgo_other": "{{count}} órája",
+    "daysAgo_one": "{{count}} napja",
+    "daysAgo_other": "{{count}} napja",
+    "atTime": "{{date}}, {{time}}",
+    "thumbsUp": "Tetszik",
+    "removeThumbsUp": "Tetszik visszavonása",
+    "thumbsDown": "Nem tetszik",
+    "removeThumbsDown": "Nem tetszik visszavonása",
+    "updatingProjectContext": "Projektkontextus frissítése...",
+    "removeProjectContext": "Eltávolítás a projektkontextusból",
+    "addProjectContext": "Csevegéselőzmények hozzáadása a projektkontextushoz",
+    "removeChatHistoryProjectContext": "Csevegéselőzmények eltávolítása a projektkontextusból",
+    "addChatHistoryProjectContext": "Csevegéselőzmények hozzáadása a projektkontextushoz",
+    "messageSyncing": "Üzenet szinkronizálása",
+    "messageSyncingDescription": "Ez a válasz még szinkronizálódik. Kérjük, próbálja újra egy pillanat múlva.",
+    "contextUpdateFailed": "Kontextus frissítése sikertelen",
+    "contextUpdateFailedMessage": "Nem sikerült frissíteni a csevegéselőzmény kontextusát.",
+    "useActionButton": "Használja a művelet gombot",
+    "useActionButtonDescription": "Kérjük, kattintson az 'Igen, PPT generálása' gombra a folytatáshoz.",
+    "patternNotAllowed": "A minta nem engedélyezett",
+    "patternNotAllowedTripleBacktickXml": "A ```xml minta nem engedélyezett csevegési üzenetekben.",
+    "patternNotAllowedTripleQuoteXml": "A '''xml minta nem engedélyezett csevegési üzenetekben, kivéve ha <metadata> elemet tartalmaz.",
+    "nothingToCopy": "Nincs mit másolni",
+    "nothingToCopyDescription": "Ez az üzenet nem tartalmaz másolható szöveges tartalmat.",
+    "copyFailed": "Másolás sikertelen",
+    "copyFailedDescription": "Nem sikerült hozzáférni a vágólaphoz. Ellenőrizze a böngésző engedélyeit.",
+    "copied": "Másolva",
+    "copiedDescription": "Az asszisztens üzenete a vágólapra másolva.",
+    "reactionBar": "Reakció sáv",
+    "responseTime": "Válaszidő",
+    "responseTimeWithSeconds": "Válaszidő {{seconds}}s",
+    "versionHistory": "Verzióelőzmények",
+    "noVersionsSaved": "Még nem mentett verzió.",
+    "restoreVersion": "{{version}}. verzió visszaállítása",
+    "versionLabel": "{{version}}. verzió",
+    "closeChat": "Csevegés bezárása",
+    "fileUpload": "Fájlfeltöltés",
+    "attachFile": "Fájl csatolása",
+    "send": "Küldés",
+    "viewFile": "Fájl megtekintése",
+    "opening": "Megnyitás...",
+    "capturing": "Rögzítés...",
+    "downloadAria": "{{fileName}} letöltése",
+    "canvasDocument": "Canvas dokumentum",
+    "askModeChatHistory": "Kérdezési mód csevegéselőzményei",
+    "docPreparing": "A dokumentum elkészül. Értesítjük, ha kész.",
+    "pptPreparing": "A PPT elkészül. Értesítjük, ha kész.",
+    "pptErrorTitle": "Hiba",
+    "pptErrorMessage": "PPT generálása sikertelen",
+    "thinkingLoader": "Gondolkodás...",
+    "addedToProjectSource": "Hozzáadva a projekt forrásához",
+    "removedFromProjectSource": "Eltávolítva a projekt forrásából",
+    "showChat": "Csevegés megjelenítése",
+    "showVersionHistory": "Verzióelőzmények megjelenítése",
+    "whyMessagingDisabled": "Miért le van tiltva az üzenetküldés",
+    "collabChatLocked": "Kollab csevegés zárolva",
+    "headerTitle": "Csevegés",
+    "canvasMarkdown": "Canvas · Markdown",
+    "canvasJourney": "Canvas · Út",
+    "agentOptions": {
+      "agent": "Ügynök",
+      "plan": "Terv",
+      "ask": "Kérdezés"
+    },
+    "homePlusMenu": {
+      "attachFile": "Fájl csatolása",
+      "addFilesOrPhotos": "Fájlok vagy fotók hozzáadása",
+      "addToProject": "Hozzáadás projekthez",
+      "startNewProject": "Új projekt indítása",
+      "createAgent": "Ügynök létrehozása"
+    },
+    "brainModel": {
+      "dialogAria": "Modell és agy beállításai",
+      "reinventionHub": "Reinvention Integration Hub",
+      "customOrchestration": "Egyéni orkesztrációs motor",
+      "auto": "Auto",
+      "models": {
+        "auto": "Automatikus",
+        "sonnet46": "Claude Sonnet 4.6",
+        "qwen3Next80b": "Qwen3-Next-80B-A3B-Instruct",
+        "gpt4o": "GPT-4o",
+        "gemini25Pro": "Gemini 2.5 Pro",
+        "gemini15Ultra": "Gemini 1.5 Ultra",
+        "claudeHaiku45": "Claude Haiku 4.5",
+        "claudeSonnet45": "Claude Sonnet 4.5",
+        "claudeSonnet37": "Claude Sonnet 3.7",
+        "gpt4oMini": "GPT-4o Mini",
+        "vertexGemini31FlashLite": "Vertex Gemini 3.1 Flash Lite",
+        "claudeOpus47": "Claude Opus 4.7",
+        "gpt5Mini": "GPT-5 Mini",
+        "gpt55": "GPT-5.5"
+      }
+    },
+    "stepPreview": {
+      "visualizationFailed": "Vizualizáció sikertelen",
+      "selectAnotherStep": "Válasszon másik lépést, vagy próbálja újra később.",
+      "unableToLoad": "Nem sikerült betölteni a vizualizációt",
+      "visualizationNotAvailable": "Vizualizáció nem elérhető",
+      "unableToLoadForStep": "Nem sikerült betölteni a vizualizációt ehhez a lépéshez",
+      "scrollStepsLeft": "Lépések görgetése balra",
+      "scrollStepsRight": "Lépések görgetése jobbra"
+    },
+    "thinkingThread": {
+      "ariaLabel": "Gondolkodási lépések",
+      "sources": "Források",
+      "mode": "Mód:",
+      "model": "Modell:",
+      "origin": "Eredet:",
+      "methodOne": "Első módszer",
+      "reason": "Ok:",
+      "searchedWeb": "Keresés az interneten:",
+      "searchedInternal": "Keresés a belső tárolókban:",
+      "sourcesCount_one": "{{count}} forrás",
+      "sourcesCount_other": "{{count}} forrás"
+    },
+    "secretWarning": {
+      "detectedSingular": "{{summary}} észlelve — megjelenítéskor el lesz fedve",
+      "detectedPlural": "{{summary}} észlelve — megjelenítéskor el lesznek fedve",
+      "countLabel_one": "{{count}} {{label}}",
+      "countLabel_other": "{{count}} {{label}}"
+    },
+    "secretMasked": {
+      "detectedAndMasked": "{{label}} észlelve és biztonságosan elfedve."
+    },
+    "steps": {
+      "prerequisite": "Előfeltétel: {{value}}"
+    },
+    "cta": {
+      "quickActionsAria": "Gyors műveletek",
+      "downloadPdf": "Letöltés PDF-ként",
+      "sharePresentation": "Prezentáció megosztása a csapattal",
+      "preview": "Előnézet"
+    }
+  },
+  "journey": {
+    "popover": {
+      "close": "Bezárás",
+      "addPhase": {
+        "title": "Fázis hozzáadása",
+        "description": "Hozzon létre új fázist az úthoz",
+        "label": "Fázis neve",
+        "confirmAria": "Megerősítés és fázis hozzáadása"
+      },
+      "addStep": {
+        "title": "Új lépés hozzáadása",
+        "description": "Hozzon létre új lépést az úthoz",
+        "label": "Lépés neve",
+        "confirmAria": "Megerősítés és lépés hozzáadása"
+      }
+    },
+    "labels": {
+      "newActivity": "Új tevékenység",
+      "newStep": "Új lépés",
+      "newSubStep": "Új allépés",
+      "newPhase": "Új fázis"
+    },
+    "placeholders": {
+      "activityName": "Adja meg a tevékenység nevét",
+      "description": "Leírás",
+      "stepName": "Adja meg a lépés nevét",
+      "subStepName": "Adja meg az allépés nevét",
+      "phaseName": "Adja meg a fázis nevét"
+    },
+    "menu": {
+      "open": "Megnyitás",
+      "addActivity": "Tevékenység hozzáadása",
+      "addSubActivity": "Altevékenység hozzáadása",
+      "addSubStep": "Allépés hozzáadása",
+      "assignMembers": "Tagok hozzárendelése",
+      "moveToPhase": "Áthelyezés fázisba",
+      "mapAgent": "Ügynök hozzárendelése",
+      "execute": "Végrehajtás",
+      "copy": "Másolás",
+      "deactivate": "Deaktiválás",
+      "teamMembers": "Csapattagok",
+      "share": "Megosztás",
+      "download": "Letöltés"
+    },
+    "context": {
+      "run": "Futtatás",
+      "configure": "Konfigurálás",
+      "duplicate": "Duplikálás",
+      "edit": "Szerkesztés",
+      "delete": "Törlés"
+    },
+    "actions": {
+      "showMore": "Több megjelenítése",
+      "showLess": "Kevesebb megjelenítése",
+      "addPhase": "+ Fázis hozzáadása",
+      "addStep": "+ Lépés hozzáadása",
+      "addStepBelow": "Lépés hozzáadása alá"
+    },
+    "badges": {
+      "executionCompleted": "Végrehajtás befejezve",
+      "draftStep": "Vázlat lépés",
+      "definedStep": "Meghatározott lépés",
+      "executionInProgress": "Végrehajtás folyamatban",
+      "executionInProgressShort": "Végrehajtás folyamatban",
+      "readyForExecution": "Végrehajtásra kész",
+      "readyForExecutionShort": "Végrehajtásra kész",
+      "agentMissing": "Ügynök hiányzik",
+      "cannotBeExecuted": "Nem hajtható végre",
+      "underReview": "Felülvizsgálat alatt",
+      "info": "Információ",
+      "journeyExecuted": "Út végrehajtva"
+    },
+    "nodes": {
+      "start": "Start",
+      "finish": "Befejezés"
+    },
+    "phase": {
+      "label": "{{num}}. fázis",
+      "titleAria": "Fázis neve",
+      "titleEditableAria": "Fázis neve: {{title}}. Kattintson a szerkesztéshez."
+    },
+    "timer": {
+      "durationCompleted": "Út időtartama befejezve",
+      "durationRunning": "Út időtartama fut",
+      "completed": "Befejezve"
+    },
+    "viewToggle": {
+      "canvasView": "Vászon nézet",
+      "previewAfterRun": "Az előnézet az út futtatása után érhető el",
+      "previewClickForJourney": "Előnézet (kattintson az Úthoz)",
+      "journeyClickForPreview": "Út (kattintson az Előnézethez)",
+      "toggleAria": "Váltás az Előnézet és az Út között",
+      "save": "Mentés",
+      "users": "Felhasználók",
+      "share": "Megosztás",
+      "download": "Letöltés"
+    },
+    "summary": {
+      "defaultTitle": "Az Ön útiterve",
+      "defaultDescription": "Agentikus AI út {{count}}+ ügynökkel"
+    },
+    "preview": {
+      "title": "Előnézet",
+      "thisStep": "ez a lépés",
+      "unsavedChanges": "Nem mentett szerkesztések vannak. Kérjük, mentse el vagy vesse el a változtatásokat a lépések váltása előtt.",
+      "openEditorTitle": "Tár megnyitása kódszerkesztőben",
+      "goToEditor": "Ugrás a szerkesztőhöz",
+      "switchToReadOnly": "Váltás csak olvasható előnézetre",
+      "editCollaboratively": "Együttműködő szerkesztés",
+      "edit": "Szerkesztés",
+      "view": "Megtekintés",
+      "editAfterCompletion": "A szerkesztés csak a lépés befejezése után engedélyezett",
+      "manageCollaborators": "Együttműködők kezelése",
+      "manage": "Kezelés",
+      "expandPhase": "Bontson ki egy fázist a végrehajtási kimenet megtekintéséhez.",
+      "codeGenerated": "A kód sikeresen legenerálva és felülvizsgálatra kész.",
+      "codeGeneratedHint": "Megtekintheti a kódszerkesztő nézetben.",
+      "applicationDeployed": "Az alkalmazás sikeresen telepítve.",
+      "applicationAccess": "A generált alkalmazás itt érhető el:",
+      "executionNotStartedTitle": "A végrehajtás még nem indult el",
+      "failedToLoadContent": "A tartalom betöltése sikertelen.",
+      "selectAnotherStep": "Válasszon másik lépést, vagy próbálja újra később.",
+      "noStepPreview": "Nem található előnézet ehhez a lépéshez",
+      "selectStepToPreview": "Válasszon lépést az előnézet megtekintéséhez",
+      "visualizationImageAlt": "Vizualizációs kép",
+      "badge": {
+        "completed": "Befejezve",
+        "inProgress": "Folyamatban",
+        "error": "Hiba",
+        "notStarted": "Nem indult el"
+      },
+      "aria": {
+        "phasesSteps": "Út fázisai és lépései",
+        "stepPanel": "Lépés előnézet panel"
+      }
+    },
+    "aria": {
+      "close": "Bezárás",
+      "addStep": "Lépés hozzáadása",
+      "addPhase": "Fázis hozzáadása",
+      "move": "Áthelyezés",
+      "moreOptions": "További lehetőségek",
+      "expandSubSteps": "Allépések kibontása",
+      "collapseSubSteps": "Allépések összecsukása",
+      "step": "Lépés: {{title}}",
+      "stepActions": "Lépés műveletek",
+      "savingJourney": "Út mentése"
+    },
+    "toasts": {
+      "savedTitle": "Út mentve",
+      "savedMessage": "Az út új verziója el lett mentve.",
+      "saveFailedTitle": "Mentés sikertelen",
+      "saveFailedMessage": "Nem sikerült elmenteni az utat. Kérjük, próbálja újra."
+    },
+    "stepConfig": {
+      "title": "Konfiguráció",
+      "saveStep": "Lépés mentése",
+      "savingStep": "Lépés mentése",
+      "stepLocked": "A lépés zárolva van (befejezett vagy folyamatban lévő)",
+      "stepLockedTitle": "Befejezett vagy folyamatban lévő lépés nem szerkeszthető",
+      "closeStepConfig": "Lépéskonfiguráció bezárása",
+      "closeStepList": "Lépéslista bezárása",
+      "resizeStepsList": "Lépéslista átméretezése",
+      "noStepData": "Nincs elérhető lépésadat. LépésazonosítóID: {{stepId}}",
+      "exploreAgents": "Ügynökök böngészése",
+      "completed": "Befejezve",
+      "assignedAgent": "{{agentName}} ügynök hozzárendelve a \"{{stepName}}\" lépéshez"
+    },
+    "stepTabs": {
+      "overview": "Áttekintés",
+      "agent": "Ügynök",
+      "teamMembers": "Csapattagok",
+      "history": "Előzmények"
+    },
+    "stepOverview": {
+      "stepName": "Lépés neve",
+      "executionMode": "Végrehajtási mód",
+      "agent": "Ügynök",
+      "human": "Ember",
+      "description": "Leírás",
+      "stepType": "Lépés típusa",
+      "executionDateTime": "Végrehajtás dátuma és ideje",
+      "document": "Dokumentum",
+      "uploadDocuments": "Dokumentumok feltöltése",
+      "dragDropBrowse": "Húzzon fájlokat ide, vagy kattintson a tallózáshoz",
+      "dragAndDrop": "Húzza ide /",
+      "removeFile": "{{fileName}} eltávolítása",
+      "stepTypes": {
+        "task": "Feladat",
+        "checkpoint": "Ellenőrzési pont",
+        "action": "Művelet",
+        "independent": "Független",
+        "dependent": "Függő",
+        "parallel": "Párhuzamos",
+        "container": "Tároló",
+        "subJourney": "Alút",
+        "prerequisite": "Előfeltétel",
+        "decision": "Döntés",
+        "review": "Felülvizsgálat"
+      }
+    },
+    "stepExecutionHistory": {
+      "status": "Állapot",
+      "workflow": "Munkafolyamat",
+      "started": "Elindítva",
+      "mode": "Mód",
+      "actor": "Szereplő",
+      "statusValues": {
+        "success": "Sikeres",
+        "failed": "Sikertelen",
+        "running": "Fut"
+      }
+    },
+    "hierarchy": {
+      "subPhase": "Alfázis",
+      "activity": "Tevékenység",
+      "activities": "Tevékenységek",
+      "inProgress": "Folyamatban",
+      "completed": "Befejezve",
+      "yetToStart": "Még nem indult el",
+      "unableToRunSteps": "Nem sikerült futtatni a kiválasztott lépéseket.",
+      "moveAlt": "Áthelyezés",
+      "moreOptionsAlt": "További lehetőségek",
+      "stepsAlt": "Lépések",
+      "activitiesAlt": "Tevékenységek",
+      "phaseAlt": "Fázis"
+    }
+  },
+  "notifications": {
+    "panel": {
+      "title": "Értesítések",
+      "label": "Értesítések",
+      "expandedLabel": "Értesítések (kibontva)",
+      "markAllRead": "Mind megjelölése olvasottként",
+      "searchPlaceholder": "Keresés",
+      "unreadCountAria": "{{count}} olvasatlan",
+      "closeAria": "Értesítések bezárása",
+      "expandAria": "Értesítések kibontása",
+      "minimizeAria": "Értesítések minimalizálása",
+      "filterAria": "Értesítések szűrése",
+      "sortAria": "Értesítések rendezése"
+    },
+    "filters": {
+      "dialogAria": "Értesítések szűrése",
+      "title": "Szűrők",
+      "projects": "Projektek",
+      "status": "Állapot",
+      "read": "Olvasott",
+      "unread": "Olvasatlan",
+      "clearAll": "Összes törlése",
+      "apply": "Alkalmaz"
+    },
+    "sort": {
+      "title": "Rendezés",
+      "newestFirst": "Legújabb előre",
+      "oldestFirst": "Legrégebbi előre"
+    },
+    "item": {
+      "optionsAria": "Értesítés beállításai",
+      "markAsRead": "Megjelölés olvasottként",
+      "markAsUnread": "Megjelölés olvasatlanként",
+      "viewTask": "Feladat megtekintése",
+      "accept": "Elfogadás",
+      "decline": "Elutasítás",
+      "processing": "Feldolgozás…",
+      "unreadState": "olvasatlan",
+      "readState": "olvasott"
+    },
+    "detail": {
+      "selectToView": "Válasszon értesítést a részletek megtekintéséhez",
+      "keyDetails": "Főbb részletek",
+      "stepLabel": "Lépés",
+      "projectLabel": "Projekt"
+    },
+    "time": {
+      "justNow": "Épp most",
+      "minutesAgo": "{{count}} perce",
+      "hoursAgo": "{{count}} órája",
+      "daysAgo": "{{count}} napja"
+    }
+  },
+  "help": {
+    "tabs": {
+      "user-guide": "Felhasználói útmutató",
+      "product-walkthrough": "Terméktour",
+      "training": "Képzés"
+    },
+    "categories": {
+      "getting-started": "Kezdő lépések",
+      "chat": "Csevegés",
+      "projects": "Projektek",
+      "journeys": "Utak",
+      "agent-mapping-execution": "Ügynökhozzárendelés és végrehajtás",
+      "human-in-the-loop-hitl": "Emberi felügyelet (HITL)",
+      "execution-history-audit": "Végrehajtási előzmények és audit",
+      "marketplace-favorites": "Piactér és kedvencek",
+      "what-is-coming-after-mvp": "Mi következik az MVP után"
+    },
+    "bestPractices": "Az online dokumentumokban lévő nagy felbontású képek miatt végezzen Frissítést (Ctrl + F5 Windows-on vagy Command + Option + R Mac-en), és a legjobb megtekintési élmény érdekében használjon Google Chrome-ot.",
+    "page": {
+      "title": "Súgó és támogatás",
+      "subtitle": "Kapjon segítséget kérdéseivel, jelentsen problémákat, és találja meg a hasznos forrásokat a zökkenőmentes működés érdekében.",
+      "bestPracticesLabel": "Bevált gyakorlatok",
+      "resourcesTitle": "Erőforrások",
+      "faqTitle": "Gyakran ismételt kérdések",
+      "faqSubtitle": "Minden, amit a termékről és egyéb információkról tudni kell.",
+      "contactSupport": "Nem találja a keresett választ? További részletekért forduljon a",
+      "showMore": "Több megjelenítése",
+      "loadingResources": "Erőforrások betöltése…",
+      "noResources": "Még nincsenek elérhető erőforrások.",
+      "videoUnavailable": "A videó nem elérhető",
+      "videoUnavailableHint": "Ezzel a mintával tesztelje a hiányzó API forrás kezelését.",
+      "watchVideo": "Videó megtekintése",
+      "openResource": "Erőforrás megnyitása",
+      "previewUnavailable": "Az előnézet nem érhető el ehhez a dokumentumhoz.",
+      "openResourceAria": "{{title}} előnézetének megnyitása",
+      "copyright": "© 2026 Accenture. Minden jog fenntartva."
+    },
+    "faq": {
+      "items": {
+        "getting-started-access": {
+          "question": "Hogyan férhetek hozzá a Reinvention.AI-hoz?",
+          "answer": "Nyissa meg a Reinvention.AI alkalmazás URL-jét a böngészőjében, kattintson az SSO-val való bejelentkezésre, és hitelesítse magát vállalati hitelesítő adataival. Előfordulhat, hogy további ellenőrzésre lesz szükség, például OTP-re vagy MFA-ra. A hitelesítés után a rendszer átirányítja a kezdőlapjára a hozzárendelt szerepkör és jogosultságok alapján."
+        },
+        "getting-started-who-can-use": {
+          "question": "Ki használhatja a Reinvention.AI-t?",
+          "answer": "A platform az Accenture belső csapatai számára érhető el, beleértve az értékesítést, tanácsadást, mérnöki tevékenységet, biztonságot és üzemeltetést, valamint az ügyfélszervezetek számára, ahol a platformot telepítették és konfigurálták. A hozzáférés szerepköralapú; mit láthat és tehet, azt az adminisztrátor által hozzárendelt jogosultságok határozzák meg."
+        },
+        "getting-started-login-trouble": {
+          "question": "Mi történik, ha problémáim vannak a bejelentkezéssel?",
+          "answer": "Használja a Kapcsolatba lépés az IT-támogatással opciót a bejelentkezési képernyőn. Győződjön meg arról, hogy érvényes vállalati hitelesítő adatokkal rendelkezik, és hogy a Reinvention.AI hozzáférési jogosultságai engedélyezve vannak a fiókjához."
+        },
+        "getting-started-landing-screen": {
+          "question": "Mi látható a bejelentkezés utáni kezdőképernyőn?",
+          "answer": "A kezdőképernyő gyors hozzáférést biztosít a Csevegéshez mint elsődleges kiindulóponthoz, prompt javaslatokat a kezdéshez, navigációs panelt az összes platform-funkcióhoz, értesítési panelt a feladatokat prioritás szerint megjelenítve, és a profilt a bal alsó sarokban. A világos és sötét mód között is válthat."
+        },
+        "chat-primary-entry-point": {
+          "question": "Mi a Csevegés és miért érdemes ott kezdeni?",
+          "answer": "A Csevegés a Reinvention.AI-ban végzett összes munka elsődleges belépési pontja. Természetes nyelvben rögzíti a szándékát, és azonnal a vállalati és projektszintű kontextushoz igazítja, így gyorsan haladhat egy ötlettől a felismerésig, tervezésig vagy teljes végrehajtásig anélkül, hogy eszközt kellene váltania."
+        },
+        "chat-three-modes": {
+          "question": "Melyek a három Csevegési mód és mikor érdemes mindegyiket használni?",
+          "answer": "A Kérdezés mód gyors kérdésekre, tisztázásra és felfedezésre szolgál, és kontextuális válaszokat ad anélkül, hogy munkafolyamatot indítana. A Tervezés mód stratégiához és strukturált gondolkodáshoz való, és felülvizsgálatra szánt vázlat utat vagy végrehajtási tervet generál. Az Ügynök mód végponttól végpontig tartó végrehajtásra szolgál, értelmezi a szándékot, létrehoz vagy kiválaszt egy utat, ügynököket rendel hozzá tevékenységekhez, és előre viszi a munkát. A módot a mód-választóból választja ki a bemenet elküldése előtt."
+        },
+        "chat-automatic-execution": {
+          "question": "A Csevegés automatikusan végrehajtja a munkát, amikor elküldök egy promptot?",
+          "answer": "Nem. Még az Ügynök módban sem hajtódik végre semmi automatikusan. A válaszokat és a javasolt munkafolyamatokat először felülvizsgálatra mutatja be. A végrehajtás csak akkor kezdődik, amikor Ön kifejezetten előlépteti a kimenetet egy projektbe vagy útba, és jóváhagyja azt."
+        },
+        "chat-session-context": {
+          "question": "A Csevegés emlékszik-e az előző munkameneteim kontextusára?",
+          "answer": "A Csevegés munkamenet-specifikus kontextust tart fenn egyetlen munkameneten belül. Ha egy projekten belül dolgozik, a projektszintű kontextus, mint az ügyfél, iparág és leírás, automatikusan érvényes az adott projekt alatti új munkamenetekre. Az egyéni csevegési előzmények azonban minden munkamenet esetén privátak maradnak, és nem osztódnak meg a munkamenetek között."
+        },
+        "chat-structured-forms": {
+          "question": "Mik azok a strukturált űrlapok a Csevegésben?",
+          "answer": "Tervező vagy Ügynök módban a rendszer strukturált űrlapot mutathat be a csevegésen belül a szükséges bemenetek, például célok, paraméterek vagy korlátok gyűjtéséhez. Egy űrlap elküldése nem indítja el a végrehajtást. Egyszerűen javítja a rendszer által generált válasz teljességét és minőségét."
+        },
+        "chat-model-selection": {
+          "question": "Válthatom-e a Csevegési munkamenetben használt AI modellt?",
+          "answer": "Igen. Automatikus módban a rendszer kiválasztja a legmegfelelőbb modellt. Manuális módban Ön kifejezetten választhat modellt a munkamenethez. A kiválasztott modell az egész munkamenetre érvényes, hacsak nem változtatja meg."
+        },
+        "projects-what-is-project": {
+          "question": "Mi a Projekt és mikor van rá szükségem?",
+          "answer": "A projekt egy strukturált tároló, amely összekapcsolja a kapcsolódó csevegési munkameneteket, utakat, végrehajtási tevékenységeket, kontextuális információkat, mint az ügyfél, iparág és leírás, valamint csapattagokat. Projektre akkor van szüksége, ha munkáját több munkameneten keresztül meg kívánja őrizni és megosztani, másokkal együttműködni, vagy irányítást és nyomon követhetőséget kíván fenntartani egy kezdeményezés felett."
+        },
+        "projects-work-without-project": {
+          "question": "Dolgozhatok projekt létrehozása nélkül?",
+          "answer": "Igen, egyszerű vagy feltáró munkához. Az önálló csevegési munkamenetek jól működnek egyedi feladatokhoz. Ha azonban a munkája összetettebbé válik, ha másokkal szeretne együttműködni, vagy ha azt szeretné, hogy az utak és kimenetek egyetlen munkamenten túl is megmaradjanak, projektre van szükség. A rendszer javasolni fogja annak létrehozását, amikor azt észleli, hogy a komplexitás megnőtt."
+        },
+        "projects-how-created": {
+          "question": "Hogyan hozható létre Projekt?",
+          "answer": "Háromféleképpen: manuálisan a Projektek kiválasztásával a navigációs panelből és a Projekt létrehozása gombra kattintva; egy rendszer ajánlás elfogadásával, amely a csevegés közepén jelenik meg, amikor a munkamenet összetetté válik; vagy egy meglévő csevegési munkamenet projektté alakításával a Projekt létrehozása opcióval az aktív munkamenet nézetében."
+        },
+        "projects-team-members": {
+          "question": "Projekt szükséges a csapattagok hozzáadása előtt?",
+          "answer": "Igen. A rendszer kikényszeríti a projekt létrehozását, amikor bevezetik az együttműködést. Ha csapattagot próbál hozzárendelni egy út tevékenységéhez projekt nélkül, a rendszer először projekt létrehozására kéri. Ez biztosítja, hogy minden együttműködő végrehajtás irányított, auditálható határon belül történjen."
+        },
+        "projects-chat-history-access": {
+          "question": "Adja-e a projekthez való hozzáadás hozzáférést a csevegési előzményeimhez?",
+          "answer": "Nem. A projekttagság hozzáférést ad a csapattagoknak a megosztott projekt kontextushoz, utakhoz és kimenetekhez, nem az egyéni csevegési előzményekhez. Az egyéni csevegési beszélgetések minden munkamenet esetén privátak maradnak."
+        },
+        "projects-removed-member-work": {
+          "question": "Mi történik a projektből eltávolított csapattag munkájával?",
+          "answer": "Egy felhasználó eltávolításakor a rendszer azonosítja az általa tulajdonolt aktív munkát, és kéri Önt annak újra hozzárendelésére vagy hozzárendeletlenül hagyására. Hozzáférésük azonnal visszavonásra kerül."
+        },
+        "journeys-what-is-journey": {
+          "question": "Mi az Út?",
+          "answer": "Az út a végrehajtási terv, amely egy üzleti célt strukturált, nyomon követhető és irányítható munkává alakít. Fázisokból, tevékenységekből, függőségekből és végrehajtási konfigurációból áll. Ahol a Csevegés rögzíti a szándékát és a Projektek szervezik a munkáját, az Utak azok, ahol a munka ténylegesen megtörténik."
+        },
+        "journeys-how-created": {
+          "question": "Hogyan jön létre egy Út?",
+          "answer": "Az utak a rendszer által generálhatók a Csevegésből származó bevitel alapján, előre elkészített sablonokból választhatók az Út könyvtárból, vagy manuálisan hozhatók létre. Böngészhet és szűrhet egy egységes Prompt könyvtárban is a strukturált munkafolyamatok gyors elindításához."
+        },
+        "journeys-lifecycle-states": {
+          "question": "Milyen életciklus-állapotokon megy keresztül egy út Tevékenység?",
+          "answer": "Minden tevékenység egy meghatározott életciklust követ: Vázlat, ahol csak neve van és nem futtatható; Meghatározott, ahol hozzáadnak egy leírást és ügynökhozzárendelésre alkalmassá válik; Felülvizsgálatra kész, ahol egy ügynök hozzá van rendelve és irányítási jóváhagyásra vár; Végrehajtásra jóváhagyott, ahol futtatásra engedélyezett, amint a kiváltók és függőségek teljesülnek; Végrehajtás alatt, ahol aktívan fut; és végül Befejezett vagy Sikertelen."
+        },
+        "journeys-modify-after-start": {
+          "question": "Módosíthatom-e az utat, miután elkezdett?",
+          "answer": "Módosíthatja a még nem kezdett tevékenységeket átrendezéssel, felosztással, leírások módosításával vagy hozzárendelések frissítésével. A már végrehajtott vagy befejezett tevékenységek nem módosíthatók. Ez megőrzi a végrehajtási rekord integritását és auditálhatóságát."
+        },
+        "journeys-execution-triggers": {
+          "question": "Milyen végrehajtási kiváltók állnak rendelkezésre az út Tevékenységeihez?",
+          "answer": "Az Automatikus azt jelenti, hogy egy tevékenység azonnal fut, amint jóváhagyják és a függőségek teljesülnek. A Manuális azt jelenti, hogy egy tevékenység csak akkor fut, ha Ön kifejezetten elindítja. Az Ütemezett azt jelenti, hogy egy tevékenység meghatározott dátumban és időpontban fut, opcionális ismétlődéssel. A kiváltók csak a jövőbeli végrehajtásokra vonatkoznak."
+        },
+        "journeys-parallel-activities": {
+          "question": "Futhatnak-e az út Tevékenységei egyszerre?",
+          "answer": "Igen. Az utak támogatják a soros szekvenálást, ahol a tevékenységek egymás után futnak, a párhuzamos szekvenálást, ahol az egymástól nem függő tevékenységek egyidejűleg futnak, és az elágazást, ahol különböző végrehajtási útvonalak kerülnek megvalósításra eredmények vagy döntések alapján."
+        },
+        "agent-mapping-what-is": {
+          "question": "Mi az ügynökhozzárendelés?",
+          "answer": "Az ügynökhozzárendelés egy futtatható képesség, egy ügynök, hozzárendelése egy út tevékenységéhez, ami a tevékenységet egy tervből valami futtathatóvá alakítja. Az ügynök elvégezhet elemzést, eszközöket vagy rendszereket hívhat meg, felhasználókkal léphet kapcsolatba, vagy strukturált kimeneteket generálhat."
+        },
+        "agent-mapping-how": {
+          "question": "Hogyan rendel a rendszer ügynököket a Tevékenységekhez?",
+          "answer": "A hozzárendelés kétféleképpen történhet. A rendszer által vezérelt hozzárendelés az, ahol a platform automatikusan ajánl és rendel hozzá egy megfelelő ügynököt a tevékenység típusa és szándéka alapján, ami előrelendíti a tevékenységet a Felülvizsgálatra kész állapot felé. A felhasználó által vezérelt hozzárendelés az, ahol Ön maga választja ki és rendeli hozzá az ügynököt, rugalmasságot biztosítva, ha az automatikus ajánlás nem megfelelő."
+        },
+        "agent-mapping-sources": {
+          "question": "Honnan jönnek az ügynökök? Hozhatok-e sajátot?",
+          "answer": "Az ügynökök a platformból magából, Accenture által vagy vállalat által épített könyvtárakból, partner és ökoszisztéma-szolgáltatóktól, vagy ahol engedélyezett, felhasználók által létrehozott ügynököktől is jöhetnek. Minden ügynököt telepíteni kell a Piactérről a Regisztrációba, mielőtt hozzárendelhetők lennének egy tevékenységhez."
+        },
+        "agent-mapping-marketplace-vs-registry": {
+          "question": "Mi a különbség a Piactér és a Regisztráció között?",
+          "answer": "A Piactér az összes ügynököt és képességet mutatja, amelyek elérhetők az Ön bérlőjének. A Regisztráció csak azokat az ügynököket tartalmazza, amelyek már telepítve vannak és készen állnak az utakban való használatra. Egy ügynöknek léteznie kell a Regisztrációban, mielőtt hozzárendelhetők lenne egy tevékenységhez. Nem minden felhasználónak van jogosultsága ügynökök telepítésére, mert ezt a bérlő konfigurációja irányítja."
+        },
+        "agent-mapping-execution-modes": {
+          "question": "Milyen végrehajtási módok állnak rendelkezésre?",
+          "answer": "Az Ügynök által vezérelt teljes mértékben automatizált és az ügynök önállóan hajtja végre a tevékenységet. Az Ember által vezérelt egy felhasználó manuális végrehajtása hozzárendelt ügynök nélkül. A Hibrid vagy HITL azt jelenti, hogy az ügynök végrehajtja, de megáll az emberi ellenőrzési pontoknál, jóváhagyásoknál vagy bemeneteknél meghatározott pontokon."
+        },
+        "agent-mapping-failure": {
+          "question": "Mi történik, ha egy Tevékenység végrehajtás közben meghiúsul?",
+          "answer": "A tevékenység Sikertelen állapotba kerül. A hiba részletei rögzítve és láthatók az út vásznán. Az út megáll a sikertelen tevékenységnél. A jogosultságaitól és a tevékenység konfigurációjától függően lehetséges, hogy kijavíthatja a bemeneteket, újrafuttathatja a tevékenységet, vagy folytathatja az utat az elejéről való újraindítás nélkül. Minden újrakísérlet megmarad a végrehajtási előzményekben."
+        },
+        "hitl-what-is-task": {
+          "question": "Mi a HITL feladat és mikor jön létre?",
+          "answer": "Az Emberi felügyelet feladat akkor jön létre, amikor egy tevékenységhez kifejezett emberi bevitelre vagy döntésre van szükség, mielőtt a végrehajtás folytatódhat. Ez kiváltódhat, amikor egy tevékenységhez jóváhagyás vagy érvényesítés szükséges, amikor az ügynöknek felhasználói bevitelre van szüksége a folytatáshoz, amikor a bizalmi küszöbök vagy üzleti szabályok emberi felügyeletet igényelnek, vagy amikor a hozzárendelt felhasználó offline van az interakcióhoz kötött végrehajtás során."
+        },
+        "hitl-how-will-i-know": {
+          "question": "Honnan tudom, hogy HITL feladat vár rám?",
+          "answer": "A platform értesítést küld a pontos tevékenységre és a feladat kontextusára mutató közvetlen hivatkozással. A feladat megnyitásakor megjelenik a tevékenység részletei, a releváns bemenetek és kimenetek, a szükséges művelet, mint jóváhagyás, elutasítás vagy bevitel nyújtása, valamint a tevékenység kontextusa és előzményei."
+        },
+        "hitl-journey-while-pending": {
+          "question": "Mi történik az úttal, amíg egy HITL feladat függőben van?",
+          "answer": "Az út megáll az emberi bevitelre várakozó tevékenységnél. Amint Ön teljesíti a HITL feladatot, az Ön művelete rögzítésre kerül, a tevékenység életciklusa frissül, és az út végrehajtása ott folytatódik automatikusan, ahol szükséges, manuális orchestráció nélkül."
+        },
+        "execution-history-where-to-see": {
+          "question": "Hol láthatom, mi lett végrehajtva?",
+          "answer": "A végrehajtási előzmények mind a tevékenységszinten elérhetők, beleértve az egyéni kísérleteket, használt bemeneteket, generált kimeneteket, hibákat és emberi műveleteket, mind az útszinten, beleértve a végponttól végpontig tartó sorrendet, a teljes eltelt időt és a végső eredményeket. Nem kell engedélyeznie semmilyen naplózást, mert a platform normál működésének részeként automatikusan rögzítve van."
+        },
+        "execution-history-full-audit-trail": {
+          "question": "Van-e teljes auditnaplója arról, ki mit tett?",
+          "answer": "Igen. A Reinvention.AI megőrizhetetlen auditnaplót vezet, amely rögzíti, ki indította el a végrehajtást, melyik ügynökök futottak és mikor, milyen jóváhagyások vagy felülvizsgálatok történtek, milyen változtatások történtek a végrehajtás előtt vagy közben, és mikor kerültek sor újrakísérletekre vagy újravégrehajtásokra. Az auditnapló megmarad akkor is, ha az utakat utólag módosítják."
+        },
+        "execution-history-monitor-running": {
+          "question": "Figyelhetem-e az utat, amíg fut?",
+          "answer": "Igen. A tevékenységállapotok valós időben dinamikusan frissülnek az út vásznán. Az aktív tevékenységek animált indikátorokat jelenítenek meg, a befejezett és sikertelen tevékenységek vizuálisan megkülönböztethetők, és a HITL szünetek egyértelműen meg vannak jelölve. A haladást közvetlenül figyelemmel kísérheti anélkül, hogy külső eszközre vagy jelentésre támaszkodna."
+        },
+        "execution-history-output-lineage": {
+          "question": "A kimenetek visszavezethetők-e az eredetükre?",
+          "answer": "Igen. Minden kimenet megőrzi a teljes leszármazási sorát: az eredeti csevegési munkamenetet, a kapcsolódó utat és tevékenységet, az azt előállító ügynököt vagy emberi műveletet, és a végrehajtás időbélyegét. Ez a leszármazási sor megmarad még akkor is, ha a tartalmat szerkesztik, felülvizsgálják vagy újrahasználják."
+        },
+        "marketplace-what-is": {
+          "question": "Mi a Piactér?",
+          "answer": "A Piactér az Ön bérlőjének elérhető ügynökök és képességek kurált katalógusa. Alkalmazásboltként működik, ahol böngészhet, értékelhet és telepíthet, amire szüksége van. Csak a telepített eszközök jelennek meg a Regisztrációban és válnak elérhetővé ügynökhozzárendeléshez. Ez az elválasztás biztosítja az irányítást és megakadályozza az ellenőrizetlen végrehajtást."
+        },
+        "favorites-how-to-save": {
+          "question": "Hogyan menthetem az általam gyakran használt elemeket?",
+          "answer": "Használja a Kedvencek funkciót. A projekteket és csevegési munkameneteket megjelölheti kedvencként a projektlistából, a részletek oldaláról vagy a Kedvencek nézetből. A kedvencek megjelennek a személyes Kedvencek munkaterületen, és privátak a fiókjában. Nem láthatók és nem osztódnak meg más felhasználókkal, és nem befolyásolják a projekt konfigurációját vagy az út végrehajtását."
+        },
+        "coming-after-mvp-dashboard": {
+          "question": "Lesz-e Irányítópult az összes projektem és utam láthatóságával? [Hamarosan]",
+          "answer": "Igen. Egy dedikált Irányítópult nézet tervezett az MVP utáni kiadásra. Egy helyen fogja felszínre hozni a végrehajtási állapotot, teljesítménymutatókat és KPI-nyomkövetést a projektek között. Egyelőre a végrehajtás figyelése az egyéni út szintjén érhető el."
+        },
+        "coming-after-mvp-structured-content": {
+          "question": "A Strukturált tartalom gazdagabb szerkesztési képességekkel rendelkezik majd? [Hamarosan]",
+          "answer": "A jelenlegi MVP dedikált szerkesztőben jeleníti meg a strukturált tartalmat, például a csevegésen és utakon keresztül generált dokumentumokat, terveket és kimeneteket, leszármazási nyomkövetéssel. Gazdagabb együttműködő szerkesztési funkciók, beleértve a megjegyzéseket, javaslatokat és a többfelhasználós közös szerkesztést, tervezve vannak egy jövőbeli kiadásra."
+        },
+        "coming-after-mvp-worklist": {
+          "question": "Lesz-e Munkálista nézet az összes hozzám rendelt feladat egy helyen való kezeléséhez? [Hamarosan]",
+          "answer": "Egy egységes Munkálista, amely az összes Önhöz rendelt feladatot megmegjeleníti, beleértve a HITL műveleteket, jóváhagyásokat és tevékenységhozzárendeléseket, az utak és projektek között, tervezett az MVP utáni kiadásra."
+        }
+      }
+    }
+  },
+  "project": {
+    "general": {
+      "labels": {
+        "projectName": "Projekt neve",
+        "projectType": "Projekt típusa",
+        "description": "Leírás",
+        "client": "Ügyfél",
+        "industry": "Iparág",
+        "githubRepositoryLink": "GitHub tároló hivatkozás",
+        "branchName": "Ág neve",
+        "patToken": "PAT token",
+        "startDate": "Kezdési dátum",
+        "endDate": "Befejezési dátum"
+      },
+      "placeholders": {
+        "projectName": "Adja meg a projekt nevét",
+        "projectType": "Típus kiválasztása",
+        "description": "Adja meg a projekt leírását",
+        "client": "Ügyfél kiválasztása",
+        "industry": "Iparág kiválasztása",
+        "githubRepositoryLink": "https://github.com/tulajdonos/repo",
+        "branchName": "main",
+        "patToken": "Személyes hozzáférési token",
+        "date": "ÉÉÉÉ.HH.NN"
+      },
+      "requiredSrOnly": " (kötelező)"
+    },
+    "configurationTabs": {
+      "tabs": {
+        "general": "Általános",
+        "context": "Kontextus",
+        "teamMembers": "Csapattagok",
+        "policies": "Szabályzatok",
+        "activityLog": "Tevékenységnapló"
+      },
+      "header": {
+        "createProject": "Projekt létrehozása",
+        "projectDetails": "Projekt részletei"
+      },
+      "aria": {
+        "resizePanel": "Projektkonfigurációs panel átméretezése",
+        "saveProject": "Projekt mentése",
+        "updateProject": "Projekt frissítése",
+        "close": "Bezárás",
+        "tab": "{{tab}} lap"
+      },
+      "messages": {
+        "fixGeneralFields": "Kérjük, javítsa ki az Általános lapon lévő mezőket.",
+        "noChangesToUpdate": "Nincsenek frissítendő változtatások.",
+        "projectUpdated": "A projekt sikeresen frissítve.",
+        "projectUpdatedWithName": "A '{{name}}' projekt sikeresen frissítve.",
+        "projectSaved": "A projekt sikeresen mentve.",
+        "projectSavedWithName": "A '{{name}}' projekt sikeresen mentve.",
+        "noChangesMade": "Nem történtek változtatások a projektben",
+        "contextDefaultName": "Kontextus",
+        "projectContextDefaultName": "Projekt kontextus",
+        "saveFailedDefault": "A projekt mentése sikertelen. Kérjük, próbálja újra."
+      },
+      "saving": {
+        "savingProject": "Projekt mentése...",
+        "updatingProject": "Projekt frissítése..."
+      }
+    },
+    "context": {
+      "headers": {
+        "contexts": "Kontextusok",
+        "contextsWithCount": "Kontextusok ({{count}})"
+      },
+      "buttons": {
+        "addContext": "Kontextus hozzáadása",
+        "cancel": "Mégse",
+        "update": "Frissítés",
+        "submit": "Küldés",
+        "disable": "Letiltás",
+        "duplicate": "Duplikálás",
+        "delete": "Törlés",
+        "browse": "Tallózás"
+      },
+      "labels": {
+        "editContext": "Kontextus szerkesztése",
+        "addNewContexts": "Új kontextusok hozzáadása",
+        "contextName": "Kontextus neve",
+        "description": "Leírás",
+        "document": "Dokumentum",
+        "documents": "Dokumentumok",
+        "currentFiles": "Jelenlegi fájl(ok) — töltsen fel új fájlt a lecseréléséhez:",
+        "dragAndDrop": "Húzza ide"
+      },
+      "placeholders": {
+        "searchContexts": "Kontextusok keresése",
+        "contextName": "Adja meg a kontextus nevét",
+        "description": "Adjon hozzá rövid leírást a kontextusról (opcionális)"
+      },
+      "aria": {
+        "uploadContextFiles": "Kontextus fájlok feltöltése",
+        "uploadContextDocument": "Kontextus dokumentum feltöltése",
+        "dragDropOrBrowseFile": "Húzzon ide fájlt, vagy kattintson a tallózáshoz",
+        "removeSelectedDocument": "Kiválasztott dokumentum eltávolítása",
+        "removeDocument": "{{label}} eltávolítása",
+        "downloadDocument": "{{label}} letöltése",
+        "selectContext": "{{title}} kiválasztása",
+        "toggleContext": "{{title}} váltása",
+        "editContext": "{{title}} szerkesztése",
+        "copyContext": "{{title}} másolása"
+      },
+      "messages": {
+        "uploadedFileDescription": "Feltöltött fájl kontextusa ehhez a projekthez.",
+        "attachmentsPrefix": "Mellékletek:",
+        "copyFailed": "Nem sikerült másolni a kontextus részleteit.",
+        "contextLimitReached": "Legfeljebb {{max}} kontextust adhat hozzá.",
+        "contextNameRequired": "A kontextus neve kötelező.",
+        "contextFileRequiredForCreate": "Kontextus létrehozásához legalább egy fájl szükséges.",
+        "noDescriptionProvided": "Nincs megadott leírás.",
+        "contextLimitRemaining": "Csak {{count}} további kontextus engedélyezett."
+      }
+    },
+    "teamMembers": {
+      "titleWithCount": "Csapattagok ({{count}})",
+      "projectDescription": "A projektben felülvizsgálatra és együttműködésre vonatkozó csapattagok listája",
+      "projectOwner": "Projekt tulajdonosa",
+      "addMembers": "Tagok hozzáadása",
+      "searchByNameOrEmail": "Keresés név vagy e-mail alapján",
+      "search": "Keresés",
+      "addEmailOrNamesAria": "E-mail vagy nevek hozzáadása",
+      "filterUsersAria": "Felhasználók szűrése",
+      "selectRole": "Szerepkör kiválasztása",
+      "calendarForAria": "Naptár {{name}} számára",
+      "removeMemberAria": "{{name}} eltávolítása",
+      "loadingUsers": "Felhasználók betöltése...",
+      "loadUsersFailed": "Felhasználók betöltése sikertelen: {{error}}",
+      "noUsersFound": "Nem találhatók felhasználók",
+      "noEmail": "nincs-email",
+      "reset": "Visszaállítás",
+      "add": "Hozzáadás",
+      "currentUser": "Jelenlegi felhasználó",
+      "roles": {
+        "Sub Journey Owner": "Alút tulajdonosa",
+        "Journey Orchestrator": "Út orkesztrátora",
+        "Step Owner": "Lépés tulajdonosa",
+        "Step Executor": "Lépés végrehajtója",
+        "Reviewer": "Felülvizsgáló"
+      }
+    },
+    "assignMembers": {
+      "projectRequiredMessage": "Az újrahozzárendelés engedélyezéséhez projekt létrehozása szükséges",
+      "createProject": "Projekt létrehozása",
+      "titleWithCount": "Csapattagok ({{count}})",
+      "addMembers": "Tagok hozzáadása",
+      "searchByNameOrEmail": "Keresés név vagy e-mail alapján",
+      "noUsersFound": "Nem találhatók felhasználók",
+      "cancel": "Mégse",
+      "add": "Hozzáadás",
+      "selectRole": "Szerepkör kiválasztása",
+      "setDueDateAria": "Határidő beállítása {{name}} számára",
+      "removeMemberAria": "{{name}} eltávolítása",
+      "roles": {
+        "Review": "Felülvizsgálat",
+        "Approve": "Jóváhagyás",
+        "Provide Input": "Bevitel biztosítása"
+      }
+    },
+    "detail": {
+      "labels": {
+        "allProjects": "Összes projekt",
+        "createdOn": "Létrehozva",
+        "overview": "Áttekintés",
+        "chatSessions": "Csevegési munkamenetek",
+        "general": "Általános",
+        "teamMembers": "Csapattagok",
+        "activityLog": "Tevékenységnapló",
+        "context": "Kontextus",
+        "policies": "Szabályzatok",
+        "updateContext": "Kontextus frissítése",
+        "addNewContext": "Új kontextus hozzáadása",
+        "projectName": "Projekt neve",
+        "projectType": "Projekt típusa",
+        "industry": "Iparág",
+        "description": "Leírás",
+        "client": "Ügyfél",
+        "githubRepositoryLink": "GitHub tároló hivatkozás",
+        "branchName": "Ág neve",
+        "patToken": "PAT token",
+        "startDate": "Kezdési dátum",
+        "endDate": "Befejezési dátum",
+        "contextName": "Kontextus neve",
+        "document": "Dokumentum",
+        "documents": "Dokumentumok",
+        "existingDocuments": "Meglévő dokumentumok",
+        "lastAccessed": "Utoljára elért",
+        "models": "Modellek",
+        "agentSelectionPolicy": "Ügynök-kiválasztási szabályzat",
+        "lastAccessedSuffix": "Utoljára elért:"
+      },
+      "placeholders": {
+        "projectName": "Adja meg a projekt nevét",
+        "projectType": "Projekt típusának kiválasztása",
+        "industry": "Iparág kiválasztása",
+        "description": "Adjon rövid leírást a projektről",
+        "client": "Ügyfél kiválasztása",
+        "patToken": "Személyes hozzáférési token",
+        "contextName": "Adja meg a kontextus nevét",
+        "contextDescription": "Adja meg a leírást",
+        "selectModel": "Modell kiválasztása",
+        "selectPolicy": "Szabályzat kiválasztása"
+      },
+      "values": {
+        "notSpecified": "Nincs megadva",
+        "unknownMember": "Ismeretlen",
+        "maskedToken": "********"
+      },
+      "actions": {
+        "edit": "Szerkesztés",
+        "archive": "Archiválás",
+        "restore": "Visszaállítás",
+        "restoring": "Visszaállítás...",
+        "submit": "Küldés",
+        "add": "Hozzáadás",
+        "cancel": "Mégse",
+        "available": "Elérhető",
+        "openChat": "Csevegés megnyitása"
+      },
+      "aria": {
+        "projectFavoriteAdd": "Hozzáadás a kedvencekhez",
+        "projectFavoriteRemove": "Eltávolítás a kedvencekből",
+        "chatFavoriteAdd": "Hozzáadás a kedvencekhez",
+        "chatFavoriteRemove": "Eltávolítás a kedvencekből",
+        "moreOptions": "További lehetőségek",
+        "openChat": "Csevegés megnyitása",
+        "updatingProject": "Projekt frissítése",
+        "editActions": "Szerkesztési műveletek",
+        "removeDocument": "Dokumentum eltávolítása",
+        "dragDropOrBrowseDocument": "Húzzon ide dokumentumot, vagy kattintson a tallózáshoz",
+        "edit": "Szerkesztés",
+        "copy": "Másolás",
+        "resizePanel": "Projekt részletei panel átméretezése",
+        "editProject": "Projekt szerkesztése",
+        "bookmarkSession": "Munkamenet könyvjelzője",
+        "sessionMenu": "Munkamenet menü",
+        "openSession": "Munkamenet megnyitása"
+      },
+      "messages": {
+        "chatTitleFallback": "Csevegés neve",
+        "loadingProject": "Projekt betöltése...",
+        "projectNotFound": "A projekt nem található",
+        "backToAllProjects": "Vissza az összes projekthez",
+        "projectArchived": "A(z) {{name}} projekt az archívumba helyezve.",
+        "projectRestored": "A(z) {{name}} projekt sikeresen visszaállítva.",
+        "projectRestoreFailed": "Nem sikerült visszaállítani a projektet. Kérjük, próbálja újra.",
+        "projectDeleteFailed": "A projekt törlése sikertelen",
+        "projectSavedSuccessfully": "A projekt sikeresen mentve.",
+        "saveProjectFailed": "A projekt mentése sikertelen",
+        "noContextsAvailable": "Még nincsenek elérhető kontextusok ehhez a projekthez.",
+        "noPolicyAvailable": "Nem érhető el szabályzat",
+        "noChatSessions": "Nincsenek csevegési munkamenetek ehhez a projekthez.",
+        "contextAdded": "Kontextus hozzáadva",
+        "contextNameRequired": "A kontextus neve kötelező.",
+        "contextFileRequired": "Legalább egy fájl szükséges.",
+        "contextFileRequiredCreate": "Kontextus létrehozásához legalább egy fájl szükséges.",
+        "maxContexts": "Legfeljebb {{max}} kontextust adhat hozzá.",
+        "contextUpdateMissingId": "Nem frissíthető: Ez a kontextus nem rendelkezik szerverodalas azonosítóval.",
+        "contextUpdateDocumentRequired": "A kontextus frissítéséhez legalább egy dokumentum szükséges.",
+        "loadingProjectDetails": "Projekt részleteinek betöltése...",
+        "noProjectLinked": "Ehhez a munkamenethez még nincs projekt kapcsolva.",
+        "loadProjectDetailsFailed": "A projekt részleteinek betöltése sikertelen",
+        "noProjectMetadata": "Nem érhetők el projekt metaadatok.",
+        "noChatSessionsLinked": "Nincsenek ehhez a projekthez kapcsolt csevegési munkamenetek.",
+        "noTeamMembers": "Nincsenek megadott csapattagok.",
+        "chatTitleUntitled": "Névtelen",
+        "contextFallbackName": "Kontextus {{index}}"
+      },
+      "activityLog": {
+        "searchPlaceholder": "Naplók keresése",
+        "aria": {
+          "search": "Naplók keresése",
+          "filter": "Szűrés",
+          "date": "Dátum",
+          "sort": "Rendezés",
+          "download": "Letöltés",
+          "sortMenu": "Tevékenységnapló rendezése",
+          "downloadMenu": "Letöltés"
+        },
+        "filter": {
+          "selectFilters": "Szűrők kiválasztása",
+          "sectionWithCount": "Szekció ({{count}})",
+          "usersWithCount": "Felhasználók ({{count}})",
+          "activityTypeWithCount": "Tevékenység típusa ({{count}})",
+          "inactive": "Inaktív",
+          "clearAll": "Összes törlése",
+          "apply": "Alkalmaz"
+        },
+        "sections": {
+          "general": "Általános",
+          "context": "Kontextus",
+          "teamMembers": "Csapattagok",
+          "chatSessions": "Csevegési munkamenetek",
+          "policies": "Szabályzatok",
+          "overview": "Áttekintés",
+          "agent": "Ügynök"
+        },
+        "sort": {
+          "newest": "Legújabb",
+          "oldest": "Legrégebbi"
+        },
+        "export": {
+          "csv": "CSV",
+          "pdf": "PDF"
+        }
+      }
+    }
+  },
+  "pages": {
+    "projects": {
+      "title": "Projektek",
+      "subtitle": "Kezelje és kövesse nyomon az összes átalakulási kezdeményezését",
+      "createProject": "Projekt létrehozása",
+      "searchPlaceholder": "Projektek vagy ügyfelek keresése...",
+      "filters": {
+        "all": "Összes",
+        "createdByMe": "Általam létrehozott",
+        "assignedToMe": "Hozzám rendelt"
+      },
+      "aria": {
+        "viewProject": "Projekt megtekintése",
+        "addToFavorites": "Hozzáadás a kedvencekhez",
+        "removeFromFavorites": "Eltávolítás a kedvencekből",
+        "moreOptions": "További lehetőségek",
+        "openProject": "Projekt megnyitása",
+        "folderIcon": "mappa",
+        "searchIcon": "keresés",
+        "calendarIcon": "naptár"
+      }
+    },
+    "favorites": {
+      "title": "Kedvencek",
+      "subtitle": "Leggyakrabban használt elemei egy helyen",
+      "searchPlaceholder": "Keresés a kedvencek között...",
+      "sortBy": "Rendezés",
+      "sortOptions": {
+        "mostRecentlyFavorited": "Legutóbb hozzáadott kedvenc",
+        "lastAccessed": "Legutóbb elért"
+      },
+      "marketplaceFilterLabel": "Piactér típus szűrő",
+      "marketplaceFilterOptions": {
+        "all": "Összes",
+        "agents": "Ügynökök",
+        "tools": "Eszközök",
+        "mcps": "MCP-k"
+      },
+      "tabs": {
+        "all": "Összes",
+        "project": "Projektek",
+        "chatSession": "Csevegési munkamenetek"
+      },
+      "metadata": {
+        "agentName": "Ügynök neve",
+        "projectName": "Projekt neve",
+        "clientName": "Ügyfél neve",
+        "toolName": "Eszköz neve",
+        "standalone": "Önálló",
+        "independent": "Független"
+      },
+      "messages": {
+        "removedFromFavorites": "Eltávolítva a kedvencek listájáról",
+        "failedToRemoveFavorites": "Nem sikerült eltávolítani a kedvencekből",
+        "failedToLoadFavorites": "A kedvencek betöltése sikertelen",
+        "failedToRefreshFavorites": "A kedvencek frissítése sikertelen",
+        "failedToRemoveFavorite": "A kedvenc eltávolítása sikertelen",
+        "untitled": "Névtelen",
+        "untitledFallback": "Névtelen",
+        "noDescriptionAvailable": "Nincs elérhető leírás.",
+        "lastAccessDate": "Utolsó hozzáférés dátuma:"
+      },
+      "entityLabel": {
+        "project": "Projekt",
+        "chatSession": "Csevegési munkamenet",
+        "agent": "Ügynök",
+        "tool": "Eszköz",
+        "marketplace": "Piactér",
+        "default": "Kedvenc elem"
+      },
+      "aria": {
+        "removeFromFavorites": "Eltávolítás a kedvencekből",
+        "sortBy": "Rendezés",
+        "sortOptions": "Rendezési lehetőségek",
+        "marketplaceFilterOptions": "Piactér szűrési lehetőségek"
+      }
+    },
+    "journey": {
+      "errorTitle": "Hiba",
+      "retry": "Újrapróbálás",
+      "dismissErrorAria": "Hiba elvetése",
+      "sessionInitError": "Nem sikerült inicializálni a csevegési munkamenetet. Kérjük, próbálja újra."
+    },
+    "promptLibrary": {
+      "title": "Könyvtár",
+      "backToHomeAria": "Vissza a főoldalra",
+      "sidebarTitle": "Könyvtár szűrése",
+      "clearAll": "Összes törlése",
+      "filterLibraryAria": "Könyvtár szűrése",
+      "filterPromptsAria": "Promptok szűrése",
+      "libraryType": "Könyvtár típusa",
+      "buyerPersona": "Vevő személyiségtípusa",
+      "roles": "Szerepkörök",
+      "industry": "Iparág",
+      "searchPlaceholder": "Keresés",
+      "resultsCount": "{{shown}} megjelenítve {{total}}-ból ({{page}}. oldal / {{totalPages}})",
+      "cardsAria": "Prompt kártyák",
+      "emptyTemplates": "Nem találhatók sablonok. Próbálja módosítani a szűrőket.",
+      "errors": {
+        "loadTemplatesTitle": "Sablonok betöltése sikertelen",
+        "loadTemplatesMessage": "Nem sikerült betölteni a sablonokat. Kérjük, próbálja újra.",
+        "startSessionTitle": "Munkamenet indítása sikertelen",
+        "startSessionMessage": "Nem sikerült új munkamenetet létrehozni. Kérjük, próbálja újra."
+      },
+      "tabs": {
+        "all": "Összes",
+        "journey": "Út",
+        "prompts": "Prompt"
+      }
+    },
+    "login": {
+      "sessionExpiredTitle": "Munkamenet lejárt",
+      "sessionExpiredMessage": "Kérjük, jelentkezzen be újra.",
+      "brandAlt": "REINVENTION.AI",
+      "aiDriven": "AI-ALAPÚ",
+      "heroTitle": "Újrafeltalálás",
+      "heroSubtitle": "Okosabban újrafeltalálva AI-val",
+      "cardTitle": "Kezdje el az AI-jal",
+      "loginWithSso": "Bejelentkezés SSO-val",
+      "havingTrouble": "Problémája van a bejelentkezéssel?",
+      "contactSupport": "Kapcsolatba lépés az IT-támogatással"
+    },
+    "notFound": {
+      "code": "404",
+      "title": "Az oldal nem található",
+      "description": "A keresett oldal nem létezik vagy áthelyezték.",
+      "goBackHome": "Vissza a főoldalra"
+    },
+    "unauthorized": {
+      "title": "Hozzáférés megtagadva",
+      "description": "Nincs jogosultsága hozzáférni ehhez az erőforráshoz.",
+      "pageDescription": "Nincs jogosultsága hozzáférni ehhez az oldalhoz."
+    },
+    "logout": {
+      "title": "Sikeresen kijelentkezve",
+      "description": "Sikeresen kijelentkezett a fiókjából.",
+      "backToLogin": "Vissza a bejelentkezéshez"
+    },
+    "canvasEditor": {
+      "title": "Canvas szerkesztő",
+      "stats": "Csomópontok: {{nodes}} | Kapcsolatok: {{connections}}"
+    },
+    "agentDetail": {
+      "loading": "Ügynök betöltése…",
+      "failedToLoad": "Ügynök betöltése sikertelen",
+      "notFound": "Az ügynök nem található",
+      "backToAgents": "Vissza az ügynökökhöz"
+    },
+    "amsDashboard": {
+      "selectIncident": "Válasszon incidenst a csevegési panel megnyitásához."
+    },
+    "agents": {
+      "title": "Ügynökök",
+      "subtitle": "Kezelje és tesztelje a telepített AI ügynököket",
+      "createAgent": "Ügynök létrehozása",
+      "searchPlaceholder": "Ügynökök keresése...",
+      "filters": {
+        "all": "Összes",
+        "ready": "Kész",
+        "published": "Közzétett",
+        "failed": "Sikertelen"
+      },
+      "status": {
+        "ready": "Kész",
+        "published": "Közzétett",
+        "failed": "Sikertelen",
+        "building": "Épül",
+        "updating": "Frissül"
+      },
+      "loading": "Ügynökök betöltése...",
+      "errorPrefix": "Hiba:",
+      "failedToLoad": "Ügynökök betöltése sikertelen",
+      "empty": {
+        "noAgentsYet": "Még nincsenek ügynökök",
+        "noResultsFound": "Nem találhatók eredmények",
+        "noSearchMatch": "Nincs ügynök, amely megfelel a \"{{query}}\" keresésnek",
+        "createFirst": "Hozza létre az első ügynökét a kezdéshez"
+      },
+      "noDescription": "Nincs megadott leírás.",
+      "open": "Megnyitás",
+      "openArrow": "Megnyitás →",
+      "deleting": "Törlés...",
+      "delete": "Törlés",
+      "aria": {
+        "agentIcon": "ügynök",
+        "searchIcon": "keresés",
+        "moreOptions": "További lehetőségek",
+        "noAgents": "Nincsenek ügynökök"
+      }
+    },
+    "home": {
+      "heroTitle": "Újrafeltalálás",
+      "promptLibraryLink": "Prompt könyvtár",
+      "carouselAria": "Funkciók körhintája",
+      "slideAria": "{{current}}. dia / {{total}}",
+      "goToSlideAria": "Ugrás a {{n}}. diára, {{headline}}",
+      "inputPlaceholder": "Kérdezzen bármit",
+      "agentLabel": "Ügynök",
+      "modelLabel": "Modell",
+      "agentOptions": {
+        "agent": "Ügynök",
+        "plan": "Terv",
+        "ask": "Kérdezés"
+      },
+      "attachFileAria": "Fájl csatolása",
+      "sendAria": "Küldés",
+      "projectChipAria": "Projekt: {{name}}",
+      "removeProjectAria": "{{name}} projekt eltávolítása",
+      "initialMessage": "Helló",
+      "slides": {
+        "whatsNext": {
+          "headline": "MI KÖVETKEZIK.",
+          "features": [
+            {
+              "text": "Vállalati ",
+              "highlight": "reziliencia program tervezése",
+              "suffix": " az előrejelzés hitelességének helyreállítására"
+            },
+            {
+              "text": "Felszínre hozni ",
+              "highlight": "fehér terület és növekedési lehetőségeket",
+              "suffix": ""
+            },
+            {
+              "text": "Azonosítani ",
+              "highlight": "AI-vezérelt költségmegtakarítási lehetőségeket",
+              "suffix": " vállalati funkciókon átívelően"
+            }
+          ]
+        },
+        "futureOfWork": {
+          "headline": "A MUNKA JÖVŐJE.",
+          "features": [
+            {
+              "text": "Tervezni ",
+              "highlight": "végponttól végpontig tartó megoldásarchitektúrákat",
+              "suffix": " percek alatt"
+            },
+            {
+              "text": "Építeni ",
+              "highlight": "valós alkalmazásokat, AI ügynököket,",
+              "suffix": " és munkafolyamatokat"
+            },
+            {
+              "text": "Becsülni ",
+              "highlight": "költséget, erőfeszítést és határidőket",
+              "suffix": " magabiztosan"
+            }
+          ]
+        },
+        "continuouslyEverywhere": {
+          "headline": "FOLYAMATOSAN. MINDENHOL.",
+          "features": [
+            {
+              "text": "Más ügyfeleket keresni, ",
+              "highlight": "ahol ez a megoldás értéket hozna",
+              "suffix": ""
+            },
+            {
+              "text": "Ezt a ",
+              "highlight": "megközelítést szabványosítani",
+              "suffix": " referenciaarchitektúrává"
+            },
+            {
+              "text": "Generálni ",
+              "highlight": "ügyfélspecifikus narrációt vagy betekintéseket",
+              "suffix": ""
+            }
+          ]
+        }
+      }
+    },
+    "worklist": {
+      "title": "Munkalistám",
+      "subtitle": "Az összes projektben Önhöz rendelt feladatok",
+      "filterAria": "Szűrés",
+      "listViewAria": "Lista nézet",
+      "filters": {
+        "title": "Szűrők",
+        "client": "ÜGYFÉL",
+        "project": "PROJEKT",
+        "task": "FELADAT"
+      },
+      "columns": {
+        "client": "Ügyfél",
+        "project": "Projekt",
+        "step": "Lépés",
+        "task": "Feladat",
+        "status": "Állapot"
+      },
+      "taskTypes": {
+        "Review": "Felülvizsgálat",
+        "Approve": "Jóváhagyás",
+        "Provide Input": "Bevitel biztosítása"
+      },
+      "status": {
+        "Completed": "Befejezve",
+        "Mark as Completed": "Megjelölés befejezettként"
+      },
+      "empty": {
+        "noTasksAlt": "Nincsenek feladatok",
+        "noTasksTitle": "Még nincsenek hozzárendelt feladatok!",
+        "noTasksDescription": "Jelenleg nincs hozzárendelt feladata.",
+        "noResultsTitle": "Nem találhatók eredmények!",
+        "noResultsQuery": "Nem találtunk eredményt a következőre: '{{query}}'",
+        "noTasksPending": "Nincsenek függőben lévő feladatok",
+        "noMatchingTasks": "Nem találhatók megfelelő feladatok"
+      },
+      "errors": {
+        "loadFailed": "A munkálista feladatainak betöltése sikertelen",
+        "loadTasksMessage": "Nem sikerült betölteni a feladatokat. Kérjük, próbálja újra.",
+        "updateFailed": "Nem sikerült frissíteni a munkálista feladatát. Kérjük, próbálja újra",
+        "openSessionFailed": "Nem sikerült megnyitni a munkamenetet. Kérjük, próbálja újra"
+      },
+      "toast": {
+        "markedCompleted": "{{projectTitle}} megjelölve befejezettként",
+        "markedPending": "{{projectTitle}} megjelölve függőként",
+        "taskStatus": "Feladat állapota: {{status}}",
+        "unknownStatus": "ismeretlen"
+      },
+      "showingResults": "{{start}}-{{end}} megjelenítve {{total}}-ból",
+      "openProjectAria": "{{projectTitle}} megnyitása"
+    },
+    "worklistOverview": {
+      "manageTrack": "Kezelés és nyomkövetés",
+      "title": "Munkálista",
+      "titleSuffix": "Áttekintés",
+      "assignTask": "Feladat hozzárendelése",
+      "stats": {
+        "totalTasks": "Összes feladat",
+        "totalSubtext": "38 úton átívelően",
+        "overdue": "Késő",
+        "overdueSubtext": "figyelmet igényel",
+        "inProgress": "Folyamatban",
+        "inProgressSubtext": "jelenleg aktív",
+        "completed": "Befejezve",
+        "completedSubtext": "ebben az időszakban"
+      },
+      "tabs": {
+        "all": "Összes feladat",
+        "assignedToMe": "Hozzám rendelt",
+        "assignedByMe": "Általam rendelt"
+      },
+      "searchPlaceholder": "Feladatok keresése...",
+      "filter": "Szűrés",
+      "columns": {
+        "task": "Feladat",
+        "journeyPhase": "Út / Fázis",
+        "assignee": "Felelős",
+        "dueDate": "Határidő",
+        "priority": "Prioritás",
+        "status": "Állapot"
+      },
+      "priority": {
+        "High": "Magas",
+        "Medium": "Közepes",
+        "Low": "Alacsony"
+      },
+      "status": {
+        "In Progress": "Folyamatban",
+        "To Do": "Teendő",
+        "Overdue": "Késő",
+        "In Review": "Felülvizsgálat alatt"
+      },
+      "assignedBy": "{{name}} által",
+      "noSearchMatch": "Nincs a keresésnek megfelelő feladat.",
+      "showingTasks": "{{shown}} megjelenítve {{total}}-ból"
+    },
+    "earlyPreview": {
+      "brandAlt": "REINVENTION.AI",
+      "introAria": "Korai előnézet áttekintése",
+      "heroTitle": "Reinvention.AI",
+      "heroTitleAria": "Reinvention.AI",
+      "tagline": "Hagyja, hogy az AI újrafeltaláljon Önért",
+      "description": "A Reinvention.AI az Accenture egységesített, AI-alapú platformja az ügyfelek újrafeltalálásának felgyorsítására. A platform integrálja és orkesztrál az Accenture és az ökoszisztéma legjobb eszközei között a zökkenőmentes újrafeltalálási út nyújtásához",
+      "formAria": "Korai előnézeti hozzáférési kérőlap",
+      "cardTitle": "Reinvention.AI korai előnézet",
+      "cardSubtitle": "Nyújtsa be az űrlapot a hozzáférésért",
+      "placeholders": {
+        "email": "E-mail",
+        "businessUnit": "Üzleti egység",
+        "industry": "Iparág",
+        "country": "Ország"
+      },
+      "emailAria": "E-mail",
+      "consentAria": "Hozzájárulás a személyes adatok kezeléséhez",
+      "consentCopy": "Hozzájárulok a személyes adataim kezeléséhez a Reinvention.AI korai előnézetéhez való hozzáférés iránti kérelmem kezelése céljából",
+      "submittedCopy": "Köszönjük beküldését. Sikeresen megkaptuk kérelmét. Csapatunk megvizsgálja a részleteket és felveszi Önnel a kapcsolatot további információkkal.",
+      "validation": {
+        "fillAllFields": "Kérjük, töltse ki az összes kötelező mezőt.",
+        "emailMaxLength": "Az e-mail legfeljebb 254 karakter lehet.",
+        "invalidEmail": "Kérjük, adjon meg érvényes e-mail-címet.",
+        "businessUnitMaxLength": "Az üzleti egység neve legfeljebb 255 karakter lehet.",
+        "industryMaxLength": "Az iparág legfeljebb 1000 karakter lehet.",
+        "countryMaxLength": "Az ország neve legfeljebb 255 karakter lehet.",
+        "disallowedCharacters": "A bevitel nem engedélyezett karaktereket tartalmaz.",
+        "consentRequired": "Kérjük, fogadja el a hozzájárulást a folytatáshoz.",
+        "submitFailed": "Jelenleg nem tudjuk elküldeni kérelmét. Kérjük, ellenőrizze adatait és próbálja újra."
+      }
+    },
+    "promptCard": {
+      "journeyName": "Út neve",
+      "promptName": "Prompt neve",
+      "seeMore": "Több megjelenítése",
+      "seeLess": "Kevesebb megjelenítése",
+      "cardTagsAria": "Kártya tagek"
+    },
+    "marketplace": {
+      "title": "Piactér",
+      "subtitle": "Fedezze fel, telepítse és kezelje az intelligens AI ügynököket",
+      "projectWorkspace": "Projekt munkaterület",
+      "tabs": {
+        "all": "Összes ügynök",
+        "tenants": "Bérlő szerint",
+        "mine": "Ajánlott"
+      },
+      "search": "Keresés",
+      "searchAgents": "Ügynökök keresése",
+      "profile": "Profil",
+      "configure": "Konfigurálás",
+      "about": "Névjegy",
+      "capabilities": "Képességek",
+      "useCases": "Felhasználási esetek",
+      "performance": "Teljesítmény",
+      "integrations": "Integrációk",
+      "inputs": "Bemenetek",
+      "outputs": "Kimenetek",
+      "similarAgents": "Hasonló ügynökök",
+      "noSimilarAgents": "Nincsenek hasonló ügynökök.",
+      "agentDetails": "Ügynök részletei",
+      "defineNextAction": "Következő művelet meghatározása",
+      "useThisAgent": "Ügynök használata",
+      "free": "INGYENES",
+      "loadingAgents": "Piactér ügynökök betöltése...",
+      "noSearchMatch": "Nincs ügynök, amely megfelel a keresésnek.",
+      "noAgentAvailable": "Nem érhető el ügynök",
+      "noAgentToDisplay": "Jelenleg nincs megjeleníthető ügynök",
+      "installed": "Telepítve",
+      "selectProvider": "Szolgáltató kiválasztása",
+      "selectModel": "Modell kiválasztása",
+      "unavailableTitle": "Piactér nem elérhető",
+      "unavailableMessage": "A piactér jelenleg nem működik. Próbálja meg később.",
+      "modelTab": "Modell",
+      "aria": {
+        "detailsTabs": "Ügynök részletek lapjai",
+        "closeDetails": "Részletek bezárása",
+        "closeMarketplace": "Piactér bezárása",
+        "filterAgents": "Ügynökök szűrése",
+        "backToStepConfig": "Vissza a lépéskonfigurációhoz",
+        "searchAgents": "Ügynökök keresése",
+        "expandMarketplace": "Piactér kibontása",
+        "openAgentDetails": "{{name}} részleteinek megnyitása",
+        "previewAgent": "{{name}} előnézete"
+      }
+    },
+    "commitDiff": {
+      "changedFilesPlaceholder": "A megváltozott fájlok a commitok összehasonlítása után jelennek meg itt.",
+      "loadingDiff": "Különbség betöltése…",
+      "noDiffLoaded": "Nincs betöltött különbség.",
+      "baseShaUnavailable": "Az alap commit SHA nem érhető el összehasonlításhoz.",
+      "noPrFiles": "Nem találhatók megváltozott fájlok a pull request metaadataiban.",
+      "noChangedFiles": "Nem találhatók megváltozott fájlok a kiválasztott commitok között.",
+      "loadFileDiffFailed": "Fájl különbség betöltése sikertelen.",
+      "loadCommitDiffFailed": "Commit különbség betöltése sikertelen.",
+      "loadDiffDetailsFailed": "Különbség részletek betöltése sikertelen.",
+      "fetchCommitShasFailed": "Commit SHA-k lekérése sikertelen: HTTP {{status}}",
+      "fetchFileContentFailed": "Fájl tartalom lekérése sikertelen: HTTP {{status}}",
+      "fetchBaseCommitFailed": "Alap commit lekérése sikertelen: HTTP {{status}}",
+      "fetchHeadCommitFailed": "Head commit lekérése sikertelen: HTTP {{status}}"
+    },
+    "collections": {
+      "title": "Gyűjtemények",
+      "subtitle": "Elmentett elemei",
+      "addToCollection": "Hozzáadás gyűjteményhez",
+      "filters": {
+        "all": "Összes",
+        "agents": "Ügynökök",
+        "projects": "Projektek",
+        "tools": "Eszközök"
+      },
+      "searchPlaceholder": "Gyűjtemények keresése...",
+      "typeLabels": {
+        "agent": "Ügynök",
+        "project": "Projekt",
+        "tool": "Eszköz"
+      },
+      "showingCount": "{{shown}} megjelenítve {{total}}-ból",
+      "aria": {
+        "plusIcon": "plusz",
+        "searchIcon": "keresés",
+        "gridView": "rács",
+        "listView": "lista",
+        "options": "lehetőségek",
+        "globeIcon": "glóbusz",
+        "zapIcon": "villám",
+        "folderIcon": "mappa",
+        "usersIcon": "felhasználók",
+        "wrenchIcon": "csavarkulcs",
+        "fileIcon": "fájl",
+        "shieldIcon": "pajzs"
+      }
+    }
+  },
+  "mcp": {
+    "fieldFallback": {
+      "unsupportedType": "Nem támogatott mezőtípus: {{type}}"
+    },
+    "button": {
+      "submit": "Küldés",
+      "noThanks": "Nem, köszönöm"
+    },
+    "documentViewer": {
+      "preview": "Dokumentum előnézete",
+      "documentNumber": "{{number}}. dokumentum",
+      "loadingPreview": "Előnézet betöltése…",
+      "previewUnavailable": "Az előnézet nem érhető el ehhez a dokumentumhoz. A megnyitáshoz vagy letöltéshez használja az alábbi hivatkozásokat.",
+      "download": "Letöltés",
+      "editInWord": "Szerkesztés Wordben",
+      "editInExcel": "Szerkesztés Excelben",
+      "editInPowerPoint": "Szerkesztés PowerPointban"
+    },
+    "renderer": {
+      "loadError": "Nem sikerült betölteni az MCP tartalmat.",
+      "continue": "Folytatás",
+      "unsupportedType": "Nem támogatott MCP UI típus: {{type}}."
+    },
+    "cellValue": {
+      "empty": "—"
+    },
+    "amsTicketDetails": {
+      "title": "Jegy részletei",
+      "sections": {
+        "status": "Állapot",
+        "context": "Kontextus",
+        "description": "Leírás",
+        "serviceLevel": "Szolgáltatási szint",
+        "relatedIncidents": "Kapcsolódó incidensek"
+      },
+      "fields": {
+        "assignmentGroup": "Hozzárendelési csoport",
+        "assignee": "Felelős",
+        "businessService": "Üzleti szolgáltatás",
+        "affectedUsers": "Érintett felhasználók",
+        "linkedChange": "Kapcsolódó változtatás",
+        "firstReported": "Először jelentve"
+      },
+      "sla": {
+        "response": "Válasz SLA",
+        "resolution": "Megoldás SLA"
+      },
+      "opened": "Megnyitva: {{date}}",
+      "emptyValue": "-"
+    },
+    "canvasPanel": {
+      "regionLabel": "Canvas komponensek",
+      "tabPanelLabel": "Canvas tartalom",
+      "selectTab": "Válasszon fület a tartalom megtekintéséhez"
+    }
+  }
+}
