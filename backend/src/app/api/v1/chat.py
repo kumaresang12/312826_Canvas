@@ -1292,6 +1292,7 @@ async def stream_chat_handler(
         )
 
         # Stream from Integration Hub and log assistant response
+        generate_title = not bool(chat_session.get("title"))
         _draft_update_context = {"journey_id": str(_chat_journey_id)} if _chat_journey_id else None
         return StreamingResponse(
             stream_and_log_chat_completion(
