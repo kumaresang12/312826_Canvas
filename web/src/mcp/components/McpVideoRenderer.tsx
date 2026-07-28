@@ -19,6 +19,19 @@ const VIDEO_FILE_EXTENSIONS = [
 const YOUTUBE_URL_REGEX =
   /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i;
 
+const ALLOWED_YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtu.be",
+]);
+
+const normalizeHostname = (hostname: string): string =>
+  hostname.toLowerCase().replace(/\.+$/, "");
+
+const isAllowedYouTubeHost = (hostname: string): boolean =>
+  ALLOWED_YOUTUBE_HOSTS.has(normalizeHostname(hostname));
+
 const normalizeUrl = (url: string): string => {
   if (/^https?:\/\//i.test(url)) return url;
   if (/^www\./i.test(url)) return `https://${url}`;
@@ -45,15 +58,12 @@ export const toYouTubeEmbedUrl = (url: string): string | null => {
 
   try {
     const parsed = new URL(normalizeUrl(url));
+    const hostname = normalizeHostname(parsed.hostname);
     let videoId: string | null = null;
 
-    if (parsed.hostname.includes("youtu.be")) {
+    if (hostname === "youtu.be") {
       videoId = parsed.pathname.replace("/", "").trim();
-    } else if (
-      parsed.hostname.includes("youtube.com") ||
-      parsed.hostname.includes("www.youtube.com") ||
-      parsed.hostname.includes("m.youtube.com")
-    ) {
+    } else if (isAllowedYouTubeHost(hostname)) {
       videoId = parsed.searchParams.get("v");
       if (!videoId && parsed.pathname.startsWith("/shorts/")) {
         videoId = parsed.pathname.replace("/shorts/", "").split("/")[0] || null;
@@ -72,6 +82,9 @@ export const toYouTubeEmbedUrl = (url: string): string | null => {
     return null;
   }
 };
+
+/** Returns true only for http/https URLs, blocking javascript:, data:, and other schemes. */
+const isSafeHttpUrl = (url: string): boolean => /^https?:\/\//i.test(url);
 
 export const getRenderableVideoSource = (
   url: string,
@@ -164,7 +177,7 @@ export const McpVideoRenderer: React.FC<McpVideoRendererProps> = ({
                   {video.heading}
                 </p>
               )}
-              {source?.kind === "youtube" ? (
+              {source?.kind === "youtube" && isSafeHttpUrl(source.embedUrl) ? (
                 <iframe
                   title={video.heading ?? `YouTube Video ${index + 1}`}
                   src={source.embedUrl}
@@ -172,7 +185,7 @@ export const McpVideoRenderer: React.FC<McpVideoRendererProps> = ({
                   allow="autoplay; encrypted-media; picture-in-picture"
                   allowFullScreen
                 />
-              ) : source?.kind === "file" ? (
+              ) : source?.kind === "file" && isSafeHttpUrl(video.url) ? (
                 <video
                   src={video.url}
                   controls

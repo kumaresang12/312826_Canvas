@@ -73,6 +73,16 @@ import TemplateRemovalDialog from "./TemplateRemovalDialog";
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
 
+/** Return a session id only for `/playground/:chatId`, never the route name itself. */
+const getChatIdFromPlaygroundPath = (pathname: string): string | null => {
+  const segments = pathname.split("/").filter(Boolean);
+  const playgroundIndex = segments.lastIndexOf("playground");
+  if (playgroundIndex < 0 || playgroundIndex >= segments.length - 1) {
+    return null;
+  }
+  return segments[playgroundIndex + 1] ?? null;
+};
+
 const extractSourceTypeFromTags = (tags: unknown): string | undefined => {
   if (!tags) return undefined;
 
@@ -214,6 +224,7 @@ function useEmitStrategyFlowFromChat(
     doc: StrategyFlowDocument | null,
   ) => void,
   setSessionJourneyId?: (journeyId: string) => void,
+  sessionActiveVersionId?: string | null,
 ) {
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
   const getJourneyDetails = useGetJourneyDetails();
@@ -268,6 +279,11 @@ function useEmitStrategyFlowFromChat(
           useTabContentStore.getState().setSessionSnapshot(chatSessionId, {
             journeyId: journeyEvent.journeyId,
           });
+        }
+        // When session resume has seeded an active version (Phase 11), skip the
+        // OC draft fetch. The ChatPanel mount effect loads the version draft instead.
+        if (sessionActiveVersionId) {
+          break;
         }
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
@@ -349,8 +365,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [currentChatIDState, setCurrentChatIDState] = useState<
     string | null | undefined
   >(currentChatID);
-  const [isSharedTemplatePreviewTabActive, setIsSharedTemplatePreviewTabActive] =
-    useState(Boolean(sharedTemplatePreview));
+  const [
+    isSharedTemplatePreviewTabActive,
+    setIsSharedTemplatePreviewTabActive,
+  ] = useState(Boolean(sharedTemplatePreview));
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
 
   useEffect(() => {
@@ -542,7 +560,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         return fromState;
       }
 
-      const chatId = location.pathname.split("/").pop();
+      const chatId = getChatIdFromPlaygroundPath(location.pathname);
       if (!chatId) return null;
 
       try {
@@ -592,7 +610,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       (location.state as { templateContext?: TemplateContext } | null)
         ?.templateContext ?? null;
 
-    const urlChatId = location.pathname.split("/").pop() ?? "";
+    const urlChatId = getChatIdFromPlaygroundPath(location.pathname);
 
     if (fromState?.templateId && urlChatId) {
       // Fresh navigation from My Templates — persist and apply immediately
@@ -607,7 +625,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
     // Tab switch or back-navigation: resolve the active chat from
     // currentChatIDState (tab switch) or URL (page load / direct nav).
-    const activeChatId = currentChatIDState ?? urlChatId;
+    const activeChatId = urlChatId ?? currentChatIDState;
 
     // Draft tab should never display template status from persisted context.
     if (activeChatId === DRAFT_TAB_ID) {
@@ -636,7 +654,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     if (!activeTemplateContext?.templateId) return;
 
-    const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+    const chatId =
+      getChatIdFromPlaygroundPath(location.pathname) ?? currentChatIDState;
     if (!chatId) return;
     if (chatId === DRAFT_TAB_ID) return;
 
@@ -655,7 +674,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     try {
       const { sourceChatId } = activeTemplateContext;
       await discardTemplate(activeTemplateContext.templateId);
-      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      const chatId =
+        getChatIdFromPlaygroundPath(location.pathname) ?? currentChatIDState;
       if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
       setActiveTemplateContext(null);
       if (sourceChatId) {
@@ -675,7 +695,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const persistTemplateContextForActiveChat = useCallback(
     (nextContext: TemplateContext) => {
-      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      const chatId =
+        getChatIdFromPlaygroundPath(location.pathname) ?? currentChatIDState;
       if (!chatId) return;
       if (chatId === DRAFT_TAB_ID) return;
       sessionStorage.setItem(
@@ -860,17 +881,27 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     }
     setIsWithdrawing(true);
     cancelTemplateReview(activeTemplateContext?.templateId ?? "")
-      .then(() => {
-        setActiveTemplateContext((prev) =>
-          prev
-            ? {
-              ...prev,
-              templateStatus: "Published",
-            }
-            : prev,
-        );
+      .then((result) => {
+        setActiveTemplateContext((prev) => {
+          if (!prev) return prev;
+          const updated: TemplateContext = {
+            ...prev,
+            templateStatus:
+              result.status === "rejected" ? "Rejected" : "Published",
+            // Withdrawing a re-submission returns the creator to the
+            // editable rejected-template flow.
+            ...(result.status === "rejected"
+              ? { chatSessionType: "template" }
+              : {}),
+          };
+          persistTemplateContextForActiveChat(updated);
+          return updated;
+        });
         setWithdrawDialogTemplate(false);
-        ``;
+        setTemplateActionToast({
+          title: "Your template review request has been withdrawn successfully.",
+          variant: "success",
+        });
         setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
@@ -901,6 +932,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         tags?: string[];
         sourceType?: string;
         chatSessionType?: string;
+        isResubmission?: boolean;
       };
       setActiveTemplateContext((prev) => {
         if (!prev) return prev;
@@ -917,6 +949,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           tags: detail.tags ?? prev.tags,
           sourceType: detail.sourceType ?? prev.sourceType,
           chatSessionType: detail.chatSessionType ?? prev.chatSessionType,
+          isResubmission: detail.isResubmission ?? prev.isResubmission,
         };
         const chatId = detail.chatSessionId ?? currentChatIdRef.current;
         if (chatId)
@@ -1104,7 +1137,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           : undefined;
   const historyModelValue =
     typeof session?.metadata?.historyModelValue === "string" &&
-      session.metadata.historyModelValue.trim()
+    session.metadata.historyModelValue.trim()
       ? session.metadata.historyModelValue.trim()
       : initialHomeModel;
   const effectiveRightPanelProjectId = useMemo(() => {
@@ -1151,7 +1184,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       "templateId",
     );
     if (!templateIdFromUrl && !session?.chatType?.includes("template")) {
-      const chatId = currentChatIDState ?? location.pathname.split("/").pop();
+      const chatId =
+        getChatIdFromPlaygroundPath(location.pathname) ?? currentChatIDState;
       if (chatId) sessionStorage.removeItem(`template_ctx_${chatId}`);
       setActiveTemplateContext(null);
     }
@@ -1585,6 +1619,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus(rawStatus),
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
+          approverComments: detail.approver_comments ?? undefined,
           approvedJourneyVersionId: detail.approved_journey_version_id,
           creatorName: detail.creator_name ?? undefined,
           createdAt: detail.created_at ?? undefined,
@@ -1592,32 +1627,32 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           visibility: detail.visibility ?? undefined,
           buyerPersona: Array.isArray(detail.buyer_persona)
             ? (
-              detail.buyer_persona as Array<{
-                group?: unknown;
-                cxo_level?: unknown;
-                vp_level?: unknown;
-              }>
-            )
-              .map((persona) => {
-                const group = String(persona.group ?? "").trim();
-                if (!group) return null;
-                const cxo_level = Array.isArray(persona.cxo_level)
-                  ? persona.cxo_level.map((value) => String(value))
-                  : [];
-                const vp_level = Array.isArray(persona.vp_level)
-                  ? persona.vp_level.map((value) => String(value))
-                  : [];
-                return { group, cxo_level, vp_level };
-              })
-              .filter(
-                (
-                  value,
-                ): value is {
-                  group: string;
-                  cxo_level: string[];
-                  vp_level: string[];
-                } => value !== null,
+                detail.buyer_persona as Array<{
+                  group?: unknown;
+                  cxo_level?: unknown;
+                  vp_level?: unknown;
+                }>
               )
+                .map((persona) => {
+                  const group = String(persona.group ?? "").trim();
+                  if (!group) return null;
+                  const cxo_level = Array.isArray(persona.cxo_level)
+                    ? persona.cxo_level.map((value) => String(value))
+                    : [];
+                  const vp_level = Array.isArray(persona.vp_level)
+                    ? persona.vp_level.map((value) => String(value))
+                    : [];
+                  return { group, cxo_level, vp_level };
+                })
+                .filter(
+                  (
+                    value,
+                  ): value is {
+                    group: string;
+                    cxo_level: string[];
+                    vp_level: string[];
+                  } => value !== null,
+                )
             : undefined,
           role: detail.role ?? undefined,
           industry: detail.industry ?? undefined,
@@ -1649,6 +1684,73 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     location.search,
     activeTemplateContext?.templateId,
     persistTemplateContextForActiveChat,
+  ]);
+
+  // Browser storage is only a tab-restoration aid. Once a template session is
+  // loaded, its server-provided template id is authoritative and must replace
+  // any stale context left by a previously opened template.
+  useEffect(() => {
+    const sessionTemplateId = session?.templateId;
+    const urlChatId = getChatIdFromPlaygroundPath(location.pathname);
+    if (status !== "ready" || !sessionTemplateId) return;
+    if (!session?.chatType?.includes("template")) return;
+    if (urlChatId && session.sessionId !== urlChatId) return;
+    if (activeTemplateContext?.templateId === sessionTemplateId) return;
+
+    let cancelled = false;
+    getJourneyTemplateDetails(sessionTemplateId)
+      .then((detail) => {
+        if (cancelled) return;
+        const rawStatus = String(detail.template_status ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, "_");
+        const updated: TemplateContext = {
+          chatSessionType: detail.chat_session_type,
+          templateId: detail.template_id,
+          templateName: detail.template_name ?? "",
+          templateStatus: mappedStatus(rawStatus),
+          creatorId: detail.creator_id ?? null,
+          approverId: detail.approver_id ?? null,
+          approverComments: detail.approver_comments ?? undefined,
+          approvedJourneyVersionId: detail.approved_journey_version_id,
+          creatorName: detail.creator_name ?? undefined,
+          createdAt: detail.created_at ?? undefined,
+          templateDescription: detail.template_description ?? undefined,
+          visibility: detail.visibility ?? undefined,
+          role: detail.role ?? undefined,
+          industry: detail.industry ?? undefined,
+          tags: detail.tags ?? undefined,
+          sourceType: detail.source_type ?? undefined,
+          ticket_type: detail.ticket_type ?? undefined,
+          tower: detail.tower ?? undefined,
+          sub_type: detail.sub_type ?? undefined,
+          tech_cluster: detail.tech_cluster ?? undefined,
+          compliance: detail.compliance ?? undefined,
+          environment: detail.environment ?? undefined,
+          support_tier: detail.support_tier ?? undefined,
+          criticality: detail.criticality ?? undefined,
+          geography: detail.geography ?? undefined,
+          autonomy_gate: detail.autonomy_gate ?? undefined,
+        };
+        setActiveTemplateContext(updated);
+        persistTemplateContextForActiveChat(updated);
+      })
+      .catch(() => {
+        // Keep the current context if the details request is temporarily unavailable.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTemplateContext?.templateId,
+    location.pathname,
+    persistTemplateContextForActiveChat,
+    session?.chatType,
+    session?.sessionId,
+    session?.templateId,
+    status,
   ]);
 
   useEffect(() => {
@@ -1730,7 +1832,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsCreatingChatSession(false);
     creatingChatSessionRef.current = false;
     // Best-effort delete the orphan session.
-    void deleteChatSession(chatId).catch(() => { });
+    void deleteChatSession(chatId).catch(() => {});
     // Revert the tab back to a fresh draft.
     setKnownChatIds((prev) => {
       const filtered = prev.filter((id) => id !== chatId);
@@ -1819,6 +1921,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       : effectiveActiveChatId;
   const canEmitFromCurrentTab =
     !isCreatingChatSession &&
+    !isLoading &&
     !!effectiveActiveChatId &&
     !!session?.sessionId &&
     session.sessionId === effectiveActiveChatId;
@@ -1831,6 +1934,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     canEmitFromCurrentTab ? effectiveActiveChatId : undefined,
     setCanvasDocument,
     activeWorkerActions?.setSessionJourneyId,
+    canEmitFromCurrentTab ? (session?.journeyActiveVersionId ?? null) : null,
   );
 
   const getJourneyDetails = useGetJourneyDetails();
@@ -2132,9 +2236,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const shouldShowTabSwitchLoader = isDraftTab
     ? isCreatingChatSession
     : isCreatingPendingNewTab ||
-    (effectiveActiveChatId
-      ? !isTargetChatReady
-      : isLoading || status === "loading");
+      (effectiveActiveChatId
+        ? !isTargetChatReady
+        : isLoading || status === "loading");
   const shouldUseCachedMessages =
     !shouldShowTabSwitchLoader &&
     cachedMessagesForCurrentChat.length > 0 &&
@@ -2201,7 +2305,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&
     isJourneyTabActive &&
-    activeTemplateContext?.templateStatus !== "Published";
+    (activeTemplateContext?.templateStatus !== "Published" ||
+      activeTemplateContext?.isWorklistView === true);
 
   const isTaskViewTemplate =
     new URLSearchParams(location.search).get("viewTask") === "1";
@@ -2292,8 +2397,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       ? session?.projectId
                       : undefined
                   }
+                  journeyActiveVersionId={
+                    canvasHasResolvedActiveSession
+                      ? (session?.journeyActiveVersionId ?? null)
+                      : null
+                  }
                   activeChatSessionId={canvasActiveChatSessionId}
                   allChatSessionIds={activeChatIDs}
+                  activeStreams={activeStreams}
                   onRequestNewChatTabStart={handleStartNewChatTab}
                   onRequestNewChatTab={() => {
                     void handleCreateNewChatTab();
@@ -2307,12 +2418,20 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   }
                   onActiveTabChange={handleActiveTabChange}
                   isTemplatePreview={isActiveSessionTemplatePreview}
-                  isTemplateReadOnly={isDisabledPrivateTemplate || activeTemplateContext?.isWorklistView === true}
+                  isTemplateReadOnly={
+                    isDisabledPrivateTemplate ||
+                    activeTemplateContext?.isWorklistView === true
+                  }
                   templateName={activeTemplateContext?.templateName ?? ""}
                   templateStatus={activeTemplateContext?.templateStatus ?? ""}
                   templateId={activeTemplateContext?.templateId ?? ""}
                   isTemplateOpened={
                     activeTemplateContext?.chatSessionType || ""
+                  }
+                  worklistTemplateFlow={
+                    activeTemplateContext?.isWorklistView
+                      ? activeTemplateContext.reviewFlowJson
+                      : null
                   }
                   sharedTemplatePreview={sharedTemplatePreview}
                   onSharedTemplatePreviewTabActiveChange={
@@ -2327,7 +2446,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           setCommentsDialogTemplate(true);
                         })
                         .catch((err) => {
-                          console.error("[AppShell] Failed to fetch template details for comments:", err);
+                          console.error(
+                            "[AppShell] Failed to fetch template details for comments:",
+                            err,
+                          );
                           setCommentsDialogTemplate(true);
                         });
                     }
@@ -2339,7 +2461,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     currentUserId={user?.id ?? null}
                     onDiscard={
                       activeTemplateContext.isWorklistView !== true &&
-                        activeTemplateContext.templateStatus === "Pending Approval"
+                      activeTemplateContext.templateStatus ===
+                        "Pending Approval"
                         ? handleDiscard
                         : undefined
                     }
@@ -2413,9 +2536,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       setActiveTemplateContext((prev) =>
                         prev
                           ? {
-                            ...prev,
-                            chatSessionType: "template",
-                          }
+                              ...prev,
+                              chatSessionType: "template",
+                            }
                           : null,
                       );
                       useTabContentStore
@@ -2430,12 +2553,28 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         : handleEnableTemplate
                     }
                     onWithdrawRemoval={
-                      activeTemplateContext.templateStatus === "Pending Removal"
+                      activeTemplateContext.templateStatus === "Pending Removal" ||
+                      (activeTemplateContext.templateStatus === "Pending Approval" &&
+                        (Boolean(activeTemplateContext.approverComments) ||
+                          Boolean(activeTemplateContext.approvedJourneyVersionId)))
                         ? () => setWithdrawDialogTemplate(true)
                         : undefined
                     }
                     commentsDisabled={false}
-                    onViewComments={() => setCommentsDialogTemplate(true)}
+                    onViewComments={() => {
+                      const templateIdToFetch = activeTemplateContext?.templateId;
+                      if (templateIdToFetch) {
+                        getJourneyTemplateDetails(templateIdToFetch)
+                          .then((details) => {
+                            setCommentsState(details);
+                            setCommentsDialogTemplate(true);
+                          })
+                          .catch((err) => {
+                            console.error("[AppShell] Failed to fetch template details for comments:", err);
+                            setCommentsDialogTemplate(true);
+                          });
+                      }
+                    }}
                   />
                 )}
                 {isSharedTemplatePreviewTabActive && sharedTemplatePreview && (
@@ -2495,11 +2634,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           : isDraftTab
                             ? false
                             : isReadOnly ||
-                            (appliesActiveTemplateRestrictions &&
-                              activeTemplateContext?.templateStatus ===
-                              "Pending Removal") ||
-                            isDisabledPrivateTemplate ||
-                            activeTemplateContext?.isWorklistView === true,
+                              (appliesActiveTemplateRestrictions &&
+                                activeTemplateContext?.templateStatus ===
+                                  "Pending Removal") ||
+                              isDisabledPrivateTemplate ||
+                              activeTemplateContext?.isWorklistView === true,
                         previewEmptyState: isSharedTemplatePreviewTabActive ? (
                           <div className="flex h-full flex-col items-center justify-center px-8 text-center">
                             <p className="text-sm font-medium text-text-primary">
@@ -2517,6 +2656,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           isSharedTemplatePreviewTabActive ||
                           isDisabledPrivateTemplate ||
                           isActiveSessionTemplatePreview,
+                        isTemplateReadOnly:
+                          activeTemplateContext?.chatSessionType ===
+                            "template-noedit" || false,
+                        journeyActiveVersionId: isDraftTab
+                          ? undefined
+                          : session?.journeyActiveVersionId,
+                        journeyActiveVersionLabel: isDraftTab
+                          ? undefined
+                          : session?.journeyActiveVersionLabel,
                       }}
                     />
                   </div>
@@ -2541,6 +2689,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         templateName={activeTemplateContext?.templateName}
         mode={removalDialogMode}
         isSubmitting={isSubmittingRemoval}
+        reasonRequired={removalDialogMode === "reject"}
         onCancel={() => setRemovalDialogOpen(false)}
         onConfirm={handleRemovalDialogConfirm}
       />
@@ -2691,15 +2840,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                     <span>
                       {commentsState?.created_at
                         ? new Date(commentsState.created_at).toLocaleDateString(
-                          "en-US",
-                          {
-                            month: "short",
-                            day: "2-digit",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          },
-                        )
+                            "en-US",
+                            {
+                              month: "short",
+                              day: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            },
+                          )
                         : ""}
                     </span>
                   </div>

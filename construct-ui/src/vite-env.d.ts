@@ -3,6 +3,8 @@
 // @riai/canvas-ui/styles is a compiled CSS entry (no type declarations). Vite resolves it
 // at build/dev; this declaration lets `tsc` accept the side-effect import.
 declare module '@riai/canvas-ui/styles';
+// @riai/canvas-shell/styles — bundled-plugin CSS extracted by the shell build.
+declare module '@riai/canvas-shell/styles';
 
 /**
  * RIAI product events on the framework CanvasEventMap (see 312826_Framework
