@@ -117,11 +117,6 @@ class ChatSnapBackRequest(BaseModel):
     reason: str | None = Field(default=None, description="LLM-generated reason shown in the original confirmation card.")
     action: str | None = Field(default=None, description="Action taken: 'snap_back' (default) or 'new_project'.")
 
-    @field_validator("preferred_language", mode="before")
-    @classmethod
-    def check_preferred_language(cls, v: str | None) -> str | None:
-        return validate_language_code(v)
-
 
 class ChatStreamEvent(BaseModel):
     """Chat stream event with filtered fields."""
