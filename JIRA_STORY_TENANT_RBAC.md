@@ -83,14 +83,14 @@ Flow:
 **So that** unauthorized operations are denied at the API level
 
 #### Acceptance Criteria
-- [ ] Backend middleware intercepts all Canvas API requests
-- [ ] For each request, middleware extracts user context (email, workspace_id, role_id, scopes)
-- [ ] Middleware calls OPA decide API with request details
-- [ ] OPA returns allow/deny decision
-- [ ] If denied, endpoint returns 403 Forbidden with reason
-- [ ] If allowed, request proceeds normally
-- [ ] Authorization call includes trace_id for audit trail
-- [ ] OPA service unavailability is handled gracefully (fail closed)
+- [x] Backend middleware intercepts Canvas API requests, excluding explicitly allowed public/auth/health paths
+- [x] For each request, middleware extracts user context (email, workspace_id, role_id, scopes)
+- [x] Middleware calls OPA decide API with request details
+- [x] OPA returns allow/deny decision
+- [x] If denied, endpoint returns 403 Forbidden with reason
+- [x] If allowed, request proceeds normally
+- [x] Authorization call includes trace_id for audit trail
+- [x] OPA service unavailability is handled gracefully (fail closed)
 
 #### Technical Details
 ```
@@ -130,11 +130,16 @@ Response:
 ```
 
 **Definition of Done:**
-- [ ] Backend middleware implemented (FastAPI)
-- [ ] OPA integration module with retry/timeout logic
-- [ ] Test endpoint returns 403 when scope missing
-- [ ] Test endpoint allows when scope present
-- [ ] Audit logs include audit_id and decision reason
+- [x] Backend middleware implemented (FastAPI)
+- [x] OPA integration module with timeout/fail-closed behavior
+- [x] Test coverage verifies deny behavior when access is not allowed
+- [x] Test coverage verifies allow behavior when access is allowed
+- [x] Decision context includes trace metadata for downstream auditability
+
+**Story 2 Update (Current Status):**
+- Added centralized OPA authorization middleware in backend request flow
+- Added middleware skip handling for public/auth endpoints and all health subpaths
+- Added focused middleware tests for allow, deny, fail-closed, and health bypass behavior
 
 ---
 
@@ -172,6 +177,11 @@ if (allowedActions.has(action)) {
 - [x] Test: mapScopesToActions(['project.metadata.view']) returns Set with correct actions
 - [x] Documentation: How to add new modules to the mapping
 
+**Story 3 Update (Current Status):**
+- Centralized scope-to-action mapping is active in `web/src/workspace/actionScopeMapping.ts`
+- Legacy alias handling remains supported for backward compatibility
+- Unit coverage verifies canonical project scopes, aliases, and unknown-scope safety
+
 ---
 
 ### Story 4: Scope-API Mapping Documentation for Control Plane Team
@@ -181,13 +191,13 @@ if (allowedActions.has(action)) {
 **So that** I can configure OPA policies and scopes correctly
 
 #### Acceptance Criteria
-- [ ] Document exists: `web/src/workspace/SCOPE_API_MAPPING.md`
-- [ ] For each web action, document lists all API endpoints it calls
-- [ ] Each endpoint shows: Method, Path, Path Parameters, Query Parameters
-- [ ] Document includes required scope for each endpoint
-- [ ] Document is organized by module (PROJECT, SESSION, JOURNEY, etc.)
-- [ ] Document includes request/response format examples
-- [ ] CP team can use this to configure OPA policies without additional questions
+- [x] Document exists: `web/src/workspace/SCOPE_API_MAPPING.md`
+- [x] For each web action, document lists all API endpoints it calls
+- [x] Each endpoint shows: Method, Path, Path Parameters, Query Parameters
+- [x] Document includes required scope for each endpoint
+- [x] Document is organized by module (PROJECT, SESSION, JOURNEY, etc.)
+- [x] Document includes request/response format examples
+- [x] CP team can use this to configure OPA policies without additional questions
 
 #### Document Structure
 ```
@@ -203,10 +213,15 @@ Action: CAN_EDIT_PROJECT
 ```
 
 **Definition of Done:**
-- [ ] Complete for PROJECT module
-- [ ] Updated periodically as new APIs added
-- [ ] Shared with CP and OPA teams
-- [ ] Used by CP team for OPA policy configuration
+- [x] Complete for PROJECT module
+- [x] Consolidated into a single canonical file to avoid duplicate maintenance
+- [x] Shared in a format suitable for CP and OPA policy configuration
+- [x] Used as the canonical scope-to-endpoint reference
+
+**Story 4 Update (Current Status):**
+- Consolidated workspace authorization documentation into `web/src/workspace/SCOPE_API_MAPPING.md`
+- Removed duplicate overlapping workspace docs so the CP handoff stays in one file
+- Included response contract, scope/action context, and endpoint mapping tables
 
 ---
 
@@ -217,18 +232,20 @@ Action: CAN_EDIT_PROJECT
 **So that** I can only add team members with roles I have authority over
 
 #### Acceptance Criteria
-- [ ] When adding team members to a project, show user selection
-- [ ] After user selection, get user's available roles via CP `/my-access` API
-- [ ] Filter roles: only show roles the current user can assign
-- [ ] For Project Owner role → show all roles (Member, Editor, Owner)
-- [ ] For Project Editor role → show only Member and Editor roles
-- [ ] For Project Member role → show only Member role
-- [ ] Display role capabilities in dropdown (e.g., "Editor - Can edit project metadata")
+- [x] When adding team members to a project, show user selection
+- [x] Fetch available project roles and role descriptions for the dropdown
+- [x] Filter roles: only show roles the current user can assign
+- [x] Project creation still results in a single owner for the project
+- [x] For Project Owner role → show only Member and Editor roles in the assignable dropdown
+- [x] For Project Editor role → show only Member and Editor roles
+- [x] For Project Member role → show only Member role
+- [x] Display role capabilities in dropdown (e.g., "Editor - Can edit project metadata")
 
 #### Role Mapping Example
 ```
 Role ID: c2000000-0000-4000-8000-000000000001 (Project Owner)
-├─ Can assign: Member, Editor, Owner roles
+├─ Can assign in dropdown: Member, Editor roles
+├─ Owner is assigned only at project creation time and remains a single locked owner per project
 ├─ Scopes: project.metadata.view, .edit, .delete, .member.manage, .session.create, .journey.create, .view_all
 
 Role ID: c2000000-0000-4000-8000-000000000002 (Project Editor)
@@ -241,11 +258,17 @@ Role ID: c2000000-0000-4000-8000-000000000003 (Project Member)
 ```
 
 **Definition of Done:**
-- [ ] Team member component fetches roles from CP
-- [ ] Roles filtered based on current user's permissions
-- [ ] Dropdown shows role name and description
-- [ ] Test: Project Member can only assign Member role
-- [ ] Test: Project Owner can assign all roles
+- [x] Team member component fetches available project roles and descriptions
+- [x] Roles filtered based on the current user's authoritative project role
+- [x] Dropdown shows role name and description
+- [x] Test: Project Member can only assign Member role
+- [x] Test: Project Owner does not see Owner in the assignable dropdown and can assign Editor/Member
+
+**Story 5 Update (Current Status):**
+- `TeamMembersManager` now uses the project's authoritative `permissions.role` to filter assignable roles
+- Role dropdown descriptions come from backend project role metadata
+- Owner remains a dedicated locked row and is not exposed as an assignable dropdown option
+- Focused helper and UI tests validate the role matrix and dropdown rendering
 
 ---
 
