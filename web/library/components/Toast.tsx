@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
-  BsCheck,
+  BsCheckCircleFill,
   BsExclamationTriangle,
   BsInfoCircle,
   BsX,
@@ -30,8 +30,8 @@ const variantStyles: Record<
   { chip: string; icon: string; shell: string }
 > = {
   success: {
-    chip: "bg-primary",
-    icon: "text-text-inverse",
+    chip: "bg-[#22c55e]",
+    icon: "text-white",
     shell: "border-border-default bg-bg-white text-text-primary",
   },
   error: {
@@ -53,7 +53,7 @@ const variantStyles: Record<
 
 const variantIcon: Record<ToastVariant, React.ReactNode> = {
   success: (
-    <BsCheck
+    <BsCheckCircleFill
       className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]"
       aria-hidden
     />
