@@ -348,6 +348,7 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
+  pendingJourneyVersionId?: string | null;
   version?: number | null;
   sourceType?: string | null;
 };
@@ -374,6 +375,7 @@ export type MyTemplateMenuSource = {
     | "Rejected"
     | "Disabled";
   approverComments?: string;
+  approvedJourneyVersionId?: string | null;
 };
 
 export type MyTemplateMenuHandlers = {
@@ -404,7 +406,12 @@ export const buildMyTemplateMenuActions = (
   };
 
   if (prompt.status === "Pending Approval") {
-    const isRepublished = Boolean(prompt.approverComments);
+    // approvedJourneyVersionId is only set by approve_template (admin approval),
+    // making it the reliable indicator that this template was previously
+    // publicly approved. approverComments covers the rejected re-submission case.
+    // First-time submissions have neither set, so they get "Discard".
+    const isRepublished =
+      Boolean(prompt.approverComments) || Boolean(prompt.approvedJourneyVersionId);
     return [
       viewAction,
       commentsAction,
@@ -444,10 +451,6 @@ export const buildMyTemplateMenuActions = (
       viewAction,
       editAction,
       commentsAction,
-      {
-        label: "Disable",
-        onClick: handlers.onDisable,
-      },
     ];
   }
 
@@ -560,6 +563,8 @@ const mapJourneyTemplateToCardItem = (
     createdAt: item.created_at,
     approverName: item.approver_name,
     approverComments: item.approver_comments,
+    approvedJourneyVersionId: item.approved_journey_version_id ?? null,
+    pendingJourneyVersionId: item.pending_journey_version_id ?? null,
     promptName,
     prompt,
     mode,
@@ -1106,6 +1111,10 @@ const PromptLibrary: React.FC = () => {
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
   const [isLibraryTypeOpen, setIsLibraryTypeOpen] = React.useState(true);
   const [errorToast, setErrorToast] = React.useState<{
+    title: string;
+    message: string;
+  } | null>(null);
+  const [successToast, setSuccessToast] = React.useState<{
     title: string;
     message: string;
   } | null>(null);
@@ -1706,17 +1715,28 @@ const PromptLibrary: React.FC = () => {
 
     setIsWithdrawing(true);
     cancelTemplateReview(withdrawDialogTemplate.promptId)
-      .then(() => {
+      .then((result) => {
         handleMyTemplateStatusChange(
           withdrawDialogTemplate.promptId,
-          "Published",
+          result.status === "rejected" ? "Rejected" : "Published",
         );
         setWithdrawDialogTemplate(null);
+        setSuccessToast({
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
+          message: "",
+        });
         setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
         console.error("Failed to withdraw removal request:", err);
         setIsWithdrawing(false);
+        setErrorToast({
+          title: "Withdrawal Failed",
+          message: "Unable to withdraw the request. Please try again.",
+        });
       });
   }, [withdrawDialogTemplate, handleMyTemplateStatusChange]);
 
@@ -1815,6 +1835,7 @@ const PromptLibrary: React.FC = () => {
               sourceChatId: prompt.sourceChatId,
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
               chatSessionType: tempDetails.type,
+              approverComments: asMyTemplate.approverComments,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
@@ -1876,7 +1897,11 @@ const PromptLibrary: React.FC = () => {
         },
         onDiscard: () => {
           if (prompt.status === "Pending Approval") {
-            setDiscardDialogTemplate(prompt);
+            if (prompt.approverComments || prompt.approvedJourneyVersionId) {
+              openWithdrawDialog(prompt);
+            } else {
+              setDiscardDialogTemplate(prompt);
+            }
             return;
           }
 
@@ -2331,6 +2356,15 @@ const PromptLibrary: React.FC = () => {
             message={errorToast.message}
             variant="error"
             onClose={() => setErrorToast(null)}
+          />
+        )}
+        {successToast && (
+          <Toast
+            title={successToast.title}
+            message={successToast.message}
+            variant="success"
+            position="bottom-left"
+            onClose={() => setSuccessToast(null)}
           />
         )}
 

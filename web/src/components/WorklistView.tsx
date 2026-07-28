@@ -650,7 +650,11 @@ export default function WorklistView() {
           : undefined,
         sourceChatId: chatIdFromTemplate ?? undefined,
         chatSessionType: details.chat_session_type ?? "template-noedit",
-        approvedJourneyVersionId: details.approved_journey_version_id
+        approvedJourneyVersionId: details.approved_journey_version_id,
+        // Review the exact version submitted for approval. Once no review is
+        // pending, fall back to the last approved snapshot.
+        reviewFlowJson:
+          details.pending_flow_json ?? details.approved_flow_json ?? null,
       };
 
       const openTemplateInAppTab = (chatId: string) => {
