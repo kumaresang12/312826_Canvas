@@ -1,7 +1,7 @@
 """
-Execution-payload description translation helpers.
+Execution-payload user-visible text translation helpers.
 
-Uses LLMClient to translate user-facing description fields inside an
+Uses LLMClient to translate user-facing title/name and description fields inside an
 EXECUTION_PAYLOAD to the caller's desired language, while leaving IDs,
 URLs, tool names, JSON structure, and other technical fields unchanged.
 
@@ -22,21 +22,39 @@ logger = logging.getLogger(__name__)
 # Fallback when language is missing, English, or translation fails.
 DEFAULT_FALLBACK_LANGUAGE = "en"
 
-# IH EXECUTION_PAYLOAD description keys we translate (canonical + casing variants).
+# IH EXECUTION_PAYLOAD user-visible keys we translate (canonical + casing variants).
 TRANSLATABLE_KEYS = frozenset(
     {
+        "journey_title",
+        "journeyTitle",
         "phase_description",
         "phaseDescription",
         "PhaseDescription",
+        "phase",
+        "phase_name",
+        "phaseName",
+        "PhaseName",
         "sub_phase_description",
         "subPhaseDescription",
         "SubPhaseDescription",
+        "SubPhase",
+        "subPhase",
+        "sub_phase",
+        "subphase_name",
+        "subphaseName",
+        "SubPhaseName",
         "step_description",
         "stepDescription",
+        "step_name",
+        "stepName",
+        "Step Name",
+        "StepName",
         "description",
         "Description",
         "journey_description",
         "journeyDescription",
+        "title",
+        "Title",
     }
 )
 
@@ -44,11 +62,16 @@ TRANSLATION_SYSTEM_PROMPT = """You are a strict literal translator for Canvas jo
 
 You will receive:
 1. A target language (BCP-47 / ISO code, e.g. ja, de, fr, es, en-US, zh)
-2. A JSON object mapping string paths to English description texts
+2. A JSON object mapping string paths to English user-visible texts
 
 Translate EVERY value into the target language.
 
-Keys being translated are phase / sub-phase / step descriptions only, e.g.:
+Keys being translated include journey / phase / sub-phase / step titles and
+descriptions, e.g.:
+- journey_title
+- phase / phase_name
+- sub_phase / subphase_name
+- step_name
 - phase_description
 - sub_phase_description
 - step_description
@@ -68,7 +91,7 @@ CRITICAL — fidelity (must follow):
 - Prefer a close, literal translation that remains grammatical in the target language over a freer rewrite.
 
 Other rules:
-- Translate only the provided description strings.
+- Translate only the provided title/name/description strings.
 - Do NOT invent extra JSON fields or omit any input path.
 - Do NOT translate or alter technical tokens that appear inside a description
   (URLs, IDs, file paths, code identifiers, agent/tool names in backticks).
@@ -149,14 +172,42 @@ def is_english_language(language: str | None) -> bool:
 
 
 def _is_translatable_key(key: str) -> bool:
-    """True for phase / sub-phase / step (and related) description keys."""
+    """True for user-visible journey/phase/sub-phase/step text keys."""
     if not isinstance(key, str) or not key:
         return False
     if key in TRANSLATABLE_KEYS:
         return True
-    # Accept any future *description key that matches IH naming style
+    # Accept future title/description keys that match IH naming style.
     normalized = key.replace("-", "").replace("_", "").casefold()
-    return normalized == "description" or normalized.endswith("description")
+    return (
+        normalized in {"description", "title"}
+        or normalized.endswith("description")
+        or normalized.endswith("title")
+    )
+
+
+def _split_structural_label(key: str, value: str) -> tuple[str, str]:
+    """Split stable numbering prefixes from translatable label text.
+
+    The flow builder parses English structural prefixes such as ``Phase 2:`` and
+    ``Sub Phase 2.1:``. Keep those prefixes out of the LLM input and restore them
+    after translation so phase/sub-phase numbering cannot be corrupted.
+    """
+    normalized = key.replace("-", "").replace("_", "").casefold()
+    if normalized in {"phase", "phasename"}:
+        pattern = r"^(\s*Phase\s*[:\s]*?\d+\s*[:\-]?\s*)(.*)$"
+    elif normalized in {"subphase", "subphasename"}:
+        pattern = (
+            r"^(\s*Sub\s*Phase\s*[:\s]*?\d+"
+            r"(?:\s*\.\s*\d+)?\s*[:\-]?\s*)(.*)$"
+        )
+    else:
+        return "", value
+
+    match = re.match(pattern, value, flags=re.IGNORECASE)
+    if not match or not match.group(2).strip():
+        return "", value
+    return match.group(1), match.group(2)
 
 
 def collect_description_fields(
@@ -179,7 +230,8 @@ def collect_description_fields(
         for key, value in payload.items():
             child_path = f"{path}.{key}" if path else str(key)
             if _is_translatable_key(key) and isinstance(value, str) and value.strip():
-                found[child_path] = value
+                _, display_text = _split_structural_label(key, value)
+                found[child_path] = display_text
             else:
                 found.update(collect_description_fields(value, path=child_path))
     elif isinstance(payload, list):
@@ -191,6 +243,19 @@ def collect_description_fields(
 
 
 _PATH_TOKEN_RE = re.compile(r"([^.\[\]]+)|\[(\d+)\]")
+
+
+def _get_by_path(root: Any, path: str) -> Any:
+    """Read a value using the path syntax produced by the collector."""
+    cursor = root
+    for match in _PATH_TOKEN_RE.finditer(path):
+        key, index = match.group(1), match.group(2)
+        token: str | int = int(index) if index is not None else str(key)
+        try:
+            cursor = cursor[token]
+        except (KeyError, IndexError, TypeError):
+            return None
+    return cursor
 
 
 def _set_by_path(root: Any, path: str, value: str) -> bool:
@@ -234,7 +299,15 @@ def apply_description_translations(
     for path, text in translations.items():
         if not isinstance(text, str):
             continue
-        if not _set_by_path(result, path, text):
+        original = _get_by_path(result, path)
+        key = path.rsplit(".", 1)[-1]
+        prefix, _ = (
+            _split_structural_label(key, original)
+            if isinstance(original, str)
+            else ("", "")
+        )
+        translated_text = f"{prefix}{text}" if prefix else text
+        if not _set_by_path(result, path, translated_text):
             logger.warning(
                 "apply_description_translations: could not apply path %r",
                 path,
@@ -317,7 +390,7 @@ async def translate_execution_payload_descriptions(
     execution_payload: dict[str, Any],
     language: str | None = None,
 ) -> dict[str, Any]:
-    """Translate phase / sub-phase / step descriptions to *language*.
+    """Translate user-visible journey/phase/sub-phase/step text to *language*.
 
     Args:
         execution_payload: IH EXECUTION_PAYLOAD dict with ``matches`` containing
@@ -326,7 +399,7 @@ async def translate_execution_payload_descriptions(
             ``None`` / empty / English → English fallback (original text kept).
 
     Returns:
-        Deep-copied payload with descriptions translated when possible.
+        Deep-copied payload with titles/names/descriptions translated when possible.
         Object/array key order matches the input EXECUTION_PAYLOAD (required
         for flow JSON). Falls back to English (original) descriptions when:
         - language is missing, blank, or English
@@ -346,17 +419,17 @@ async def translate_execution_payload_descriptions(
         )
         return copy.deepcopy(execution_payload)
 
-    descriptions = collect_description_fields(execution_payload)
-    if not descriptions:
+    visible_fields = collect_description_fields(execution_payload)
+    if not visible_fields:
         logger.info(
-            "translate_execution_payload_descriptions: no description fields — "
+            "translate_execution_payload_descriptions: no user-visible fields — "
             "English fallback"
         )
         return copy.deepcopy(execution_payload)
 
     logger.info(
-        "translate_execution_payload_descriptions: translating %d description(s) to %s",
-        len(descriptions),
+        "translate_execution_payload_descriptions: translating %d user-visible field(s) to %s",
+        len(visible_fields),
         target,
     )
 
@@ -367,9 +440,9 @@ async def translate_execution_payload_descriptions(
         "Keep keys (paths) in the EXACT same order as shown below "
         "(required for flow JSON built from this EXECUTION_PAYLOAD).\n"
         "Do NOT reorder, rename, add, or remove keys.\n\n"
-        "Descriptions to translate (JSON object: path → text):\n"
+        "User-visible fields to translate (JSON object: path → text):\n"
         "===================================================\n"
-        f"{json.dumps(descriptions, ensure_ascii=False, indent=2)}\n"
+        f"{json.dumps(visible_fields, ensure_ascii=False, indent=2)}\n"
         "===================================================\n\n"
         "Respond with a JSON object using the EXACT same keys, in the EXACT "
         "same order, and strictly faithful translated string values (no extras)."
@@ -381,7 +454,7 @@ async def translate_execution_payload_descriptions(
             "translate_execution_payload_descriptions: calling LLM "
             "(model=%s, paths=%d, input_chars=%d)",
             client.model,
-            len(descriptions),
+            len(visible_fields),
             len(user_content),
         )
         result = await client.complete(
@@ -401,7 +474,7 @@ async def translate_execution_payload_descriptions(
         return copy.deepcopy(execution_payload)
 
     # Preserve payload walk order even if the model reorders keys
-    translations = _parse_translation_response(result, descriptions)
+    translations = _parse_translation_response(result, visible_fields)
     if not translations:
         logger.warning(
             "translate_execution_payload_descriptions: no usable translations — "
@@ -410,12 +483,15 @@ async def translate_execution_payload_descriptions(
         return copy.deepcopy(execution_payload)
 
     # English originals remain for any path the model skipped (payload order kept)
-    merged = {path: translations.get(path, text) for path, text in descriptions.items()}
+    merged = {
+        path: translations.get(path, text)
+        for path, text in visible_fields.items()
+    }
     translated = apply_description_translations(execution_payload, merged)
     logger.info(
         "translate_execution_payload_descriptions: success — applied %d / %d to %s",
         len(translations),
-        len(descriptions),
+        len(visible_fields),
         target,
     )
     return translated

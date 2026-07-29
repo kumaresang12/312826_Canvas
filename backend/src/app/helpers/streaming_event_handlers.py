@@ -2708,9 +2708,11 @@ def handle_save_project(event_data: Dict[str, Any], state: Dict, context: Dict) 
 async def _build_flow_with_translation(
     exec_payload: Dict[str, Any],
     preferred_language: str | None,
+    *,
+    journey_title: str | None = None,
+    journey_description: str | None = None,
 ) -> Tuple[Dict[str, Any], bool]:
-    """Build a flow_json from *exec_payload*, translating descriptions when the
-    language is non-English.
+    """Build flow JSON, translating all user-visible text when non-English.
 
     Returns:
         (flow_for_db, was_translated) where
@@ -2723,13 +2725,44 @@ async def _build_flow_with_translation(
     )
 
     english_flow = build_flow_json_from_execution_payload(exec_payload)
+    if journey_title:
+        english_flow = {**english_flow, "journey_title": journey_title}
+    if journey_description:
+        english_flow = {
+            **english_flow,
+            "journey_description": journey_description,
+        }
 
     if not preferred_language or is_english_language(preferred_language):
         return english_flow, False
 
     try:
-        translated_exec = await translate_execution_payload_descriptions(exec_payload, preferred_language)
+        payload_to_translate = dict(exec_payload)
+        if journey_title:
+            payload_to_translate["journey_title"] = journey_title
+        if journey_description:
+            payload_to_translate["journey_description"] = journey_description
+
+        translated_exec = await translate_execution_payload_descriptions(
+            payload_to_translate,
+            preferred_language,
+        )
         translated_flow = build_flow_json_from_execution_payload(translated_exec)
+        translated_journey_title = translated_exec.get("journey_title")
+        if isinstance(translated_journey_title, str) and translated_journey_title:
+            translated_flow = {
+                **translated_flow,
+                "journey_title": translated_journey_title,
+            }
+        translated_journey_description = translated_exec.get("journey_description")
+        if (
+            isinstance(translated_journey_description, str)
+            and translated_journey_description
+        ):
+            translated_flow = {
+                **translated_flow,
+                "journey_description": translated_journey_description,
+            }
         logger.info(
             "_build_flow_with_translation: translated to %s (%d phases)",
             preferred_language,
@@ -2774,18 +2807,16 @@ async def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, conte
 
         preferred_language = context.get("preferred_language")
 
-        # Translate before persisting so journey_draft.flow_json stores the target language.
-        flow_for_db, was_translated = await _build_flow_with_translation(exec_payload, preferred_language)
-
-        # Inject journey description generated from IH response JSON fences
         _journey_desc = state.get("journey_description")
-        if _journey_desc and isinstance(flow_for_db, dict):
-            flow_for_db = {**flow_for_db, "journey_description": _journey_desc}
-
-        # Inject journey title extracted from IH stream
         _journey_title = state.get("journey_title")
-        if _journey_title and isinstance(flow_for_db, dict):
-            flow_for_db = {**flow_for_db, "journey_title": _journey_title}
+        # Translate before persisting so journey_draft.flow_json stores all
+        # user-visible titles/names/descriptions in the target language.
+        flow_for_db, was_translated = await _build_flow_with_translation(
+            exec_payload,
+            preferred_language,
+            journey_title=_journey_title,
+            journey_description=_journey_desc,
+        )
 
         # When translated, the same flow (including injected metadata) serves both DB and SSE.
         translated_flow: Dict[str, Any] | None = flow_for_db if was_translated else None

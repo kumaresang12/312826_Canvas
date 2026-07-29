@@ -292,8 +292,9 @@ SAMPLE_PAYLOAD: dict[str, Any] = {
     ],
 }
 
-# 7 matches × (phase_description + sub_phase_description + step_description)
-EXPECTED_DESCRIPTION_COUNT = 21
+# 7 matches × (phase title/description + sub-phase title/description
+# + step title/description)
+EXPECTED_VISIBLE_FIELD_COUNT = 42
 
 
 def test_resolve_language_falls_back_to_en() -> None:
@@ -306,7 +307,10 @@ def test_resolve_language_falls_back_to_en() -> None:
 def test_collect_description_fields_from_ih_payload() -> None:
     found = collect_description_fields(SAMPLE_PAYLOAD)
 
-    assert len(found) == EXPECTED_DESCRIPTION_COUNT
+    assert len(found) == EXPECTED_VISIBLE_FIELD_COUNT
+    assert found["matches[0].phase"] == "Discovery & Assessment"
+    assert found["matches[0].sub_phase"] == "Portfolio Baseline"
+    assert found["matches[0].step_name"] == "Legacy Portfolio Assessment"
     assert (
         found["matches[0].phase_description"]
         == SAMPLE_PAYLOAD["matches"][0]["phase_description"]
@@ -323,27 +327,74 @@ def test_collect_description_fields_from_ih_payload() -> None:
         found["matches[6].step_description"]
         == SAMPLE_PAYLOAD["matches"][6]["step_description"]
     )
-    # Non-description fields must not be collected
+    # Technical / structural fields must not be collected.
     assert "strategy" not in found
     assert "model" not in found
-    assert "matches[0].step_name" not in found
-    assert "matches[0].phase" not in found
-    assert "matches[0].sub_phase" not in found
     assert "matches[0].justification" not in found
     assert "matches[0].skills" not in found
 
 
+def test_collects_all_visible_flow_text_but_not_order_or_color() -> None:
+    flow = {
+        "journey_title": "Migration Journey",
+        "journey_description": "Modernize the application",
+        "phases": [
+            {
+                "title": "Discovery",
+                "description": "Assess the estate",
+                "order": 1,
+                "color": "#123456",
+                "subPhases": [
+                    {
+                        "title": "Assessment",
+                        "description": "Review dependencies",
+                        "order": 1,
+                        "steps": [
+                            {
+                                "title": "Review source",
+                                "description": "Inspect the repository",
+                                "order": 1,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+    found = collect_description_fields(flow)
+
+    assert found == {
+        "journey_title": "Migration Journey",
+        "journey_description": "Modernize the application",
+        "phases[0].title": "Discovery",
+        "phases[0].description": "Assess the estate",
+        "phases[0].subPhases[0].title": "Assessment",
+        "phases[0].subPhases[0].description": "Review dependencies",
+        "phases[0].subPhases[0].steps[0].title": "Review source",
+        "phases[0].subPhases[0].steps[0].description": "Inspect the repository",
+    }
+    assert all("order" not in path and "color" not in path for path in found)
+
+
 def test_apply_description_translations_updates_paths() -> None:
     translations = {
+        "matches[0].phase": f"[{TARGET_LANGUAGE}] Discovery",
+        "matches[0].sub_phase": f"[{TARGET_LANGUAGE}] Baseline",
+        "matches[0].step_name": f"[{TARGET_LANGUAGE}] Review",
         "matches[0].step_description": f"[{TARGET_LANGUAGE}] step 1",
         "matches[2].phase_description": f"[{TARGET_LANGUAGE}] phase 2",
     }
     result = apply_description_translations(SAMPLE_PAYLOAD, translations)
 
+    assert result["matches"][0]["phase"] == (
+        f"Phase 1: [{TARGET_LANGUAGE}] Discovery"
+    )
+    assert result["matches"][0]["sub_phase"] == f"[{TARGET_LANGUAGE}] Baseline"
+    assert result["matches"][0]["step_name"] == f"[{TARGET_LANGUAGE}] Review"
     assert result["matches"][0]["step_description"] == f"[{TARGET_LANGUAGE}] step 1"
     assert result["matches"][2]["phase_description"] == f"[{TARGET_LANGUAGE}] phase 2"
-    # untouched fields / original payload preserved
-    assert result["matches"][0]["step_name"] == "Legacy Portfolio Assessment"
+    # Untouched technical fields / original payload are preserved.
     assert result["strategy"] == "single-shot-llm-matching"
     assert (
         SAMPLE_PAYLOAD["matches"][0]["step_description"]
@@ -415,7 +466,12 @@ async def test_translate_for_target_language() -> None:
         result = await translate_execution_payload_descriptions(SAMPLE_PAYLOAD, lang)
 
     mock_client.complete.assert_awaited_once()
-    # All three description key types on first + last match
+    # Titles/names and descriptions are translated.
+    assert result["matches"][0]["phase"] == (
+        f"Phase 1: {prefix}Discovery & Assessment"
+    )
+    assert result["matches"][0]["sub_phase"].startswith(prefix)
+    assert result["matches"][0]["step_name"].startswith(prefix)
     assert result["matches"][0]["phase_description"].startswith(prefix)
     assert result["matches"][0]["sub_phase_description"].startswith(prefix)
     assert result["matches"][0]["step_description"].startswith(prefix)
@@ -423,9 +479,34 @@ async def test_translate_for_target_language() -> None:
     # technical / structural fields unchanged (English originals)
     assert result["strategy"] == "single-shot-llm-matching"
     assert result["model"] == "bedrock-claude-sonnet-4-5"
-    assert result["matches"][0]["step_name"] == "Legacy Portfolio Assessment"
     assert result["matches"][0]["primaryAgent"] == {"agentId": "analyst-003"}
     assert result["matches"][0]["skills"][0] == "strategic-analysis"
+
+
+@pytest.mark.asyncio
+async def test_translates_journey_title_and_description() -> None:
+    payload = {
+        "journey_title": "Application Modernization",
+        "journey_description": "Modernize the legacy application estate.",
+    }
+    response = {
+        "journey_title": "Modernisation des applications",
+        "journey_description": "Moderniser le parc d’applications existantes.",
+    }
+    mock_client = MagicMock()
+    mock_client.model = "test-model"
+    mock_client.complete = AsyncMock(
+        return_value=json.dumps(response, ensure_ascii=False)
+    )
+
+    with patch(
+        "app.helpers.translation_helpers._get_llm_client",
+        return_value=mock_client,
+    ):
+        result = await translate_execution_payload_descriptions(payload, "fr")
+
+    assert result == response
+    mock_client.complete.assert_awaited_once()
 
 
 @pytest.mark.asyncio

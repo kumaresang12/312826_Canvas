@@ -3460,7 +3460,10 @@ async def handleIHResponse(
             try:
                 # Translate before persisting so journey_draft.flow_json stores the target language.
                 flow_for_db, _was_translated = await _build_flow_with_translation(
-                    exec_payload, preferred_language
+                    exec_payload,
+                    preferred_language,
+                    journey_title=journey_title,
+                    journey_description=journey_description,
                 )
                 _raw_path_translated_flow = flow_for_db if _was_translated else None
 
@@ -3471,14 +3474,6 @@ async def handleIHResponse(
                             flow_for_db = {**flow_for_db, "marketplaceInfo": marketplace_info}
                     except Exception:
                         logger.debug("Failed to attach marketplaceInfo to flow_json", exc_info=True)
-
-                # Attach LLM-generated journey description if available from this stream
-                if journey_description and isinstance(flow_for_db, dict):
-                    flow_for_db = {**flow_for_db, "journey_description": journey_description}
-
-                # Attach journey title if available from this stream
-                if journey_title and isinstance(flow_for_db, dict):
-                    flow_for_db = {**flow_for_db, "journey_title": journey_title}
 
                 # When translated, the SSE flow (with metadata injected) matches the DB flow.
                 if _was_translated:
@@ -3570,6 +3565,29 @@ async def handleIHResponse(
                     if journey_title:
                         fallback_flow["journey_title"] = journey_title
 
+                    # This fallback bypasses EXECUTION_PAYLOAD flow construction,
+                    # so translate its visible titles/descriptions directly before
+                    # storing the draft.
+                    if preferred_language:
+                        try:
+                            from app.helpers.translation_helpers import (  # noqa: PLC0415
+                                is_english_language,
+                                translate_execution_payload_descriptions,
+                            )
+
+                            if not is_english_language(preferred_language):
+                                fallback_flow = (
+                                    await translate_execution_payload_descriptions(
+                                        fallback_flow,
+                                        preferred_language,
+                                    )
+                                )
+                        except Exception:
+                            logger.exception(
+                                "Failed to translate fallback draft flow to %s",
+                                preferred_language,
+                            )
+
                     existing_jid = None
                     if isinstance(draft_update_context, dict):
                         context_journey_id = draft_update_context.get("journey_id")
@@ -3649,6 +3667,44 @@ async def handleIHResponse(
                             _title = _cs_title.strip()
                 except Exception:
                     logger.debug("Failed to fetch chat session title for journey_title fallback", exc_info=True)
+
+            # Summary fields can be generated after agentic_metadata already
+            # persisted the flow. Translate these late-arriving values before
+            # patching so they do not overwrite translated draft metadata with
+            # English text.
+            if (_desc or _title) and preferred_language:
+                try:
+                    from app.helpers.translation_helpers import (  # noqa: PLC0415
+                        is_english_language,
+                        translate_execution_payload_descriptions,
+                    )
+
+                    if not is_english_language(preferred_language):
+                        metadata_to_translate: dict[str, str] = {}
+                        if _desc:
+                            metadata_to_translate["journey_description"] = _desc
+                        if _title:
+                            metadata_to_translate["journey_title"] = _title
+                        translated_metadata = (
+                            await translate_execution_payload_descriptions(
+                                metadata_to_translate,
+                                preferred_language,
+                            )
+                        )
+                        _desc = translated_metadata.get(
+                            "journey_description",
+                            _desc,
+                        )
+                        _title = translated_metadata.get("journey_title", _title)
+                        logger.info(
+                            "Translated late journey metadata to %s before draft patch",
+                            preferred_language,
+                        )
+                except Exception:
+                    logger.exception(
+                        "Failed to translate late journey metadata to %s",
+                        preferred_language,
+                    )
 
             if _desc or _title:
                 _patch_fields: dict = {}
