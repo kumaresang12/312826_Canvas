@@ -117,6 +117,8 @@ import { useJourneyExecutionReconnect } from "../hooks/useJourneyExecutionReconn
 import Preview from "./Preview";
 import PreviewMarkdown from "./PreviewMarkdown";
 import { deriveDeliverablesHost } from "../utils/deriveDeliverablesHost";
+import { useCanPerform } from "../hooks/useCanPerform";
+import { PROJECT_ACTIONS } from "../constants/projectActions";
 import ProjectConfigurationTabs from "./project-configuration/ProjectConfigurationTabs";
 import ProjectDetailsPanel from "./project-configuration/ProjectDetailsDataView";
 import StepsList from "./StepsList";
@@ -679,6 +681,7 @@ const Canvas: React.FC<CanvasProps> = ({
     variant: "success" | "error" | "info" | "warning";
   } | null>(null);
   const [showVersionLabelPrompt, setShowVersionLabelPrompt] = useState(false);
+  const canJourneyCreate = useCanPerform(PROJECT_ACTIONS.JOURNEY_CREATE);
   const activateCanvasMcpTab = useCanvasTabStore((s) => s.activateTab);
   const closeCanvasMcpTab = useCanvasTabStore((s) => s.closeTab);
   const deactivateAllCanvasMcpTabs = useCanvasTabStore(
@@ -3378,6 +3381,9 @@ const Canvas: React.FC<CanvasProps> = ({
   ]);
 
   const handleJourneySave = useCallback(async () => {
+    if (!canJourneyCreate) {
+      return;
+    }
     if (!resolvedJourneyId) {
       setJourneySaveToast({
         title: "Save failed",
@@ -3428,7 +3434,7 @@ const Canvas: React.FC<CanvasProps> = ({
         });
       }
     },
-    [createJourneyVersion, draftId, resolvedJourneyId],
+    [canJourneyCreate, createJourneyVersion, draftId, resolvedJourneyId],
   );
 
   const handleCloseMarketplaceTab = useCallback(() => {

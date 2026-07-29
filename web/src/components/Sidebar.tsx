@@ -56,6 +56,8 @@ import { useNotificationStore } from "../stores/notificationStore";
 import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
 import { getRoleByEmail } from "../utils/userRoles";
+import { useCanPerform } from "../hooks/useCanPerform";
+import { PROJECT_ACTIONS } from "../constants/projectActions";
 import ClampedText from "./ClampedText";
 import AppTooltip from "./AppTooltip"
 
@@ -291,6 +293,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   const leaveStepCollaborator = useLeaveStepCollaborator();
   const archiveProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
+  const canCreateProject = useCanPerform(PROJECT_ACTIONS.CREATE);
+  const canMetadataEdit = useCanPerform(PROJECT_ACTIONS.METADATA_EDIT);
+  const canArchive = useCanPerform(PROJECT_ACTIONS.ARCHIVE);
+  const canSessionCreate = useCanPerform(PROJECT_ACTIONS.SESSION_CREATE);
   const {
     isRestoringProject: isRestoringArchivedProject,
     restoreProjectById,
@@ -1862,6 +1868,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {isProjectsOpen && (
                   <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-5)]">
                     {/* Create Project action */}
+                    {canCreateProject && (
                     <button
                       type="button"
                       className="group/create-project grid grid-cols-[16px_minmax(0,1fr)] items-center gap-x-[8px] px-0 py-[var(--spacing-2xs)] min-h-[22px] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)] disabled:cursor-not-allowed disabled:opacity-60"
@@ -1877,6 +1884,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                           : "Create Project"}
                       </span>
                     </button>
+                    )}
                     {/* Project list (expandable when chats exist for that project) */}
                     <div className="flex flex-col gap-[var(--spacing-10)]">                      
                       {projects.map((project) => {
@@ -2865,7 +2873,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 type="button"
                 className="sidebar-context-menu__item"
                 onClick={handleCreateNewProjectChat}
-                disabled={isCreatingProjectSession}
+                disabled={isCreatingProjectSession || !canSessionCreate}
               >
                 {isCreatingProjectSession ? 'Creating...' : 'Create New Chat'}
               </button>
@@ -2883,11 +2891,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {
                   label: "Rename",
                   disabled:
-                    sidebarContextMenu.kind === "project" &&
-                    !isContextMenuProjectEditable,
+                    (sidebarContextMenu.kind === "project" &&
+                      !isContextMenuProjectEditable) ||
+                    (sidebarContextMenu.kind === "project" && !canMetadataEdit),
                   muted:
-                    sidebarContextMenu.kind === "project" &&
-                    !isContextMenuProjectEditable,
+                    (sidebarContextMenu.kind === "project" &&
+                      !isContextMenuProjectEditable) ||
+                    (sidebarContextMenu.kind === "project" && !canMetadataEdit),
                 },
                 { label: "Share", muted: true, disabled: true },
                 ...(isContextMenuCollabChat
@@ -2900,8 +2910,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                   : []),
                 {
                   label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
-                  disabled: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
-                  muted: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
+                  disabled:
+                    sidebarContextMenu.kind === "project" &&
+                    (!isContextMenuProjectOwner || !canArchive),
+                  muted:
+                    sidebarContextMenu.kind === "project" &&
+                    (!isContextMenuProjectOwner || !canArchive),
                 },
               ] as {
                 label: string;

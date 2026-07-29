@@ -36,6 +36,8 @@ import noActivityLogIcon from '../icons/No_activity_log.svg';
 import { ROUTE_PATHS } from '../router/paths';
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
+import { useCanPerform } from '../hooks/useCanPerform';
+import { PROJECT_ACTIONS } from '../constants/projectActions';
 import TemplateRemovalDialog from './TemplateRemovalDialog';
 import { useNotificationStore } from '../stores/notificationStore';
 
@@ -318,6 +320,7 @@ export default function WorklistView() {
   // (removed) project name → id map is no longer needed — backend accepts `project_titles`
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
   const createChatSession = useCreateChatSession();
+  const canSessionCreate = useCanPerform(PROJECT_ACTIONS.SESSION_CREATE);
   const patchWorklistTask = useUpdateWorklistTask();
   const [hasNewApprovals, setHasNewApprovals] = useState(false);
   const lastNotificationCountRef = useRef(0);
@@ -1295,6 +1298,7 @@ export default function WorklistView() {
     
 
   const openTaskInPlayground = async (item: WorklistItem) => {
+    if (!canSessionCreate) return;
      let chatId = item?.id ?? "";
     try {
       if(chatId === ""){

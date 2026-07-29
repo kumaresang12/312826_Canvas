@@ -35,6 +35,8 @@ import { useAuth } from "../../auth/hooks/useAuth";
 import type { User } from "../../auth/types";
 import DuplicateProjectNameDialog from "../../components/DuplicateProjectNameDialog";
 import { useProjects } from "../../contexts/ProjectsContext";
+import { useCanPerform } from "../../hooks/useCanPerform";
+import { PROJECT_ACTIONS } from "../../constants/projectActions";
 import arrowNarrowRightIcon from "../../icons/arrow-narrow-right.svg";
 import saveIcon from "../../icons/save-02.svg";
 import closeIcon from "../../icons/x.svg";
@@ -619,6 +621,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [loadingProject, setLoadingProject] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const canCreateProject = useCanPerform(PROJECT_ACTIONS.CREATE);
+  const canMetadataEdit = useCanPerform(PROJECT_ACTIONS.METADATA_EDIT);
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
   const projectFetchedRef = useRef<string | null>(null);
   const prefillingProjectIdRef = useRef<string | null>(null);
@@ -1850,7 +1854,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           <button
             type="button"
             onClick={handleSaveClick}
-            disabled={loadingProject || isSaving}
+            disabled={loadingProject || isSaving || (isEditMode ? !canMetadataEdit : !canCreateProject)}
             aria-label={isEditMode ? "Update project" : "Save project"}
             className="w-8 h-8 flex items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >

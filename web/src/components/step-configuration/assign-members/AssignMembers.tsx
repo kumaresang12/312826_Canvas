@@ -7,6 +7,8 @@ import type { AssignMembersProps, MemberRole } from './shared';
 import { getAvatarColor, getInitial, ROLE_OPTIONS } from './shared';
 import { useAssignMembersData } from './useAssignMembersData';
 import { useAssignMembersUI } from './useAssignMembersUI';
+import { useCanPerform } from '../../../hooks/useCanPerform';
+import { PROJECT_ACTIONS } from '../../../constants/projectActions';
 
 const AssignMembers: FC<AssignMembersProps> = ({
   onMembersChange,
@@ -17,6 +19,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   isTemplateProjectRestricted = false,
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const canCreateProject = useCanPerform(PROJECT_ACTIONS.CREATE);
   const {
     inputId,
     members,
@@ -78,7 +81,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
             <button
               type="button"
               onClick={openCreateProjectConfiguration}
-              disabled={isTemplateReadOnly || isTemplateProjectRestricted}
+              disabled={isTemplateReadOnly || isTemplateProjectRestricted || !canCreateProject}
               className="inline-flex h-8 items-center gap-1 rounded-md bg-primary px-3 text-helper font-medium text-white transition-opacity hover:opacity-90"
             >
               Create Project
