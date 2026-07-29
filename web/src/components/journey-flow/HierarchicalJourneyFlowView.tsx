@@ -6486,13 +6486,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
       setHasReceivedSystemStreamResponse(true);
 
-      // Check for Plan Approved event in stream.
-      // llm-system-event detail = { ...sseMessage.metadata, chatSessionId }
-      // so eventStatus and status are spread flat directly on detail.
-      if (
-        detail.eventStatus === "Plan Approved" &&
-        detail.status === "completed"
-      ) {
+      // Plan Approved is emitted only after the backend has processed the
+      // approval. IH does not reliably include the companion `status` field
+      // in every live event, so the event status itself is the UI signal.
+      if (detail.eventStatus === "Plan Approved") {
         setIsPlanApprovedInSession(true);
       }
 
