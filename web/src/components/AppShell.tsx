@@ -21,6 +21,7 @@ import {
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
+import { clearCachedWorkspaces } from "../api/workspacesService";
 import { useAuth } from "../auth/hooks/useAuth";
 import {
   isJourneyEventPayload,
@@ -2234,6 +2235,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const handleLogout = () => {
     setIsUserMenuOpen(false);
     clearCanvasTabPersistence();
+    clearCachedWorkspaces();
     logout();
   };
 
