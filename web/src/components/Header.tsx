@@ -126,8 +126,9 @@ const Header: React.FC<HeaderProps> = ({
 
         if (!isActive) return;
 
+        const error = getWorkspacesFetchError();
+        setWorkspaceError(error);
         setTenantMenuItems(normalizedItems);
-        setWorkspaceError(normalizedItems.length === 0 ? (getWorkspacesFetchError() ?? null) : null);
         setSelectedMenuId((prev) => {
           if (normalizedItems.length === 0) return null;
           if (normalizedItems.some((item) => item.id === prev)) return prev;

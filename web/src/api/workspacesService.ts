@@ -101,6 +101,7 @@ export function fetchWorkspacesOnce(fetchFn: (url: string) => Promise<Response>,
     .catch((err) => {
       fetchError = err instanceof Error ? err.message : 'Failed to load workspaces';
       console.warn('[WorkspacesService] /v1/workspaces/my failed, will not retry:', err);
+      cachedWorkspaces = [];
       return [] as TenantMenuItem[];
     })
     .finally(() => {
