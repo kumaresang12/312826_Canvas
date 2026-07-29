@@ -266,7 +266,13 @@ async def load_session(request: Request) -> AuthSession | None:
     session_id = get_session_cookie(request)
     if not session_id:
         return None
-    return await get_session_store().get(session_id)
+    try:
+        return await get_session_store().get(session_id)
+    except Exception as exc:
+        # Redis unreachable or timed out — treat as no session rather than 500.
+        # The route-level auth will enforce authentication as appropriate.
+        logger.warning("[BFFAuth] Session store unavailable, treating as unauthenticated: %s", exc)
+        return None
 
 
 async def save_session(session: AuthSession, ttl_seconds: int | None = None) -> None:
