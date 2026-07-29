@@ -753,6 +753,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // It survives tab switches within the same page load but resets to null on
   // page refresh — so the user always lands on live context after a reload (by design).
   const setTabActiveVersionId = useTabMetadataStore((s) => s.setActiveVersionId);
+  const setTabActiveVersionSeq = useTabMetadataStore((s) => s.setActiveVersionSeq);
   const setTabIsVersionViewMode = useTabMetadataStore((s) => s.setIsVersionViewMode);
   const activeVersionId = useTabMetadataStore(
     (s) => (chatSessionId ? (s.tabs[chatSessionId]?.activeVersionId ?? null) : null),
@@ -1040,13 +1041,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setVersionHasDraftMessages,
   ]);
 
+  // Silently pre-fetch versions on mount so the status bar shows "V{n}" without
+  // requiring the user to open the version history panel first.
+  useEffect(() => {
+    if (!journeyId || versions.length > 0) return;
+    getJourneyVersions(journeyId)
+      .then((result) => { setVersions(result.versions ?? []); })
+      .catch(() => { /* non-critical — status bar just won't show version */ });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journeyId]);
+
+  // Sync active version seq to the tab store so the status bar can display "V{n}".
+  useEffect(() => {
+    if (!chatSessionId) return;
+    let seq: number | null = null;
+    if (activeVersionId) {
+      seq = versions.find((v) => v.journey_version_id === activeVersionId)?.version_seq ?? null;
+    } else if (versions.length > 0) {
+      seq = Math.max(...versions.map((v) => v.version_seq));
+    }
+    setTabActiveVersionSeq(chatSessionId, seq);
+  }, [chatSessionId, activeVersionId, versions, setTabActiveVersionSeq]);
+
   const effectiveReadOnly = isReadOnly || isVersionViewMode;
 
   /**
    * Read-only capture: block chat edits when viewing a version (or other RO modes).
-   * In version View mode only, allow the header (clock / close) and the version list
-   * so the user can reopen history or restore — without re-enabling the composer.
-   * Template / collab isReadOnly keeps the original full block, including the header.
+   * The header (clock / close) and version list panel are always allowed — they are
+   * navigation controls, not chat authoring. The version list must be interactive
+   * even before isVersionViewMode is true so the eye button can trigger it.
    */
   const blockReadOnlyInteraction = useCallback(
     (e: React.SyntheticEvent) => {
@@ -1057,17 +1080,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         e.stopPropagation();
         return;
       }
-      if (
-        isVersionViewMode &&
-        (target.closest(".app-chat__header") ||
-          target.closest(".version-list-panel"))
-      ) {
+      if (target.closest(".app-chat__header")) {
+        return;
+      }
+      if (target.closest(".version-list-panel")) {
         return;
       }
       e.preventDefault();
       e.stopPropagation();
     },
-    [effectiveReadOnly, isVersionViewMode],
+    [effectiveReadOnly],
   );
 
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
@@ -3398,6 +3420,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             versions={versions}
             versionsLoading={versionsLoading}
             activeVersionId={activeVersionId}
+            liveActiveVersionId={journeyActiveVersionId ?? null}
             isVersionViewMode={isVersionViewMode}
             restoringVersionId={restoringVersionId}
             showRestoreAction={!isTemplateChat}
