@@ -9,6 +9,8 @@ import { useGetProjectRoles } from '../api/session-api';
 import { authFetch } from '../api/auth-fetch';
 import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
+import { useCanPerform } from '../hooks/useCanPerform';
+import { PROJECT_ACTIONS } from '../constants/projectActions';
 
 export type TeamMemberRole = string;
 
@@ -86,6 +88,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
 }) => {
   const { user: currentUser } = useAuth();
   const getProjectRoles = useGetProjectRoles();
+  // Gate member add/remove behind the CP scope — Owner is never assignable.
+  const canManageMembers = useCanPerform(PROJECT_ACTIONS.MEMBER_MANAGE);
 
   const [availableUsers, setAvailableUsers] = useState<TeamMember[]>([]);
   const [availableUsersLoading, setAvailableUsersLoading] = useState(false);
@@ -391,7 +395,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
             : 'relative flex flex-col gap-spacing-sm'
         }
       >
-        {isProjectVariant ? (
+        {canManageMembers && isProjectVariant ? (
           <>
             <label htmlFor={inputId} className="text-xs text-[color:var(--color-text-primary)]">
               Add Members
@@ -508,6 +512,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                         onClick={() => handleRemoveMember(member.id)}
                         aria-label={`Remove ${member.name}`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626]"
+                        style={{ display: canManageMembers ? undefined : 'none' }}
                       >
                         <FiTrash2 className="h-4 w-4" />
                       </button>
@@ -546,6 +551,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                       onClick={() => handleRemoveMember(member.id)}
                       className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none"
                       aria-label={`Remove ${member.name}`}
+                      style={{ display: canManageMembers ? undefined : 'none' }}
                     >
                       ×
                     </button>

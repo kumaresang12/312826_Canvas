@@ -62,6 +62,8 @@ import { ROUTE_PATHS } from '../router/paths';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
+import { useCanPerform } from '../hooks/useCanPerform';
+import { PROJECT_ACTIONS } from '../constants/projectActions';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
 import { useCanvasSessionStore } from '@/stores';
 import FolderIcon from '../icons/folder.svg';
@@ -825,6 +827,10 @@ export default function ProjectDetailPage() {
   const editProjectContext = useEditProjectContext();
   const { isRestoringProject, restoreProjectById } = useProjectRestore();
   const { user } = useAuth();
+  const canEditMetadata = useCanPerform(PROJECT_ACTIONS.METADATA_EDIT);
+  const canArchive = useCanPerform(PROJECT_ACTIONS.ARCHIVE);
+  const canDelete = useCanPerform(PROJECT_ACTIONS.DELETE);
+  const canManageMembers = useCanPerform(PROJECT_ACTIONS.MEMBER_MANAGE);
   const {
     favoritedProjectIds,
     favoritedChatSessionIds,
@@ -2155,59 +2161,67 @@ export default function ProjectDetailPage() {
                   }}
                 >
                   {(() => {
-                    // Capability flags come from the BFF (OPA-derived role →
-                    // permission matrix). Editor + Owner can edit; only Owner
-                    // can archive. When the flag is missing (legacy responses)
-                    // we *show* the affordance enabled to preserve current
-                    // UX — the server-side check still enforces the rule.
+                    // Gate via CP RBAC scopes (dynamic, from my-access API).
+                    // Fallback to OPA-derived capability flags from the BFF for
+                    // backwards-compatibility with responses missing the new scopes.
                     const caps = project.permissions?.capabilities ?? {};
-                    const canEditProject = caps.can_edit ?? true;
-                    const canArchiveProject = caps.can_archive ?? true;
+                    const legacyCanEdit = caps.can_edit ?? true;
+                    const legacyCanArchive = caps.can_archive ?? true;
+                    const effectiveCanEdit = canEditMetadata && legacyCanEdit;
+                    const effectiveCanArchive = canArchive && legacyCanArchive;
                     return (
                       <>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={isGeneralEditing || !canEditProject}
-                          aria-disabled={isGeneralEditing || !canEditProject}
-                          title={
-                            canEditProject
-                              ? undefined
-                              : "You don't have permission to edit this project"
-                          }
-                          className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!isGeneralEditing && canEditProject) {
-                              handleEditClick();
-                            }
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={!canArchiveProject}
-                          aria-disabled={!canArchiveProject}
-                          title={
-                            canArchiveProject
-                              ? undefined
-                              : 'Only the Project Owner can archive this project'
-                          }
-                          className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!canArchiveProject) return;
-                            closeMenu();
-                            requestProjectArchiveConfirmation({
-                              projectId,
-                              projectName: project.title,
-                            });
-                          }}
-                        >
-                          Archive
-                        </button>
+                        {effectiveCanEdit && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={isGeneralEditing}
+                            aria-disabled={isGeneralEditing}
+                            className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!isGeneralEditing) {
+                                handleEditClick();
+                              }
+                            }}
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {effectiveCanArchive && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-colors"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              closeMenu();
+                              requestProjectArchiveConfirmation({
+                                projectId,
+                                projectName: project.title,
+                              });
+                            }}
+                          >
+                            Archive
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-red-600 hover:bg-[var(--color-bg-hover-light)] transition-colors"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              closeMenu();
+                              requestProjectArchiveConfirmation({
+                                projectId,
+                                projectName: project.title,
+                              });
+                            }}
+                          >
+                            Delete
+                          </button>
+                        )}
                       </>
                     );
                   })()}

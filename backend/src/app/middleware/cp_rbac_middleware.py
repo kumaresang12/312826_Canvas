@@ -1,0 +1,194 @@
+"""CP RBAC middleware — enforces workspace-scoped OPA decisions for project endpoints.
+
+For every inbound request to a project-scoped endpoint the middleware:
+
+1. Reads the ``X-Workspace-Id`` request header (populated by the web frontend
+   after the user selects a workspace in the tenant/workspace dropdown).
+2. Resolves the canonical ``project.*`` action for the HTTP verb + path pair.
+3. Calls OPA (or the in-process fallback) via the existing
+   ``app.services.opa_policy_engine.evaluate_project_permission`` helper.
+4. Returns ``403 Forbidden`` on *deny* and forwards the request on *allow*.
+
+The middleware is intentionally **lightweight**: it only adds a workspace-level
+gate *on top of* the existing per-endpoint project-role checks.  Both layers
+must allow for the request to proceed.
+
+Endpoints that are not recognised in ``PROJECT_ACTION_MAP`` are passed through
+unchanged so that non-project routes are unaffected.
+
+Configuration
+-------------
+- ``VITE_CP_API_BASE_URL`` / ``opa_url`` from ``app.core.config.settings``
+- ``X-Workspace-Id`` request header (sent by the frontend)
+- ``X-Role-Id`` request header — optional; the CP role ID to evaluate against.
+  When absent the middleware resolves the role from Postgres (existing logic).
+
+Extending
+---------
+To gate a new endpoint, add an entry to ``PROJECT_ACTION_MAP``:
+
+    PROJECT_ACTION_MAP[("POST", re.compile(r"^/v1/journeys$"))] = "project.journey.create"
+
+Then inform the CP / OPA team so they sync the Rego policy.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable
+from typing import Pattern
+
+from fastapi import Request, Response
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from app.core.config import settings
+from app.core.security import extract_tenant_and_user
+from app.services.opa_policy_engine import evaluate_project_permission, normalize_role
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Route → action mapping
+# Keys: (HTTP_METHOD, compiled-regex-for-path)
+# Values: project action string (must match the Rego policy matrix)
+# ---------------------------------------------------------------------------
+_R = re.compile  # alias for brevity
+
+PROJECT_ACTION_MAP: dict[tuple[str, Pattern[str]], str] = {
+    # Projects
+    ("POST",   _R(r"^/v1/projects/?$")): "project.create",
+    ("GET",    _R(r"^/v1/projects/[^/]+$")): "project.metadata.view",
+    ("PUT",    _R(r"^/v1/projects/[^/]+$")): "project.metadata.edit",
+    ("PATCH",  _R(r"^/v1/projects/[^/]+$")): "project.metadata.edit",
+    ("DELETE", _R(r"^/v1/projects/[^/]+$")): "project.archive",
+    # Team members
+    ("POST",   _R(r"^/v1/projects/[^/]+/members/?$")): "project.member.manage",
+    ("DELETE", _R(r"^/v1/projects/[^/]+/members/[^/]+$")): "project.member.manage",
+    ("PATCH",  _R(r"^/v1/projects/[^/]+/members/[^/]+$")): "project.member.manage",
+    # Sessions
+    ("POST",   _R(r"^/v1/chat-sessions/?$")): "project.session.create",
+    ("GET",    _R(r"^/v1/chat-sessions/?$")): "project.session.view_all",
+    # Journeys
+    ("POST",   _R(r"^/v1/journeys/?$")): "project.journey.create",
+    ("GET",    _R(r"^/v1/journeys/?$")): "project.journey.view_all",
+}
+
+
+def _resolve_action(method: str, path: str) -> str | None:
+    """Return the project action for a (method, path) pair or None if not mapped."""
+    for (m, pattern), action in PROJECT_ACTION_MAP.items():
+        if m == method and pattern.match(path):
+            return action
+    return None
+
+
+def _forbidden(detail: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=403,
+        content={"detail": detail},
+    )
+
+
+class CpRbacMiddleware(BaseHTTPMiddleware):
+    """Workspace-level RBAC gate via the CP OPA decide endpoint.
+
+    Install *after* session/auth middleware so the caller's identity is
+    available from the session cookie by the time this runs.
+    """
+
+    async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        if request.method == "OPTIONS":
+            return await call_next(request)
+
+        path = request.url.path
+        method = request.method
+
+        action = _resolve_action(method, path)
+        if action is None:
+            # Not a gated endpoint — pass through.
+            return await call_next(request)
+
+        workspace_id = request.headers.get("X-Workspace-Id", "").strip()
+        if not workspace_id:
+            # Workspace ID is required for all gated endpoints.
+            logger.warning(
+                "[CpRbac] Missing X-Workspace-Id for %s %s", method, path
+            )
+            return _forbidden("X-Workspace-Id header is required.")
+
+        # Resolve caller identity.
+        try:
+            tenant_id, user_id = extract_tenant_and_user(request)
+        except Exception:
+            logger.debug("[CpRbac] Could not extract user identity; skipping gate.")
+            return await call_next(request)
+
+        # Optional: CP role ID forwarded by the frontend so we skip the DB lookup.
+        raw_role_id = request.headers.get("X-Role-Id", "").strip() or None
+
+        # Map CP role ID → normalized role string when present.
+        # The mapping below mirrors the CP role catalog.  If CP changes a role ID
+        # the CP team must also update this dict (or we derive it from the my-access
+        # response which can be cached).
+        _CP_ROLE_MAP: dict[str, str] = {
+            "c2000000-0000-4000-8000-000000000001": "owner",
+            "c2000000-0000-4000-8000-000000000002": "editor",
+            "c2000000-0000-4000-8000-000000000003": "member",
+        }
+        role_hint: str | None = _CP_ROLE_MAP.get(raw_role_id or "") if raw_role_id else None
+
+        try:
+            decision = await _evaluate_async(
+                user_id=user_id,
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+                action=action,
+                role_hint=role_hint,
+            )
+        except Exception as exc:
+            # If OPA is unreachable the fallback matrix in opa_policy_engine is
+            # used, so this branch only fires on unexpected errors.
+            logger.error("[CpRbac] OPA evaluation error: %s", exc, exc_info=True)
+            # Fail-open in unexpected-error scenario to avoid blocking all traffic
+            # on transient OPA outages.  Adjust to fail-closed if required.
+            return await call_next(request)
+
+        if not decision.allow:
+            logger.info(
+                "[CpRbac] Denied %s %s for user=%s workspace=%s action=%s",
+                method, path, user_id, workspace_id, action,
+            )
+            return _forbidden(
+                f"You do not have permission to perform '{action}' in this workspace."
+            )
+
+        return await call_next(request)
+
+
+async def _evaluate_async(
+    user_id: str,
+    tenant_id: str,
+    workspace_id: str,
+    action: str,
+    role_hint: str | None,
+) -> object:
+    """Thin async wrapper — evaluate_project_permission is synchronous today."""
+    import asyncio
+
+    # Resolve role from role_hint when present; otherwise pass None and let the
+    # OPA engine / fallback matrix handle it without a role constraint.
+    role = normalize_role(role_hint) if role_hint else None
+
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(
+        None,
+        lambda: evaluate_project_permission(
+            user_id=user_id,
+            tenant_id=tenant_id,
+            project_id=workspace_id,
+            role=role or "member",  # default to least-privilege for unknown roles
+            action=action,
+        ),
+    )

@@ -4,7 +4,9 @@ import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
 import { API_BASE_URL, authFetch } from "../api/auth-fetch";
+import { fetchMyAccess } from "../api/rbac-api";
 import { getConfig } from "../config/runtime";
+import { useRbacStore } from "../stores/rbacStore";
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
 import { useCanvasSessionStore, clearCanvasTabPersistence } from "../stores/canvasSessionStore";
@@ -182,6 +184,9 @@ const Header: React.FC<HeaderProps> = ({
     setIsTenantMenuOpen(false);
   };
 
+  const { setAccess: setRbacAccess, clearAccess: clearRbacAccess, setLoading: setRbacLoading } =
+    useRbacStore();
+
   const handleMenuItemSelect = (id: string) => {
     setSelectedMenuId(id);
     setIsTenantMenuOpen(false);
@@ -229,6 +234,44 @@ const Header: React.FC<HeaderProps> = ({
       isActive = false;
     };
   }, []);
+
+  // Fetch my-access whenever the active workspace changes to keep RBAC scopes fresh.
+  useEffect(() => {
+    if (!selectedMenuId) {
+      clearRbacAccess();
+      return;
+    }
+
+    let cancelled = false;
+
+    const loadAccess = async () => {
+      setRbacLoading(true);
+      try {
+        const access = await fetchMyAccess(selectedMenuId);
+        if (cancelled) return;
+        setRbacAccess({
+          workspaceId: selectedMenuId,
+          userRoles: access.user_roles ?? [],
+          constructScopes: access.scopes?.construct ?? [],
+        });
+      } catch (error) {
+        if (cancelled) return;
+        console.warn("[Header] Failed to load my-access for workspace", selectedMenuId, error);
+        // Fail-closed: clear scopes so UI defaults to no-permission state.
+        setRbacAccess({
+          workspaceId: selectedMenuId,
+          userRoles: [],
+          constructScopes: [],
+        });
+      }
+    };
+
+    void loadAccess();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedMenuId, setRbacAccess, clearRbacAccess, setRbacLoading]);
 
   useEffect(() => {
     if (!isTenantMenuOpen) return;

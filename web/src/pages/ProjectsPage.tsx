@@ -28,6 +28,8 @@ import ArrowRightIcon from '../icons/right-arrow.svg';
 import SearchSvg from '../icons/search.svg';
 import noActivityLogIcon from '../icons/No_activity_log.svg';
 import { ROUTE_PATHS } from '../router/paths';
+import { useCanPerform } from '../hooks/useCanPerform';
+import { PROJECT_ACTIONS } from '../constants/projectActions';
 
 interface TeamMember {
   id: string;
@@ -131,6 +133,8 @@ export default function ProjectsPage() {
   const currentUserId = authUser?.id ?? null;
   const { favoritedProjectIds, hydrateFavorites, toggleFavorite } = useFavoriteActions();
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
+  const canCreateProject = useCanPerform(PROJECT_ACTIONS.CREATE);
+  const canArchiveProject = useCanPerform(PROJECT_ACTIONS.ARCHIVE);
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) return;
@@ -304,17 +308,19 @@ export default function ProjectsPage() {
               Manage and track all your transformation initiatives
             </p>
           </header>
-          <button
-            className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{ background: 'var(--gradient-reinvent)' }}
-            disabled={isCreatingProjectSession}
-            onClick={() => void handleOpenProjectPanel()}
-          >
-            <img src={FolderIcon} className="w-4 h-4" alt="folder" />
-            <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
-              Create Project
-            </div>
-          </button>
+          {canCreateProject && (
+            <button
+              className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
+              style={{ background: 'var(--gradient-reinvent)' }}
+              disabled={isCreatingProjectSession}
+              onClick={() => void handleOpenProjectPanel()}
+            >
+              <img src={FolderIcon} className="w-4 h-4" alt="folder" />
+              <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
+                Create Project
+              </div>
+            </button>
+          )}
         </div>
 
         {/* Search and View Controls */}
@@ -514,6 +520,7 @@ export default function ProjectsPage() {
                             >
                               Edit
                             </button>
+                            {canArchiveProject && (
                             <button
                               type="button"
                               className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
@@ -545,6 +552,7 @@ export default function ProjectsPage() {
                                 ? 'Archiving...'
                                 : 'Archive'}
                             </button>
+                            )}
                           </div>
                         </div>
                       )}
