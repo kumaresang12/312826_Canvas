@@ -401,14 +401,6 @@ export const buildMyTemplateMenuActions = (
       commentsAction,
     ];
   }
-
-  if (prompt.status === "Rejected") {
-    return [
-      viewAction,
-      editAction,
-      commentsAction,
-    ];
-  }
   if (prompt.visibility === "Private") {
     return [];
   }
