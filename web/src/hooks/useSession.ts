@@ -29,6 +29,8 @@ import { useStepProgressStore } from "../stores/stepProgressStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
+import { useTabUiStore } from "../stores/useTabUiStore";
+import { useAskAiStore } from "../stores/useAskAiStore";
 import { debounce } from "../utils/debounce";
 import { parseLinkContent } from "../utils/parseLinkContent";
 import { storeActiveSession, storeSessionData } from "../utils/sessionStorage";
@@ -1889,6 +1891,7 @@ export const useSession = (
         !streamingMessageIdRef.current &&
         activeSession
       ) {
+        useAskAiStore.getState().clearBlocks(activeSession.sessionId);
         const assistantMessageId = `assistant-${Date.now()}`;
         const assistantMessage: ChatMessage = {
           id: assistantMessageId,
@@ -2381,6 +2384,40 @@ export const useSession = (
             // ignore
           }
           return;
+        }
+
+        if (mcpContent != null && mcpContent.trim() !== "") {
+          const selectedAgent = useTabUiStore.getState().getSelectedAgent(activeSession.sessionId);
+          if (selectedAgent === "Ask") {
+            try {
+              const parsed = JSON.parse(mcpContent) as {
+                uiKind?: string;
+                title?: string;
+                data?: unknown;
+                pagination?: { page: number; pageSize: number; total: number; pageTotal: number };
+                metadata?: { title?: string; xAxis?: string; height?: number; series?: Array<{ dataKey: string; color: string }> };
+              };
+              if (parsed.uiKind) {
+                useAskAiStore.getState().addBlock(activeSession.sessionId, {
+                  id: `ask-ai-block-${Date.now()}`,
+                  uiKind: parsed.uiKind,
+                  title: parsed.title,
+                  data: parsed.data,
+                  pagination: parsed.pagination,
+                  metadata: parsed.metadata,
+                });
+              }
+            } catch {
+              // ignore parse errors
+            }
+            handleCanvasPayload(activeSession.sessionId, {
+              uiKind: "ask-ai",
+              title: "Ask AI",
+              tabMode: "reuse",
+              data: { chatSessionId: activeSession.sessionId },
+            });
+            return;
+          }
         }
 
         if (mcpContent != null && mcpContent.trim() !== "") {

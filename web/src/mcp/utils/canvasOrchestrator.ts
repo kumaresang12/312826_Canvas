@@ -12,6 +12,7 @@ import { resolveCanvasComponent } from "./mcpComponentRegistry";
 
 const TAB_MODE_HEURISTICS: Partial<Record<string, TabMode>> = {
   dashboard: "reuse",
+  "ask-ai": "reuse",
 };
 
 function resolveTabMode(

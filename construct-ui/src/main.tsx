@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 // CSS (e.g. the landing page) travels with each component automatically. Without
 // this foundation import the app renders unstyled.
 import '@riai/canvas-ui/styles';
+import './ask-ai';
 import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(

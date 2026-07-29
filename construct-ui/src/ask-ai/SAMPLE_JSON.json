@@ -1,0 +1,151 @@
+{
+  "TEXT_JSON": {
+    "type": "mcp-ui",
+    "content": {
+      "responseType": "ui",
+      "uiKind": "mdRenderer",
+      "title": "12 agents queried enterprise memory 48.2K times this week across 9 collections.",
+      "data": [
+        {
+          "id": "1",
+          "header": "Twelve agents made 48,200 queries against enterprise memory this week. Traffic is heavily concentrated: Reg-Filing Copilot, Trial Ops Assistant, and SOP Coach together account for 81% of all queries.\n\nThe dependency graph is healthy — most agents draw primarily from a single collection (60-78% of their queries) with a secondary source that fits their domain. The one exception is PV Triage Agent, which now sends 14% of its traffic to Trial Protocols; that's new behaviour and worth verifying.\n\nRegulatory Submissions is the single most-used source (28% of all agent traffic). Any degradation there would affect at least four downstream agents, so it's the collection to prioritise for uptime and freshness."
+        }
+      ]
+    }
+  },
+  "TABLE_JSON": {
+    "type": "mcp-ui",
+    "content": {
+      "responseType": "ui",
+      "uiKind": "table",
+      "title": "",
+      "data": [
+        {
+          "id": "1",
+          "agent": "Reg-Filing Copilot",
+          "queries": "18.4K",
+          "regSubmissions": 62,
+          "trialProtocols": 18,
+          "mfgSops": 4,
+          "adverseEvents": 12,
+          "vendorContracts": 4,
+          "highlight": "regSubmissions"
+        },
+        {
+          "id": "2",
+          "agent": "Trial Ops Assistant",
+          "queries": "12.9K",
+          "regSubmissions": 12,
+          "trialProtocols": 58,
+          "mfgSops": 8,
+          "adverseEvents": 18,
+          "vendorContracts": 4,
+          "highlight": "trialProtocols"
+        },
+        {
+          "id": "3",
+          "agent": "SOP Coach",
+          "queries": "8.1K",
+          "regSubmissions": 6,
+          "trialProtocols": 10,
+          "mfgSops": 71,
+          "adverseEvents": 6,
+          "vendorContracts": 7,
+          "highlight": "mfgSops"
+        },
+        {
+          "id": "4",
+          "agent": "PV Triage Agent",
+          "queries": "5.6K",
+          "regSubmissions": 8,
+          "trialProtocols": 14,
+          "mfgSops": 6,
+          "adverseEvents": 66,
+          "vendorContracts": 6,
+          "highlight": "adverseEvents"
+        },
+        {
+          "id": "5",
+          "agent": "Contracts Advisor",
+          "queries": "3.2K",
+          "regSubmissions": 6,
+          "trialProtocols": 4,
+          "mfgSops": 10,
+          "adverseEvents": 2,
+          "vendorContracts": 78,
+          "highlight": "vendorContracts"
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "pageSize": 5,
+        "total": 5,
+        "pageTotal": 1
+      }
+    }
+  },
+  "CHART_JSON": {
+    "type": "mcp-ui",
+    "content": {
+      "responseType": "ui",
+      "uiKind": "bar-chart",
+      "title": "Regional Sales",
+      "data": [
+        { "region": "North America", "revenue": 45000, "target": 50000 },
+        { "region": "Europe", "revenue": 32000, "target": 35000 },
+        { "region": "Asia Pacific", "revenue": 28500, "target": 30000 },
+        { "region": "Latin America", "revenue": 18000, "target": 20000 },
+        { "region": "Middle East", "revenue": 12000, "target": 15000 }
+      ],
+      "metadata": {
+        "title": "Revenue vs Target by Region",
+        "xAxis": "region",
+        "height": 320,
+        "series": [
+          { "dataKey": "revenue", "color": "utility-green-600" },
+          { "dataKey": "target", "color": "utility-red-500" }
+        ]
+      }
+    }
+  },
+  "METRIC_CARD": {
+    "type": "mcp-ui",
+    "content": {
+      "responseType": "ui",
+      "uiKind": "metric",
+      "title": "The three that carry the load",
+      "data": [
+        {
+          "id": "1",
+          "title": "18.4K",
+          "subtitle": "Reg-Filing Copilot",
+          "type": "simple",
+          "trend": "positive",
+          "change": "QUERIES",
+          "footer": "trust 0.93 · top: Reg. Submissions",
+          "color": "default"
+        },
+        {
+          "id": "2",
+          "title": "12.9K",
+          "subtitle": "Trial Ops Assistant",
+          "type": "simple",
+          "trend": "positive",
+          "change": "QUERIES",
+          "footer": "trust 0.89 · top: Trial Protocols",
+          "color": "default"
+        },
+        {
+          "id": "3",
+          "title": "8.1K",
+          "subtitle": "SOP Coach",
+          "type": "simple",
+          "trend": "positive",
+          "change": "QUERIES",
+          "footer": "trust 0.85 · top: Manufacturing SOPs",
+          "color": "default"
+        }
+      ]
+    }
+  }
+}
