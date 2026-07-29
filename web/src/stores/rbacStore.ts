@@ -10,6 +10,13 @@ import { create } from 'zustand';
 import type { MyAccessRole } from '../api/rbac-api';
 
 export interface RbacState {
+  /**
+   * The workspace the user has currently selected in the header dropdown.
+   * Set immediately on selection — available before my-access resolves.
+   * Use this anywhere you need to send `X-Workspace-Id` in API calls.
+   */
+  selectedWorkspaceId: string | null;
+
   /** Workspace whose permissions are currently loaded. */
   activeWorkspaceId: string | null;
 
@@ -30,6 +37,9 @@ export interface RbacState {
 
   // ── Setters ──────────────────────────────────────────────────────────────
 
+  /** Set immediately when the user picks a workspace — before my-access resolves. */
+  setSelectedWorkspaceId: (id: string | null) => void;
+
   setLoading: (loading: boolean) => void;
 
   setAccess: (opts: {
@@ -43,11 +53,14 @@ export interface RbacState {
 }
 
 export const useRbacStore = create<RbacState>((set) => ({
+  selectedWorkspaceId: null,
   activeWorkspaceId: null,
   userRoles: [],
   constructScopes: [],
   isLoading: false,
   hasLoaded: false,
+
+  setSelectedWorkspaceId: (id) => set({ selectedWorkspaceId: id }),
 
   setLoading: (loading) => set({ isLoading: loading }),
 
@@ -62,6 +75,7 @@ export const useRbacStore = create<RbacState>((set) => ({
 
   clearAccess: () =>
     set({
+      selectedWorkspaceId: null,
       activeWorkspaceId: null,
       userRoles: [],
       constructScopes: [],

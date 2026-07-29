@@ -135,14 +135,21 @@ const Header: React.FC<HeaderProps> = ({
   const location = useLocation();
   const [tenantMenuItems, setTenantMenuItems] = useState<TenantMenuItem[]>([]);
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
-  const [selectedMenuId, setSelectedMenuId] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const tenantButtonRef = useRef<HTMLButtonElement>(null);
   const tenantMenuRef = useRef<HTMLDivElement>(null);
 
+  const {
+    setAccess: setRbacAccess,
+    clearAccess: clearRbacAccess,
+    setLoading: setRbacLoading,
+    selectedWorkspaceId,
+    setSelectedWorkspaceId,
+  } = useRbacStore();
+
   const selectedTenant = useMemo(
-    () => tenantMenuItems.find((item) => item.id === selectedMenuId) ?? tenantMenuItems[0] ?? null,
-    [selectedMenuId, tenantMenuItems]
+    () => tenantMenuItems.find((item) => item.id === selectedWorkspaceId) ?? tenantMenuItems[0] ?? null,
+    [selectedWorkspaceId, tenantMenuItems]
   );
 
   const handleToggleTheme = () => {
@@ -188,7 +195,7 @@ const Header: React.FC<HeaderProps> = ({
     useRbacStore();
 
   const handleMenuItemSelect = (id: string) => {
-    setSelectedMenuId(id);
+    setSelectedWorkspaceId(id);
     setIsTenantMenuOpen(false);
   };
 
@@ -217,12 +224,13 @@ const Header: React.FC<HeaderProps> = ({
         if (!isActive) return;
 
         setTenantMenuItems(normalizedItems);
-        setSelectedMenuId((prev) => {
+        setSelectedWorkspaceId((() => {
+          const prev = selectedWorkspaceId;
           if (normalizedItems.length === 0) return null;
           if (normalizedItems.some((item) => item.id === prev)) return prev;
           const firstTenant = normalizedItems.find((item) => item.section === "tenant");
           return (firstTenant ?? normalizedItems[0]).id;
-        });
+        })());
       } catch (error) {
         console.warn("[Header] Failed to load /v1/workspaces/my", error);
       }
@@ -237,7 +245,7 @@ const Header: React.FC<HeaderProps> = ({
 
   // Fetch my-access whenever the active workspace changes to keep RBAC scopes fresh.
   useEffect(() => {
-    if (!selectedMenuId) {
+    if (!selectedWorkspaceId) {
       clearRbacAccess();
       return;
     }
@@ -247,19 +255,19 @@ const Header: React.FC<HeaderProps> = ({
     const loadAccess = async () => {
       setRbacLoading(true);
       try {
-        const access = await fetchMyAccess(selectedMenuId);
+        const access = await fetchMyAccess(selectedWorkspaceId);
         if (cancelled) return;
         setRbacAccess({
-          workspaceId: selectedMenuId,
+          workspaceId: selectedWorkspaceId,
           userRoles: access.user_roles ?? [],
           constructScopes: access.scopes?.construct ?? [],
         });
       } catch (error) {
         if (cancelled) return;
-        console.warn("[Header] Failed to load my-access for workspace", selectedMenuId, error);
+        console.warn("[Header] Failed to load my-access for workspace", selectedWorkspaceId, error);
         // Fail-closed: clear scopes so UI defaults to no-permission state.
         setRbacAccess({
-          workspaceId: selectedMenuId,
+          workspaceId: selectedWorkspaceId,
           userRoles: [],
           constructScopes: [],
         });
@@ -271,7 +279,7 @@ const Header: React.FC<HeaderProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [selectedMenuId, setRbacAccess, clearRbacAccess, setRbacLoading]);
+  }, [selectedWorkspaceId, setRbacAccess, clearRbacAccess, setRbacLoading]);
 
   useEffect(() => {
     if (!isTenantMenuOpen) return;
@@ -467,7 +475,7 @@ const Header: React.FC<HeaderProps> = ({
                       aria-hidden="true"
                     />
                     <span className="flex-1 truncate text-left">{item.label}</span>
-                    {selectedMenuId === item.id && (
+                    {selectedWorkspaceId === item.id && (
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
                         viewBox="0 0 24 24"
@@ -511,7 +519,7 @@ const Header: React.FC<HeaderProps> = ({
                       aria-hidden="true"
                     />
                     <span className="flex-1 truncate text-left">{item.label}</span>
-                    {selectedMenuId === item.id && (
+                    {selectedWorkspaceId === item.id && (
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
                         viewBox="0 0 24 24"
