@@ -49,6 +49,7 @@ import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { useCanvasStore } from "../stores/useCanvasStore";
+import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
@@ -1126,6 +1127,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isDraftTab = currentChatIDState === DRAFT_TAB_ID;
 
   const session = activeWorkerData?.session ?? null;
+  const activeVersionSeq = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.activeVersionSeq ?? null) : null),
+  );
+  const tabActiveVersionId = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.activeVersionId ?? null) : null),
+  );
+  const tabIsVersionViewMode = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionViewMode ?? false) : false),
+  );
   const status = activeWorkerData?.status ?? "idle";
   // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
   // for one tick while the active chat is switching to the fallback.
@@ -2343,9 +2353,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     activeTemplateContext?.templateStatus === "Disabled" &&
     (templateVisibility === "private" || templateVisibility === "");
 
+  // In worklist view, hide the status bar when the user is peeking a version that is
+  // NOT the approval version (pending or approved). Other versions are view-only history.
+  const worklistReviewVersionId =
+    activeTemplateContext?.isWorklistView === true
+      ? (activeTemplateContext.pendingJourneyVersionId ?? activeTemplateContext.approvedJourneyVersionId ?? null)
+      : null;
+  const isViewingNonReviewVersion =
+    tabIsVersionViewMode &&
+    worklistReviewVersionId !== null &&
+    tabActiveVersionId !== worklistReviewVersionId;
+
   const isTemplateBarVisible =
     !sharedTemplatePreview &&
     !isDraftTab &&
+    !isViewingNonReviewVersion &&
     activeTemplateContext?.templateId &&
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&
@@ -2513,6 +2535,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   <TemplateStatusBar
                     context={activeTemplateContext}
                     currentUserId={user?.id ?? null}
+                    activeVersionLabel={
+                      activeVersionSeq != null
+                        ? `V${activeVersionSeq}`
+                        : (session?.journeyActiveVersionLabel ?? null)
+                    }
                     onDiscard={
                       activeTemplateContext.isWorklistView !== true &&
                       activeTemplateContext.templateStatus ===

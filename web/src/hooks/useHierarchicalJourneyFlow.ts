@@ -356,11 +356,13 @@ export function useHierarchicalJourneyFlow(
 
         const prevPhaseCount = documentRef.current?.phases?.length ?? 0;
         const nextPhaseCount = documentV3.phases?.length ?? 0;
-        // Skip no-op updates only for automatic loads. Forced reloads (discard /
-        // commit) must always apply so canvas matches the restored snapshot even
-        // when phase/step counts happen to match.
+        // Skip no-op updates only for automatic live-mode loads. In version view mode,
+        // two consecutive versions can have identical step/phase counts but different
+        // content (e.g. V2 and V3 both have 2 steps), so we must always apply the
+        // update when switching versions.
         if (
           !force &&
+          draftScopeKey === "live" &&
           hasExistingDocument &&
           prevPhaseCount === nextPhaseCount &&
           prevStepCount === nextStepCount

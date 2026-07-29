@@ -7040,7 +7040,28 @@ const HierarchicalJourneyFlowView: React.FC<
           const hasIdChanges = nextStepIds.some(
             (id) => id && !prevStepIds.has(id),
           );
-          if (!hasIdChanges) {
+          // Also detect title changes: same IDs but renamed steps (e.g. version
+          // history where "Code optimisation" becomes "Documentation" on the same UUID).
+          const prevTitleById = new Map(
+            (previous?.phases ?? []).flatMap((p) =>
+              (p.subPhases ?? []).flatMap((sp) =>
+                (sp.steps ?? [])
+                  .filter((s) => s.id)
+                  .map((s) => [s.id, s.title] as const),
+              ),
+            ),
+          );
+          const hasTitleChanges = (next?.phases ?? []).some((p) =>
+            (p.subPhases ?? []).some((sp) =>
+              (sp.steps ?? []).some(
+                (s) =>
+                  s.id &&
+                  prevTitleById.has(s.id) &&
+                  prevTitleById.get(s.id) !== s.title,
+              ),
+            ),
+          );
+          if (!hasIdChanges && !hasTitleChanges) {
             return previous;
           }
         }

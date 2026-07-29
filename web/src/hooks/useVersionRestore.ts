@@ -109,7 +109,6 @@ export function useVersionRestore({
         setActiveVersionId(v.journey_version_id);
         setIsVersionViewMode(true);
         setActiveVersionLabel?.(v.label ?? `Version ${v.version_seq}`);
-        setShowVersionHistory(false);
       } catch (err) {
         console.warn("[useVersionRestore] loadViewVersion failed:", err);
         onRestoreError("Failed to load version", "Could not load version history. Please try again.");
@@ -125,7 +124,6 @@ export function useVersionRestore({
       activeVersionLabel,
       getVersionHistory,
       setRestoringVersionId,
-      setShowVersionHistory,
       onRestoreError,
       setActiveVersionId,
       setIsVersionViewMode,

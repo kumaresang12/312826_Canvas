@@ -35,6 +35,8 @@ interface VersionListPanelProps {
   versions: JourneyVersionItem[];
   versionsLoading: boolean;
   activeVersionId: string | null;
+  /** The journey's original live active version ID — always shows "Active version" regardless of view mode. */
+  liveActiveVersionId?: string | null;
   /** True when peeking a version (View) — distinct from live active version. */
   isVersionViewMode: boolean;
   restoringVersionId: string | null;
@@ -69,6 +71,7 @@ export default function VersionListPanel({
   versions,
   versionsLoading,
   activeVersionId,
+  liveActiveVersionId,
   isVersionViewMode,
   restoringVersionId,
   showRestoreAction = true,
@@ -92,8 +95,9 @@ export default function VersionListPanel({
         versions.map((v) => {
           const isRestoring = restoringVersionId === v.journey_version_id;
           const isThisVersion = activeVersionId === v.journey_version_id;
-          const isViewingThis = isThisVersion && isVersionViewMode;
-          const isLiveActive = isThisVersion && !isVersionViewMode;
+          const isLiveVersion = v.journey_version_id === (liveActiveVersionId ?? null);
+          const isLiveActive = isLiveVersion || (isThisVersion && !isVersionViewMode);
+          const isViewingThis = isThisVersion && isVersionViewMode && !isLiveVersion;
           const viewDisabled = isViewActionDisabled(
             activeVersionId,
             v.journey_version_id,
