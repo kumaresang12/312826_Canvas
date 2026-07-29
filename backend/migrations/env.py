@@ -45,7 +45,8 @@ def _resolve_db_url() -> str:
     db_password = os.getenv("DB_PASSWORD")
     db_host = os.getenv("DB_HOST")
     db_port = os.getenv("DB_PORT")
-    db_name = os.getenv("DB_NAME")
+    # db_name = os.getenv("DB_NAME")
+    db_name = 'canvas_backend'
 
     missing = [
         name
