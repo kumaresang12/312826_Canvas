@@ -493,14 +493,15 @@ def _persist_step_execution_status(
                 journey_id=journey_id,
             )
             # update_journey_step_status returns (journey_id, step_uuid, step_title)
-        persisted_journey_id = None
-        step_uuid = None
-        step_title = None
+            persisted_journey_id = None
+            step_uuid = None
+            step_title = None
+
             if isinstance(result, tuple) and len(result) >= 3:
                 persisted_journey_id, step_uuid, step_title = result[0], result[1], result[2]
             else:
                 # fallback: old callers returning just journey_id
-            persisted_journey_id = result
+                persisted_journey_id = result
 
             step_identifier = candidate
             if step_uuid is not None:
