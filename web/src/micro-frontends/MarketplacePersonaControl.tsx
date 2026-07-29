@@ -1,5 +1,7 @@
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
-import { useAuth } from '@riai/canvas-contracts';
+// Use web auth shim (construct-ui maps shell groups → roles). Do NOT import
+// @riai/canvas-contracts from web/ — Docker/Vite cannot resolve it from this package.
+import { useAuth } from '../auth/hooks/useAuth';
 
 export type MarketplacePersona = 'employee' | 'consumer' | 'orgadmin' | 'engineering';
 
@@ -44,9 +46,14 @@ function emitPersonaChange(persona: MarketplacePersona, route: string) {
  * listens for `marketplace-persona-change` and updates its sidebar tabs/routes.
  */
 export function MarketplacePersonaControl() {
-  // Shell AuthUser: groups (Keycloak) + optional roles. Prefer contracts useAuth
-  // so we see the same identity the remote uses.
-  const { user } = useAuth();
+  // Under construct-ui, the auth shim maps shell groups → roles on user.roles.
+  const auth = useAuth() as {
+    user?: {
+      roles?: string[];
+      groups?: string[];
+    } | null;
+  };
+  const user = auth.user;
   const shellRoles = useMemo(
     () => normalizeRoles([...(user?.roles ?? []), ...(user?.groups ?? [])]),
     [user?.roles, user?.groups],

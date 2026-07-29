@@ -159,6 +159,9 @@ importers:
       '@reinvention-ai/canvas-core':
         specifier: workspace:*
         version: link:library
+      '@riai/canvas-contracts':
+        specifier: 0.0.2-alpha.1
+        version: 0.0.2-alpha.1(react@18.3.1)
       '@riai/canvas-federation':
         specifier: 0.0.2-alpha.1
         version: 0.0.2-alpha.1(@vitejs/plugin-react@4.7.0(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0)))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)(vite@5.4.21(@types/node@22.19.15)(lightningcss@1.32.0)(sass@1.98.0))

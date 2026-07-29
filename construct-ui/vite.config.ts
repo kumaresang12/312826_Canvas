@@ -229,6 +229,7 @@ export default defineConfig(({ mode }) => {
         'react-dom',
         'react-router-dom',
         '@module-federation/runtime',
+        '@riai/canvas-contracts',
         'react-aria-components',
         '@untitledui/icons',
         'tailwind-merge',
