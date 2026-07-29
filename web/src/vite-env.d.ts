@@ -22,6 +22,7 @@ interface ImportMetaEnv {
   readonly VITE_USE_PKCE?: string;
   readonly VITE_CANVAS_AMS_DASHBOARD?: string;
   readonly VITE_CANVAS_EM_DASHBOARD?: string;
+  readonly VITE_PROJECT_RBAC_DEMO_MODE?: string;
 }
 
 interface ImportMeta {

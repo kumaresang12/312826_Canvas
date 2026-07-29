@@ -1,3 +1,5 @@
+import { getBooleanConfig } from '../config/runtime';
+
 /**
  * CENTRALIZED SCOPE-TO-ACTION MAPPING
  * 
@@ -414,6 +416,37 @@ export const ACTION_NAMES = {
   CAN_MANAGE_BILLING: 'can_manage_billing',
 };
 
+const PROJECT_RBAC_DEMO_ALLOWED_SCOPES = new Set<string>([
+  'project.metadata.view',
+  'project.metadata.edit',
+  'project.member.manage',
+  'project.create',
+  'project.archive',
+  'project.delete',
+  'project.session.create',
+  'project.journey.create',
+  'project.journey.view_all',
+  'project.session.view_all',
+]);
+
+const PROJECT_ACTIONS = new Set<string>([
+  ACTION_NAMES.CAN_CREATE_PROJECT,
+  ACTION_NAMES.CAN_VIEW_PROJECT,
+  ACTION_NAMES.CAN_EDIT_PROJECT,
+  ACTION_NAMES.CAN_ARCHIVE_PROJECT,
+  ACTION_NAMES.CAN_DELETE_PROJECT,
+  ACTION_NAMES.CAN_RESTORE_PROJECT,
+  ACTION_NAMES.CAN_CREATE_SESSION,
+  ACTION_NAMES.CAN_CREATE_JOURNEY,
+  ACTION_NAMES.CAN_MANAGE_MEMBERS,
+  ACTION_NAMES.CAN_VIEW_ALL_SESSIONS,
+  ACTION_NAMES.CAN_VIEW_ALL_JOURNEYS,
+]);
+
+const NON_PROJECT_ACTIONS = Object.values(ACTION_NAMES).filter(
+  (action) => !PROJECT_ACTIONS.has(action),
+);
+
 /**
  * Normalizes a scope key by expanding legacy aliases.
  * 
@@ -478,6 +511,13 @@ function normalizeScopeKey(scope: string): string[] {
  */
 export function mapScopesToActions(scopes: string[] | undefined | null): Set<string> {
   const actions = new Set<string>();
+  const projectRbacDemoMode = getBooleanConfig('VITE_PROJECT_RBAC_DEMO_MODE');
+
+  if (projectRbacDemoMode) {
+    for (const action of NON_PROJECT_ACTIONS) {
+      actions.add(action);
+    }
+  }
   
   if (!Array.isArray(scopes)) {
     return actions;
@@ -489,6 +529,15 @@ export function mapScopesToActions(scopes: string[] | undefined | null): Set<str
     
     // Map each canonical scope to UI actions
     for (const canonical of canonicalScopes) {
+      if (projectRbacDemoMode) {
+        if (!canonical.startsWith('project.')) {
+          continue;
+        }
+        if (!PROJECT_RBAC_DEMO_ALLOWED_SCOPES.has(canonical)) {
+          continue;
+        }
+      }
+
       const uiActions = SCOPE_TO_UI_ACTIONS[canonical];
       if (uiActions) {
         // Add all UI actions enabled by this scope

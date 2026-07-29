@@ -33,4 +33,35 @@ describe('actionScopeMapping', () => {
 
     expect(actions.has(ACTION_NAMES.CAN_CREATE_PROJECT)).toBe(false);
   });
+
+  it('project-rbac demo mode allows non-project actions by default', () => {
+    const previous = window.__RIAI_CONFIG__;
+    window.__RIAI_CONFIG__ = {
+      ...previous,
+      VITE_PROJECT_RBAC_DEMO_MODE: 'true',
+    };
+
+    const actions = mapScopesToActions([]);
+
+    expect(actions.has(ACTION_NAMES.CAN_CREATE_AGENT)).toBe(true);
+    expect(actions.has(ACTION_NAMES.CAN_MANAGE_CHAT_MEMBERS)).toBe(true);
+    expect(actions.has(ACTION_NAMES.CAN_CREATE_PROJECT)).toBe(false);
+
+    window.__RIAI_CONFIG__ = previous;
+  });
+
+  it('project-rbac demo mode enforces project actions from the allowlist', () => {
+    const previous = window.__RIAI_CONFIG__;
+    window.__RIAI_CONFIG__ = {
+      ...previous,
+      VITE_PROJECT_RBAC_DEMO_MODE: 'true',
+    };
+
+    const actions = mapScopesToActions(['project.metadata.view']);
+
+    expect(actions.has(ACTION_NAMES.CAN_VIEW_PROJECT)).toBe(true);
+    expect(actions.has(ACTION_NAMES.CAN_CREATE_PROJECT)).toBe(false);
+
+    window.__RIAI_CONFIG__ = previous;
+  });
 });

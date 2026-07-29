@@ -171,6 +171,13 @@ class Settings(BaseSettings):
         default=1.5,
         description="HTTP timeout when calling OPA for an authorization decision.",
     )
+    opa_project_rbac_demo_mode: bool = Field(
+        default=True,
+        description=(
+            "When true, OPA middleware enforces authorization only for project APIs "
+            "and temporarily allows non-project APIs for demo purposes."
+        ),
+    )
     control_plane_api_url: str = Field(
         default="",
         description=(

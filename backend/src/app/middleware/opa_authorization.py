@@ -45,6 +45,22 @@ def _extract_trace_id(request: Request) -> str:
     return str(uuid4())
 
 
+def _is_project_request(path: str, action: str) -> bool:
+    normalized_path = path.strip().lower()
+    normalized_action = action.strip().lower()
+
+    if normalized_path.startswith("/v1/projects") or normalized_path.startswith("/api/v1/projects"):
+        return True
+
+    if normalized_action.startswith("project."):
+        return True
+
+    if ":/v1/projects" in normalized_action or ":/api/v1/projects" in normalized_action:
+        return True
+
+    return False
+
+
 def _should_skip_authorization(request: Request) -> bool:
     path = request.url.path
     if request.method.upper() == "OPTIONS":
@@ -128,10 +144,14 @@ class OPAAuthorizationMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
+        action = _extract_action(request)
         if not (path.startswith("/api/") or path.startswith("/v1/")):
             return await call_next(request)
 
         if _should_skip_authorization(request):
+            return await call_next(request)
+
+        if settings.opa_project_rbac_demo_mode and not _is_project_request(path, action):
             return await call_next(request)
 
         decision_url = _build_decision_url()
@@ -165,7 +185,7 @@ class OPAAuthorizationMiddleware(BaseHTTPMiddleware):
                 "access_context": {
                     "category": "workspaces",
                     "id": workspace_id,
-                    "action": _extract_action(request),
+                    "action": action,
                     "role": role_id,
                 },
                 "trace_context": {

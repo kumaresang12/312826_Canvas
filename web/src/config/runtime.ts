@@ -43,6 +43,7 @@ export interface RuntimeConfig {
   VITE_KEYCLOAK_IDENTITY_PROVIDER?: string;
   VITE_CANVAS_AMS_DASHBOARD?: string;
   VITE_CANVAS_EM_DASHBOARD?: string;
+  VITE_PROJECT_RBAC_DEMO_MODE?: string;
 }
 
 /**

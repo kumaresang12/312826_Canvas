@@ -32,6 +32,10 @@ def _create_app() -> FastAPI:
     async def health_db():
         return {"status": "ok"}
 
+    @app.get("/v1/worklist")
+    async def worklist_index():
+        return {"ok": True}
+
     return app
 
 
@@ -111,3 +115,24 @@ def test_opa_middleware_skips_health_subpaths(monkeypatch) -> None:
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_opa_middleware_project_rbac_demo_bypasses_non_project_routes(monkeypatch) -> None:
+    from app.core.config import settings
+
+    async def fake_load_session(_request):
+        return _FakeSession()
+
+    async def fake_request_decision(self, *, url: str, payload: dict, trace_id: str):
+        raise AssertionError("OPA decision should not be called for non-project routes in demo mode")
+
+    monkeypatch.setattr(settings, "opa_project_rbac_demo_mode", True, raising=False)
+    monkeypatch.setattr("app.middleware.opa_authorization.load_session", fake_load_session)
+    monkeypatch.setattr("app.middleware.opa_authorization._build_decision_url", lambda: "https://opa.example.com/v1/policies/decide")
+    monkeypatch.setattr(OPAAuthorizationMiddleware, "_request_decision", fake_request_decision)
+
+    client = TestClient(_create_app())
+    response = client.get("/v1/worklist")
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
