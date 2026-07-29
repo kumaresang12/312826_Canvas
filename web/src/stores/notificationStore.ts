@@ -410,7 +410,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
 
   ensureProjectOptions: async () => {
     const state = get();
-    if (state.projectOptionsFullyLoaded || !state.currentUser?.id) {
+    if (state.projectOptionsFullyLoaded) {
       return;
     }
     try {
