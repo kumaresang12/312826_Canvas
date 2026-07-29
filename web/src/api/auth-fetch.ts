@@ -1,5 +1,6 @@
 import { redirectToLoginDueToAuthFailure } from '../auth/redirectToLoginDueToAuthFailure';
 import { getConfig } from '../config/runtime';
+import { useRbacStore } from '../stores/rbacStore';
 
 export const API_BASE_URL = getConfig('VITE_API_BASE_URL').replace(/\/$/, '');
 
@@ -22,13 +23,9 @@ function isAuthMeRequest(input: RequestInfo | URL): boolean {
 /**
  * Inject X-Workspace-Id and X-Role-Id from the RBAC store into every
  * backend request so the CpRbacMiddleware can enforce OPA decisions.
- * Imported lazily to avoid a circular dependency at module init time.
  */
 function injectRbacHeaders(headers: Headers): void {
   try {
-    // Lazy import — store is only available after React has bootstrapped.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { useRbacStore } = require('../stores/rbacStore') as typeof import('../stores/rbacStore');
     const state = useRbacStore.getState();
     if (state.selectedWorkspaceId && !headers.has('X-Workspace-Id')) {
       headers.set('X-Workspace-Id', state.selectedWorkspaceId);

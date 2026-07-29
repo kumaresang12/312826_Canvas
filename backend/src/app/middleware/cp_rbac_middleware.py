@@ -44,7 +44,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import settings
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user_from_cookie_or_bearer
 from app.services.opa_policy_engine import evaluate_project_permission, normalize_role
 
 logger = logging.getLogger(__name__)
@@ -114,17 +114,17 @@ class CpRbacMiddleware(BaseHTTPMiddleware):
 
         workspace_id = request.headers.get("X-Workspace-Id", "").strip()
         if not workspace_id:
-            # No workspace context — pass through. The individual endpoint
-            # handlers already perform their own OPA/role checks. The middleware
-            # only adds a workspace-level gate on top when context is available.
-            logger.debug(
-                "[CpRbac] No X-Workspace-Id for %s %s — passing through", method, path
+            # Write endpoint in the action map — require workspace context.
+            # The frontend always injects X-Workspace-Id via authFetch for
+            # authenticated write calls after workspace selection.
+            logger.warning(
+                "[CpRbac] Missing X-Workspace-Id for %s %s — rejecting", method, path
             )
-            return await call_next(request)
+            return _forbidden("X-Workspace-Id header is required for this operation.")
 
-        # Resolve caller identity.
+        # Resolve caller identity from BFF session cookie or bearer token.
         try:
-            tenant_id, user_id = extract_tenant_and_user(request)
+            tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request)
         except Exception:
             logger.debug("[CpRbac] Could not extract user identity; skipping gate.")
             return await call_next(request)
@@ -192,7 +192,7 @@ async def _evaluate_async(
             user_id=user_id,
             tenant_id=tenant_id,
             project_id=workspace_id,
-            role=role or "member",  # default to least-privilege for unknown roles
-            action=action,
+            user_roles=[role or "member"],
+            permission_key=action,
         ),
     )

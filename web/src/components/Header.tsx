@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
-import { API_BASE_URL, authFetch } from "../api/auth-fetch";
+import { authFetch } from "../api/auth-fetch";
 import { fetchMyAccess } from "../api/rbac-api";
 import { fetchWorkspacesOnce } from "../api/workspacesService";
 import { getConfig } from "../config/runtime";

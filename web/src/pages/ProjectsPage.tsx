@@ -138,7 +138,7 @@ export default function ProjectsPage() {
   const canEditMetadata = useCanPerform(PROJECT_ACTIONS.METADATA_EDIT);
   const canDeleteProject = useCanPerform(PROJECT_ACTIONS.DELETE);
   // Show the card ⋮ menu only when at least one action is available.
-  const hasAnyCardAction = canEditMetadata || canArchiveProject || canDeleteProject;
+  const hasAnyCardAction = canEditMetadata || canArchiveProject;
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) return;

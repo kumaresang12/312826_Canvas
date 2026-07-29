@@ -2205,27 +2205,10 @@ export default function ProjectDetailPage() {
                                 projectName: project.title,
                               });
                             }}
-                          >
-                            Archive
+                          >                            Archive
                           </button>
                         )}
-                        {canDelete && (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-red-600 hover:bg-[var(--color-bg-hover-light)] transition-colors"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              closeMenu();
-                              requestProjectArchiveConfirmation({
-                                projectId,
-                                projectName: project.title,
-                              });
-                            }}
-                          >
-                            Delete
-                          </button>
-                        )}
+                        {/* Delete action: archive is the only supported destructive action */}
                       </>
                     );
                   })()}
