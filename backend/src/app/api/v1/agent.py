@@ -1030,29 +1030,42 @@ async def upload_knowledge_file(
             except (json.JSONDecodeError, ValueError) as e:
                 raise ValueError(f"Invalid policy_ids: {e}") from e
 
-            collection_id = await create_em_collection(
-                cookie=cookie,
-                agent_id=agent_id,
-                agent_name=agent_name,
-                filename=file_metas[0]["file_name"],
-                policy_ids=parsed_policy_ids,
-            )
-
             from uuid import UUID as _UUID
             from sqlmodel import Session as _Session
             from app.db.audit_engine import audit_engine as _audit_engine
             from app.db.models import Agent as _AgentModel, AgentFile as _AgentFile
 
+            # Reuse existing collection if one was already created for this agent.
+            existing_collection_id: str | None = None
             try:
                 with _Session(_audit_engine) as _session:
                     _agent_row = _session.get(_AgentModel, _UUID(agent_id))
                     if _agent_row:
-                        _agent_row.collection_id = collection_id
-                        _agent_row.collection_status = "Created"
-                        _session.add(_agent_row)
-                        _session.commit()
+                        existing_collection_id = _agent_row.collection_id
             except Exception as _db_exc:
-                logger.warning("Failed to update Agent after collection creation: %s", _db_exc)
+                logger.warning("Failed to fetch Agent collection_id from DB: %s", _db_exc)
+
+            if existing_collection_id:
+                collection_id = existing_collection_id
+                logger.info("Reusing existing EM collection: id=%s agent_id=%s", collection_id, agent_id)
+            else:
+                collection_id = await create_em_collection(
+                    cookie=cookie,
+                    agent_id=agent_id,
+                    agent_name=agent_name,
+                    filename=file_metas[0]["file_name"],
+                    policy_ids=parsed_policy_ids,
+                )
+                try:
+                    with _Session(_audit_engine) as _session:
+                        _agent_row = _session.get(_AgentModel, _UUID(agent_id))
+                        if _agent_row:
+                            _agent_row.collection_id = collection_id
+                            _agent_row.collection_status = "Created"
+                            _session.add(_agent_row)
+                            _session.commit()
+                except Exception as _db_exc:
+                    logger.warning("Failed to update Agent after collection creation: %s", _db_exc)
 
             em_files = [
                 (tmp_files[i], file_metas[i]["file_name"], file_metas[i]["content_type"])
