@@ -74,11 +74,13 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
     "If any text field is for client name, organisation/organization name, or company name, it MUST be the first entry in data.fields (above all multiselects). "
     "For that name field, use a short label such as \"Client or organisation name\" (match British vs US spelling in the source). "
+    "Translate this label and its placeholder into the same language as the input content (e.g. if the input is French, use the French equivalent). "
     "Do not put sample company names in the label—omit parenthetical examples such as (e.g. 'Accenture', 'Microsoft') by any means. "
     "Inside inputForm only: do not add type \"button\" entries or button rows to data.fields. "
     "Standalone uiKind \"button\" (above) is separate and allowed for Generate PPT. "
-    "Always include an additional text field with the following properties in interactive forms only: "
-    "{\"type\": \"text\", \"label\": \"Additional Details\", \"placeholder\": \"Add any other additional details\", \"required\": false}'. "
+    "Always include an additional text field as the last field in interactive forms only. "
+    "Use the label \"Additional Details\" and placeholder \"Add any other additional details\", but translate both into the same language as the input content. "
+    "The field must have type \"text\" and required: false. "
 )
 
 _METADATA_BLOCK_RE = re.compile(
