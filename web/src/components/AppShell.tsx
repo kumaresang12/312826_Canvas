@@ -906,10 +906,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         });
         setWithdrawDialogTemplate(false);
         setTemplateActionToast({
-          title:
-            result.status === "published"
-              ? "Your template removal request has been withdrawn successfully."
-              : "Your template review request has been withdrawn successfully.",
+          title: "Your template review request has been withdrawn successfully.",
           variant: "success",
         });
         setIsWithdrawing(false);

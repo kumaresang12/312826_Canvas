@@ -8,7 +8,7 @@ import { useCallback } from "react";
 import { getAccessToken, getCurrentUser } from "../auth/authUtils";
 import { useAuth } from "../auth/hooks/useAuth";
 import { getConfig } from "../config/runtime";
-import { API_BASE_URL, authFetch } from "./auth-fetch";
+import { API_BASE_URL, authFetch as baseAuthFetch } from "./auth-fetch";
 import type { SSEMessage } from "../hooks/useSSE";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
@@ -32,6 +32,17 @@ import {
 } from "../utils/publishedCodeExplorer";
 
 export { API_BASE_URL };
+
+const authFetch = (
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+): Promise<Response> => {
+  const headers = new Headers(init.headers ?? undefined);
+  if (!headers.has("Accept-Language")) {
+    headers.set("Accept-Language", "en");
+  }
+  return baseAuthFetch(input, { ...init, headers });
+};
 
 const publishedCodeTreeResponseCache = new Map<
   string,
@@ -5807,6 +5818,45 @@ export interface JourneyTemplateDetailsResponse {
   created_at?: string | null;
 }
 
+export interface PromptLibraryBuyerPersona {
+  group: string;
+  cxo_level?: string[];
+  vp_level?: string[];
+}
+
+export interface PromptLibraryItem {
+  prompt_template_id: string;
+  prompt_key: string;
+  template_title: string;
+  template_description: string;
+  template_prompt: string;
+  language: string;
+  mode: string;
+  role: string[];
+  buyer_persona: PromptLibraryBuyerPersona[];
+  industry: string[];
+}
+
+export interface PromptListResponse {
+  items: PromptLibraryItem[];
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+}
+
+export interface FetchPromptsParams {
+  page?: number;
+  pageSize?: number;
+  locale?: string;
+  roles?: string[];
+  industries?: string[];
+  buyerPersonaGroups?: string[];
+  cxoLevel?: string | string[];
+  vpLevel?: string | string[];
+  search?: string;
+}
+
 export async function getJourneyTemplateDetails(
   templateId: string,
 ): Promise<JourneyTemplateDetailsResponse> {
@@ -5816,6 +5866,7 @@ export async function getJourneyTemplateDetails(
       method: "GET",
       headers: {
         Accept: "application/json",
+        "Accept-Language": "en",
       },
     },
   );
@@ -5846,6 +5897,82 @@ export function useGetJourneyTemplateDetails() {
     },
     [user],
   );
+}
+
+export async function fetchPrompts(
+  params?: FetchPromptsParams,
+): Promise<PromptListResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    // BFF auth: backend validates cookie-backed session.
+  }
+
+  const searchParams = new URLSearchParams();
+
+  if (params?.page) {
+    searchParams.set("page", params.page.toString());
+  }
+  if (params?.pageSize) {
+    searchParams.set("page_size", params.pageSize.toString());
+  }
+  if (params?.roles && params.roles.length > 0) {
+    params.roles.forEach((role) => searchParams.append("role", role));
+  }
+  if (params?.industries && params.industries.length > 0) {
+    params.industries.forEach((industry) =>
+      searchParams.append("industry", industry),
+    );
+  }
+  if (params?.buyerPersonaGroups && params.buyerPersonaGroups.length > 0) {
+    params.buyerPersonaGroups.forEach((group) =>
+      searchParams.append("buyer_persona_group", group),
+    );
+  }
+
+  const cxoLevels = params?.cxoLevel;
+  if (Array.isArray(cxoLevels)) {
+    cxoLevels.forEach((value) => searchParams.append("cxo_level", value));
+  } else if (typeof cxoLevels === "string" && cxoLevels.trim().length > 0) {
+    searchParams.append("cxo_level", cxoLevels.trim());
+  }
+
+  const vpLevels = params?.vpLevel;
+  if (Array.isArray(vpLevels)) {
+    vpLevels.forEach((value) => searchParams.append("vp_level", value));
+  } else if (typeof vpLevels === "string" && vpLevels.trim().length > 0) {
+    searchParams.append("vp_level", vpLevels.trim());
+  }
+
+  if (params?.search && params.search.trim().length > 0) {
+    searchParams.set("search", params.search.trim());
+  }
+
+  const query = searchParams.toString();
+  const localeHeader = params?.locale?.trim() || "en";
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/journeys/template/static-prompts${query ? `?${query}` : ""}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "Accept-Language": localeHeader,
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  return response.json() as Promise<PromptListResponse>;
 }
 
 export async function fetchJourneyTemplates(
@@ -5909,6 +6036,7 @@ export async function fetchJourneyTemplates(
       method: "GET",
       headers: {
         Accept: "application/json",
+        "Accept-Language": "en",
         Authorization: `Bearer ${token}`,
       },
     },

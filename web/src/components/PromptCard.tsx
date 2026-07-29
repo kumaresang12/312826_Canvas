@@ -453,7 +453,7 @@ const PromptCard: React.FC<PromptCardProps> = ({
               />
             </>
           )}
-          {version !== null && version !== undefined && (
+          {variant === "journey" && version !== null && version !== undefined && (
             <span className="prompt-card-status">V{version}</span>
           )}
           {variant === "journey" &&

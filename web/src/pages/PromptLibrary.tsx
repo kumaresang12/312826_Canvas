@@ -9,10 +9,12 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
+  fetchPrompts,
   fetchJourneyTemplates,
+  type FetchPromptsParams,
   type JourneyTemplateItem,
-  type JourneyTemplatesResponse,
   type FetchJourneyTemplatesParams,
+  type PromptLibraryItem,
   useCreateChatSession,
   cancelTemplateReview,
   discardTemplate,
@@ -294,6 +296,7 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
+  pendingJourneyVersionId?: string | null;
   version?: number | null;
   sourceType?: string | null;
 };
@@ -388,6 +391,14 @@ export const buildMyTemplateMenuActions = (
         label: "Disable",
         onClick: handlers.onDisable,
       },
+    ];
+  }
+
+  if (prompt.status === "Rejected") {
+    return [
+      viewAction,
+      editAction,
+      commentsAction,
     ];
   }
 
@@ -508,6 +519,7 @@ const mapJourneyTemplateToCardItem = (
     approverName: item.approver_name,
     approverComments: item.approver_comments,
     approvedJourneyVersionId: item.approved_journey_version_id ?? null,
+    pendingJourneyVersionId: item.pending_journey_version_id ?? null,
     promptName,
     prompt,
     mode,
@@ -562,6 +574,51 @@ const mapJourneyTemplateToMyTemplateCardItem = (
     ...base,
     visibility: mapTemplateVisibility(item.visibility),
     status: mapTemplateStatus(item.status),
+  };
+};
+
+const mapPromptLibraryItemToCardItem = (
+  item: PromptLibraryItem,
+): PromptLibraryCardItem => {
+  const normalizedRoles = getUniqueNonEmpty(item.role);
+  const normalizedIndustries = getUniqueNonEmpty(item.industry);
+  const normalizedBuyerPersonaGroups = getUniqueNonEmpty(
+    (item.buyer_persona || []).map((persona) =>
+      resolveStringValue(persona?.group, ""),
+    ),
+  );
+  const normalizedCxoPersonas = getUniqueNonEmpty(
+    (item.buyer_persona || []).flatMap((persona) => persona?.cxo_level || []),
+  );
+  const normalizedVpPersonas = getUniqueNonEmpty(
+    (item.buyer_persona || []).flatMap((persona) => persona?.vp_level || []),
+  );
+
+  const industry = normalizedIndustries.find(isIndustryFilter) || "Others";
+  const reinventionPartner =
+    normalizedBuyerPersonaGroups.find(isReinventionPartnerFilter) ||
+    "Industry and Enterprise";
+  const sellerRole = normalizedRoles.find(isSellerRoleFilter) || "CAL";
+
+  return {
+    promptId: resolveStringValue(item.prompt_template_id, ""),
+    promptName: resolveStringValue(item.template_title, "Untitled Prompt"),
+    prompt: resolveStringValue(item.template_description, ""),
+    mode: item.mode === "ask" ? "ask" : "agent",
+    industryChips:
+      normalizedIndustries.length > 0 ? normalizedIndustries : [industry],
+    sellerRoleChips:
+      normalizedRoles.length > 0 ? normalizedRoles : [sellerRole],
+    buyerPersonaChips:
+      normalizedBuyerPersonaGroups.length > 0
+        ? normalizedBuyerPersonaGroups
+        : [reinventionPartner],
+    industry,
+    reinventionPartner,
+    sellerRole,
+    cxoPersonas: normalizedCxoPersonas,
+    vpPersonas: normalizedVpPersonas,
+    variant: "prompt",
   };
 };
 
@@ -1058,6 +1115,9 @@ const PromptLibrary: React.FC = () => {
   React.useEffect(() => {
     setCurrentPage(1);
     setDebouncedActiveTab(activeTab);
+    setAllPrompts([]);
+    setApiResponse(null);
+    setIsInitialLoad(true);
   }, [activeTab, activeLibraryView]);
 
   // Handle filter changes with debounce
@@ -1074,25 +1134,45 @@ const PromptLibrary: React.FC = () => {
     };
   }, [selectedIndustries, selectedBuyerPersonas, selectedSellerRoles]);
 
-  // Memoized fetch params builder
-  const fetchParams = React.useMemo((): FetchJourneyTemplatesParams => {
-    const params: FetchJourneyTemplatesParams = {
-      myTemplates: activeLibraryView === "my",
-      page: currentPage,
-      pageSize: 50,
-    };
+  // Memoized fetch params builder for journey template fetches (My Templates view,
+  // Template Library ALL tab, and Template Library Journey tab).
+  const journeyTemplateFetchParams = React.useMemo(
+    (): FetchJourneyTemplatesParams => {
+      const params: FetchJourneyTemplatesParams = {
+        page: currentPage,
+        pageSize: 20,
+      };
 
-    // Add template type filter based on active tab.
-    // - ALL tab: Show all prompts only
-    // - Journey tab: Show journey templates (visibility filtered by myTemplates parameter)
-    // - Prompts tab: Show all prompts only
-    if (debouncedActiveTab === "ALL") {
-      params.templateType = "prompt";
-    } else if (debouncedActiveTab === "Journey") {
-      params.templateType = "journey";
-    } else if (debouncedActiveTab === "Prompts") {
-      params.templateType = "prompt";
-    }
+      if (activeLibraryView === "my") {
+        params.myTemplates = true;
+        // My Templates: journey type by default; prompt type only on Prompts tab
+        params.templateType = debouncedActiveTab === "Prompts" ? "prompt" : "journey";
+      } else if (debouncedActiveTab === "Journey") {
+        // Template Library Journey tab: filter by journey type
+        params.templateType = "journey";
+      }
+      // Template Library ALL tab: no templateType — API returns all types
+
+      // Search maps to the description param on the journey templates API
+      if (debouncedSearchValue.trim().length > 0) {
+        params.description = debouncedSearchValue;
+      }
+
+      return params;
+    },
+    [activeLibraryView, currentPage, debouncedActiveTab, debouncedSearchValue],
+  );
+
+  // Memoized fetch params builder for Prompt Library API.
+  const promptFetchParams = React.useMemo((): FetchPromptsParams => {
+    const params: FetchPromptsParams = {
+      page: currentPage,
+      pageSize: 20,
+    };
+    const promptParams: FetchPromptsParams = {
+      page: params.page,
+      pageSize: params.pageSize,
+    };
 
     // Add selected filters only for Template Library view.
     if (activeLibraryView !== "my") {
@@ -1100,14 +1180,14 @@ const PromptLibrary: React.FC = () => {
         debouncedSelectedSellerRoles.length > 0 &&
         debouncedSelectedSellerRoles.length !== sellerRoles.length
       ) {
-        params.roles = debouncedSelectedSellerRoles;
+        promptParams.roles = debouncedSelectedSellerRoles;
       }
 
       if (
         debouncedSelectedIndustries.length > 0 &&
         debouncedSelectedIndustries.length !== industries.length
       ) {
-        params.industries = debouncedSelectedIndustries;
+        promptParams.industries = debouncedSelectedIndustries;
       }
 
       if (
@@ -1124,7 +1204,7 @@ const PromptLibrary: React.FC = () => {
         );
 
         if (selectedGroups.length > 0) {
-          params.buyerPersonaGroups = selectedGroups;
+          promptParams.buyerPersonaGroups = selectedGroups;
         }
 
         if (selectedPersonas.length > 0) {
@@ -1133,22 +1213,22 @@ const PromptLibrary: React.FC = () => {
             g.levels["CxO Level"].includes(persona),
           );
           if (groupForPersona) {
-            params.cxoLevel = persona;
-            params.buyerPersonaGroups = Array.from(
+            promptParams.cxoLevel = persona;
+            promptParams.buyerPersonaGroups = Array.from(
               new Set([
-                ...(params.buyerPersonaGroups ?? []),
+                ...(promptParams.buyerPersonaGroups ?? []),
                 groupForPersona.partner,
               ]),
             );
           } else {
-            params.vpLevel = persona;
+            promptParams.vpLevel = persona;
             const groupForVp = buyerPersonaGroups.find((g) =>
               g.levels["VP Level"].includes(persona),
             );
             if (groupForVp) {
-              params.buyerPersonaGroups = Array.from(
+              promptParams.buyerPersonaGroups = Array.from(
                 new Set([
-                  ...(params.buyerPersonaGroups ?? []),
+                  ...(promptParams.buyerPersonaGroups ?? []),
                   groupForVp.partner,
                 ]),
               );
@@ -1158,33 +1238,39 @@ const PromptLibrary: React.FC = () => {
       }
     }
 
-    // Add search as description filter
+    // Add search filter
     if (debouncedSearchValue.trim().length > 0) {
-      params.description = debouncedSearchValue;
+      promptParams.search = debouncedSearchValue;
     }
 
-    return params;
+    return promptParams;
   }, [
     activeLibraryView,
     currentPage,
-    debouncedActiveTab,
     debouncedSelectedSellerRoles,
     debouncedSelectedIndustries,
     debouncedSelectedBuyerPersonas,
     debouncedSearchValue,
   ]);
 
-  // Fetch templates whenever params change
+  // Fetch templates whenever params change.
+  // My Templates view      → fetchJourneyTemplates (myTemplates: true)
+  // Template Library ALL   → fetchJourneyTemplates (no templateType filter)
+  // Template Library Journey → fetchJourneyTemplates (templateType: "journey")
+  // Template Library Prompts → fetchPrompts (static-prompts endpoint)
   React.useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
 
-    fetchJourneyTemplates(fetchParams)
-      .then((response) => {
-        if (!cancelled) {
-          setApiResponse(response);
-
-          if (activeLibraryView === "my") {
+    if (activeLibraryView === "my") {
+      fetchJourneyTemplates(journeyTemplateFetchParams)
+        .then((response) => {
+          if (!cancelled) {
+            setApiResponse({
+              page: response.page,
+              total: response.total,
+              total_pages: response.total_pages,
+            });
             const mappedItems = response.items.map(
               mapJourneyTemplateToMyTemplateCardItem,
             );
@@ -1201,44 +1287,110 @@ const PromptLibrary: React.FC = () => {
                 ...mappedItems.filter((item) => !seenIds.has(item.promptId)),
               ];
             });
-          } else {
-            const mappedItems = response.items
-              .map(mapJourneyTemplateToCardItem);
+            setIsLoading(false);
+            setIsInitialLoad(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setIsLoading(false);
+            setIsInitialLoad(false);
+            setErrorToast({
+              title: "Failed to load templates",
+              message: "Unable to fetch templates. Please try again.",
+            });
+          }
+        });
+    } else if (
+      debouncedActiveTab === "ALL" ||
+      debouncedActiveTab === "Prompts"
+    ) {
+      fetchPrompts(promptFetchParams)
+        .then((response) => {
+          if (!cancelled) {
+            setApiResponse({
+              page: response.page,
+              total: response.total,
+              total_pages: response.total_pages,
+            });
+
+            const mappedItems = response.items.map(mapPromptLibraryItemToCardItem);
             setAllPrompts((previousItems) => {
               if (response.page <= 1) {
                 return mappedItems;
               }
 
-              const seenIds = new Set(
-                previousItems.map((item) => item.promptId),
-              );
-              const nextItems = mappedItems.filter(
-                (item) => !seenIds.has(item.promptId),
-              );
+              const seenIds = new Set(previousItems.map((item) => item.promptId));
+              return [
+                ...previousItems,
+                ...mappedItems.filter((item) => !seenIds.has(item.promptId)),
+              ];
+            });
 
-              return [...previousItems, ...nextItems];
+            setIsLoading(false);
+            setIsInitialLoad(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setIsLoading(false);
+            setIsInitialLoad(false);
+            setErrorToast({
+              title: "Failed to load prompts",
+              message: "Unable to fetch prompts. Please try again.",
             });
           }
+        });
+    } else {
+      // Template Library Journey tab (templateType: "journey")
+      fetchJourneyTemplates(journeyTemplateFetchParams)
+        .then((response) => {
+          if (!cancelled) {
+            setApiResponse({
+              page: response.page,
+              total: response.total,
+              total_pages: response.total_pages,
+            });
 
-          setIsLoading(false);
-          setIsInitialLoad(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-          setIsInitialLoad(false);
-          setErrorToast({
-            title: "Failed to load templates",
-            message: "Unable to fetch templates. Please try again.",
-          });
-        }
-      });
+            const mappedItems = response.items.map(mapJourneyTemplateToCardItem);
+            setAllPrompts((previousItems) => {
+              if (response.page <= 1) {
+                return mappedItems;
+              }
+
+              const seenIds = new Set(previousItems.map((item) => item.promptId));
+              return [
+                ...previousItems,
+                ...mappedItems.filter((item) => !seenIds.has(item.promptId)),
+              ];
+            });
+
+            setIsLoading(false);
+            setIsInitialLoad(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setIsLoading(false);
+            setIsInitialLoad(false);
+            setErrorToast({
+              title: "Failed to load templates",
+              message: "Unable to fetch templates. Please try again.",
+            });
+          }
+        });
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [activeLibraryView, fetchParams, templateListRefreshVersion]);
+  }, [
+    activeLibraryView,
+    journeyTemplateFetchParams,
+    promptFetchParams,
+    debouncedActiveTab,
+    templateListRefreshVersion,
+  ]);
 
   const activeRoleFilterCount =
     selectedSellerRoles.length === sellerRoles.length
@@ -1964,17 +2116,6 @@ const PromptLibrary: React.FC = () => {
                   of {apiResponse.total_pages})
                 </p>
               )}
-              {activeLibraryView === "my" &&
-                (hasActiveSearch || hasActiveFilters) && (
-                  <p
-                    className="prompt-library-results-count"
-                    aria-live="polite"
-                  >
-                    Showing {filteredMyTemplates.length} of {myTemplates.length}{" "}
-                    template
-                    {myTemplates.length !== 1 ? "s" : ""}
-                  </p>
-                )}
             </div>
 
             <section className="prompt-library-grid" aria-label="Prompt cards">
@@ -2079,21 +2220,21 @@ const PromptLibrary: React.FC = () => {
                 ))}
 
               {apiResponse && hasNextPage && (
-                  <div className="prompt-library-load-more-row">
-                    <button
-                      type="button"
-                      className="prompt-library-load-more"
-                      onClick={handleLoadMore}
-                      disabled={isLoading}
-                    >
-                      <span>{isLoading ? "Loading more..." : "Load more"}</span>
-                      <LuArrowDown
-                        className="prompt-library-load-more-icon"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
-                )}
+                <div className="prompt-library-load-more-row">
+                  <button
+                    type="button"
+                    className="prompt-library-load-more"
+                    onClick={handleLoadMore}
+                    disabled={isLoading}
+                  >
+                    <span>{isLoading ? "Loading more..." : "Load more"}</span>
+                    <LuArrowDown
+                      className="prompt-library-load-more-icon"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              )}
             </section>
           </div>
         </div>
