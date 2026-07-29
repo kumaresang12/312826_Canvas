@@ -62,6 +62,7 @@ from app.services.artifact_service import (
     create_em_collection,
     delete_em_collection_file,
     get_em_collection,
+    patch_em_collection,
     upload_files_to_em_collection,
 )
 from app.utils.file_validation import (
@@ -1035,7 +1036,8 @@ async def upload_knowledge_file(
             from app.db.audit_engine import audit_engine as _audit_engine
             from app.db.models import Agent as _AgentModel, AgentFile as _AgentFile
 
-            # Reuse existing collection if one was already created for this agent.
+            # Resolve collection: reuse existing if present in DB and still live in EM,
+            # otherwise create a new one.
             existing_collection_id: str | None = None
             try:
                 with _Session(_audit_engine) as _session:
@@ -1045,9 +1047,28 @@ async def upload_knowledge_file(
             except Exception as _db_exc:
                 logger.warning("Failed to fetch Agent collection_id from DB: %s", _db_exc)
 
+            collection_exists_in_em = False
             if existing_collection_id:
+                try:
+                    await get_em_collection(cookie=cookie, collection_id=existing_collection_id)
+                    collection_exists_in_em = True
+                except Exception:
+                    logger.warning(
+                        "Existing collection not found in EM, will create a new one: id=%s",
+                        existing_collection_id,
+                    )
+
+            if existing_collection_id and collection_exists_in_em:
                 collection_id = existing_collection_id
-                logger.info("Reusing existing EM collection: id=%s agent_id=%s", collection_id, agent_id)
+                await patch_em_collection(
+                    cookie=cookie,
+                    collection_id=collection_id,
+                    agent_id=agent_id,
+                    agent_name=agent_name,
+                    filename=file_metas[0]["file_name"],
+                    policy_ids=parsed_policy_ids,
+                )
+                logger.info("Patched existing EM collection: id=%s agent_id=%s", collection_id, agent_id)
             else:
                 collection_id = await create_em_collection(
                     cookie=cookie,

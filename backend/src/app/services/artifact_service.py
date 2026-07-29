@@ -158,6 +158,38 @@ async def create_em_collection(
     return collection_id
 
 
+async def patch_em_collection(
+    cookie: str,
+    collection_id: str,
+    agent_id: str,
+    agent_name: str | None,
+    filename: str,
+    policy_ids: list[str] | None = None,
+) -> None:
+    "Update an existing EM collection (idempotent re-upload path)."
+    base_url = _em_collections_base_url()
+    doc_type = Path(filename).suffix.lstrip(".").lower() or "txt"
+    name = build_collection_name(agent_id, agent_name)
+    body = {
+        "name": name,
+        "description": f"Knowledge base collection for agent {agent_id}" + (f" ({agent_name})" if agent_name else ""),
+        "visibility": "private",
+        "document_types": [doc_type],
+        "policy_ids": policy_ids or [],
+    }
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.patch(
+            f"{base_url}/v1/collections/{collection_id}",
+            json=body,
+            headers={
+                "Content-Type": "application/json",
+                "Cookie": cookie,
+            },
+        )
+    resp.raise_for_status()
+    logger.info("EM collection patched: id=%s name=%s", collection_id, name)
+
+
 async def get_em_collection(cookie: str, collection_id: str) -> dict:
     """Fetch collection details (including per-file status) from EM."""
     base_url = _em_collections_base_url()
