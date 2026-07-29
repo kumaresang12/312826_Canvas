@@ -5816,6 +5816,8 @@ export interface JourneyTemplateDetailsResponse {
   has_unsubmitted_journey_changes?: boolean;
   chat_session_type?: string | null;
   created_at?: string | null;
+  version?: number | null;
+  em_version_no?: number | null;
 }
 
 export interface PromptLibraryBuyerPersona {

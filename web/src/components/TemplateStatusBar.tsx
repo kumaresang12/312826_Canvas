@@ -16,6 +16,10 @@ export interface TemplateContext {
   creatorId?: string | null;
   approverId?: string | null;
   approvedJourneyVersionId?: string | null;
+  /** Journey version ID currently submitted for approval (pending review). */
+  pendingJourneyVersionId?: string | null;
+  /** Sequential template version number shown as "V{n}" (mirrors library card badge). */
+  version?: number | null;
   /** Immutable template snapshot to render in a worklist review tab. */
   reviewFlowJson?: Record<string, unknown> | null;
   creatorName?: string;
@@ -54,6 +58,7 @@ export interface TemplateContext {
 interface TemplateStatusBarProps {
   context: TemplateContext;
   currentUserId?: string | null;
+  activeVersionLabel?: string | null;
   onDiscard?: () => void;
   onWithdrawRemoval?: () => void;
   onViewDetails?: () => void;
@@ -91,6 +96,7 @@ const formatDate = (iso?: string): string => {
 const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   context,
   currentUserId,
+  activeVersionLabel,
   onDiscard,
   onWithdrawRemoval,
   onViewDetails,
@@ -215,6 +221,14 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
             <span className="cursor-pointer underline" onClick={onViewDetails}>
               View Details »
             </span>
+          )}
+          {(activeVersionLabel ?? (context.version != null ? `V${context.version}` : null)) && (
+            <>
+              <span className="mx-1">·</span>
+              <span>
+                {activeVersionLabel ?? `V${context.version}`}
+              </span>
+            </>
           )}
         </div>
       </div>

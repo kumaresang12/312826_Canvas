@@ -14,6 +14,8 @@ export interface TabMetadata {
   chatHistory: ChatMessage[];
   /** ID of the journey version currently active in this tab. Null = live/working mode (no version peek). Resets to null on page refresh (in-memory only — by design). */
   activeVersionId: string | null;
+  /** Sequential version number (version_seq) of the active journey version. Used by the status bar to show "V{n}". */
+  activeVersionSeq: number | null;
   /** True when the user is peeking a version (View) — canvas + chat are read-only. */
   isVersionViewMode: boolean;
   ui: {
@@ -34,6 +36,7 @@ export interface TabMetadataStore {
   setChatHistory: (chatSessionId: string, chatHistory: ChatMessage[]) => void;
   getChatHistory: (chatSessionId: string) => ChatMessage[];
   setActiveVersionId: (chatSessionId: string, versionId: string | null) => void;
+  setActiveVersionSeq: (chatSessionId: string, seq: number | null) => void;
   setIsVersionViewMode: (chatSessionId: string, isVersionViewMode: boolean) => void;
   setProjectConfigOpen: (chatSessionId: string, isProjectConfigOpen: boolean) => void;
   setProjectConfigMode: (chatSessionId: string, projectConfigMode: ProjectConfigPanelMode) => void;
@@ -47,6 +50,7 @@ const createEmptyTabMetadata = (chatSessionId: string): TabMetadata => ({
   canvasDocument: null,
   chatHistory: [],
   activeVersionId: null,
+  activeVersionSeq: null,
   isVersionViewMode: false,
   ui: {
     isProjectConfigOpen: false,
@@ -136,6 +140,22 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
           [chatSessionId]: {
             ...existing,
             activeVersionId: versionId,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  setActiveVersionSeq: (chatSessionId, seq) => {
+    set((state) => {
+      const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
+      return {
+        tabs: {
+          ...state.tabs,
+          [chatSessionId]: {
+            ...existing,
+            activeVersionSeq: seq,
             updatedAt: Date.now(),
           },
         },
