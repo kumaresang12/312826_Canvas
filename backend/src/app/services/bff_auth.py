@@ -583,7 +583,9 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
             # /api/* is BFF-protected and should fail fast without a session.
             # /v1/* may include public endpoints, so let route-level security decide.
             if is_api_path:
-                return JSONResponse(status_code=401, content={"detail": "Authentication required"})
+                resp = JSONResponse(status_code=401, content={"detail": "Authentication required"})
+                resp.headers["X-Auth-Error"] = "session"
+                return resp
             return await call_next(request)
 
         refreshed = False
@@ -594,6 +596,7 @@ class BFFSessionRefreshMiddleware(BaseHTTPMiddleware):
             except BFFAuthError:
                 await delete_session(session.session_id)
                 response = JSONResponse(status_code=401, content={"detail": "Session expired"})
+                response.headers["X-Auth-Error"] = "session"
                 clear_session_cookie(response, request=request, frontend_origin=session.frontend_origin)
                 return response
 

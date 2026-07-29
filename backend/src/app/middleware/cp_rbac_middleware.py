@@ -56,23 +56,25 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 _R = re.compile  # alias for brevity
 
+# UUID pattern — ensures /v1/projects/archived, /v1/projects/all etc. are never
+# mistaken for project-by-ID endpoints.
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
 PROJECT_ACTION_MAP: dict[tuple[str, Pattern[str]], str] = {
-    # Projects
+    # Projects — write operations only; reads are handled per-endpoint by
+    # ProjectAuthorizationService which already does its own OPA check.
     ("POST",   _R(r"^/v1/projects/?$")): "project.create",
-    ("GET",    _R(r"^/v1/projects/[^/]+$")): "project.metadata.view",
-    ("PUT",    _R(r"^/v1/projects/[^/]+$")): "project.metadata.edit",
-    ("PATCH",  _R(r"^/v1/projects/[^/]+$")): "project.metadata.edit",
-    ("DELETE", _R(r"^/v1/projects/[^/]+$")): "project.archive",
+    ("PUT",    _R(rf"^/v1/projects/{_UUID}$")): "project.metadata.edit",
+    ("PATCH",  _R(rf"^/v1/projects/{_UUID}$")): "project.metadata.edit",
+    ("DELETE", _R(rf"^/v1/projects/{_UUID}$")): "project.archive",
     # Team members
-    ("POST",   _R(r"^/v1/projects/[^/]+/members/?$")): "project.member.manage",
-    ("DELETE", _R(r"^/v1/projects/[^/]+/members/[^/]+$")): "project.member.manage",
-    ("PATCH",  _R(r"^/v1/projects/[^/]+/members/[^/]+$")): "project.member.manage",
-    # Sessions
+    ("POST",   _R(rf"^/v1/projects/{_UUID}/members/?$")): "project.member.manage",
+    ("DELETE", _R(rf"^/v1/projects/{_UUID}/members/{_UUID}$")): "project.member.manage",
+    ("PATCH",  _R(rf"^/v1/projects/{_UUID}/members/{_UUID}$")): "project.member.manage",
+    # Sessions — only gate creation; list is a general startup call
     ("POST",   _R(r"^/v1/chat-sessions/?$")): "project.session.create",
-    ("GET",    _R(r"^/v1/chat-sessions/?$")): "project.session.view_all",
-    # Journeys
+    # Journeys — only gate creation; list is a general startup call
     ("POST",   _R(r"^/v1/journeys/?$")): "project.journey.create",
-    ("GET",    _R(r"^/v1/journeys/?$")): "project.journey.view_all",
 }
 
 
@@ -112,11 +114,13 @@ class CpRbacMiddleware(BaseHTTPMiddleware):
 
         workspace_id = request.headers.get("X-Workspace-Id", "").strip()
         if not workspace_id:
-            # Workspace ID is required for all gated endpoints.
-            logger.warning(
-                "[CpRbac] Missing X-Workspace-Id for %s %s", method, path
+            # No workspace context — pass through. The individual endpoint
+            # handlers already perform their own OPA/role checks. The middleware
+            # only adds a workspace-level gate on top when context is available.
+            logger.debug(
+                "[CpRbac] No X-Workspace-Id for %s %s — passing through", method, path
             )
-            return _forbidden("X-Workspace-Id header is required.")
+            return await call_next(request)
 
         # Resolve caller identity.
         try:

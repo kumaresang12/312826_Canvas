@@ -60,9 +60,17 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
     headers,
   });
 
-  // Handle 401/403 auth failures - session expired or invalid.
-  // Do not auto-redirect for /v1/auth/me so login page can render normally.
-  if ((response.status === 401 || response.status === 403) && !skipSsoRedirect && !isAuthMeRequest(input)) {
+  // Handle auth failures — session expired or invalid.
+  // - 401 always means unauthenticated → redirect to login.
+  // - 403 only redirects when the BFF signals it is an SSO/session issue
+  //   (header X-Auth-Error: session). Plain authorization 403s (RBAC deny,
+  //   workspace permission) must NOT redirect — they are permission errors,
+  //   not authentication errors.
+  const isAuthFailure =
+    (response.status === 401) ||
+    (response.status === 403 && response.headers.get('X-Auth-Error') === 'session');
+
+  if (isAuthFailure && !skipSsoRedirect && !isAuthMeRequest(input)) {
     const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     console.warn('[AuthFetch] Auth failure received. Redirecting to login.', {
       status: response.status,
