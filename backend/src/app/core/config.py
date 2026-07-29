@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     # Database settings
     db_host: str = Field(default="", description="Database host")
     db_port: int = Field(default=0, description="Database port")
-    db_name: str = Field(default="", description="Database name")
+    db_name: str = "canvas_backend"  # hardcoded
     db_user: str = Field(default="", description="Database user")
     db_password: str = Field(default="", description="Database password")
     db_sslmode: str = Field(default="", description="Database SSL mode")
