@@ -847,7 +847,6 @@ const Canvas: React.FC<CanvasProps> = ({
     locationState?.isViewTask === true &&
     typeof locationState?.step_id === "string" &&
     locationState.step_id.trim().length > 0;
-  const shouldUseCanvasWorkspace = isCanvasWorkspace && !isStepFocusIntent;
   const requestedSidebarChatId = locationState?.sessionId;
 
   // Check if location state targets the active chat session
@@ -923,6 +922,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isCanvasWorkspace =
     effectiveJourneyContextChatSessionId != null &&
     (isCanvasWorkspaceFlow || hasCanvasViews);
+  const shouldUseCanvasWorkspace = isCanvasWorkspace && !isStepFocusIntent;
   const activeDocTabSessionSnapshot = effectiveJourneyContextChatSessionId
     ? getCachedSessionSnapshot(effectiveJourneyContextChatSessionId)
     : null;
