@@ -70,15 +70,25 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
       onRetry={() => setRetryKey((k) => k + 1)}
       key={retryKey}
     >
-      <Suspense
-        fallback={
-          <div className="flex h-full items-center justify-center text-[14px] text-text-secondary">
-            Loading {app.tabTitle}…
+      {/* Fill the Canvas tab viewport so remotes can scroll inside (not clip against overflow-hidden parents).
+          data-canvas-remote must match the MF plugin id — mkp-ui CSS is prefix-wrapped to
+          [data-canvas-remote="neump"]; without this attribute footer/layout styles never apply. */}
+      <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center text-[14px] text-text-secondary">
+              Loading {app.tabTitle}…
+            </div>
+          }
+        >
+          <div
+            className="h-full min-h-0 w-full overflow-hidden"
+            data-canvas-remote={app.remoteId}
+          >
+            <RemoteComponent />
           </div>
-        }
-      >
-        <RemoteComponent />
-      </Suspense>
+        </Suspense>
+      </div>
     </RemoteErrorBoundary>
   );
 }
@@ -96,6 +106,14 @@ export function ControlPlanePage() {
   return (
     <div className="h-full min-h-0 w-full overflow-hidden bg-bg-default">
       <MicroFrontendHost appId="controlplane-superadmin" />
+    </div>
+  );
+}
+
+export function MarketplaceUiPage() {
+  return (
+    <div className="h-full min-h-0 w-full overflow-hidden bg-bg-default">
+      <MicroFrontendHost appId="marketplace-ui" />
     </div>
   );
 }

@@ -80,6 +80,10 @@ const federationPlugin = federation({
   shared: {
     react: { singleton: true, requiredVersion: '^18.3.0', eager: true },
     'react-dom': { singleton: true, requiredVersion: '^18.3.0', eager: true },
+    // Do NOT add @riai/canvas-contracts here — @originjs/vite-plugin-federation
+    // resolves shared pkgs via "./package.json" which canvas-contracts exports
+    // do not expose (breaks construct-ui boot). MF v2 remotes share contracts
+    // via @module-federation/runtime / loadPlugin instead.
   },
 });
 
@@ -261,6 +265,13 @@ export default defineConfig(({ mode }) => {
         // Proxy Control Plane API — avoids collision with canvas's /v1 proxy (which goes to uat01).
         // CP app should set VITE_API_BASE_URL=/__cp_api when running inside canvas.
         '/__cp_api/': silenced({ target: 'http://localhost:8010', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_api/, '') }),
+        // Proxy mkp-ui (neump) remote — same-origin for Module Federation.
+        // Set VITE_MKP_REMOTE_URL=http://localhost:3000/__mkp_remote/remoteEntry.js for local shell.
+        '/__mkp_remote/': silenced({
+          target: 'http://localhost:5001',
+          changeOrigin: true,
+          rewrite: (path: string) => path.replace(/^\/__mkp_remote/, ''),
+        }),
       },
     },
     build: {

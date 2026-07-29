@@ -2,8 +2,11 @@ import { useEffect } from 'react';
 import { useAuth } from '@riai/canvas-contracts';
 
 /**
- * Listens for `canvas-auth-required` from embedded micro-frontends (e.g. Enterprise
- * Memory) and delegates re-authentication to the Canvas shell login flow.
+ * Listens for re-auth signals from embedded micro-frontends (EM, mkp-ui, …)
+ * and delegates login to the Canvas shell BFF cookie flow.
+ *
+ * Remotes may emit either the contracts event (`auth:required` via
+ * emitCanvasEvent) or the legacy DOM event `canvas-auth-required`.
  */
 export function CanvasAuthBridge() {
   const { login, state } = useAuth();
@@ -15,8 +18,11 @@ export function CanvasAuthBridge() {
       login?.(returnTo);
     };
 
-    window.addEventListener('canvas-auth-required', onAuthRequired);
-    return () => window.removeEventListener('canvas-auth-required', onAuthRequired);
+    const events = ['canvas-auth-required', 'auth:required'] as const;
+    events.forEach((name) => window.addEventListener(name, onAuthRequired));
+    return () => {
+      events.forEach((name) => window.removeEventListener(name, onAuthRequired));
+    };
   }, [login, state]);
 
   return null;

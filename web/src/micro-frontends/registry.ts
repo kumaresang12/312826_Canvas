@@ -1,10 +1,13 @@
-import { loadPlugin } from '@riai/canvas-federation/runtime';
 import React, { type ComponentType } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { DashboardGalleryItem } from '../components/dashboard/DashboardGallery';
+import { loadFederatedPlugin } from './loadFederatedPlugin';
 
-export type MicroFrontendId = 'enterprise-memory-admin' | 'controlplane-superadmin';
+export type MicroFrontendId =
+  | 'enterprise-memory-admin'
+  | 'controlplane-superadmin'
+  | 'marketplace-ui';
 
 export type MicroFrontendOpenEvent = `open-${MicroFrontendId}`;
 
@@ -83,6 +86,27 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
       previewOrigin: 'http://localhost:5175',
     },
   },
+  {
+    id: 'marketplace-ui',
+    // Must match federation `name` in mkp-ui vite.config.mjs (`neump`).
+    remoteId: 'neump',
+    remoteName: 'neump',
+    // Cluster (dev01): Canvas at /riai/canvas-web, remote at /riai/marketplace-ui/remoteEntry.js
+    // on the same host (https://dev01.riai-le.accenture.com) — same-origin fallback is correct.
+    // Override with VITE_MKP_REMOTE_URL only for local proxy or a different marketplace host.
+    remoteEntry:
+      (import.meta.env.VITE_MKP_REMOTE_URL as string | undefined)?.trim() ||
+      `${typeof window !== 'undefined' ? window.location.origin : ''}/riai/marketplace-ui/remoteEntry.js`,
+    packagePath: '../../312826_mkp-ui/source',
+    tabTitle: 'Marketplace',
+    openEvent: 'open-marketplace-ui',
+    route: '/home/marketplace',
+    dev: {
+      proxyPath: '/__mkp_remote',
+      remoteEntryPath: '/remoteEntry.js',
+      previewOrigin: 'http://localhost:5001',
+    },
+  },
 ];
 
 const appsById = new Map(MICRO_FRONTEND_APPS.map((app) => [app.id, app]));
@@ -118,16 +142,30 @@ type MicroFrontendLoader = () => Promise<{ default: ComponentType }>;
 export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader> = {
   'enterprise-memory-admin': async () => {
     const app = getMicroFrontendApp('enterprise-memory-admin');
-    const component = await loadPlugin(app.remoteId, app.remoteEntry);
+    const component = await loadFederatedPlugin(app.remoteId, app.remoteEntry);
     return { default: component };
   },
   'controlplane-superadmin': async () => {
     const app = getMicroFrontendApp('controlplane-superadmin');
-    const RemoteLazy = await loadPlugin(app.remoteId, app.remoteEntry) as React.ComponentType;
+    const RemoteLazy = (await loadFederatedPlugin(
+      app.remoteId,
+      app.remoteEntry,
+    )) as React.ComponentType;
     // loadPlugin extracts routes[0].component which is already React.lazy() in the CP plugin.
     // MicroFrontendHost wraps our loader in lazy() itself — returning RemoteLazy directly
     // causes double-lazy. Wrap in a plain function component so only one lazy() layer exists.
     return { default: () => React.createElement(RemoteLazy) };
+  },
+  'marketplace-ui': async () => {
+    const app = getMicroFrontendApp('marketplace-ui');
+    // Tell mkp-ui it is inside the Canvas shell so it hides its own header/footer
+    // and keeps only marketplace-specific chrome (e.g. language switcher on landing).
+    if (typeof window !== 'undefined') {
+      (window as Window & { __NEUMP_EMBEDDED__?: boolean }).__NEUMP_EMBEDDED__ = true;
+    }
+    // Uses host-shared @riai/canvas-contracts so useAuth() sees shell AuthProvider.
+    const component = await loadFederatedPlugin(app.remoteId, app.remoteEntry);
+    return { default: component };
   },
 };
 

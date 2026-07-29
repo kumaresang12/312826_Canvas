@@ -362,6 +362,7 @@ export type RestoredPlaygroundTab = {
   chatSessionId?: string;
   journeyId?: string;
   projectId?: string;
+  microFrontendId?: string;
   isMarketplace?: boolean;
   isCollections?: boolean;
   isProjects?: boolean;
@@ -375,7 +376,7 @@ export type RestoredPlaygroundTab = {
 };
 
 const UI_TAB_SPECS: Record<string, Omit<RestoredPlaygroundTab, 'id'>> = {
-  marketplace: { title: 'Marketplace', isMarketplace: true },
+  marketplace: { title: 'Marketplace', microFrontendId: 'marketplace-ui' },
   collections: { title: 'Collections', isCollections: true },
   projects: { title: 'Projects', isProjects: true },
   worklist: { title: 'Worklist', isWorklist: true },
@@ -592,7 +593,7 @@ export function toPersistedTabEntry(tab: {
   ) {
     return `chat:${tab.chatSessionId}`;
   }
-  if (tab.isMarketplace) return 'ui:marketplace';
+  if (tab.isMarketplace || tab.microFrontendId === 'marketplace-ui') return 'ui:marketplace';
   if (tab.isCollections) return 'ui:collections';
   if (tab.isProjects) return 'ui:projects';
   if (tab.isWorklist) return 'ui:worklist';
@@ -636,7 +637,7 @@ export function toPersistedActiveTabKey(tab: {
   ) {
     return tab.chatSessionId;
   }
-  if (tab.isMarketplace) return 'ui:marketplace';
+  if (tab.isMarketplace || tab.microFrontendId === 'marketplace-ui') return 'ui:marketplace';
   if (tab.isCollections) return 'ui:collections';
   if (tab.isProjects) return 'ui:projects';
   if (tab.isWorklist) return 'ui:worklist';

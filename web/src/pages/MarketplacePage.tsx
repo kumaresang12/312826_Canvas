@@ -1,13 +1,10 @@
 import React from 'react';
 
-import AgentMarketplacePanel from '../components/AgentMarketplacePanel';
+import { MarketplaceUiPage } from '../micro-frontends/MicroFrontendHost';
 
+/** Sidebar /home/marketplace — loads mkp-ui (neump) Module Federation remote. */
 const MarketplacePage: React.FC = () => {
-  return (
-    <div className="w-full h-full min-h-0">
-      <AgentMarketplacePanel showHeader={true} headerVariant="full" />
-    </div>
-  );
+  return <MarketplaceUiPage />;
 };
 
 export default MarketplacePage;

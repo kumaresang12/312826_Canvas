@@ -3671,23 +3671,12 @@ const Canvas: React.FC<CanvasProps> = ({
 
   useEffect(() => {
     const handleOpenMarketplace = (e: Event) => {
+      // Legacy event name → open mkp-ui remote (same as open-marketplace-ui).
       const customEvent = e as CustomEvent<{ tabId: string }>;
-      const tabId = customEvent.detail.tabId;
-
-      // Check if marketplace tab already exists
-      const existingMarketplaceTab = docTabsRef.current.find(
-        (tab) => tab.isMarketplace,
+      const tabId = customEvent.detail?.tabId ?? `marketplace-ui-${Date.now()}`;
+      window.dispatchEvent(
+        new CustomEvent("open-marketplace-ui", { detail: { tabId } }),
       );
-      if (existingMarketplaceTab) {
-        setActiveDocTabId(existingMarketplaceTab.id);
-        return;
-      }
-      // Create new marketplace tab (legacy F5 restore path only)
-      setDocTabs((prev) => [
-        ...prev,
-        createShellDocTab(tabId, "marketplace"),
-      ]);
-      setActiveDocTabId(tabId);
     };
     const handleOpenCollections = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
@@ -4289,7 +4278,7 @@ const Canvas: React.FC<CanvasProps> = ({
             </div>
           ) : activeMicroFrontendId ? (
             <div
-              className="w-full overflow-hidden bg-bg-default"
+              className="flex min-h-0 w-full flex-col overflow-hidden bg-bg-default"
               style={{
                 height:
                   "calc(var(--viewport-height, 100vh) - var(--size-header-height))",

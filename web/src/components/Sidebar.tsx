@@ -950,9 +950,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
+        // Load mkp-ui remote via MicroFrontendHost (see registry marketplace-ui).
         window.dispatchEvent(
-          new CustomEvent("open-marketplace", {
-            detail: { tabId: `marketplace-${Date.now()}` },
+          new CustomEvent("open-marketplace-ui", {
+            detail: { tabId: `marketplace-ui-${Date.now()}` },
           }),
         );
       } else {

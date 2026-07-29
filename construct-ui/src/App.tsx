@@ -9,7 +9,6 @@ import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
-import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 
 registerPlugins(pluginRegistry);
 
@@ -36,7 +35,22 @@ export function App() {
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
         branding={{ appName: 'Reinvention AI' }}
-        splash={<></>}
+        // Must not be empty: while BFF session is checked the shell renders `splash`.
+        // An empty fragment looks like a blank page if /v1/auth/me is slow or hanging.
+        splash={
+          <div
+            style={{
+              minHeight: '100vh',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontFamily: 'system-ui, sans-serif',
+              color: '#555',
+            }}
+          >
+            Loading…
+          </div>
+        }
         auth={{
           autoLogin: false,
           loginPath: '/',
@@ -44,7 +58,6 @@ export function App() {
         }}
       >
         <CanvasAuthBridge />
-        <FloatingVideoPreview />
         <BrowserRouter basename={routerBasename}>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
               (bypassLayout — it brings its own chrome). As pages become real plugins,

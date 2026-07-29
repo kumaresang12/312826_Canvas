@@ -13,7 +13,7 @@ const ROUTER_SHELL_FLAGS: Record<
   worklist: { isWorklist: true },
   em: { microFrontendId: 'enterprise-memory-admin' as DocTabLike['microFrontendId'] },
   ams: { isAmsDashboard: true },
-  marketplace: { isMarketplace: true },
+  marketplace: { microFrontendId: 'marketplace-ui' as DocTabLike['microFrontendId'] },
   projects: { isProjects: true },
   collections: { isCollections: true },
   favorites: { isFavorites: true },
@@ -44,7 +44,7 @@ function routerNameFromLegacyTab(tab: DocTabLike): PlaygroundRouterName | undefi
   if (tab.isDashboard) return 'overview-dashboard';
   if (tab.isWorklist) return 'worklist';
   if (tab.isAmsDashboard) return 'ams';
-  if (tab.isMarketplace) return 'marketplace';
+  if (tab.isMarketplace || tab.microFrontendId === 'marketplace-ui') return 'marketplace';
   if (tab.isProjects) return 'projects';
   if (tab.isCollections) return 'collections';
   if (tab.isFavorites) return 'favorites';
