@@ -4,7 +4,7 @@ import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
 import { authFetch } from "../api/auth-fetch";
-import { fetchWorkspacesOnce, getWorkspacesFetchError } from "../api/workspacesService";
+import { fetchWorkspacesOnce } from "../api/workspacesService";
 import { getConfig } from "../config/runtime";
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
@@ -126,8 +126,7 @@ const Header: React.FC<HeaderProps> = ({
 
         if (!isActive) return;
 
-        const error = getWorkspacesFetchError();
-        setWorkspaceError(error);
+        setWorkspaceError(null);
         setTenantMenuItems(normalizedItems);
         setSelectedMenuId((prev) => {
           if (normalizedItems.length === 0) return null;

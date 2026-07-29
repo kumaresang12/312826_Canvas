@@ -20,7 +20,7 @@ interface WorkspacesMyResponse {
 let cachedWorkspaces: TenantMenuItem[] | null = null;
 let inflight: Promise<TenantMenuItem[]> | null = null;
 let fetchAttempted = false;
-let fetchError: string | null = null;
+let fetchFailed = false;
 
 /**
  * Normalize and validate workspaces from API response
@@ -59,10 +59,10 @@ export function getCachedWorkspaces(): TenantMenuItem[] | null {
 }
 
 /**
- * Get the error message from the last failed fetch, if any.
+ * Returns true if the last fetch attempt failed.
  */
-export function getWorkspacesFetchError(): string | null {
-  return fetchError;
+export function didWorkspacesFetchFail(): boolean {
+  return fetchFailed;
 }
 
 /**
@@ -72,15 +72,16 @@ export function getWorkspacesFetchError(): string | null {
  * - Subsequent calls after the first success always return the cache.
  */
 export function fetchWorkspacesOnce(fetchFn: (url: string) => Promise<Response>, url: string): Promise<TenantMenuItem[]> {
-  // Already cached — return immediately
+  // Already cached (success) — return immediately
   if (cachedWorkspaces) {
     return Promise.resolve(cachedWorkspaces);
   }
 
-  // Already tried once (failed) — don't retry on every page navigation
-  if (fetchAttempted) {
-    return Promise.resolve([]);
+  // Previously failed — reject immediately so caller shows error
+  if (fetchFailed) {
+    return Promise.reject(new Error('Failed to load workspaces'));
   }
+
   // Request already in-flight — share the same promise, no second call
   if (inflight) {
     return inflight;
@@ -90,7 +91,7 @@ export function fetchWorkspacesOnce(fetchFn: (url: string) => Promise<Response>,
   inflight = fetchFn(url)
     .then((response) => {
       if (!response.ok) {
-        throw new Error(`/v1/workspaces/my failed: ${response.status}`);
+        throw new Error(`/v1/workspaces/my responded with ${response.status}`);
       }
       return response.json() as Promise<WorkspacesMyResponse>;
     })
@@ -99,10 +100,9 @@ export function fetchWorkspacesOnce(fetchFn: (url: string) => Promise<Response>,
       return cachedWorkspaces;
     })
     .catch((err) => {
-      fetchError = err instanceof Error ? err.message : 'Failed to load workspaces';
+      fetchFailed = true;
       console.warn('[WorkspacesService] /v1/workspaces/my failed, will not retry:', err);
-      cachedWorkspaces = [];
-      return [] as TenantMenuItem[];
+      throw err; // re-throw so the caller's catch block fires
     })
     .finally(() => {
       inflight = null;
@@ -118,5 +118,5 @@ export function clearCachedWorkspaces(): void {
   cachedWorkspaces = null;
   inflight = null;
   fetchAttempted = false;
-  fetchError = null;
+  fetchFailed = false;
 }
