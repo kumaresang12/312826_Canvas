@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
-import { authFetch } from "../api/auth-fetch";
+import { API_BASE_URL, authFetch } from "../api/auth-fetch";
 import { getConfig } from "../config/runtime";
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
@@ -41,6 +41,8 @@ const VIEWPORT_PADDING = 8;
 const CP_API_BASE_URL = getConfig("VITE_CP_API_BASE_URL").trim().replace(/\/$/, "");
 let cachedWorkspaceMenuItems: TenantMenuItem[] | null = null;
 let workspaceMenuItemsRequest: Promise<TenantMenuItem[]> | null = null;
+let workspaceFetchAttempts = 0;
+const MAX_WORKSPACE_FETCH_ATTEMPTS = 1;
 
 function getWorkspacesMyUrl(): string {
   if (!CP_API_BASE_URL) {
@@ -83,14 +85,23 @@ async function fetchWorkspaceMenuItemsOnce(): Promise<TenantMenuItem[]> {
     return cachedWorkspaceMenuItems;
   }
 
+  if (workspaceFetchAttempts >= MAX_WORKSPACE_FETCH_ATTEMPTS) {
+    return [];
+  }
+
   if (workspaceMenuItemsRequest) {
     return workspaceMenuItemsRequest;
   }
 
   workspaceMenuItemsRequest = (async () => {
+    workspaceFetchAttempts += 1;
     const response = await authFetch(getWorkspacesMyUrl(), {
       method: "GET",
-      headers: { Accept: "application/json" },
+      headers: {
+        Accept: "application/json",
+        // Prevent authFetch from triggering a full-page SSO redirect on 401/403
+        "X-Skip-Sso-Redirect": "1",
+      },
     });
 
     if (!response.ok) {
@@ -180,6 +191,22 @@ const Header: React.FC<HeaderProps> = ({
     let isActive = true;
 
     const loadWorkspaces = async () => {
+      // Step 1: verify the session is valid via /v1/auth/me before fetching workspaces
+      try {
+        const meResponse = await authFetch(`${API_BASE_URL}/v1/auth/me`, {
+          method: "GET",
+          headers: { Accept: "application/json" },
+        });
+        if (!meResponse.ok) {
+          console.warn("[Header] /v1/auth/me check failed, skipping workspace fetch");
+          return;
+        }
+      } catch (error) {
+        console.warn("[Header] /v1/auth/me check error, skipping workspace fetch", error);
+        return;
+      }
+
+      // Step 2: fetch workspaces — attempted at most once (MAX_WORKSPACE_FETCH_ATTEMPTS = 1)
       try {
         const normalizedItems = await fetchWorkspaceMenuItemsOnce();
         if (!isActive) return;
@@ -378,79 +405,90 @@ const Header: React.FC<HeaderProps> = ({
               left: menuPosition.left,
             }}
           >
-            <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
-              Tenant
-            </div>
-            {tenantMenuItems.filter((item) => item.section === "tenant").map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                className="relative flex w-full cursor-default select-none items-center rounded-lg px-3 py-2 outline-none transition-colors focus:bg-muted focus:text-foreground text-[13px]"
-                onClick={() => handleMenuItemSelect(item.id)}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full mr-2"
-                  style={{ background: "rgb(33, 196, 93)" }}
-                  aria-hidden="true"
-                />
-                <span className="flex-1 truncate text-left">{item.label}</span>
-                {selectedMenuId === item.id && (
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-3.5 h-3.5 text-foreground"
-                    width={24}
-                    height={24}
-                    aria-hidden="true"
+            {tenantMenuItems.some((item) => item.section === "tenant") && (
+              <>
+                <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
+                  Tenant
+                </div>
+                {tenantMenuItems.filter((item) => item.section === "tenant").map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    className="relative flex w-full cursor-default select-none items-center rounded-lg px-3 py-2 outline-none transition-colors focus:bg-muted focus:text-foreground text-[13px]"
+                    onClick={() => handleMenuItemSelect(item.id)}
                   >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                )}
-              </button>
-            ))}
-            <div role="separator" aria-orientation="horizontal" className="-mx-1 my-1 h-px bg-[#f3f5f7]" />
-            <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
-              Workspace
-            </div>
-            {tenantMenuItems.filter((item) => item.section === "workspace").map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                className="relative flex w-full cursor-default select-none items-center rounded-lg px-3 py-2 outline-none transition-colors focus:bg-muted focus:text-foreground text-[13px]"
-                onClick={() => handleMenuItemSelect(item.id)}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full mr-2"
-                  style={{ background: "rgb(33, 196, 93)" }}
-                  aria-hidden="true"
-                />
-                <span className="flex-1 truncate text-left">{item.label}</span>
-                {selectedMenuId === item.id && (
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-3.5 h-3.5 text-foreground"
-                    width={24}
-                    height={24}
-                    aria-hidden="true"
+                    <span
+                      className="w-1.5 h-1.5 rounded-full mr-2"
+                      style={{ background: "rgb(33, 196, 93)" }}
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1 truncate text-left">{item.label}</span>
+                    {selectedMenuId === item.id && (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="w-3.5 h-3.5 text-foreground"
+                        width={24}
+                        height={24}
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    )}
+                  </button>
+                ))}
+              </>
+            )}
+            {tenantMenuItems.some((item) => item.section === "tenant") &&
+             tenantMenuItems.some((item) => item.section === "workspace") && (
+              <div role="separator" aria-orientation="horizontal" className="-mx-1 my-1 h-px bg-[#f3f5f7]" />
+            )}
+            {tenantMenuItems.some((item) => item.section === "workspace") && (
+              <>
+                <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
+                  Workspace
+                </div>
+                {tenantMenuItems.filter((item) => item.section === "workspace").map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    className="relative flex w-full cursor-default select-none items-center rounded-lg px-3 py-2 outline-none transition-colors focus:bg-muted focus:text-foreground text-[13px]"
+                    onClick={() => handleMenuItemSelect(item.id)}
                   >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                )}
-              </button>
-            ))}
+                    <span
+                      className="w-1.5 h-1.5 rounded-full mr-2"
+                      style={{ background: "rgb(33, 196, 93)" }}
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1 truncate text-left">{item.label}</span>
+                    {selectedMenuId === item.id && (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="w-3.5 h-3.5 text-foreground"
+                        width={24}
+                        height={24}
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    )}
+                  </button>
+                ))}
+              </>
+            )}
           </div>,
           document.body
         )}
