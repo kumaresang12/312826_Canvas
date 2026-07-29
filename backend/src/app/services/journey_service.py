@@ -1869,6 +1869,8 @@ def list_journey_versions_for_user(
             _get_journey_link_and_chat_session(
                 session, journey_uuid, tenant_id, user_id
             )
+            journey = session.get(Journey, journey_uuid)
+            active_version_id = journey.active_version_id if journey else None
 
             statement = (
                 select(JourneyVersion, JourneyDraft.execution_payload)
@@ -1902,6 +1904,7 @@ def list_journey_versions_for_user(
                     "execution_payload": version.execution_payload
                                          or execution_payload_from_draft
                                          or {},
+                    "active_version_id": active_version_id,
                 }
                 for version, execution_payload_from_draft in versions
             ]
