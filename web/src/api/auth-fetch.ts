@@ -19,6 +19,28 @@ function isAuthMeRequest(input: RequestInfo | URL): boolean {
   }
 }
 
+/**
+ * Inject X-Workspace-Id and X-Role-Id from the RBAC store into every
+ * backend request so the CpRbacMiddleware can enforce OPA decisions.
+ * Imported lazily to avoid a circular dependency at module init time.
+ */
+function injectRbacHeaders(headers: Headers): void {
+  try {
+    // Lazy import — store is only available after React has bootstrapped.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { useRbacStore } = require('../stores/rbacStore') as typeof import('../stores/rbacStore');
+    const state = useRbacStore.getState();
+    if (state.selectedWorkspaceId && !headers.has('X-Workspace-Id')) {
+      headers.set('X-Workspace-Id', state.selectedWorkspaceId);
+    }
+    if (state.userRoles.length > 0 && !headers.has('X-Role-Id')) {
+      headers.set('X-Role-Id', state.userRoles[0].role_id);
+    }
+  } catch {
+    // Store not ready yet — headers will be absent; middleware handles gracefully.
+  }
+}
+
 export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers ?? undefined);
   // BFF flow keeps tokens server-side. Ignore stale Bearer headers in legacy calls.
@@ -26,6 +48,8 @@ export async function authFetch(input: RequestInfo | URL, init: RequestInit = {}
   if (!headers.has('Accept-Language')) {
     headers.set('Accept-Language', 'en');
   }
+
+  injectRbacHeaders(headers);
 
   const skipSsoRedirect = headers.get('X-Skip-Sso-Redirect') === '1';
   headers.delete('X-Skip-Sso-Redirect');
