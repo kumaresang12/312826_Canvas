@@ -42,12 +42,10 @@ function isRealApiConfigured(): boolean {
   return getNotifBaseUrl() !== '';
 }
 
-function authHeaders(userId?: string): Record<string, string> {
-  const headers: Record<string, string> = {
+function authHeaders(): Record<string, string> {
+  return {
     'Content-Type': 'application/json',
   };
-  if (userId) headers['X-User-ID'] = userId;
-  return headers;
 }
 
 function keyDetailValue(keyDetails: NotificationKeyDetail[], label: string): string {
@@ -272,8 +270,7 @@ async function fetchNotificationsPageFromRealApi(
   base: string,
   page: number,
   pageSize: number,
-  params: NotificationsListParams,
-  userId?: string
+  params: NotificationsListParams
 ): Promise<{
   items: Notification[];
   total: number;
@@ -292,7 +289,7 @@ async function fetchNotificationsPageFromRealApi(
   if (params.status) url.searchParams.set('status', params.status);
   if (params.search) url.searchParams.set('search', params.search);
 
-  const res = await authFetch(url.toString(), { headers: authHeaders(userId) });
+  const res = await authFetch(url.toString(), { headers: authHeaders() });
   if (!res.ok) throw new Error(`fetchNotifications: ${res.status} ${res.statusText}`);
 
   const json = await res.json() as {
@@ -313,8 +310,7 @@ async function fetchNotificationsPageFromRealApi(
 }
 
 async function fetchNotificationsWithClientProjectFiltering(
-  params: NotificationsListParams,
-  userId?: string
+  params: NotificationsListParams
 ): Promise<NotificationsListResponse> {
   const base = getNotifBaseUrl();
   const serverPageSize = 100;
@@ -326,7 +322,7 @@ async function fetchNotificationsWithClientProjectFiltering(
   let hasMore = true;
 
   while (hasMore) {
-    const chunk = await fetchNotificationsPageFromRealApi(base, page, serverPageSize, params, userId);
+    const chunk = await fetchNotificationsPageFromRealApi(base, page, serverPageSize, params);
     allItems.push(...chunk.items);
     hasMore = chunk.hasMore;
     page += 1;
@@ -426,18 +422,17 @@ export function buildUniqueProjectOptions(items: Notification[]): NotificationPr
 
 /**
  * Fetch paginated notifications from the real service, or mock data as fallback.
- * Pass `userId` so the backend scopes results to the authenticated user.
+ * The backend scopes results to the authenticated user via the token.
  */
 export async function fetchNotifications(
-  params: NotificationsListParams,
-  userId?: string
+  params: NotificationsListParams
 ): Promise<NotificationsListResponse> {
   if (!isRealApiConfigured()) {
     return mockFetchNotifications(params);
   }
 
   if (params.projectIds?.length) {
-    return fetchNotificationsWithClientProjectFiltering(params, userId);
+    return fetchNotificationsWithClientProjectFiltering(params);
   }
 
   const base = getNotifBaseUrl();
@@ -447,8 +442,7 @@ export async function fetchNotifications(
     base,
     requestedPage,
     requestedPageSize,
-    params,
-    userId
+    params
   );
 
   return {
@@ -464,7 +458,7 @@ export async function fetchNotifications(
  * Fetch unique project names from notification data for project filter options.
  * Deduplication is based on project name (case-insensitive).
  */
-export async function fetchNotificationProjectOptions(userId?: string): Promise<NotificationProjectOption[]> {
+export async function fetchNotificationProjectOptions(): Promise<NotificationProjectOption[]> {
   if (!isRealApiConfigured()) {
     return buildUniqueProjectOptions(MOCK_NOTIFICATIONS);
   }
@@ -480,7 +474,7 @@ export async function fetchNotificationProjectOptions(userId?: string): Promise<
     url.searchParams.set('page_size', '100');
     url.searchParams.set('sort', 'newest');
 
-    const res = await authFetch(url.toString(), { headers: authHeaders(userId) });
+    const res = await authFetch(url.toString(), { headers: authHeaders() });
     if (!res.ok) {
       throw new Error(`fetchNotificationProjectOptions: ${res.status} ${res.statusText}`);
     }
@@ -499,7 +493,7 @@ export async function fetchNotificationProjectOptions(userId?: string): Promise<
 }
 
 /** Mark a single notification as read. */
-export async function markNotificationRead(id: string, userId?: string): Promise<void> {
+export async function markNotificationRead(id: string): Promise<void> {
   if (!isRealApiConfigured()) {
     const n = MOCK_NOTIFICATIONS.find((x) => x.id === id);
     if (n) n.status = 'read';
@@ -509,7 +503,7 @@ export async function markNotificationRead(id: string, userId?: string): Promise
   try {
     const res = await authFetch(`${base}/api/v1/notifications/${id}/read`, {
       method: 'PATCH',
-      headers: authHeaders(userId),
+      headers: authHeaders(),
     });
     if (!res.ok) {
       throw new Error(`Failed to mark notification as read: ${res.status} ${res.statusText}`);
@@ -521,7 +515,7 @@ export async function markNotificationRead(id: string, userId?: string): Promise
 }
 
 /** Mark a single notification as unread. */
-export async function markNotificationUnread(id: string, userId?: string): Promise<void> {
+export async function markNotificationUnread(id: string): Promise<void> {
   if (!isRealApiConfigured()) {
     const n = MOCK_NOTIFICATIONS.find((x) => x.id === id);
     if (n) n.status = 'unread';
@@ -531,7 +525,7 @@ export async function markNotificationUnread(id: string, userId?: string): Promi
   try {
     const res = await authFetch(`${base}/api/v1/notifications/${id}/unread`, {
       method: 'PATCH',
-      headers: authHeaders(userId),
+      headers: authHeaders(),
     });
     if (!res.ok) {
       throw new Error(`Failed to mark notification as unread: ${res.status} ${res.statusText}`);
@@ -543,7 +537,7 @@ export async function markNotificationUnread(id: string, userId?: string): Promi
 }
 
 /** Mark all notifications as read. */
-export async function markAllNotificationsRead(userId?: string): Promise<void> {
+export async function markAllNotificationsRead(): Promise<void> {
   if (!isRealApiConfigured()) {
     MOCK_NOTIFICATIONS.forEach((n) => { n.status = 'read'; });
     return;
@@ -552,7 +546,7 @@ export async function markAllNotificationsRead(userId?: string): Promise<void> {
   try {
     const res = await authFetch(`${base}/api/v1/notifications/mark-all-read`, {
       method: 'POST',
-      headers: authHeaders(userId),
+      headers: authHeaders(),
     });
     if (!res.ok) {
       throw new Error(`Failed to mark all notifications as read: ${res.status} ${res.statusText}`);
@@ -564,14 +558,14 @@ export async function markAllNotificationsRead(userId?: string): Promise<void> {
 }
 
 /** Get unread notification count. */
-export async function fetchUnreadCount(userId?: string): Promise<number> {
+export async function fetchUnreadCount(): Promise<number> {
   if (!isRealApiConfigured()) {
     return MOCK_NOTIFICATIONS.filter((n) => n.status === 'unread').length;
   }
   const base = getNotifBaseUrl();
   try {
     const res = await authFetch(`${base}/api/v1/notifications/unread-count`, {
-      headers: authHeaders(userId),
+      headers: authHeaders(),
     });
     if (!res.ok) {
       console.warn(`Failed to fetch unread count: ${res.status} ${res.statusText}`);
@@ -586,7 +580,7 @@ export async function fetchUnreadCount(userId?: string): Promise<number> {
 }
 
 /** Hide (soft-delete) a notification. */
-export async function hideNotification(id: string, userId?: string): Promise<void> {
+export async function hideNotification(id: string): Promise<void> {
   if (!isRealApiConfigured()) {
     const idx = MOCK_NOTIFICATIONS.findIndex((x) => x.id === id);
     if (idx !== -1) MOCK_NOTIFICATIONS.splice(idx, 1);
@@ -596,7 +590,7 @@ export async function hideNotification(id: string, userId?: string): Promise<voi
   try {
     const res = await authFetch(`${base}/api/v1/notifications/${id}`, {
       method: 'DELETE',
-      headers: authHeaders(userId),
+      headers: authHeaders(),
     });
     if (!res.ok) {
       throw new Error(`Failed to delete notification: ${res.status} ${res.statusText}`);
@@ -608,6 +602,6 @@ export async function hideNotification(id: string, userId?: string): Promise<voi
 }
 
 /** Delete a notification (alias for hide; backend uses soft-delete). */
-export async function deleteNotification(id: string, userId?: string): Promise<void> {
-  return hideNotification(id, userId);
+export async function deleteNotification(id: string): Promise<void> {
+  return hideNotification(id);
 }

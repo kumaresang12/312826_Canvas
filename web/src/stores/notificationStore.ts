@@ -236,8 +236,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAsRead: (id) => {
-    const userId = get().currentUser?.id;
-    apiMarkRead(id, userId).catch((err) => {
+    apiMarkRead(id).catch((err) => {
       console.warn(`Failed to mark notification ${id} as read on server:`, err);
       set((state) => {
         const item = state.allItems.find((notification) => notification.id === id);
@@ -280,8 +279,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAsUnread: (id) => {
-    const userId = get().currentUser?.id;
-    apiMarkUnread(id, userId).catch((err) => {
+    apiMarkUnread(id).catch((err) => {
       console.warn(`Failed to mark notification ${id} as unread on server:`, err);
       set((state) => {
         const item = state.allItems.find((notification) => notification.id === id);
@@ -324,9 +322,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markAllAsRead: async () => {
-    const userId = get().currentUser?.id;
     try {
-      await apiMarkAllRead(userId);
+      await apiMarkAllRead();
       set((state) => {
         const markRead = (notification: Notification) => ({
           ...notification,
@@ -347,9 +344,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   hideNotification: async (id) => {
-    const userId = get().currentUser?.id;
     try {
-      await apiHideNotification(id, userId);
+      await apiHideNotification(id);
       set((state) => {
         const item = state.allItems.find((notification) => notification.id === id)
           ?? state.notifications.find((notification) => notification.id === id);
@@ -377,9 +373,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   deleteNotification: async (id) => {
-    const userId = get().currentUser?.id;
     try {
-      await apiDeleteNotification(id, userId);
+      await apiDeleteNotification(id);
       set((state) => {
         const item = state.allItems.find((notification) => notification.id === id)
           ?? state.notifications.find((notification) => notification.id === id);
@@ -419,7 +414,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       return;
     }
     try {
-      const projectOptions = await fetchNotificationProjectOptions(state.currentUser.id);
+      const projectOptions = await fetchNotificationProjectOptions();
       set({ projectOptions, projectOptionsFullyLoaded: true });
     } catch (error) {
       console.error('Failed to load notification project options', error);
@@ -428,12 +423,6 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
 
   loadNotifications: async (append, pageSize) => {
     const state = get();
-    const userId = state.currentUser?.id;
-
-    if (!userId) {
-      console.warn('Cannot load notifications: user not authenticated');
-      return;
-    }
 
     if (!append && !state.isOpen) {
       return;
@@ -495,7 +484,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
         pageSize: effectivePageSize,
         page: pageToFetch,
         cursor,
-      }, userId);
+      });
 
       const serverHasMore = Boolean(res.nextPage ?? res.nextCursor);
       const projectOptions = clientPagination
@@ -546,12 +535,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   refreshUnreadCount: async () => {
-    const userId = get().currentUser?.id;
-    if (!userId) {
-      console.warn('Cannot refresh unread count: user not authenticated');
-      return;
-    }
-    const count = await fetchUnreadCount(userId);
+    const count = await fetchUnreadCount();
     set({ unreadCount: count });
   },
 }));
