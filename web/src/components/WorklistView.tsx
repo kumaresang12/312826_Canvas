@@ -647,7 +647,11 @@ export default function WorklistView() {
           : undefined,
         sourceChatId: chatIdFromTemplate ?? undefined,
         chatSessionType: details.chat_session_type ?? "template-noedit",
-        approvedJourneyVersionId: details.approved_journey_version_id
+        approvedJourneyVersionId: details.approved_journey_version_id,
+        // Review the exact version submitted for approval. Once no review is
+        // pending, fall back to the last approved snapshot.
+        reviewFlowJson:
+          details.pending_flow_json ?? details.approved_flow_json ?? null,
       };
 
       const openTemplateInAppTab = (chatId: string) => {
@@ -814,7 +818,7 @@ export default function WorklistView() {
         setApprovalItems((prev) =>
           prev.map((item) =>
             item.taskId === removalDialogItem.taskId
-              ? { ...item, status: "published" }
+              ? { ...item, status: "published", approverComments: reason }
               : item
           )
         );
@@ -890,7 +894,7 @@ export default function WorklistView() {
       setApprovalItems((prev) =>
         prev.map((item) =>
           item.taskId === rejectModalItem.taskId
-            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected' }
+            ? { ...item, status: isRemovalRejection ? 'published' : 'rejected', approverComments: trimmedComment }
             : item
         )
       );
@@ -963,7 +967,7 @@ export default function WorklistView() {
         await denyTemplate(actionModalItem.templateId, { comment: trimmedComment });
         setApprovalItems((prev) =>
           prev.map((item) =>
-            item.taskId === actionModalItem.taskId ? { ...item, status: 'published' } : item
+            item.taskId === actionModalItem.taskId ? { ...item, status: 'published', approverComments: trimmedComment } : item
           )
         );
         setToastMessage({ title: `${actionModalItem.templateName} removal rejected.`, visible: true });

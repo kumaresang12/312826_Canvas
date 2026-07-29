@@ -76,7 +76,12 @@ from app.services.journey_service import (
     has_unsubmitted_template_journey_changes,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
-from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
+from app.services.chat_service import (
+    get_version_draft_context,
+    stream_and_log_chat_completion,
+    update_journey_execution_status,
+    update_journey_step_status,
+)
 from app.services.artifact_service import ArtifactService
 from app.helpers.conversation_helpers import get_latest_summary_message
 from app.helpers.journey_helpers import format_flow_changes_plain_english
@@ -912,11 +917,21 @@ async def api_update_journey_draft(
     """Update the active draft for a journey using IH streaming."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-        chat_id, project_id, current_flow = get_journey_draft_context_for_user(
+        (
+            chat_id,
+            project_id,
+            current_flow,
+            active_version_id,
+        ) = get_journey_draft_context_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
         )
+
+        # PUT /draft follows the journey's server-side active version, matching
+        # the bare GET /draft and GET /history behavior. When no version is
+        # active, all version fields remain null/false as in the existing OC flow.
+        version_seq, _ = get_version_draft_context(active_version_id)
 
         current_json = json.dumps(current_flow, indent=2, sort_keys=True)
         incoming_json = json.dumps(request.flow_json, indent=2, sort_keys=True)
@@ -988,6 +1003,15 @@ async def api_update_journey_draft(
             },
         )
 
+        draft_update_context = {
+            "requested_flow": request.flow_json,
+            "journey_id": str(journey_id),
+        }
+        if active_version_id is not None:
+            # This is server-resolved state, not client input. It ensures PUT
+            # reconciliation uses the same version baseline shown on the canvas.
+            draft_update_context["base_flow"] = current_flow
+
         stream = stream_and_log_chat_completion(
             message=message,
             access_token=credentials.credentials,
@@ -995,8 +1019,10 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
-            draft_update_context={"requested_flow": request.flow_json, "journey_id": str(journey_id)},
+            draft_update_context=draft_update_context,
             model=request.model if request.model is not None else None,
+            version_id=active_version_id,
+            version_seq=version_seq,
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")
@@ -1040,8 +1066,8 @@ async def api_template_duplicate_check(
     """Check whether a similar template already exists in Enterprise Memory.
 
     Returns the EM duplicate-check response including a similarity score.
-    Score >= 0.95 means a near-identical template exists (FE should disable publish).
-    Score < 0.95 means a similar template exists (FE should warn but allow publish).
+    Score >= 0.90 means a near-identical template exists (FE should disable publish).
+    Score < 0.90 means a similar template exists (FE should warn but allow publish).
     EM must be available to complete this check. Configuration or upstream EM
     failures are surfaced as BFF errors, including the available upstream
     reason, rather than being represented as a successful ``available: false``
@@ -1738,10 +1764,10 @@ async def api_cancel_template_review(
     template_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Cancel an in-flight review request (PV-07).
+    """Cancel an in-flight creator review request (PV-07).
 
-    Only allowed when a prior approved version exists (approved_journey_version_id is not null).
-    Status reverts to 'published'.
+    Supported transitions are ``pending_removal → published`` and any rejected
+    template's re-submission ``pending_approval → rejected``.
     """
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
@@ -1941,7 +1967,11 @@ async def api_get_template_details(
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
 
-        from app.db.models import Journey, JourneyTemplate as JourneyTemplateModel
+        from app.db.models import (
+            Journey,
+            JourneyTemplate as JourneyTemplateModel,
+            JourneyVersion,
+        )
         from sqlmodel import Session, select as sql_select
         from app.db.engine import engine
 
@@ -1963,6 +1993,24 @@ async def api_get_template_details(
                 if tmpl is not None and tmpl.source_journey_id is not None
                 else None
             )
+            approved_flow_json = None
+            if tmpl is not None and tmpl.approved_journey_version_id is not None:
+                approved_version = _s.get(
+                    JourneyVersion, tmpl.approved_journey_version_id
+                )
+                if isinstance(getattr(approved_version, "snapshot_json", None), dict):
+                    approved_flow_json = approved_version.snapshot_json
+
+            # A pending review must be rendered from the immutable version that
+            # was submitted for approval, not from the backing journey's latest
+            # editable draft. The latter may already contain unsubmitted edits.
+            pending_flow_json = None
+            if tmpl is not None and tmpl.pending_journey_version_id is not None:
+                pending_version = _s.get(
+                    JourneyVersion, tmpl.pending_journey_version_id
+                )
+                if isinstance(getattr(pending_version, "snapshot_json", None), dict):
+                    pending_flow_json = pending_version.snapshot_json
 
         if not tmpl:
             raise HTTPException(
@@ -2011,6 +2059,12 @@ async def api_get_template_details(
             or "User-created",
             "pending_journey_version_id": str(tmpl.pending_journey_version_id) if tmpl.pending_journey_version_id else None,
             "approved_journey_version_id": str(tmpl.approved_journey_version_id) if tmpl.approved_journey_version_id else None,
+            # Library viewers must render the approved snapshot, not the backing
+            # journey's working draft copied into ``flow_json`` during re-publish.
+            "approved_flow_json": approved_flow_json,
+            # Worklist reviewers render this submitted snapshot while a review
+            # is pending, preserving the exact content they are approving.
+            "pending_flow_json": pending_flow_json,
             "flow_json": tmpl.flow_json or {"steps": []},
             "execution_payload": tmpl.execution_payload or {},
             "has_unsubmitted_journey_changes": has_unsubmitted_changes,

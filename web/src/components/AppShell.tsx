@@ -888,17 +888,27 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     }
     setIsWithdrawing(true);
     cancelTemplateReview(activeTemplateContext?.templateId ?? "")
-      .then(() => {
-        setActiveTemplateContext((prev) =>
-          prev
-            ? {
-                ...prev,
-                templateStatus: "Published",
-              }
-            : prev,
-        );
+      .then((result) => {
+        setActiveTemplateContext((prev) => {
+          if (!prev) return prev;
+          const updated: TemplateContext = {
+            ...prev,
+            templateStatus:
+              result.status === "rejected" ? "Rejected" : "Published",
+            // Withdrawing a re-submission returns the creator to the
+            // editable rejected-template flow.
+            ...(result.status === "rejected"
+              ? { chatSessionType: "template" }
+              : {}),
+          };
+          persistTemplateContextForActiveChat(updated);
+          return updated;
+        });
         setWithdrawDialogTemplate(false);
-        ``;
+        setTemplateActionToast({
+          title: "Your template review request has been withdrawn successfully.",
+          variant: "success",
+        });
         setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
@@ -929,6 +939,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         tags?: string[];
         sourceType?: string;
         chatSessionType?: string;
+        isResubmission?: boolean;
       };
       setActiveTemplateContext((prev) => {
         if (!prev) return prev;
@@ -945,6 +956,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           tags: detail.tags ?? prev.tags,
           sourceType: detail.sourceType ?? prev.sourceType,
           chatSessionType: detail.chatSessionType ?? prev.chatSessionType,
+          isResubmission: detail.isResubmission ?? prev.isResubmission,
         };
         const chatId = detail.chatSessionId ?? currentChatIdRef.current;
         if (chatId)
@@ -1614,6 +1626,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus(rawStatus),
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
+          approverComments: detail.approver_comments ?? undefined,
           approvedJourneyVersionId: detail.approved_journey_version_id,
           creatorName: detail.creator_name ?? undefined,
           createdAt: detail.created_at ?? undefined,
@@ -1706,6 +1719,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus(rawStatus),
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
+          approverComments: detail.approver_comments ?? undefined,
           approvedJourneyVersionId: detail.approved_journey_version_id,
           creatorName: detail.creator_name ?? undefined,
           createdAt: detail.created_at ?? undefined,
@@ -2465,6 +2479,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   isTemplateOpened={
                     activeTemplateContext?.chatSessionType || ""
                   }
+                  worklistTemplateFlow={
+                    activeTemplateContext?.isWorklistView
+                      ? activeTemplateContext.reviewFlowJson
+                      : null
+                  }
                   sharedTemplatePreview={sharedTemplatePreview}
                   onSharedTemplatePreviewTabActiveChange={
                     setIsSharedTemplatePreviewTabActive
@@ -2585,12 +2604,28 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         : handleEnableTemplate
                     }
                     onWithdrawRemoval={
-                      activeTemplateContext.templateStatus === "Pending Removal"
+                      activeTemplateContext.templateStatus === "Pending Removal" ||
+                      (activeTemplateContext.templateStatus === "Pending Approval" &&
+                        (Boolean(activeTemplateContext.approverComments) ||
+                          Boolean(activeTemplateContext.approvedJourneyVersionId)))
                         ? () => setWithdrawDialogTemplate(true)
                         : undefined
                     }
                     commentsDisabled={false}
-                    onViewComments={() => setCommentsDialogTemplate(true)}
+                    onViewComments={() => {
+                      const templateIdToFetch = activeTemplateContext?.templateId;
+                      if (templateIdToFetch) {
+                        getJourneyTemplateDetails(templateIdToFetch)
+                          .then((details) => {
+                            setCommentsState(details);
+                            setCommentsDialogTemplate(true);
+                          })
+                          .catch((err) => {
+                            console.error("[AppShell] Failed to fetch template details for comments:", err);
+                            setCommentsDialogTemplate(true);
+                          });
+                      }
+                    }}
                   />
                 )}
                 {isSharedTemplatePreviewTabActive && sharedTemplatePreview && (

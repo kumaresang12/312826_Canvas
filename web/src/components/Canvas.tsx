@@ -88,6 +88,7 @@ import type {
   StrategyFlowStep as StrategyFlowStepV3,
   StrategyFlowSubStep as StrategyFlowSubStepV3,
 } from "../utils/journeyFlowTypesV3";
+import { migrateToV3 } from "../utils/journeyFlowTypesV3";
 import { findGenericAmsDashboardTab } from "../utils/amsDashboardTab";
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
@@ -168,6 +169,8 @@ interface CanvasProps {
   isTemplateOpened: string; // from chat session API "type" field
   /** Forces journey/editor surfaces into read-only mode for template contexts. */
   isTemplateReadOnly?: boolean;
+  /** Immutable snapshot rendered for a worklist template review. */
+  worklistTemplateFlow?: Record<string, unknown> | null;
   /**
    * Server-reported active_version_id from session resume. Used to gate execution
    * stream reconnect until version context is known (avoids reconnect race on refresh).
@@ -433,6 +436,7 @@ const Canvas: React.FC<CanvasProps> = ({
   templateId,
   isTemplateOpened,
   isTemplateReadOnly = false,
+  worklistTemplateFlow = null,
   journeyActiveVersionId: sessionJourneyActiveVersionId = null,
   sharedTemplatePreview,
   onSharedTemplatePreviewTabActiveChange,
@@ -832,6 +836,12 @@ const Canvas: React.FC<CanvasProps> = ({
     isReadOnly ||
     isTemplateReadOnly ||
     Boolean(sharedTemplatePreview && activeDocTabId === "default");
+  const worklistTemplateDocument = useMemo(() => {
+    if (!worklistTemplateFlow) return null;
+    return migrateToV3(
+      worklistTemplateFlow as Parameters<typeof migrateToV3>[0],
+    );
+  }, [worklistTemplateFlow]);
   const activeSelectedAgent = useTabUiStore((state) =>
     activeChatSessionId
       ? (state.uiByChatId[activeChatSessionId]?.selectedAgent ?? null)
@@ -4594,6 +4604,36 @@ const Canvas: React.FC<CanvasProps> = ({
                           />
                         ) : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
+                        ) : worklistTemplateDocument ? (
+                          <HierarchicalJourneyFlowView
+                            key={`${activeDocTabId}:worklist-review`}
+                            document={worklistTemplateDocument}
+                            journeyId={resolvedJourneyId}
+                            journeyTiming={activeJourneyTiming}
+                            journeyTitle={activeJourneyHeaderTitle}
+                            journeyStatus={resolvedJourneyStatusForActiveTab}
+                            onStepClick={handleHierarchicalStepClick}
+                            onSubStepClick={handleHierarchicalSubStepClick}
+                            onFileExplorerClick={() =>
+                              openProjectConfigurationForActiveChat("view")
+                            }
+                            onSaveJourney={handleJourneySave}
+                            onOpenPublishedCode={
+                              openPublishedCodeInPreviewPanel
+                            }
+                            isReadOnly
+                            isCollabChat={isCollabChat}
+                            journeyRunStarted={journeyRunStarted}
+                            deliverablesHost={deliverablesHost}
+                            chatSessionId={activeChatSessionId}
+                            projectId={sessionProjectId}
+                            onShowNotificationToast={setJourneySaveToast}
+                            isTemplatePreview={isTemplatePreview}
+                            templateStatus={templateStatus}
+                            currTemplateId={templateId}
+                            isTemplateOpened={isTemplateOpened}
+                            onViewComments={onViewComments}
+                          />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
                             key={`${activeDocTabId}:${liveDraftEpoch}`}
@@ -4775,7 +4815,9 @@ const Canvas: React.FC<CanvasProps> = ({
                             );
                           },
                         )}
-                        {journeyDocument !== null && (
+                        {/* Shared-template previews intentionally have no chat-backed
+                            journeyDocument, but may still open read-only step details. */}
+                        {(journeyDocument !== null || isSharedTemplatePreviewTab) && (
                           <>
                             {/* Preview mode: only content panel (no step configuration) */}
                             {contentPanelOnly && !journeyRunStarted && (
@@ -4934,6 +4976,10 @@ const Canvas: React.FC<CanvasProps> = ({
                                       }
                                       isTemplateReadOnly
                                       isTemplateProjectRestricted
+                                      onClose={() => {
+                                        setSharedTemplateStepConfig(null);
+                                        setContentProps(undefined);
+                                      }}
                                     />
                                   </div>
                                 </div>

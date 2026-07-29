@@ -22,8 +22,10 @@ import {
   requestTemplateRemoval,
   getJourneyTemplateDetails,
 } from "../api/session-api";
+import { useAuth } from "../auth/hooks/useAuth";
 import PromptCard from "../components/PromptCard";
 import { ROUTE_PATHS } from "../router/paths";
+import { useTabContentStore } from "../stores/useTabContentStore";
 import "../styles/home-page.scss";
 import "../styles/prompt-library.scss";
 
@@ -294,7 +296,9 @@ type PromptLibraryCardItem = {
   variant: "prompt" | "journey";
   chatSessionType?: string | null;
   approvedJourneyVersionId?: string | null;
+  pendingJourneyVersionId?: string | null;
   version?: number | null;
+  sourceType?: string | null;
 };
 
 export type MyTemplateCardItem = PromptLibraryCardItem & {
@@ -319,10 +323,12 @@ export type MyTemplateMenuSource = {
     | "Rejected"
     | "Disabled";
   approverComments?: string;
+  approvedJourneyVersionId?: string | null;
 };
 
 export type MyTemplateMenuHandlers = {
   onView: () => void;
+  onEdit: () => void;
   onComments: () => void;
   onDisable: () => void;
   onReEnable: () => void;
@@ -337,6 +343,10 @@ export const buildMyTemplateMenuActions = (
     label: "View",
     onClick: handlers.onView,
   };
+  const editAction = {
+    label: "Edit",
+    onClick: handlers.onEdit,
+  };
   const commentsAction = {
     label: "Comments",
     onClick: handlers.onComments,
@@ -344,11 +354,17 @@ export const buildMyTemplateMenuActions = (
   };
 
   if (prompt.status === "Pending Approval") {
+    // approvedJourneyVersionId is only set by approve_template (admin approval),
+    // making it the reliable indicator that this template was previously
+    // publicly approved. approverComments covers the rejected re-submission case.
+    // First-time submissions have neither set, so they get "Discard".
+    const isRepublished =
+      Boolean(prompt.approverComments) || Boolean(prompt.approvedJourneyVersionId);
     return [
       viewAction,
       commentsAction,
       {
-        label: "Discard",
+        label: isRepublished ? "Withdraw Request" : "Discard",
         onClick: handlers.onDiscard,
       },
     ];
@@ -375,6 +391,14 @@ export const buildMyTemplateMenuActions = (
         label: "Disable",
         onClick: handlers.onDisable,
       },
+    ];
+  }
+
+  if (prompt.status === "Rejected") {
+    return [
+      viewAction,
+      editAction,
+      commentsAction,
     ];
   }
 
@@ -482,10 +506,13 @@ const mapJourneyTemplateToCardItem = (
     chatId: item.chat_id,
     newJourneyId: item.new_journey_id,
     sourceChatId: item.source_chat_id,
+    sourceType: item.source_type,
     creatorName: item.creator_name,
     createdAt: item.created_at,
     approverName: item.approver_name,
     approverComments: item.approver_comments,
+    approvedJourneyVersionId: item.approved_journey_version_id ?? null,
+    pendingJourneyVersionId: item.pending_journey_version_id ?? null,
     promptName,
     prompt,
     mode,
@@ -981,6 +1008,7 @@ const TemplateFilterSection = <T extends string>({
 const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const approveTemplate = useApproveJourneyTemplate();
   const [activeLibraryView, setActiveLibraryView] = React.useState<LibraryView>(
@@ -1016,6 +1044,10 @@ const PromptLibrary: React.FC = () => {
   const [isCreatingSession, setIsCreatingSession] = React.useState(false);
   const [isLibraryTypeOpen, setIsLibraryTypeOpen] = React.useState(true);
   const [errorToast, setErrorToast] = React.useState<{
+    title: string;
+    message: string;
+  } | null>(null);
+  const [successToast, setSuccessToast] = React.useState<{
     title: string;
     message: string;
   } | null>(null);
@@ -1232,9 +1264,22 @@ const PromptLibrary: React.FC = () => {
               total: response.total,
               total_pages: response.total_pages,
             });
-            setMyTemplates(
-              response.items.map(mapJourneyTemplateToMyTemplateCardItem),
+            const mappedItems = response.items.map(
+              mapJourneyTemplateToMyTemplateCardItem,
             );
+            setMyTemplates((previousItems) => {
+              if (response.page <= 1) {
+                return mappedItems;
+              }
+
+              const seenIds = new Set(
+                previousItems.map((item) => item.promptId),
+              );
+              return [
+                ...previousItems,
+                ...mappedItems.filter((item) => !seenIds.has(item.promptId)),
+              ];
+            });
             setIsLoading(false);
             setIsInitialLoad(false);
           }
@@ -1249,7 +1294,10 @@ const PromptLibrary: React.FC = () => {
             });
           }
         });
-    } else if (debouncedActiveTab === "Prompts") {
+    } else if (
+      debouncedActiveTab === "ALL" ||
+      debouncedActiveTab === "Prompts"
+    ) {
       fetchPrompts(promptFetchParams)
         .then((response) => {
           if (!cancelled) {
@@ -1287,7 +1335,7 @@ const PromptLibrary: React.FC = () => {
           }
         });
     } else {
-      // ALL tab (no templateType filter) and Journey tab (templateType: "journey")
+      // Template Library Journey tab (templateType: "journey")
       fetchJourneyTemplates(journeyTemplateFetchParams)
         .then((response) => {
           if (!cancelled) {
@@ -1365,7 +1413,10 @@ const PromptLibrary: React.FC = () => {
     (activeLibraryView === "template" && activeTab !== "ALL");
   const shouldShowResultsCount =
     (hasActiveSearch || hasActiveFilters || apiResponse) &&
-    (!isLoading || allPrompts.length > 0);
+    (!isLoading ||
+      (activeLibraryView === "my"
+        ? myTemplates.length > 0
+        : allPrompts.length > 0));
 
   const hasNextPage = React.useMemo(() => {
     if (!apiResponse) {
@@ -1564,17 +1615,28 @@ const PromptLibrary: React.FC = () => {
 
     setIsWithdrawing(true);
     cancelTemplateReview(withdrawDialogTemplate.promptId)
-      .then(() => {
+      .then((result) => {
         handleMyTemplateStatusChange(
           withdrawDialogTemplate.promptId,
-          "Published",
+          result.status === "rejected" ? "Rejected" : "Published",
         );
         setWithdrawDialogTemplate(null);
+        setSuccessToast({
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
+          message: "",
+        });
         setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
         console.error("Failed to withdraw removal request:", err);
         setIsWithdrawing(false);
+        setErrorToast({
+          title: "Withdrawal Failed",
+          message: "Unable to withdraw the request. Please try again.",
+        });
       });
   }, [withdrawDialogTemplate, handleMyTemplateStatusChange]);
 
@@ -1605,7 +1667,7 @@ const PromptLibrary: React.FC = () => {
   }, [discardDialogTemplate, navigate]);
 
   const handleLoadMore = (): void => {
-    if (activeLibraryView !== "template" || !hasNextPage || isLoading) {
+    if (!hasNextPage || isLoading) {
       return;
     }
 
@@ -1621,13 +1683,15 @@ const PromptLibrary: React.FC = () => {
       return;
     }
 
-    // Public journey templates have no requester-owned chat session. Do not
-    // fall back to creating one: shared templates are view-only and must not
-    // start an editable/chat conversation for a non-creator.
+    // Template Library is a published-library surface. Only the creator may
+    // open their template chat here; approvers must use Worklist to review it.
+    // Everyone else, including the assigned approver, sees the same approved,
+    // read-only preview and never gets an editable/chat session from the
+    // library.
     if (
       activeLibraryView === "template" &&
       prompt.variant === "journey" &&
-      !prompt.chatId
+      prompt.creatorId !== user?.id
     ) {
       navigate(ROUTE_PATHS.PLAYGROUND, {
         state: { sharedTemplatePreview: { templateId: prompt.templateId } },
@@ -1671,6 +1735,7 @@ const PromptLibrary: React.FC = () => {
               sourceChatId: prompt.sourceChatId,
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
               chatSessionType: tempDetails.type,
+              approverComments: asMyTemplate.approverComments,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
@@ -1710,6 +1775,17 @@ const PromptLibrary: React.FC = () => {
         onView: () => {
           void handlePromptClick(prompt);
         },
+        onEdit: () => {
+          if (prompt.chatId) {
+            useTabContentStore
+              .getState()
+              .setSessionSnapshot(prompt.chatId, { chatType: "template" });
+            sessionStorage.setItem("openPublishTemplateDialog", "1");
+            navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
+              state: { sessionId: prompt.chatId },
+            });
+          }
+        },
         onComments: () => {
           if (prompt.approverComments) {
             setCommentsDialogTemplate(prompt);
@@ -1721,7 +1797,11 @@ const PromptLibrary: React.FC = () => {
         },
         onDiscard: () => {
           if (prompt.status === "Pending Approval") {
-            setDiscardDialogTemplate(prompt);
+            if (prompt.approverComments || prompt.approvedJourneyVersionId) {
+              openWithdrawDialog(prompt);
+            } else {
+              setDiscardDialogTemplate(prompt);
+            }
             return;
           }
 
@@ -2021,22 +2101,13 @@ const PromptLibrary: React.FC = () => {
               </label>
               {shouldShowResultsCount && apiResponse && (
                 <p className="prompt-library-results-count" aria-live="polite">
-                  Showing {allPrompts.length} of {apiResponse.total} result
+                  Showing {activeLibraryView === "my"
+                    ? filteredMyTemplates.length
+                    : allPrompts.length} of {apiResponse.total} result
                   {apiResponse.total !== 1 ? "s" : ""} (Page {apiResponse.page}{" "}
                   of {apiResponse.total_pages})
                 </p>
               )}
-              {activeLibraryView === "my" &&
-                (hasActiveSearch || hasActiveFilters) && (
-                  <p
-                    className="prompt-library-results-count"
-                    aria-live="polite"
-                  >
-                    Showing {filteredMyTemplates.length} of {myTemplates.length}{" "}
-                    template
-                    {myTemplates.length !== 1 ? "s" : ""}
-                  </p>
-                )}
             </div>
 
             <section className="prompt-library-grid" aria-label="Prompt cards">
@@ -2091,6 +2162,7 @@ const PromptLibrary: React.FC = () => {
                           : undefined
                       }
                       version={prompt.version}
+                      sourceType={prompt.sourceType}
                     />
                   );
                 })}
@@ -2134,28 +2206,27 @@ const PromptLibrary: React.FC = () => {
                     visibility={undefined}
                     status={undefined}
                     version={prompt.version}
+                    sourceType={prompt.sourceType}
                     onClick={() => handlePromptClick(prompt)}
                   />
                 ))}
 
-              {activeLibraryView === "template" &&
-                apiResponse &&
-                hasNextPage && (
-                  <div className="prompt-library-load-more-row">
-                    <button
-                      type="button"
-                      className="prompt-library-load-more"
-                      onClick={handleLoadMore}
-                      disabled={isLoading}
-                    >
-                      <span>{isLoading ? "Loading more..." : "Load more"}</span>
-                      <LuArrowDown
-                        className="prompt-library-load-more-icon"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
-                )}
+              {apiResponse && hasNextPage && (
+                <div className="prompt-library-load-more-row">
+                  <button
+                    type="button"
+                    className="prompt-library-load-more"
+                    onClick={handleLoadMore}
+                    disabled={isLoading}
+                  >
+                    <span>{isLoading ? "Loading more..." : "Load more"}</span>
+                    <LuArrowDown
+                      className="prompt-library-load-more-icon"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              )}
             </section>
           </div>
         </div>
@@ -2166,6 +2237,15 @@ const PromptLibrary: React.FC = () => {
             message={errorToast.message}
             variant="error"
             onClose={() => setErrorToast(null)}
+          />
+        )}
+        {successToast && (
+          <Toast
+            title={successToast.title}
+            message={successToast.message}
+            variant="success"
+            position="bottom-left"
+            onClose={() => setSuccessToast(null)}
           />
         )}
 
