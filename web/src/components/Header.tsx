@@ -5,6 +5,7 @@ import { Link, useLocation } from "react-router-dom";
 
 import { API_BASE_URL, authFetch } from "../api/auth-fetch";
 import { fetchMyAccess } from "../api/rbac-api";
+import { fetchWorkspacesOnce } from "../api/workspacesService";
 import { getConfig } from "../config/runtime";
 import { useRbacStore } from "../stores/rbacStore";
 import { useTheme } from "../contexts/ThemeProvider";
@@ -29,22 +30,10 @@ interface TenantMenuItem {
   section: "tenant" | "workspace";
 }
 
-interface WorkspacesMyResponse {
-  workspaces?: Array<{
-    id?: string;
-    name?: string;
-    workspace_type?: string;
-  }>;
-}
-
 const MENU_WIDTH = 280;
 const MENU_OFFSET = 8;
 const VIEWPORT_PADDING = 8;
 const CP_API_BASE_URL = getConfig("VITE_CP_API_BASE_URL").trim().replace(/\/$/, "");
-let cachedWorkspaceMenuItems: TenantMenuItem[] | null = null;
-let workspaceMenuItemsRequest: Promise<TenantMenuItem[]> | null = null;
-let workspaceFetchAttempts = 0;
-const MAX_WORKSPACE_FETCH_ATTEMPTS = 1;
 
 function getWorkspacesMyUrl(): string {
   if (!CP_API_BASE_URL) {
@@ -54,73 +43,6 @@ function getWorkspacesMyUrl(): string {
     return CP_API_BASE_URL;
   }
   return `${CP_API_BASE_URL}/v1/workspaces/my`;
-}
-
-function normalizeWorkspaceMenuItems(payload: WorkspacesMyResponse): TenantMenuItem[] {
-  const workspaces = Array.isArray(payload.workspaces) ? payload.workspaces : [];
-
-  const normalized = workspaces
-    .map((workspace) => {
-      const name = typeof workspace.name === "string" ? workspace.name.trim() : "";
-      const id = typeof workspace.id === "string" ? workspace.id.trim() : "";
-      const workspaceType =
-        typeof workspace.workspace_type === "string"
-          ? workspace.workspace_type.trim().toLowerCase()
-          : "";
-
-      if (!name || !id) return null;
-      if (workspaceType !== "tenant" && workspaceType !== "workspace") return null;
-
-      return {
-        id,
-        label: name,
-        section: workspaceType,
-      } as TenantMenuItem;
-    })
-    .filter((item): item is TenantMenuItem => item !== null);
-
-  return normalized;
-}
-
-async function fetchWorkspaceMenuItemsOnce(): Promise<TenantMenuItem[]> {
-  if (cachedWorkspaceMenuItems) {
-    return cachedWorkspaceMenuItems;
-  }
-
-  if (workspaceFetchAttempts >= MAX_WORKSPACE_FETCH_ATTEMPTS) {
-    return [];
-  }
-
-  if (workspaceMenuItemsRequest) {
-    return workspaceMenuItemsRequest;
-  }
-
-  workspaceMenuItemsRequest = (async () => {
-    workspaceFetchAttempts += 1;
-    const response = await authFetch(getWorkspacesMyUrl(), {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        // Prevent authFetch from triggering a full-page SSO redirect on 401/403
-        "X-Skip-Sso-Redirect": "1",
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch workspaces: ${response.status}`);
-    }
-
-    const payload = (await response.json()) as WorkspacesMyResponse;
-    const normalizedItems = normalizeWorkspaceMenuItems(payload);
-    cachedWorkspaceMenuItems = normalizedItems;
-    return cachedWorkspaceMenuItems;
-  })();
-
-  try {
-    return await workspaceMenuItemsRequest;
-  } finally {
-    workspaceMenuItemsRequest = null;
-  }
 }
 
 const Header: React.FC<HeaderProps> = ({
@@ -134,6 +56,7 @@ const Header: React.FC<HeaderProps> = ({
   const togglePanel = useNotificationStore((s) => s.togglePanel);
   const location = useLocation();
   const [tenantMenuItems, setTenantMenuItems] = useState<TenantMenuItem[]>([]);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const tenantButtonRef = useRef<HTMLButtonElement>(null);
@@ -191,9 +114,6 @@ const Header: React.FC<HeaderProps> = ({
     setIsTenantMenuOpen(false);
   };
 
-  const { setAccess: setRbacAccess, clearAccess: clearRbacAccess, setLoading: setRbacLoading } =
-    useRbacStore();
-
   const handleMenuItemSelect = (id: string) => {
     setSelectedWorkspaceId(id);
     setIsTenantMenuOpen(false);
@@ -203,36 +123,30 @@ const Header: React.FC<HeaderProps> = ({
     let isActive = true;
 
     const loadWorkspaces = async () => {
-      // Step 1: verify the session is valid via /v1/auth/me before fetching workspaces
       try {
-        const meResponse = await authFetch(`${API_BASE_URL}/v1/auth/me`, {
-          method: "GET",
-          headers: { Accept: "application/json" },
-        });
-        if (!meResponse.ok) {
-          console.warn("[Header] /v1/auth/me check failed, skipping workspace fetch");
-          return;
-        }
-      } catch (error) {
-        console.warn("[Header] /v1/auth/me check error, skipping workspace fetch", error);
-        return;
-      }
+        // fetchWorkspacesOnce handles caching + in-flight dedup — always safe to call
+        const normalizedItems = await fetchWorkspacesOnce(
+          (url) => authFetch(url, {
+            method: "GET",
+            headers: { Accept: "application/json", "X-Skip-Sso-Redirect": "1" },
+          }),
+          getWorkspacesMyUrl()
+        );
 
-      // Step 2: fetch workspaces — attempted at most once (MAX_WORKSPACE_FETCH_ATTEMPTS = 1)
-      try {
-        const normalizedItems = await fetchWorkspaceMenuItemsOnce();
         if (!isActive) return;
 
+        setWorkspaceError(null);
         setTenantMenuItems(normalizedItems);
         setSelectedWorkspaceId((() => {
           const prev = selectedWorkspaceId;
           if (normalizedItems.length === 0) return null;
           if (normalizedItems.some((item) => item.id === prev)) return prev;
           const firstTenant = normalizedItems.find((item) => item.section === "tenant");
-          return (firstTenant ?? normalizedItems[0]).id;
+          return (firstTenant ?? normalizedItems[0])?.id ?? null;
         })());
       } catch (error) {
-        console.warn("[Header] Failed to load /v1/workspaces/my", error);
+        if (isActive) setWorkspaceError('Failed to load workspaces');
+        console.warn("[Header] Error loading workspaces:", error);
       }
     };
 
@@ -456,6 +370,18 @@ const Header: React.FC<HeaderProps> = ({
               left: menuPosition.left,
             }}
           >
+            {workspaceError ? (
+              <div className="flex items-center gap-2 px-3 py-2.5 text-[13px] text-red-500">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 shrink-0" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span>Failed to load workspaces</span>
+              </div>
+            ) : tenantMenuItems.length === 0 ? (
+              <div className="px-3 py-2.5 text-[13px] text-[#74777a]">No workspaces available</div>
+            ) : null}
             {tenantMenuItems.some((item) => item.section === "tenant") && (
               <>
                 <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
