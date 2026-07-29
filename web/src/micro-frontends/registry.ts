@@ -164,7 +164,10 @@ export const MICRO_FRONTEND_LOADERS: Record<MicroFrontendId, MicroFrontendLoader
       (window as Window & { __NEUMP_EMBEDDED__?: boolean }).__NEUMP_EMBEDDED__ = true;
     }
     // Uses host-shared @riai/canvas-contracts so useAuth() sees shell AuthProvider.
-    const component = await loadFederatedPlugin(app.remoteId, app.remoteEntry);
+    // Bust MF entry cache on each lazy() remount (Retry / remount after remote restart).
+    const component = await loadFederatedPlugin(app.remoteId, app.remoteEntry, {
+      bustCache: true,
+    });
     return { default: component };
   },
 };

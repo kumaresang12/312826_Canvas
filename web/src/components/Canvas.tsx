@@ -99,6 +99,7 @@ import CanvasMcpPanel from "../mcp/components/CanvasMcpPanel";
 import { AmsIncidentDashboard } from "./dashboard/AmsIncidentDashboard";
 import { DashboardGallery } from "./dashboard/DashboardGallery";
 import { MicroFrontendHost } from "../micro-frontends/MicroFrontendHost";
+import { MarketplacePersonaControl } from "../micro-frontends/MarketplacePersonaControl";
 import {
   registerMicroFrontendTabListeners,
   type MicroFrontendId,
@@ -4184,6 +4185,11 @@ const Canvas: React.FC<CanvasProps> = ({
               </AppTooltip>
             </div>
           </div>
+          {activeMicroFrontendId === "marketplace-ui" && (
+            <div className="app-canvas__topbar-right flex items-center gap-spacing-8">
+              <MarketplacePersonaControl />
+            </div>
+          )}
           {/* Local folder explorer button — commented out intentionally
           <div className="app-canvas__topbar-right flex items-center gap-spacing-8 pr-spacing-16">
             <button
@@ -4277,13 +4283,10 @@ const Canvas: React.FC<CanvasProps> = ({
               <MarketplaceDashboard />
             </div>
           ) : activeMicroFrontendId ? (
-            <div
-              className="flex min-h-0 w-full flex-col overflow-hidden bg-bg-default"
-              style={{
-                height:
-                  "calc(var(--viewport-height, 100vh) - var(--size-header-height))",
-              }}
-            >
+            // Fill remaining .app-canvas__content height (already below shell header + doc-tabs).
+            // Do NOT use 100vh - header here — that oversizes the panel and clips the remote's
+            // bottom scroll range (Marketplace could not scroll to page end).
+            <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-bg-default">
               <MicroFrontendHost appId={activeMicroFrontendId} />
             </div>
           ) : isAmsDashboardActive ? (

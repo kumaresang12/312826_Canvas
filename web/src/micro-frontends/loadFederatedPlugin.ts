@@ -58,11 +58,23 @@ function ensureHostInit() {
 export async function loadFederatedPlugin(
   remoteId: string,
   entryUrl: string,
+  options?: { bustCache?: boolean },
 ): Promise<ComponentType> {
   ensureHostInit();
 
-  if (!registeredRemotes.has(remoteId)) {
-    registerRemotes([{ name: remoteId, entry: entryUrl, type: 'module' }]);
+  const shouldRegister = !registeredRemotes.has(remoteId) || options?.bustCache;
+  if (shouldRegister) {
+    // Cache-bust entry so Retry after a failed import doesn't reuse a poisoned
+    // browser module cache from a transient 404 during remote restart.
+    const entry =
+      options?.bustCache && entryUrl
+        ? `${entryUrl}${entryUrl.includes('?') ? '&' : '?'}t=${Date.now()}`
+        : entryUrl;
+    registerRemotes(
+      [{ name: remoteId, entry, type: 'module' }],
+      // force re-bind when Retrying; ignored by older runtime versions
+      { force: Boolean(options?.bustCache) } as { force?: boolean },
+    );
     registeredRemotes.add(remoteId);
   }
 

@@ -81,6 +81,9 @@ export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
             </div>
           }
         >
+          {/* Style isolation: remote CSS is prefix-wrapped to
+              [data-canvas-remote="<remoteId>"]. Keep a real box (not display:contents)
+              so the Marketplace height/scroll chain still works inside Canvas. */}
           <div
             className="h-full min-h-0 w-full overflow-hidden"
             data-canvas-remote={app.remoteId}
