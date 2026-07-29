@@ -831,6 +831,8 @@ export default function ProjectDetailPage() {
   const canArchive = useCanPerform(PROJECT_ACTIONS.ARCHIVE);
   const canDelete = useCanPerform(PROJECT_ACTIONS.DELETE);
   const canManageMembers = useCanPerform(PROJECT_ACTIONS.MEMBER_MANAGE);
+  // Show the detail ⋮ menu only when the user has at least one action.
+  const hasAnyDetailAction = canEditMetadata || canArchive || canDelete;
   const {
     favoritedProjectIds,
     favoritedChatSessionIds,
@@ -2121,6 +2123,7 @@ export default function ProjectDetailPage() {
                       }
                     />
                   </button>
+                  {hasAnyDetailAction && (
                   <button
                     ref={menuButtonRef}
                     type="button"
@@ -2135,6 +2138,7 @@ export default function ProjectDetailPage() {
                   >
                     <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
                   </button>
+                  )}
                 </>
               )}
             </div>

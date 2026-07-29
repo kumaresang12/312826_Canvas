@@ -135,6 +135,10 @@ export default function ProjectsPage() {
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
   const canCreateProject = useCanPerform(PROJECT_ACTIONS.CREATE);
   const canArchiveProject = useCanPerform(PROJECT_ACTIONS.ARCHIVE);
+  const canEditMetadata = useCanPerform(PROJECT_ACTIONS.METADATA_EDIT);
+  const canDeleteProject = useCanPerform(PROJECT_ACTIONS.DELETE);
+  // Show the card ⋮ menu only when at least one action is available.
+  const hasAnyCardAction = canEditMetadata || canArchiveProject || canDeleteProject;
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) return;
@@ -480,6 +484,7 @@ export default function ProjectsPage() {
                       />
                     </button>
                     <div className="relative" ref={(el) => (dropdownRefs.current[project.id] = el)}>
+                      {hasAnyCardAction && (
                       <button
                         type="button"
                         className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
@@ -492,6 +497,7 @@ export default function ProjectsPage() {
                       >
                         <img src={DotsVerticalIcon} className="w-4 h-4" alt="More options" />
                       </button>
+                      )}
                       {openDropdownId === project.id && (
                         <div
                           className="absolute right-0 top-9 w-28 rounded bg-bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
