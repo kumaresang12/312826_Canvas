@@ -19,7 +19,7 @@ import httpx
 # Tasks remove themselves on completion via the done callback.
 _background_tasks: set[asyncio.Task] = set()
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -36,6 +36,7 @@ from app.models.agent import (
     AgentRegisterHttpRequest,
     AgentResponse,
     AgentUpdateRequest,
+    CollectionStatusResponse,
     PromptHealthRequest,
     PromptHealthResponse,
 )
@@ -59,6 +60,8 @@ from app.services.agent_service import (
 from app.services.artifact_service import (
     ArtifactService,
     create_em_collection,
+    delete_em_collection_file,
+    get_em_collection,
     upload_files_to_em_collection,
 )
 from app.utils.file_validation import (
@@ -1065,7 +1068,8 @@ async def upload_knowledge_file(
                 with _Session(_audit_engine) as _session:
                     for _f in upload_data.get("files", []):
                         _agent_file = _AgentFile(
-                            file_id=_f.get("id"),
+                            file_id=_f.get("id") or str(uuid4()),
+                            upload_id=upload_data.get("id"),
                             collection_id=collection_id,
                             agent_id=_UUID(agent_id),
                             status="Draft",
@@ -1091,8 +1095,8 @@ async def upload_knowledge_file(
             em_file_by_name = {f.get("file_name"): f for f in upload_data.get("files", [])}
 
             return {
-                "ingestion_id": collection_id,
                 "collection_id": collection_id,
+                "upload_id": upload_data.get("id"),
                 "agent_id": agent_id,
                 "collection_status": "Processing",
                 "bucket": artifact_service.bucket_name,
@@ -1126,6 +1130,181 @@ async def upload_knowledge_file(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Knowledge file upload failed.",
+        ) from exc
+
+
+@router.get(
+    "/collections/{collection_id}/agents/{agent_id}/status",
+    response_model=CollectionStatusResponse,
+    summary="Poll EM collection status and sync file + agent collection status to DB",
+)
+async def get_collection_status(
+    request: Request,
+    collection_id: str,
+    agent_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        cookie = request.headers.get("cookie", "")
+
+        collection_data = await get_em_collection(cookie=cookie, collection_id=collection_id)
+
+        # Flatten files from all knowledge entries; attach upload_id from parent entry
+        em_file_map: dict[str, dict] = {}
+        for upload_entry in collection_data.get("knowledge", []):
+            upload_id_val = upload_entry.get("id")
+            for f in upload_entry.get("files", []):
+                if f.get("id"):
+                    em_file_map[f["id"]] = {**f, "_upload_id": upload_id_val}
+
+        from uuid import UUID as _UUID
+        from sqlmodel import Session as _Session, select as _select
+        from app.db.audit_engine import audit_engine as _audit_engine
+        from app.db.models import Agent as _AgentModel, AgentFile as _AgentFile
+
+        in_progress_count = 0
+        failed_count = 0
+        completed_count = 0
+        updated_files = []
+
+        with _Session(_audit_engine) as _session:
+            db_files = _session.exec(
+                _select(_AgentFile).where(_AgentFile.collection_id == collection_id)
+            ).all()
+
+            for db_file in db_files:
+                em_file = em_file_map.get(db_file.file_id, {})
+                new_status = em_file.get("ingestion_status") or db_file.status
+                policy_decision = em_file.get("policy_decision")
+
+                if policy_decision == "no_go":
+                    policy_reasons = em_file.get("policy_reasons") or []
+                    new_failure_reason = "; ".join(policy_reasons) if policy_reasons else db_file.failure_reason
+                elif new_status == "failed":
+                    new_failure_reason = em_file.get("error_message") or db_file.failure_reason
+                else:
+                    new_failure_reason = db_file.failure_reason
+
+                db_file.status = new_status
+                db_file.failure_reason = new_failure_reason
+                _session.add(db_file)
+
+                if new_status == "draft":
+                    in_progress_count += 1
+                elif new_status == "failed" or policy_decision == "no_go":
+                    failed_count += 1
+                elif new_status == "completed" and policy_decision == "go":
+                    completed_count += 1
+
+                updated_files.append({
+                    "file_id": db_file.file_id,
+                    "upload_id": db_file.upload_id,
+                    "file_name": db_file.file_name,
+                    "status": new_status,
+                    "failure_reason": new_failure_reason,
+                })
+
+            total_count = len(db_files)
+
+            agent_row = _session.get(_AgentModel, _UUID(agent_id))
+            current_status = agent_row.collection_status if agent_row else None
+            new_collection_status = current_status
+
+            if in_progress_count > 0:
+                pass  # still processing — leave collection_status unchanged
+            elif failed_count > 0:
+                new_collection_status = "Failed"
+                if agent_row:
+                    agent_row.collection_status = "Failed"
+                    _session.add(agent_row)
+            elif total_count > 0 and completed_count == total_count:
+                new_collection_status = "Completed"
+                if agent_row:
+                    agent_row.collection_status = "Completed"
+                    _session.add(agent_row)
+
+            _session.commit()
+
+        logger.info(
+            "Collection status synced: collection_id=%s agent_id=%s "
+            "total=%d in_progress=%d failed=%d completed=%d -> collection_status=%s",
+            collection_id, agent_id, total_count,
+            in_progress_count, failed_count, completed_count, new_collection_status,
+        )
+
+        return {
+            "agent_id": agent_id,
+            "collection_id": collection_id,
+            "collection_status": new_collection_status,
+            "files": updated_files,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        logger.error("Collection status check failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Collection status check failed.",
+        ) from exc
+
+
+@router.delete(
+    "/collections/{collection_id}/uploads/{upload_id}/files/{file_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a file from an EM collection upload and remove its DB record",
+)
+async def delete_collection_file(
+    request: Request,
+    collection_id: str,
+    upload_id: str,
+    file_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    try:
+        _require_tenant_and_user(credentials)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+
+    try:
+        cookie = request.headers.get("cookie", "")
+
+        await delete_em_collection_file(
+            cookie=cookie,
+            collection_id=collection_id,
+            upload_id=upload_id,
+            file_id=file_id,
+        )
+
+        from sqlmodel import Session as _Session
+        from app.db.audit_engine import audit_engine as _audit_engine
+        from app.db.models import AgentFile as _AgentFile
+
+        with _Session(_audit_engine) as _session:
+            db_file = _session.get(_AgentFile, file_id)
+            if db_file:
+                _session.delete(db_file)
+                _session.commit()
+
+        logger.info(
+            "Collection file deleted: collection_id=%s upload_id=%s file_id=%s",
+            collection_id, upload_id, file_id,
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        logger.error("Collection file deletion failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Collection file deletion failed.",
         ) from exc
 
 

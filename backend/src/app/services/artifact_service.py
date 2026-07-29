@@ -158,6 +158,34 @@ async def create_em_collection(
     return collection_id
 
 
+async def get_em_collection(cookie: str, collection_id: str) -> dict:
+    """Fetch collection details (including per-file status) from EM."""
+    base_url = _em_collections_base_url()
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.get(
+            f"{base_url}/v1/collections/{collection_id}",
+            headers={"Cookie": cookie},
+        )
+    resp.raise_for_status()
+    return resp.json()
+
+
+async def delete_em_collection_file(
+    cookie: str,
+    collection_id: str,
+    upload_id: str,
+    file_id: str,
+) -> None:
+    """Delete a single file from an EM collection upload."""
+    base_url = _em_collections_base_url()
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.delete(
+            f"{base_url}/v1/collections/{collection_id}/uploads/{upload_id}/files/{file_id}",
+            headers={"Cookie": cookie},
+        )
+    resp.raise_for_status()
+
+
 async def upload_files_to_em_collection(
     cookie: str,
     collection_id: str,

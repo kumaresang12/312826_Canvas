@@ -276,9 +276,24 @@ class KnowledgeFileUploadFileMeta(BaseModel):
 
 
 class KnowledgeFileUploadResponse(BaseModel):
-    ingestion_id: str
     collection_id: str
+    upload_id: str | None = None
     agent_id: str
     collection_status: str
     bucket: str
     files: list[KnowledgeFileUploadFileMeta]
+
+
+class CollectionFileStatus(BaseModel):
+    file_id: str | None = None
+    upload_id: str | None = None
+    file_name: str | None = None
+    status: str | None = None
+    failure_reason: str | None = None
+
+
+class CollectionStatusResponse(BaseModel):
+    agent_id: str
+    collection_id: str
+    collection_status: str | None = None
+    files: list[CollectionFileStatus]

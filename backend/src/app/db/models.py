@@ -1493,6 +1493,7 @@ class AgentFile(SQLModel, table=True):
         return "agent_files"
 
     file_id: Optional[str] = Field(default=None, sa_column=Column(String(255), primary_key=True))
+    upload_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
     collection_id: Optional[str] = Field(default=None, sa_column=Column(String(255), nullable=True))
     agent_id: Optional[uuid.UUID] = Field(
         default=None,

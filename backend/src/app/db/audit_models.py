@@ -157,6 +157,7 @@ class AgentFileAudit(AuditBase):
     __tablename__ = "agent_files"
 
     file_id: str = Column(String(255), primary_key=True)
+    upload_id: Optional[str] = Column(String(255), nullable=True)
     collection_id: Optional[str] = Column(String(255), nullable=True)
     agent_id: Optional[uuid.UUID] = Column(
         UUID(as_uuid=True), ForeignKey("agent.agent_id"), nullable=True
