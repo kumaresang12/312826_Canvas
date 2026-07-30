@@ -3,6 +3,13 @@ import type { FC } from 'react';
 import type { StreamFrame } from './wrapper/streamFrame';
 import { ASK_AI_WRAPPERS, type AskAiKindRenderer } from './wrapper/registry';
 
+export {
+  routeAskAiSurface,
+  isAskAiCanvasKind,
+  ASK_AI_CANVAS_UI_KINDS,
+} from './ask-ai/routeAskAiStream';
+export type { AskAiSurface, AskAiStreamInput } from './ask-ai/routeAskAiStream';
+
 /** Stitches streamed mcp-ui frames by looking up each `uiKind` in the wrapper map. */
 export const AskAiCanvas: FC<{
   frames: StreamFrame[];
