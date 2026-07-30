@@ -65,6 +65,19 @@ def _epoch_to_iso(ts: int | None) -> str | None:
     return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _fetch_preferred_language(user_id: str | None, tenant_id: str | None) -> str:
+    """Return the stored preferred_language for the user, defaulting to 'en'."""
+    if not user_id or not tenant_id:
+        return "en"
+    try:
+        with DBSession(engine) as db:
+            user = UserService(db).get_user_by_id(user_id, tenant_id)
+            return (user.preferred_language or "en") if user else "en"
+    except Exception:
+        logger.warning("Failed to fetch preferred_language for user=%s", user_id, exc_info=True)
+        return "en"
+
+
 class AuthMeResponse(BaseModel):
     authenticated: bool
     user: dict | None
@@ -306,6 +319,9 @@ async def auth_me(request: Request, response: Response) -> AuthMeResponse:
     user_payload = session.user.model_dump() if session.user else None
     if user_payload:
         user_payload.setdefault("id", user_payload.get("sub"))
+        user_payload["preferred_language"] = _fetch_preferred_language(
+            user_payload.get("sub"), user_payload.get("tenant")
+        )
     return AuthMeResponse(
         authenticated=True,
         user=user_payload,
@@ -352,6 +368,9 @@ async def auth_refresh(request: Request, response: Response) -> AuthMeResponse:
     user_payload = session.user.model_dump() if session.user else None
     if user_payload:
         user_payload.setdefault("id", user_payload.get("sub"))
+        user_payload["preferred_language"] = _fetch_preferred_language(
+            user_payload.get("sub"), user_payload.get("tenant")
+        )
     return AuthMeResponse(
         authenticated=True,
         user=user_payload,

@@ -48,6 +48,7 @@ class User(SQLModel, table=True):
     email_verified: bool = Field(default=False)
     region: Optional[str] = Field(default=None, max_length=50)
     display_name: Optional[str] = Field(default=None, max_length=255)
+    preferred_language: Optional[str] = Field(default="en", max_length=10)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 

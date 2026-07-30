@@ -7,15 +7,18 @@ Endpoints:
 
 import logging
 
+from app.api.exceptions import AppException, UnauthorizedError
+from app.core.domain_errors import UserErrors
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session
 
 from app.core.security import extract_roles_from_token_payload, extract_tenant_and_user
 from app.db.engine import engine
-from app.models.user import UserCreate, UserResponse
+from app.models.user import UserCreate, UserResponse, UserUpdate
 from app.services.user_service import UserService
 from app.utils.keycloak import validate_access_token
+from app.helpers.translation_helpers import SUPPORTED_LANGUAGES
 
 logger = logging.getLogger(__name__)
 
@@ -186,4 +189,69 @@ async def get_tenant_users(
         raise AppException(code=UserErrors.FETCH_FAILED, message="Failed to retrieve users", status_code=500)
 
 
+@router.put(
+    "/me",
+    response_model=UserResponse,
+    summary="Update current user's profile",
+)
+async def update_user_details(
+    payload: UserUpdate,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+) -> UserResponse:
+    """Update mutable profile fields (currently preferred_language) for the authenticated user."""
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+    except HTTPException:
+        raise
 
+    if payload.preferred_language is None:
+        raise AppException(
+            code=UserErrors.VALIDATION_ERROR,
+            message="No updatable fields provided.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    # Validate if SUPPORTED_LANGUAGES contains the provided preferred_language
+    if payload.preferred_language not in SUPPORTED_LANGUAGES:
+        raise AppException(
+            code=UserErrors.VALIDATION_ERROR,
+            message=f"Unsupported preferred_language: {payload.preferred_language}. Supported languages are: {', '.join(SUPPORTED_LANGUAGES)}",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        with Session(engine) as session:
+            updated_user = UserService(session).update_user_details(
+                user_id, tenant_id, payload.preferred_language
+            )
+        return UserResponse(
+            user_id=updated_user.user_id,
+            tenant_id=updated_user.tenant_id,
+            name=updated_user.name,
+            email=updated_user.email,
+            preferred_username=updated_user.preferred_username,
+            given_name=updated_user.given_name,
+            family_name=updated_user.family_name,
+            roles=updated_user.roles,
+            email_verified=updated_user.email_verified,
+            region=updated_user.region,
+            preferred_language=updated_user.preferred_language,
+            created_at=updated_user.created_at,
+            updated_at=updated_user.updated_at,
+        )
+    except ValueError as e:
+        logger.warning("update_user_details failed: %s", e)
+        raise AppException(
+            code=UserErrors.VALIDATION_ERROR,
+            message=str(e),
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    except (AppException, HTTPException):
+        raise
+    except Exception as e:
+        logger.error("Unexpected error updating user %s: %s", user_id, e, exc_info=True)
+        raise AppException(
+            code=UserErrors.FETCH_FAILED,
+            message="Failed to update user",
+            status_code=500,
+        )

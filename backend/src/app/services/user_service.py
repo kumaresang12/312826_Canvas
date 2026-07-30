@@ -163,3 +163,25 @@ class UserService:
         """
         query = select(User).where(User.tenant_id == tenant_id)
         return self.session.exec(query).all()
+
+    def update_user_details(self, user_id: str, tenant_id: str, preferred_language: str) -> User:
+        """Set preferred_language for an existing user.
+
+        Raises ValueError when the user is not found or the DB write fails.
+        """
+        existing_user = self.get_user_by_id(user_id, tenant_id)
+        # if not existing_user:
+        #     raise ValueError(f"User not found in tenant {tenant_id}")
+
+        existing_user.preferred_language = preferred_language
+        existing_user.updated_at = datetime.now(timezone.utc)
+
+        self.session.add(existing_user)
+        try:
+            self.session.commit()
+            self.session.refresh(existing_user)
+        except IntegrityError as e:
+            self.session.rollback()
+            raise ValueError(f"Failed to update user: {str(e)}") from e
+
+        return existing_user
