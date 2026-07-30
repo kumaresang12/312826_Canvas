@@ -128,6 +128,7 @@ class ArtifactService:
         model: str | None = None,
         reset_context: bool = False,
         prompt_message_id: str | None = None,
+        preferred_language: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """Upload one or more documents to MinIO + Enterprise Memory and stream IH.
 
@@ -422,6 +423,7 @@ class ArtifactService:
             document_path=primary_meta["object_path"],
             model=model,
             ask_mode=ask_mode,
+            preferred_language=preferred_language,
         ):
             yield event
 

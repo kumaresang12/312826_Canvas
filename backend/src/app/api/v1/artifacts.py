@@ -10,6 +10,7 @@ from fastapi import (
     Depends,
     File,
     Query,
+    Body,
     HTTPException,  # kept: re-raised from ArtifactService.validate_chat_session_exists
     Request,
     UploadFile,
@@ -157,6 +158,7 @@ async def upload_document(
         False,
         description="Whether to ignore previous chat context for this turn",
     ),
+    preferred_language: str | None = Body(None, description="Preferred language for the response"),
     model: str | None = Query(None, description="Optional model name to use for processing"),
     files: list[UploadFile] = File(..., description="One or more document files to upload"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -185,7 +187,7 @@ async def upload_document(
             )
 
         accept_language = resolve_language(
-            parse_accept_language(request.headers.get("Accept-Language"))
+            preferred_language or parse_accept_language(request.headers.get("Accept-Language"))
         )
 
         artifact_service = ArtifactService()
@@ -558,6 +560,7 @@ async def upload_document(
             reset_context=bool(guardrails_confirmed and reset_context),
             model=model,
             prompt_message_id=prompt_message_id,
+            preferred_language=accept_language,
         )
         return StreamingResponse(
             _prepend_partial_block_event(inner_stream, partially_blocked_files),

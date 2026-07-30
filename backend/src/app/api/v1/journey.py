@@ -5,6 +5,7 @@ import logging
 import json
 import time
 import difflib
+from app.helpers.translation_helpers import parse_accept_language, resolve_language
 import httpx
 from collections.abc import AsyncGenerator
 from typing import AsyncIterator
@@ -2166,6 +2167,7 @@ async def call_create_journey_api_with_template(
 
 @router.post("/execute/step")
 async def api_execute_journey_step(
+    request_headers: Request,
     request: JourneyStepExecutionRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> StreamingResponse:
@@ -2257,6 +2259,10 @@ async def api_execute_journey_step(
             len(steps_to_execute),
         )
 
+        preferred_language = resolve_language(
+            request.preferred_language or parse_accept_language(request_headers.headers.get("Accept-Language"))
+        )
+
         stream = stream_execute_steps(
             access_token=credentials.credentials,
             journey_id=workflow_id,
@@ -2266,6 +2272,7 @@ async def api_execute_journey_step(
             tenant_id=tenant_id,
             user_id=user_id,
             model=request.model,
+            preferred_language=preferred_language,
         )
 
         return StreamingResponse(
@@ -2307,6 +2314,7 @@ async def stream_execute_steps(
     tenant_id: str,
     user_id: str,
     model: str | None = None,
+    preferred_language: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream step execution events from IH, parse each SSE line, persist
     step/journey status, and yield SSE events to the frontend.
@@ -2390,6 +2398,8 @@ async def stream_execute_steps(
         payload["conversation_summary"] = conversation_summary_str
     if model:
         payload["model"] = model
+    if preferred_language:
+        payload["preferredLanguage"] = preferred_language
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/journeys/{journey_id}/execute/stream"

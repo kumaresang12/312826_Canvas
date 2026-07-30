@@ -248,6 +248,7 @@ class JourneyStepExecutionRequest(BaseModel):
     journey_id: UUID
     steps: list[str]
     model: str | None = None
+    preferred_language: str | None = None
 
 
 class JourneyReconnectStreamRequest(BaseModel):
