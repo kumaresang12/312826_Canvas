@@ -45,7 +45,7 @@ data:
   # SSM path: /riai/aurora/cluster_endpoint
   # ==========================================================================
   DB_HOST: "${DB_HOST}"
-  DB_NAME: "canvas-backend"
+  DB_NAME: "${DB_NAME}"
   DB_PORT: "${DB_PORT}"
   DB_USER: "${DB_USER}"
   DB_PASSWORD: "${DB_PASSWORD}"
@@ -121,8 +121,8 @@ data:
   # CODEBUILD_PROJECT_NAME: AWS CodeBuild project name for building agent Docker images
   # Values are substituted from SSM Parameter Store during deployment
   # ==========================================================================
-  S3_BUILD_BUCKET: "${S3_BUILD_BUCKET}"
-  CODEBUILD_PROJECT_NAME: "${CODEBUILD_PROJECT_NAME}"
+  #S3_BUILD_BUCKET: "${S3_BUILD_BUCKET}"
+  #CODEBUILD_PROJECT_NAME: "${CODEBUILD_PROJECT_NAME}"
 
   # ==========================================================================
   # Tools settings - Application-specific, no infrastructure provisioning
