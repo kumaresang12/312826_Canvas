@@ -739,15 +739,27 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             activeTemplateContext.templateId,
             reason.trim() ? { comment: reason.trim() } : undefined,
           );
+          // Re-fetch template details so approvedJourneyVersionId reflects the newly approved version.
+          const freshDetails = await getJourneyTemplateDetails(activeTemplateContext.templateId).catch(() => null);
+          const newApprovedVersionId = freshDetails?.approved_journey_version_id ?? null;
           setActiveTemplateContext((prev) => {
             if (!prev) return prev;
             const updated: TemplateContext = {
               ...prev,
               templateStatus: "Published",
+              ...(newApprovedVersionId ? { approvedJourneyVersionId: newApprovedVersionId } : {}),
             };
             persistTemplateContextForActiveChat(updated);
             return updated;
           });
+          // Refresh the version list in ChatPanel so the newly approved version appears.
+          if (newApprovedVersionId) {
+            window.dispatchEvent(
+              new CustomEvent("journey-version-saved", {
+                detail: { versionId: newApprovedVersionId },
+              }),
+            );
+          }
           setTemplateActionToast({
             title: `${activeTemplateContext.templateName ?? "Template"} is now live.`,
             variant: "success",
@@ -1136,6 +1148,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   );
   const tabIsVersionViewMode = useTabMetadataStore(
     (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionViewMode ?? false) : false),
+  );
+  const tabIsVersionHistoryOpen = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionHistoryOpen ?? false) : false),
   );
   const status = activeWorkerData?.status ?? "idle";
   // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
@@ -2361,7 +2376,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     ? (activeTemplateContext.pendingJourneyVersionId ?? activeTemplateContext.approvedJourneyVersionId ?? null)
     : (activeTemplateContext?.approvedJourneyVersionId ?? null);
 
-  // Hide the status bar when peeking any version that is not the active one.
+  // Hide the status bar whenever the user is in version view mode (peeking any version).
   const isViewingNonActiveVersion =
     tabIsVersionViewMode &&
     tabActiveVersionId !== templateActiveVersionId;
@@ -2369,7 +2384,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isTemplateBarVisible =
     !sharedTemplatePreview &&
     !isDraftTab &&
-    !isViewingNonActiveVersion &&
+    !tabIsVersionViewMode &&
+    !tabIsVersionHistoryOpen &&
     activeTemplateContext?.templateId &&
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&

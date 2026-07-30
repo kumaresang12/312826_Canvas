@@ -126,7 +126,7 @@ export default function VersionListPanel({
             <div
               key={v.journey_version_id}
               className={`flex items-center gap-3 rounded-xl bg-bg-elevated border px-3 py-3 transition-colors${
-                isMarkedActive ? " border-border-active" : " border-border-default"
+                (isVersionViewMode ? isThisVersion : approvedVersionId ? isApproved : isLiveActive) ? " border-border-active" : " border-border-default"
               }${isRestoring ? " opacity-60" : ""}`}
             >
               {isRestoring ? (
