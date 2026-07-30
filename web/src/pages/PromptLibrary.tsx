@@ -453,7 +453,6 @@ export const buildMyTemplateMenuActions = (
       commentsAction,
     ];
   }
-
   if (prompt.visibility === "Private") {
     return [];
   }
@@ -1927,6 +1926,7 @@ const PromptLibrary: React.FC = () => {
       handleMyTemplateStatusChange,
       handlePromptClick,
       handleReEnableTemplate,
+      navigate,
       openDisableTemplateDialog,
       refreshTemplateList,
       openWithdrawDialog,

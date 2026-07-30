@@ -530,7 +530,7 @@ async def agent_warmup_check(
     rc_full = agent.get("runtime_config") or {}
     protocol = rc_full.get("protocol", "")
 
-    # A2A agents expose a dedicated /ping health endpoint.
+    # A2A agents expose /.well-known/agent-card.json as a public health/warmup endpoint.
     # HTTP agents: warmup via root URL.
     # SDK/Bedrock agents: no Lambda cold-start — allow chat immediately.
     ping_url: str | None = None
@@ -539,7 +539,7 @@ async def agent_warmup_check(
         a2a_config = rc_full.get("a2a_config") or {}
         base_url = a2a_config.get("url") or agent.get("deploy_url") or ""
         if base_url:
-            ping_url = base_url.rstrip("/") + "/ping"
+            ping_url = base_url.rstrip("/") + "/.well-known/agent-card.json"
     else:
         # HTTP: prefer deploy_url (base Lambda URL), fall back to stripping /execute
         ping_url = agent.get("deploy_url")
