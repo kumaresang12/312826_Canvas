@@ -19,9 +19,11 @@ function formatVersionDate(dateStr: string): string {
 
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
+  const diffMins = Math.floor(diffMs / (1000 * 60));
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
   const diffDays = Math.floor(diffHours / 24);
-  if (diffHours < 1) return "Just now";
+  if (diffMins < 1) return "Just now";
+  if (diffMins < 60) return `${diffMins} minute${diffMins !== 1 ? "s" : ""} ago`;
   if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
@@ -40,6 +42,8 @@ interface VersionListPanelProps {
   /** True when peeking a version (View) — distinct from live active version. */
   isVersionViewMode: boolean;
   restoringVersionId: string | null;
+  /** The approved/published version for a template — shown with an "Active version" badge. */
+  approvedVersionId?: string | null;
   /** Templates expose historical versions for viewing only. */
   showRestoreAction?: boolean;
   onViewVersion: (v: JourneyVersionItem) => void;
@@ -74,6 +78,7 @@ export default function VersionListPanel({
   liveActiveVersionId,
   isVersionViewMode,
   restoringVersionId,
+  approvedVersionId,
   showRestoreAction = true,
   onViewVersion,
   onRestoreVersion,
@@ -98,6 +103,7 @@ export default function VersionListPanel({
           const isLiveVersion = v.journey_version_id === (liveActiveVersionId ?? null);
           const isLiveActive = isLiveVersion || (isThisVersion && !isVersionViewMode);
           const isViewingThis = isThisVersion && isVersionViewMode && !isLiveVersion;
+          const isApproved = Boolean(approvedVersionId) && approvedVersionId === v.journey_version_id;
           const viewDisabled = isViewActionDisabled(
             activeVersionId,
             v.journey_version_id,
@@ -114,7 +120,7 @@ export default function VersionListPanel({
             <div
               key={v.journey_version_id}
               className={`flex items-center gap-3 rounded-xl bg-bg-elevated border px-3 py-3 transition-colors${
-                isThisVersion ? " border-border-active" : " border-border-default"
+                (approvedVersionId ? isApproved : isLiveActive) ? " border-border-active" : " border-border-default"
               }${isRestoring ? " opacity-60" : ""}`}
             >
               {isRestoring ? (
@@ -135,11 +141,11 @@ export default function VersionListPanel({
                   <p className="mt-0.5 text-xs text-text-secondary">Version {v.version_seq}</p>
                 )}
                 <p className="text-xs text-text-tertiary">{formatVersionDate(v.created_at)}</p>
+                {(approvedVersionId ? isApproved : isLiveActive) && (
+                  <p className="mt-0.5 text-xs text-text-secondary">Active version</p>
+                )}
                 {isViewingThis && (
                   <p className="mt-0.5 text-xs text-text-secondary">Currently viewing</p>
-                )}
-                {isLiveActive && (
-                  <p className="mt-0.5 text-xs text-text-secondary">Active version</p>
                 )}
               </div>
 

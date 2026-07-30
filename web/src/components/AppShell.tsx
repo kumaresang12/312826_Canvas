@@ -2353,21 +2353,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     activeTemplateContext?.templateStatus === "Disabled" &&
     (templateVisibility === "private" || templateVisibility === "");
 
-  // In worklist view, hide the status bar when the user is peeking a version that is
-  // NOT the approval version (pending or approved). Other versions are view-only history.
-  const worklistReviewVersionId =
-    activeTemplateContext?.isWorklistView === true
-      ? (activeTemplateContext.pendingJourneyVersionId ?? activeTemplateContext.approvedJourneyVersionId ?? null)
-      : null;
-  const isViewingNonReviewVersion =
+  // The "active" version for a template is the version that represents its current state.
+  // Worklist: the pending review version (falling back to approved). Non-worklist: the approved version.
+  const templateActiveVersionId = activeTemplateContext?.isWorklistView === true
+    ? (activeTemplateContext.pendingJourneyVersionId ?? activeTemplateContext.approvedJourneyVersionId ?? null)
+    : (activeTemplateContext?.approvedJourneyVersionId ?? null);
+
+  // Hide the status bar when peeking any version that is not the active one.
+  const isViewingNonActiveVersion =
     tabIsVersionViewMode &&
-    worklistReviewVersionId !== null &&
-    tabActiveVersionId !== worklistReviewVersionId;
+    tabActiveVersionId !== templateActiveVersionId;
 
   const isTemplateBarVisible =
     !sharedTemplatePreview &&
     !isDraftTab &&
-    !isViewingNonReviewVersion &&
+    !isViewingNonActiveVersion &&
     activeTemplateContext?.templateId &&
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&
@@ -2741,6 +2741,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                           activeTemplateContext?.chatSessionType ===
                             "template-noedit" || false,
                         isTemplateChat: Boolean(activeTemplateContext?.templateId),
+                        approvedVersionId: activeTemplateContext?.approvedJourneyVersionId ?? undefined,
                         journeyActiveVersionId: isDraftTab
                           ? undefined
                           : session?.journeyActiveVersionId,

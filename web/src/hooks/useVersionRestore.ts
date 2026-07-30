@@ -28,6 +28,8 @@ interface UseVersionRestoreOptions {
   onRestoreError: (title: string, message: string) => void;
   draftResolutionCallbackRef: React.MutableRefObject<(() => Promise<void>) | null>;
   setShowDraftModal: (show: boolean) => void;
+  /** When true, skip unsaved-changes modal — templates are read-only for reviewers. */
+  isTemplateChat?: boolean;
   /** Updates the chat header title for the active/viewed version. */
   setActiveVersionLabel?: (label: string | null) => void;
   /** Current header label — captured when entering View so Exit can restore it. */
@@ -71,6 +73,7 @@ export function useVersionRestore({
   onRestoreError,
   draftResolutionCallbackRef,
   setShowDraftModal,
+  isTemplateChat = false,
   setActiveVersionLabel,
   activeVersionLabel,
 }: UseVersionRestoreOptions): UseVersionRestoreReturn {
@@ -198,6 +201,7 @@ export function useVersionRestore({
   const gateIfUnsaved = useCallback(
     (next: () => Promise<void>) => {
       if (
+        !isTemplateChat &&
         activeVersionId !== null &&
         hasUnsavedChanges &&
         !isVersionViewMode
@@ -209,6 +213,7 @@ export function useVersionRestore({
       return false;
     },
     [
+      isTemplateChat,
       activeVersionId,
       hasUnsavedChanges,
       isVersionViewMode,
@@ -221,7 +226,7 @@ export function useVersionRestore({
     async (v: JourneyVersionItem) => {
       if (activeVersionId === v.journey_version_id && isVersionViewMode) return;
       // Any View while live with unsaved changes (including the active version).
-      if (activeVersionId !== null && hasUnsavedChanges && !isVersionViewMode) {
+      if (!isTemplateChat && activeVersionId !== null && hasUnsavedChanges && !isVersionViewMode) {
         draftResolutionCallbackRef.current = () => loadViewVersion(v);
         setShowDraftModal(true);
         return;
@@ -229,6 +234,7 @@ export function useVersionRestore({
       await loadViewVersion(v);
     },
     [
+      isTemplateChat,
       activeVersionId,
       isVersionViewMode,
       hasUnsavedChanges,

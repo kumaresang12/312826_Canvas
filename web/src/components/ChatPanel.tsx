@@ -604,6 +604,8 @@ interface ChatPanelProps {
   isTemplateNoEdit: boolean;
   /** Template history is view-only; restoring versions is not supported yet. */
   isTemplateChat?: boolean;
+  /** The approved/published version for a template — highlighted in the version list. */
+  approvedVersionId?: string | null;
   /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
   journeyActiveVersionId?: string | null;
   /** Server-side active_version_label from the journey entity (chat header on resume). */
@@ -648,6 +650,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   initialBoundaryMessageId,
   isTemplateNoEdit,
   isTemplateChat = false,
+  approvedVersionId,
   journeyActiveVersionId,
   journeyActiveVersionLabel,
 }) => {
@@ -1004,6 +1007,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       setCopyToast({ title, message, variant: 'error' }),
     draftResolutionCallbackRef,
     setShowDraftModal,
+    isTemplateChat,
     setHasLocalChatDirty,
     setActiveVersionLabel,
     activeVersionLabel,
@@ -3337,7 +3341,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
 
     // Live + unsaved + active version: resolve drafts before opening the list.
-    if (activeVersionId !== null && hasUnsavedChanges) {
+    // Skip for template sessions — reviewers/library users are read-only and have no real unsaved changes.
+    if (activeVersionId !== null && hasUnsavedChanges && !isTemplateChat) {
       draftResolutionCallbackRef.current = openVersionList;
       setShowDraftModal(true);
       return;
@@ -3352,6 +3357,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     handleExitVersionView,
     activeVersionId,
     hasUnsavedChanges,
+    isTemplateChat,
     draftResolutionCallbackRef,
     setShowDraftModal,
   ]);
@@ -3423,6 +3429,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             liveActiveVersionId={journeyActiveVersionId ?? null}
             isVersionViewMode={isVersionViewMode}
             restoringVersionId={restoringVersionId}
+            approvedVersionId={approvedVersionId}
             showRestoreAction={!isTemplateChat}
             onViewVersion={(v) => { void handleViewVersion(v); }}
             onRestoreVersion={(v) => { void handleRestoreVersion(v); }}
