@@ -44,6 +44,7 @@ interface VersionListPanelProps {
   restoringVersionId: string | null;
   /** The approved/published version for a template — shown with an "Active version" badge. */
   approvedVersionId?: string | null;
+  templateStatus?: string | null;
   /** Templates expose historical versions for viewing only. */
   showRestoreAction?: boolean;
   onViewVersion: (v: JourneyVersionItem) => void;
@@ -79,6 +80,7 @@ export default function VersionListPanel({
   isVersionViewMode,
   restoringVersionId,
   approvedVersionId,
+  templateStatus,
   showRestoreAction = true,
   onViewVersion,
   onRestoreVersion,
@@ -98,12 +100,16 @@ export default function VersionListPanel({
         </p>
       ) : (
         versions.map((v) => {
+          const isDisabledTemplate = templateStatus === "Disabled";
           const isRestoring = restoringVersionId === v.journey_version_id;
           const isThisVersion = activeVersionId === v.journey_version_id;
           const isLiveVersion = v.journey_version_id === (liveActiveVersionId ?? null);
           const isLiveActive = isLiveVersion || (isThisVersion && !isVersionViewMode);
           const isViewingThis = isThisVersion && isVersionViewMode && !isLiveVersion;
           const isApproved = Boolean(approvedVersionId) && approvedVersionId === v.journey_version_id;
+          const isMarkedActive = !isDisabledTemplate && (
+            approvedVersionId ? isApproved : isLiveActive
+          );
           const viewDisabled = isViewActionDisabled(
             activeVersionId,
             v.journey_version_id,
@@ -120,7 +126,7 @@ export default function VersionListPanel({
             <div
               key={v.journey_version_id}
               className={`flex items-center gap-3 rounded-xl bg-bg-elevated border px-3 py-3 transition-colors${
-                (approvedVersionId ? isApproved : isLiveActive) ? " border-border-active" : " border-border-default"
+                isMarkedActive ? " border-border-active" : " border-border-default"
               }${isRestoring ? " opacity-60" : ""}`}
             >
               {isRestoring ? (
@@ -141,7 +147,7 @@ export default function VersionListPanel({
                   <p className="mt-0.5 text-xs text-text-secondary">Version {v.version_seq}</p>
                 )}
                 <p className="text-xs text-text-tertiary">{formatVersionDate(v.created_at)}</p>
-                {(approvedVersionId ? isApproved : isLiveActive) && (
+                {isMarkedActive && (
                   <p className="mt-0.5 text-xs text-text-secondary">Active version</p>
                 )}
                 {isViewingThis && (

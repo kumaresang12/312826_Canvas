@@ -2744,6 +2744,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                             "template-noedit" || false,
                         isTemplateChat: Boolean(activeTemplateContext?.templateId),
                         approvedVersionId: activeTemplateContext?.approvedJourneyVersionId ?? undefined,
+                        templateStatus: activeTemplateContext?.templateStatus,
                         journeyActiveVersionId: isDraftTab
                           ? undefined
                           : session?.journeyActiveVersionId,

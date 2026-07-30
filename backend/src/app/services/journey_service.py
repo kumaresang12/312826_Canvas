@@ -768,11 +768,24 @@ def get_active_version_draft_for_user(
                 if version_id is not None
                 else (journey.active_version_id if journey else None)
             )
-            is_template_backing_journey = session.exec(
-                select(JourneyTemplate.template_id)
+            template_backing_row = session.exec(
+                select(JourneyTemplate)
                 .where(JourneyTemplate.new_journey_id == journey_uuid)
                 .limit(1)
-            ).first() is not None
+            ).first()
+            is_template_backing_journey = template_backing_row is not None
+
+            # A disabled template deliberately has no *active* published
+            # version on Journey.  Its approved pointer remains the stable
+            # read-only snapshot so the creator can still inspect it without
+            # falling back to an arbitrary latest draft.
+            if (
+                version_id is None
+                and current_version_id is None
+                and template_backing_row is not None
+                and template_backing_row.status == "disabled"
+            ):
+                current_version_id = template_backing_row.approved_journey_version_id
             visited: set[UUID] = set()
 
             while current_version_id is not None:
@@ -4425,6 +4438,56 @@ def _get_template_for_admin_action(
     return tmpl
 
 
+def _set_template_backing_journey_active_version(
+    session: Session,
+    template: JourneyTemplate,
+    version_id: UUID | None,
+) -> None:
+    """Synchronize a template backing journey's published-version pointer.
+
+    ``JourneyTemplate.approved_journey_version_id`` remains the durable record
+    of the last approved template snapshot.  ``Journey.active_version_id`` is
+    intentionally more specific: it represents the version currently active
+    in the published template lifecycle.  A disabled template therefore has
+    no active backing-journey version, while re-enabling it restores the
+    approved snapshot.
+    """
+    if template.new_journey_id is None:
+        return
+
+    backing_journey = session.get(Journey, template.new_journey_id)
+    if backing_journey is None:
+        logger.warning(
+            "Template %s has no backing journey %s while updating active version",
+            template.template_id,
+            template.new_journey_id,
+        )
+        return
+
+    if version_id is None:
+        backing_journey.active_version_id = None
+        backing_journey.active_version_label = None
+    else:
+        journey_version = session.get(JourneyVersion, version_id)
+        if (
+            journey_version is None
+            or journey_version.journey_id != backing_journey.journey_id
+        ):
+            raise ValidationError(
+                message="Approved template version does not belong to its backing journey",
+                details={
+                    "template_id": str(template.template_id),
+                    "version_id": str(version_id),
+                },
+            )
+        backing_journey.active_version_id = journey_version.journey_version_id
+        backing_journey.active_version_label = (
+            journey_version.label or f"V{journey_version.version_seq}"
+        )
+
+    session.add(backing_journey)
+
+
 def has_unsubmitted_template_journey_changes(
     session: Session,
     template: JourneyTemplate,
@@ -5504,10 +5567,17 @@ def approve_template(
                 tmpl.status = "published"
             elif tmpl.status == "pending_removal":
                 tmpl.status = "disabled"
+                _set_template_backing_journey_active_version(session, tmpl, None)
             elif tmpl.status == "published":
                 tmpl.status = "disabled"
+                _set_template_backing_journey_active_version(session, tmpl, None)
             elif tmpl.status == "disabled":
                 tmpl.status = "published"
+                _set_template_backing_journey_active_version(
+                    session,
+                    tmpl,
+                    tmpl.approved_journey_version_id,
+                )
 
             tmpl.approver_comments = comment or None
 
@@ -6107,9 +6177,11 @@ def disable_template(
 
             tmpl.status = "disabled"
             tmpl.approver_comments = reason
+            _set_template_backing_journey_active_version(session, tmpl, None)
 
             creator_id = tmpl.creator_id
             template_name = tmpl.template_name
+            approved_journey_version_id = tmpl.approved_journey_version_id
 
             session.add(tmpl)
             session.commit()
@@ -6154,7 +6226,11 @@ def disable_template(
             "template_id": template_id,
             "status": "disabled",
             "approver_comments": reason,
-            "approved_journey_version_id": None,
+            "approved_journey_version_id": (
+                str(approved_journey_version_id)
+                if approved_journey_version_id is not None
+                else None
+            ),
             "pending_journey_version_id": None,
         }
 
@@ -6220,6 +6296,8 @@ def request_removal(
             prev_status = tmpl.status
             tmpl.status = next_status
             tmpl.creator_comments = comment or None
+            if next_status == "disabled":
+                _set_template_backing_journey_active_version(session, tmpl, None)
             session.add(tmpl)
             session.commit()
             session.refresh(tmpl)

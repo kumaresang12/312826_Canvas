@@ -606,6 +606,7 @@ interface ChatPanelProps {
   isTemplateChat?: boolean;
   /** The approved/published version for a template — highlighted in the version list. */
   approvedVersionId?: string | null;
+  templateStatus?: string | null;
   /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
   journeyActiveVersionId?: string | null;
   /** Server-side active_version_label from the journey entity (chat header on resume). */
@@ -651,6 +652,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isTemplateNoEdit,
   isTemplateChat = false,
   approvedVersionId,
+  templateStatus,
   journeyActiveVersionId,
   journeyActiveVersionLabel,
 }) => {
@@ -3430,6 +3432,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             isVersionViewMode={isVersionViewMode}
             restoringVersionId={restoringVersionId}
             approvedVersionId={approvedVersionId}
+            templateStatus={templateStatus}
             showRestoreAction={!isTemplateChat}
             onViewVersion={(v) => { void handleViewVersion(v); }}
             onRestoreVersion={(v) => { void handleRestoreVersion(v); }}
