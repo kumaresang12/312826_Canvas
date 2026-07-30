@@ -20,6 +20,7 @@ import {
   postHitlResponse,
   useAddChatHistoryProjectContext,
   useGetChatSessionHistory,
+  useGetJourneyById,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
@@ -760,6 +761,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const setTabActiveVersionId = useTabMetadataStore((s) => s.setActiveVersionId);
   const setTabActiveVersionSeq = useTabMetadataStore((s) => s.setActiveVersionSeq);
   const setTabIsVersionViewMode = useTabMetadataStore((s) => s.setIsVersionViewMode);
+  const setTabIsVersionHistoryOpen = useTabMetadataStore((s) => s.setIsVersionHistoryOpen);
   const activeVersionId = useTabMetadataStore(
     (s) => (chatSessionId ? (s.tabs[chatSessionId]?.activeVersionId ?? null) : null),
   );
@@ -796,6 +798,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
+  const getJourneyById = useGetJourneyById();
+  /** Refreshed live version ID — overrides the stale session-seeded journeyActiveVersionId. */
+  const [refreshedLiveVersionId, setRefreshedLiveVersionId] = useState<string | null>(null);
   /** Version-scoped message list. Non-null while a version is active. Null only on initial session load. */
   const [versionMessages, setVersionMessages] = useState<ChatMessage[] | null>(null);
   const getChatSessionHistory = useGetChatSessionHistory();
@@ -1414,6 +1419,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setHasLocalChatDirty(false);
     setVersionHasDraftMessages(false);
   }, [chatSessionId, setJourneyDraftDirty]);
+
+  // Sync version history panel open state to the tab store so AppShell can read it.
+  useEffect(() => {
+    if (chatSessionId) setTabIsVersionHistoryOpen(chatSessionId, showVersionHistory);
+  }, [chatSessionId, showVersionHistory, setTabIsVersionHistoryOpen]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -3268,13 +3278,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         // Always refresh versions so the header can resolve label from the list
         // even when the version panel is closed.
         if (journeyId) {
-          getJourneyVersions(journeyId)
-            .then((result) => {
+          Promise.all([
+            getJourneyVersions(journeyId),
+            getJourneyById(journeyId).catch(() => null),
+          ])
+            .then(([result, journeyEntity]) => {
               const next = result.versions ?? [];
               setVersions(next);
               const match = next.find((v) => v.journey_version_id === detail.versionId);
               if (match) {
                 setActiveVersionLabel(match.label ?? `Version ${match.version_seq}`);
+              }
+              if (journeyEntity?.active_version_id) {
+                setRefreshedLiveVersionId(journeyEntity.active_version_id);
               }
             })
             .catch((err) =>
@@ -3292,6 +3308,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [
     journeyId,
     getJourneyVersions,
+    getJourneyById,
     chatSessionId,
     getChatSessionHistory,
     setActiveVersionId,
@@ -3309,8 +3326,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (!journeyId) return;
         setVersionsLoading(true);
         try {
-          const result = await getJourneyVersions(journeyId);
+          const [result, journeyEntity] = await Promise.all([
+            getJourneyVersions(journeyId),
+            getJourneyById(journeyId).catch(() => null),
+          ]);
           setVersions(result.versions ?? []);
+          if (journeyEntity?.active_version_id) setRefreshedLiveVersionId(journeyEntity.active_version_id);
         } catch (err) {
           console.warn("[ChatPanel] Failed to fetch journey versions:", err);
           setVersions([]);
@@ -3332,8 +3353,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!journeyId) return;
       setVersionsLoading(true);
       try {
-        const result = await getJourneyVersions(journeyId);
+        const [result, journeyEntity] = await Promise.all([
+          getJourneyVersions(journeyId),
+          getJourneyById(journeyId).catch(() => null),
+        ]);
         setVersions(result.versions ?? []);
+        if (journeyEntity?.active_version_id) setRefreshedLiveVersionId(journeyEntity.active_version_id);
       } catch (err) {
         console.warn("[ChatPanel] Failed to fetch journey versions:", err);
         setVersions([]);
@@ -3355,6 +3380,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     showVersionHistory,
     journeyId,
     getJourneyVersions,
+    getJourneyById,
     isVersionViewMode,
     handleExitVersionView,
     activeVersionId,
@@ -3428,7 +3454,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             versions={versions}
             versionsLoading={versionsLoading}
             activeVersionId={activeVersionId}
-            liveActiveVersionId={journeyActiveVersionId ?? null}
+            liveActiveVersionId={refreshedLiveVersionId ?? journeyActiveVersionId ?? null}
             isVersionViewMode={isVersionViewMode}
             restoringVersionId={restoringVersionId}
             approvedVersionId={approvedVersionId}

@@ -18,6 +18,8 @@ export interface TabMetadata {
   activeVersionSeq: number | null;
   /** True when the user is peeking a version (View) — canvas + chat are read-only. */
   isVersionViewMode: boolean;
+  /** True when the version history panel is open (clock icon toggled). */
+  isVersionHistoryOpen: boolean;
   ui: {
     isProjectConfigOpen: boolean;
     projectConfigMode: ProjectConfigPanelMode;
@@ -38,6 +40,7 @@ export interface TabMetadataStore {
   setActiveVersionId: (chatSessionId: string, versionId: string | null) => void;
   setActiveVersionSeq: (chatSessionId: string, seq: number | null) => void;
   setIsVersionViewMode: (chatSessionId: string, isVersionViewMode: boolean) => void;
+  setIsVersionHistoryOpen: (chatSessionId: string, isVersionHistoryOpen: boolean) => void;
   setProjectConfigOpen: (chatSessionId: string, isProjectConfigOpen: boolean) => void;
   setProjectConfigMode: (chatSessionId: string, projectConfigMode: ProjectConfigPanelMode) => void;
   setPreviewPanelOpen: (chatSessionId: string, isPreviewPanelOpen: boolean) => void;
@@ -52,6 +55,7 @@ const createEmptyTabMetadata = (chatSessionId: string): TabMetadata => ({
   activeVersionId: null,
   activeVersionSeq: null,
   isVersionViewMode: false,
+  isVersionHistoryOpen: false,
   ui: {
     isProjectConfigOpen: false,
     projectConfigMode: 'save',
@@ -172,6 +176,22 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
           [chatSessionId]: {
             ...existing,
             isVersionViewMode,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  setIsVersionHistoryOpen: (chatSessionId, isVersionHistoryOpen) => {
+    set((state) => {
+      const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
+      return {
+        tabs: {
+          ...state.tabs,
+          [chatSessionId]: {
+            ...existing,
+            isVersionHistoryOpen,
             updatedAt: Date.now(),
           },
         },
