@@ -18,7 +18,8 @@ from app.core.config import settings
 from app.core.llm_client import LLMClient
 from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, JourneyVersion, JourneyStepExecution, Project, Tenant, JourneyChatSession, JourneyCollaborator, JourneyTemplate, ProjectTeamMember
-from app.services.journey_service import create_journey
+from app.services.journey_service import create_journey, update_journey_status
+from app.models.journey import JourneyStatus
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
@@ -2512,6 +2513,26 @@ async def stream_and_log_chat_completion(
                                                     _stream_state,
                                                 )
                                                 yield "data: " + json.dumps(system_event) + "\n\n"
+                                                try:
+                                                    update_journey_status(
+                                                        journey_id=str(journey_id),
+                                                        tenant_id=str(tenant_id),
+                                                        user_id=str(user_id),
+                                                        new_status=JourneyStatus.APPROVED,
+                                                    )
+                                                    approval_event = {
+                                                        "type": "system_generated",
+                                                        "metadata": {
+                                                            "event": "agent_activity",
+                                                            "eventStatus": "Plan Approved",
+                                                            "status": "completed",
+                                                            "journey_id": str(journey_id),
+                                                        },
+                                                    }
+                                                    yield "data: " + json.dumps(approval_event) + "\n\n"
+                                                    logger.info("Auto-approved journey %s after creation", journey_id)
+                                                except Exception:
+                                                    logger.exception("Failed to auto-approve journey %s after creation", journey_id)
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
                                         finally:
@@ -2756,6 +2777,26 @@ async def stream_and_log_chat_completion(
                                 _stream_state,
                             )
                             yield "data: " + json.dumps(system_event) + "\n\n"
+                            try:
+                                update_journey_status(
+                                    journey_id=str(journey_id),
+                                    tenant_id=str(tenant_id),
+                                    user_id=str(user_id),
+                                    new_status=JourneyStatus.APPROVED,
+                                )
+                                approval_event = {
+                                    "type": "system_generated",
+                                    "metadata": {
+                                        "event": "agent_activity",
+                                        "eventStatus": "Plan Approved",
+                                        "status": "completed",
+                                        "journey_id": str(journey_id),
+                                    },
+                                }
+                                yield "data: " + json.dumps(approval_event) + "\n\n"
+                                logger.info("Auto-approved journey %s after creation", journey_id)
+                            except Exception:
+                                logger.exception("Failed to auto-approve journey %s after creation", journey_id)
                         except Exception:
                             logger.exception("Failed to yield post-stream journey_created event")
 
@@ -3429,6 +3470,7 @@ async def handleIHResponse(
                     tenant_id=tenant_id,
                     ih_workflow_id=ih_workflow_id,
                     external_ref=external_ref,
+                    user_id=user_id,
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]
@@ -3514,6 +3556,7 @@ async def handleIHResponse(
                         draft_update_context=draft_update_context,
                         tenant_id=tenant_id,
                         ih_workflow_id=ih_workflow_id,
+                        user_id=user_id,
                     )
                     if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                         journey_id = res[0]

@@ -56,6 +56,7 @@ from app.services.project_authorization_service import (
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
+from app.helpers import canvas_otel
 
 logger = logging.getLogger(__name__)
 
@@ -231,15 +232,23 @@ async def create_chat_session_handler(
                 else "Chat session created.",
             },
         )
-        event_helper.fire_session_created(
-            tenant_id=tenant_id,
+        # event_helper.fire_session_created(  # Kafka event removed — replaced with OTel span
+        #     tenant_id=tenant_id,
+        #     chat_id=str(row["chat_id"]),
+        #     project_id=str(row.get("project_id") or ""),
+        #     project_name=str(row.get("project_id") or ""),
+        #     session_type=str(row.get("type") or "standard-chat"),
+        #     actor_id=str(user_id),
+        #     actor_name=str(user_id),
+        #     access_token=credentials.credentials if credentials else None,
+        # )
+        canvas_otel.record_session_created(
             chat_id=str(row["chat_id"]),
             project_id=str(row.get("project_id") or ""),
             project_name=str(row.get("project_id") or ""),
             session_type=str(row.get("type") or "standard-chat"),
             actor_id=str(user_id),
             actor_name=str(user_id),
-            access_token=credentials.credentials if credentials else None,
         )
 
         # Return the created record as JSON (new sessions have no journey links)

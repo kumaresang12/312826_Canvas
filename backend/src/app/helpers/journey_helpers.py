@@ -1668,12 +1668,13 @@ def persist_flow_json_and_emit_event(
     chat_id: UUID,
     project_id: UUID | None,
     flow_json: dict,
-    execution_payload: dict,
+    execution_payload: dict | None = None,
     existing_journey_id: UUID | None = None,
     draft_update_context: dict | None = None,
     tenant_id: str | None = None,
     ih_workflow_id: str | None = None,
     external_ref: dict | None = None,
+    user_id: str | None = None,
 ) -> tuple[UUID | None, dict | None]:
     """Create or update a journey's flow_json and return (journey_id, system_event).
 
@@ -1834,7 +1835,7 @@ def persist_flow_json_and_emit_event(
         journey_dict = create_journey(
             chat_id=str(chat_id),
             flow_json=flow_to_store,
-            execution_payload=execution_payload,
+            execution_payload=execution_payload or {},
             project_id=str(project_id) if project_id else None,
             tenant_id=tenant_id,
             source_type="User-created",
@@ -1844,6 +1845,27 @@ def persist_flow_json_and_emit_event(
         )
 
         new_jid = UUID(journey_dict["journey_id"])
+
+        try:
+            from app.helpers import canvas_otel
+            _phase_count = len(flow_json.get("phases", [])) if isinstance(flow_json, dict) else 0
+            _step_count = len(flow_json.get("steps", [])) if isinstance(flow_json, dict) else 0
+            logger.info(
+                "canvas_otel: emitting canvas.journey.created for journey=%s chat=%s phases=%s steps=%s",
+                new_jid, chat_id, _phase_count, _step_count,
+            )
+            canvas_otel.record_journey_created(
+                journey_id=str(new_jid),
+                chat_id=str(chat_id),
+                project_id=str(project_id) if project_id else "",
+                project_name=str(project_id) if project_id else "",
+                phase_count=_phase_count,
+                step_count=_step_count,
+                actor_id=str(user_id) if user_id else "",
+                actor_name=str(user_id) if user_id else "",
+            )
+        except Exception:
+            logger.error("Failed to emit canvas_otel.record_journey_created", exc_info=True)
 
         system_event = {
             "type": "system_generated",

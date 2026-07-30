@@ -87,6 +87,7 @@ from app.helpers.conversation_helpers import get_latest_summary_message
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 from app.helpers.streaming_event_handlers import process_ih_sse_lines
 from app.helpers import event_helper
+from app.helpers import canvas_otel
 from app.utils.keycloak import exchange_token_for_access
 from app.services.ih_service import (
     create_ih_journey,
@@ -647,17 +648,27 @@ async def api_create_journey(
                     "message": f"The journey has been successfully created",
                 },
             )
-            event_helper.fire_journey_created(
-                tenant_id=tenant_id,
-                project_id=str(journey.get("project_id") or ""),
-                project_name=str(journey.get("project_id") or ""),
+            # event_helper.fire_journey_created(  # Kafka event removed — replaced with OTel span
+            #     tenant_id=tenant_id,
+            #     project_id=str(journey.get("project_id") or ""),
+            #     project_name=str(journey.get("project_id") or ""),
+            #     journey_id=str(journey_id),
+            #     chat_id=str(request.chat_id),
+            #     phase_count=phase_count,
+            #     step_count=step_count,
+            #     actor_id=str(user_id),
+            #     actor_name=actor_name,
+            #     access_token=credentials.credentials if credentials else None,
+            # )
+            canvas_otel.record_journey_created(
                 journey_id=str(journey_id),
                 chat_id=str(request.chat_id),
+                project_id=str(journey.get("project_id") or ""),
+                project_name=str(journey.get("project_id") or ""),
                 phase_count=phase_count,
                 step_count=step_count,
                 actor_id=str(user_id),
                 actor_name=actor_name,
-                access_token=credentials.credentials if credentials else None,
             )
         
         return journey

@@ -1657,13 +1657,25 @@ export const useSession = (
           // Buffer is empty, only contains metadata, or is plain text (not JSON)
           // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
           const existingContent = currentMessage.content || "";
-          const finalContent =
+          let finalContent =
             existingContent.trim().length > 0 ? existingContent : strippedText;
+
+          // When IH sends only an EXECUTION_PAYLOAD with no surrounding text, the buffer
+          // is empty. Show a brief confirmation so the chat panel is not blank.
+          if (!finalContent.trim() && currentMessage.canvasData?.kind === "journey") {
+            finalContent =
+              "Journey plan created. Review the phases on the left, then click **Run** to execute it.";
+          }
+
+          const resolvedParts =
+            finalContent.trim() && finalParts.every((p) => p.type !== "text" || !(p.value as string)?.trim())
+              ? [{ type: "text" as const, value: finalContent }, ...finalParts.filter((p) => p.type !== "text")]
+              : finalParts;
 
           updatedMessages[messageIndex] = {
             ...currentMessage,
-            content: finalContent, // Fallback to existing if both empty
-            parts: finalParts, // Preserve parts array
+            content: finalContent,
+            parts: resolvedParts,
             isStreaming: false,
             isFinal: true, // Mark as final when streaming completes
             ...(durationSeconds ? { timeTakenSeconds: durationSeconds } : {}),
