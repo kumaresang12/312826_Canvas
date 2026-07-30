@@ -21,6 +21,7 @@ import {
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
+import { authFetch, API_BASE_URL } from "../api/auth-fetch";
 import { useAuth } from "../auth/hooks/useAuth";
 import {
   isJourneyEventPayload,
@@ -397,6 +398,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     content: string;
     model?: string;
     options?: SendMessageOptions;
+  } | null>(null);
+  /** Stores a pending file upload queued while a new session was being created from the draft tab. */
+  const pendingDraftFileUploadRef = useRef<{
+    files: File[];
+    content: string;
+    resolvedModel: string;
+    projectId: string | null;
+    askMode: boolean;
   } | null>(null);
   /** Tracks the chat_id just created from the draft tab so we can auto-delete it on stream failure. */
   const justCreatedChatIdRef = useRef<string | null>(null);
@@ -1269,6 +1278,88 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     ],
   );
 
+  const handleFirstFileUploadOnDraftTab = useCallback(
+    async (
+      files: File[],
+      content: string,
+      resolvedModel: string,
+      projectId: string | undefined,
+      askMode: boolean,
+    ) => {
+      if (creatingChatSessionRef.current) return;
+      creatingChatSessionRef.current = true;
+      setIsCreatingChatSession(true);
+      pendingDraftFileUploadRef.current = {
+        files,
+        content,
+        resolvedModel,
+        projectId: projectId ?? null,
+        askMode,
+      };
+      const draftProjectId =
+        getTabSessionSnapshot(DRAFT_TAB_ID)?.projectId ?? null;
+      const draftSelectedAgent = useTabUiStore
+        .getState()
+        .getSelectedAgent(DRAFT_TAB_ID);
+      const draftSelectedModel = useTabUiStore
+        .getState()
+        .getSelectedModel(DRAFT_TAB_ID);
+      try {
+        const created = await createChatSession(
+          draftProjectId ? { project_id: draftProjectId } : undefined,
+        );
+        const newChatId = created.chat_id;
+        if (!newChatId)
+          throw new Error("Chat session id missing in create response");
+
+        justCreatedChatIdRef.current = newChatId;
+        ensureTabContent(newChatId);
+        if (draftSelectedAgent) {
+          useTabUiStore.getState().setSelectedAgent(newChatId, draftSelectedAgent);
+        }
+        if (draftSelectedModel) {
+          useTabUiStore.getState().setSelectedModel(newChatId, draftSelectedModel);
+        }
+        removeTabUi(DRAFT_TAB_ID);
+        setTabSessionSnapshot(newChatId, {
+          projectId: draftProjectId,
+          journeyId: null,
+          journeyStatus: null,
+        });
+        setChatHistory(newChatId, []);
+        setCanvasDocument(newChatId, null);
+        setPendingNewChatId(newChatId);
+        setKnownChatIds((prev) => {
+          const filtered = prev.filter((id) => id !== DRAFT_TAB_ID);
+          return filtered.includes(newChatId)
+            ? filtered
+            : [...filtered, newChatId];
+        });
+        setCurrentChatIDState(newChatId);
+        onCurrentChatCreated?.(newChatId, "new-tab");
+      } catch (err) {
+        console.error(
+          "[AppShell] Failed to create chat session for file upload:",
+          err,
+        );
+        pendingDraftFileUploadRef.current = null;
+        setPendingNewChatId(null);
+        setIsCreatingChatSession(false);
+        creatingChatSessionRef.current = false;
+      }
+    },
+    [
+      createChatSession,
+      ensureTabContent,
+      getTabSessionSnapshot,
+      removeTabUi,
+      setTabSessionSnapshot,
+      setChatHistory,
+      setCanvasDocument,
+      onCurrentChatCreated,
+    ],
+  );
+
   const sendMessage = isDraftTab
     ? handleFirstMessageOnDraftTab
     : activeWorkerActions?.sendMessage;
@@ -1555,8 +1646,67 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       session?.sessionId === pendingNewChatId;
 
     if (isPendingTabReady) {
-      // If there's a queued first-message from the draft tab, dispatch it now.
-      if (pendingDraftMessageRef.current) {
+      if (pendingDraftFileUploadRef.current) {
+        // Queued file upload from draft tab: dispatch upload now that the session exists.
+        const { files, content, resolvedModel, projectId, askMode } =
+          pendingDraftFileUploadRef.current;
+        pendingDraftFileUploadRef.current = null;
+        creatingChatSessionRef.current = false;
+        const actions = workerActionsByChatRef.current[pendingNewChatId];
+        if (
+          actions?.addFileUploadMessages &&
+          actions?.startUploadStream &&
+          actions?.processSSEMessage
+        ) {
+          actions.addFileUploadMessages(files, content || undefined, false);
+          actions.startUploadStream();
+          (async () => {
+            try {
+              const formData = new FormData();
+              for (const f of files) formData.append("files", f);
+              const params = new URLSearchParams();
+              params.set("chat_id", pendingNewChatId);
+              if (projectId) params.set("project_id", projectId);
+              if (content) params.set("message", content);
+              if (askMode) params.set("ask_mode", "true");
+              params.set("model", resolvedModel);
+              const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
+              const res = await authFetch(url, {
+                method: "POST",
+                body: formData,
+              });
+              if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+              if (!res.body) return;
+              const reader = res.body.getReader();
+              const decoder = new TextDecoder();
+              let buffer = "";
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split("\n");
+                buffer = lines.pop() || "";
+                for (const line of lines) {
+                  if (!line.trim() || !line.startsWith("data: ")) continue;
+                  if (line.trim() === "data: [DONE]") return;
+                  try {
+                    const data = JSON.parse(line.slice(6));
+                    actions.processSSEMessage?.(data);
+                  } catch {
+                    // skip malformed SSE lines
+                  }
+                }
+              }
+            } catch (err) {
+              console.error("[AppShell] Draft tab file upload failed:", err);
+              actions.failUploadStream?.();
+            } finally {
+              actions.clearUploadStreaming?.();
+            }
+          })();
+        }
+      } else if (pendingDraftMessageRef.current) {
+        // If there's a queued first-message from the draft tab, dispatch it now.
         const { content, model, options } = pendingDraftMessageRef.current;
         pendingDraftMessageRef.current = null;
         creatingChatSessionRef.current = false;
@@ -2635,6 +2785,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         projectId: effectiveRightPanelProjectId,
                         chatSessionId: rightPanelChatSessionId,
                         onAddFileUploadMessages: addFileUploadMessages,
+                        onFirstFileUpload: isDraftTab
+                          ? handleFirstFileUploadOnDraftTab
+                          : undefined,
                         startTextStreamOnly,
                         onStartUploadStream: startUploadStream,
                         processSSEMessage,

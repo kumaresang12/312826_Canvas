@@ -578,6 +578,14 @@ interface ChatPanelProps {
     content?: string,
     isInitialCombined?: boolean,
   ) => void;
+  /** Called instead of onAddFileUploadMessages when on a draft tab (no session yet). Creates the session then uploads. */
+  onFirstFileUpload?: (
+    files: File[],
+    content: string,
+    resolvedModel: string,
+    projectId: string | undefined,
+    askMode: boolean,
+  ) => void;
   startTextStreamOnly?: (
     content: string,
     onStreamComplete?: () => void,
@@ -630,6 +638,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   projectId,
   chatSessionId,
   onAddFileUploadMessages,
+  onFirstFileUpload,
   startTextStreamOnly,
   onStartUploadStream,
   processSSEMessage,
@@ -2139,10 +2148,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           return;
         }
         // Only stream text separately when no message was sent with the upload.
-        // If content was sent with the file, the upload stream already handled it.
         if (!content) {
           startTextStreamOnly?.(content, undefined, streamOptions);
         }
+      } else if (onFirstFileUpload) {
+        const filesToUpload = [...selectedFiles];
+        setSelectedFiles([]);
+        resetInputText();
+        if (chatSessionId) setChatInputDraft(chatSessionId, "");
+        onFirstFileUpload(filesToUpload, resolvedInput, resolveChatModel(selectedModel), projectId, true);
       }
       return;
     }
@@ -2170,12 +2184,27 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             clearUploadStreaming?.();
           }
         })();
+      } else if (onFirstFileUpload) {
+        const filesToUpload = [...selectedFiles];
+        const content = resolvedInput;
+        setSelectedFiles([]);
+        resetInputText();
+        if (chatSessionId) setChatInputDraft(chatSessionId, "");
+        onFirstFileUpload(filesToUpload, content, resolveChatModel(selectedModel), projectId, isAskModeSelected);
       }
       return;
     }
 
     // File-only flow
     if (selectedFiles.length > 0) {
+      if (!onAddFileUploadMessages || !onStartUploadStream) {
+        if (onFirstFileUpload) {
+          const filesToUpload = [...selectedFiles];
+          setSelectedFiles([]);
+          onFirstFileUpload(filesToUpload, "", resolveChatModel(selectedModel), projectId, isAskModeSelected);
+        }
+        return;
+      }
       await startFileUploadFlow();
       return;
     }

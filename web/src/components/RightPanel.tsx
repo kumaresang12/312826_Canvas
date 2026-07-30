@@ -29,6 +29,13 @@ interface RightPanelProps {
       content?: string,
       isInitialCombined?: boolean,
     ) => void;
+    onFirstFileUpload?: (
+      files: File[],
+      content: string,
+      resolvedModel: string,
+      projectId: string | undefined,
+      askMode: boolean,
+    ) => void;
     startTextStreamOnly?: (
       content: string,
       onStreamComplete?: () => void,
@@ -91,6 +98,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             projectId={chatProps.projectId}
             chatSessionId={chatProps.chatSessionId}
             onAddFileUploadMessages={chatProps.onAddFileUploadMessages}
+            onFirstFileUpload={chatProps.onFirstFileUpload}
             startTextStreamOnly={chatProps.startTextStreamOnly}
             onStartUploadStream={chatProps.onStartUploadStream}
             processSSEMessage={chatProps.processSSEMessage}
