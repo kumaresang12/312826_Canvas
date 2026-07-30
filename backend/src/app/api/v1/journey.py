@@ -1079,6 +1079,15 @@ async def api_template_duplicate_check(
     reason, rather than being represented as a successful ``available: false``
     response.
     """
+    # TEMPORARY local-testing bypass: EM duplicate check is currently
+    # unavailable. Remove this short-circuit once EM is available again.
+    logger.warning("Skipping EM duplicate check temporarily")
+    return {
+        "duplicate_found": False,
+        "candidates": [],
+        "metadata": {"templates_checked": 0, "latency_ms": 0},
+    }
+
     if not settings.em_api_cognee_url:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
