@@ -126,6 +126,12 @@ describe('i18n locale resources', () => {
 
       for (const entry of catalog.keys) {
         expect(entry.key).toMatch(/^construct-ui\./);
+        expect(entry.key.length, `${locale} key exceeds 60 characters`).toBeLessThanOrEqual(
+          60,
+        );
+        if ('original_key' in entry) {
+          expect(entry.original_key).toMatch(/^construct-ui\./);
+        }
         expect(entry.feature.trim()).not.toBe('');
         expect(entry.feature_name.trim()).not.toBe('');
         expect(entry.description.trim()).not.toBe('');

@@ -186,11 +186,12 @@
       "value": "请求过多，请稍候再重试。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.INTERNAL_SERVER_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.int_svr_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "INTERNAL SERVER ERROR translation for Codes",
-      "value": "发生意外错误，请稍后重试。"
+      "value": "发生意外错误，请稍后重试。",
+      "original_key": "construct-ui.common.errorMessages.codes.INTERNAL_SERVER_ERROR"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.BAD_GATEWAY",
@@ -214,18 +215,20 @@
       "value": "请求超时，请重试。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_LANGUAGE_NOT_SUPPORTED",
+      "key": "construct-ui.common.error_msgs.codes.multi_lang_NOT_supp",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "MULTILINGUAL LANGUAGE NOT SUPPORTED translation for Codes",
-      "value": "所选语言不受支持。"
+      "value": "所选语言不受支持。",
+      "original_key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_LANGUAGE_NOT_SUPPORTED"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_TRANSLATION_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.multi_trans_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "MULTILINGUAL TRANSLATION FAILED translation for Codes",
-      "value": "翻译失败，请重试。"
+      "value": "翻译失败，请重试。",
+      "original_key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_TRANSLATION_FAILED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.SESSION_EXPIRED",
@@ -256,11 +259,12 @@
       "value": "已存在同名项目。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.PR_METADATA_EDIT_DISABLED",
+      "key": "construct-ui.common.error_msgs.codes.PR_METADATA_EDI.3fe8991",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "PR METADATA EDIT DISABLED translation for Codes",
-      "value": "此项目的元数据编辑已禁用。"
+      "value": "此项目的元数据编辑已禁用。",
+      "original_key": "construct-ui.common.errorMessages.codes.PR_METADATA_EDIT_DISABLED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.PR_VALIDATION_ERROR",
@@ -277,11 +281,12 @@
       "value": "您无权执行此项目操作。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.PR_EXTERNAL_SERVICE_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.PR_ext_svc_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "PR EXTERNAL SERVICE ERROR translation for Codes",
-      "value": "外部服务暂时不可用，请重试。"
+      "value": "外部服务暂时不可用，请重试。",
+      "original_key": "construct-ui.common.errorMessages.codes.PR_EXTERNAL_SERVICE_ERROR"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.PR_CREATE_FAILED",
@@ -333,11 +338,12 @@
       "value": "找不到该项目。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.ACCESS_TO_PROJECT_DENIED",
+      "key": "construct-ui.common.error_msgs.codes.ACCESS_TO_proj_DENIED",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "ACCESS TO PROJECT DENIED translation for Codes",
-      "value": "您无权访问此项目。"
+      "value": "您无权访问此项目。",
+      "original_key": "construct-ui.common.errorMessages.codes.ACCESS_TO_PROJECT_DENIED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.CH_SESSION_NOT_FOUND",
@@ -396,11 +402,12 @@
       "value": "找不到上传会话。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.AR_PRESIGNED_URL_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.AR_PRESIGNED_URL_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "AR PRESIGNED URL FAILED translation for Codes",
-      "value": "生成上传 URL 失败，请重试。"
+      "value": "生成上传 URL 失败，请重试。",
+      "original_key": "construct-ui.common.errorMessages.codes.AR_PRESIGNED_URL_FAILED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.AR_MISSING_PARAMS",
@@ -627,25 +634,28 @@
       "value": "加载集成数据失败，请重试。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_PROJECT_ALREADY_EXISTS",
+      "key": "construct-ui.common.error_msgs.codes.EM_proj_ALREADY_EXISTS",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM PROJECT ALREADY EXISTS translation for Codes",
-      "value": "知识库中已存在同名项目。"
+      "value": "知识库中已存在同名项目。",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_PROJECT_ALREADY_EXISTS"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_TOKEN_EXCHANGE_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.EM_TOKEN_EXCHANGE_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM TOKEN EXCHANGE FAILED translation for Codes",
-      "value": "与知识库进行身份验证失败，请重试。"
+      "value": "与知识库进行身份验证失败，请重试。",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_TOKEN_EXCHANGE_FAILED"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_SERVICE_NOT_CONFIGURED",
+      "key": "construct-ui.common.error_msgs.codes.EM_svc_NOT_CONFIGURED",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM SERVICE NOT CONFIGURED translation for Codes",
-      "value": "知识库服务未配置。"
+      "value": "知识库服务未配置。",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_SERVICE_NOT_CONFIGURED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.EM_INIT_FAILED",
@@ -683,11 +693,12 @@
       "value": "集成服务暂时不可用，请稍后重试。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EXTERNAL_SERVICE_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.ext_svc_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EXTERNAL SERVICE ERROR translation for Codes",
-      "value": "外部服务不可用，请稍后重试。"
+      "value": "外部服务不可用，请稍后重试。",
+      "original_key": "construct-ui.common.errorMessages.codes.EXTERNAL_SERVICE_ERROR"
     },
     {
       "key": "construct-ui.common.actions.retry",
@@ -949,32 +960,36 @@
       "value": "状态"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.cxoLevel",
+      "key": "construct-ui.common.promptLibra.buyerPerson.cxoLevel.61972a9",
       "feature": "buyerPersonaLevels",
       "feature_name": "Buyer Persona Levels",
       "description": "Cxo Level translation for Buyer Persona Levels",
-      "value": "CxO 级别"
+      "value": "CxO 级别",
+      "original_key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.cxoLevel"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.vpLevel",
+      "key": "construct-ui.common.promptLibra.buyerPerson.vpLevel.470518b",
       "feature": "buyerPersonaLevels",
       "feature_name": "Buyer Persona Levels",
       "description": "Vp Level translation for Buyer Persona Levels",
-      "value": "VP 级别"
+      "value": "VP 级别",
+      "original_key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.vpLevel"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.communicationsMedia",
+      "key": "construct-ui.common.promptLibra.industries.comms_Med.12a744e",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Communications Media translation for Industries",
-      "value": "通信与媒体"
+      "value": "通信与媒体",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.communicationsMedia"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.softwareAndPlatforms",
+      "key": "construct-ui.common.promptLibra.industries.softwareA.b7fb8a4",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Software And Platforms translation for Industries",
-      "value": "软件与平台"
+      "value": "软件与平台",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.softwareAndPlatforms"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.banking",
@@ -984,18 +999,20 @@
       "value": "银行业"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.capitalMarkets",
+      "key": "construct-ui.common.promptLibra.industries.capitalMa.aff26fa",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Capital Markets translation for Industries",
-      "value": "资本市场"
+      "value": "资本市场",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.capitalMarkets"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.insurance",
+      "key": "construct-ui.common.promptLibra.industries.insurance.248a1c4",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Insurance translation for Industries",
-      "value": "保险业"
+      "value": "保险业",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.insurance"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.health",
@@ -1005,39 +1022,44 @@
       "value": "医疗健康"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.publicService",
+      "key": "construct-ui.common.promptLibra.industries.public_sv.4b946a0",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Public Service translation for Industries",
-      "value": "公共服务"
+      "value": "公共服务",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.publicService"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.aerospaceAndDefense",
+      "key": "construct-ui.common.promptLibra.industries.aerospace.277daec",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Aerospace And Defense translation for Industries",
-      "value": "航空航天与国防"
+      "value": "航空航天与国防",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.aerospaceAndDefense"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.automotiveAndMobility",
+      "key": "construct-ui.common.promptLibra.industries.automotiv.0cdf234",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Automotive And Mobility translation for Industries",
-      "value": "汽车与出行"
+      "value": "汽车与出行",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.automotiveAndMobility"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.industrialEquipmentInfrastructureAndServices",
+      "key": "construct-ui.common.promptLibra.industries.industria.e5bb429",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Industrial Equipment Infrastructure And Services translation for Industries",
-      "value": "工业设备、基础设施与服务"
+      "value": "工业设备、基础设施与服务",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.industrialEquipmentInfrastructureAndServices"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.consumerGoodsAndServices",
+      "key": "construct-ui.common.promptLibra.industries.consumerG.2207296",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Consumer Goods And Services translation for Industries",
-      "value": "消费品与服务"
+      "value": "消费品与服务",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.consumerGoodsAndServices"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.retail",
@@ -1054,25 +1076,28 @@
       "value": "旅行"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.lifeSciences",
+      "key": "construct-ui.common.promptLibra.industries.lifeScien.df3829c",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Life Sciences translation for Industries",
-      "value": "生命科学"
+      "value": "生命科学",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.lifeSciences"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.chemicals",
+      "key": "construct-ui.common.promptLibra.industries.chemicals.bd38ab0",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Chemicals translation for Industries",
-      "value": "化工"
+      "value": "化工",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.chemicals"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.naturalResources",
+      "key": "construct-ui.common.promptLibra.industries.naturalRe.53c1a01",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Natural Resources translation for Industries",
-      "value": "自然资源"
+      "value": "自然资源",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.naturalResources"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.energy",
@@ -1082,11 +1107,12 @@
       "value": "能源"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.utilities",
+      "key": "construct-ui.common.promptLibra.industries.utilities.04e8752",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Utilities translation for Industries",
-      "value": "公用事业"
+      "value": "公用事业",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.utilities"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.others",
@@ -1096,18 +1122,20 @@
       "value": "其他"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.cybersecurity",
+      "key": "construct-ui.common.promptLibraryFilters.partners.cybersec",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Cybersecurity translation for Partners",
-      "value": "网络安全"
+      "value": "网络安全",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.cybersecurity"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.digitalCore",
+      "key": "construct-ui.common.promptLibra.partners.digitalCore.e5ab053",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Digital Core translation for Partners",
-      "value": "数字核心"
+      "value": "数字核心",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.digitalCore"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.finance",
@@ -1117,11 +1145,12 @@
       "value": "财务"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.industryAndEnterprise",
+      "key": "construct-ui.common.promptLibra.partners.industry_An.31813c1",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Industry And Enterprise translation for Partners",
-      "value": "行业与企业"
+      "value": "行业与企业",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.industryAndEnterprise"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.song",
@@ -1131,11 +1160,12 @@
       "value": "Song"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.supplyChainAndEngineering",
+      "key": "construct-ui.common.promptLibra.partners.supplyChain.5e69b92",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Supply Chain And Engineering translation for Partners",
-      "value": "供应链与工程"
+      "value": "供应链与工程",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.supplyChainAndEngineering"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.talent",
@@ -1159,81 +1189,92 @@
       "value": "销售"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.solutionArchitect",
+      "key": "construct-ui.common.promptLibra.sellerRoles.solution.a2034ef",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Solution Architect translation for Seller Roles",
-      "value": "解决方案架构师"
+      "value": "解决方案架构师",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.solutionArchitect"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.consulting",
+      "key": "construct-ui.common.promptLibra.sellerRoles.consulti.db69ac4",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Consulting translation for Seller Roles",
-      "value": "咨询"
+      "value": "咨询",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.consulting"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.technology",
+      "key": "construct-ui.common.promptLibra.sellerRoles.technolo.14ae5a6",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Technology translation for Seller Roles",
-      "value": "技术"
+      "value": "技术",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.technology"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.operations",
+      "key": "construct-ui.common.promptLibra.sellerRoles.operatio.425b972",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Operations translation for Seller Roles",
-      "value": "运营"
+      "value": "运营",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.operations"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateVisibility.public",
+      "key": "construct-ui.common.promptLibra.templateVis.public.38f8ad3",
       "feature": "templateVisibility",
       "feature_name": "Template Visibility",
       "description": "Public translation for Template Visibility",
-      "value": "公开"
+      "value": "公开",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateVisibility.public"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateVisibility.private",
+      "key": "construct-ui.common.promptLibra.templateVis.private.e138749",
       "feature": "templateVisibility",
       "feature_name": "Template Visibility",
       "description": "Private translation for Template Visibility",
-      "value": "私有"
+      "value": "私有",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateVisibility.private"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.published",
+      "key": "construct-ui.common.promptLibra.templateSta.publishe.9fde094",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Published translation for Template Status",
-      "value": "已发布"
+      "value": "已发布",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.published"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingApproval",
+      "key": "construct-ui.common.promptLibra.templateSta.pendingA.d9e9064",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Pending Approval translation for Template Status",
-      "value": "待审批"
+      "value": "待审批",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingApproval"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingRemoval",
+      "key": "construct-ui.common.promptLibra.templateSta.pendingR.71ff980",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Pending Removal translation for Template Status",
-      "value": "待移除"
+      "value": "待移除",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingRemoval"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.rejected",
+      "key": "construct-ui.common.promptLibra.templateSta.rejected.012fe46",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Rejected translation for Template Status",
-      "value": "已拒绝"
+      "value": "已拒绝",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.rejected"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.disabled",
+      "key": "construct-ui.common.promptLibra.templateSta.disabled.a99882c",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Disabled translation for Template Status",
-      "value": "已禁用"
+      "value": "已禁用",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.disabled"
     },
     {
       "key": "construct-ui.dashboard.header.title",
@@ -1488,11 +1529,12 @@
       "value": "新智能体"
     },
     {
-      "key": "construct-ui.dashboard.overview.marketplaceStats.inLast30Days",
+      "key": "construct-ui.dashboard.overview.market_Stats.inLast30Days",
       "feature": "marketplaceStats",
       "feature_name": "Marketplace Stats",
       "description": "In Last30 Days translation for Marketplace Stats",
-      "value": "近 30 天"
+      "value": "近 30 天",
+      "original_key": "construct-ui.dashboard.overview.marketplaceStats.inLast30Days"
     },
     {
       "key": "construct-ui.dashboard.overview.empty.opportunities",
@@ -1621,11 +1663,12 @@
       "value": "收藏："
     },
     {
-      "key": "construct-ui.dashboard.overview.favoriteLabels.projectFallback",
+      "key": "construct-ui.dashboard.overview.favoriteLabels.proj_Fallback",
       "feature": "favoriteLabels",
       "feature_name": "Favorite Labels",
       "description": "Project Fallback translation for Favorite Labels",
-      "value": "项目 ({{id}}…)"
+      "value": "项目 ({{id}}…)",
+      "original_key": "construct-ui.dashboard.overview.favoriteLabels.projectFallback"
     },
     {
       "key": "construct-ui.dashboard.ams.title",
@@ -2293,11 +2336,12 @@
       "value": "AMS 工单详情"
     },
     {
-      "key": "construct-ui.navigation.microFrontends.enterprise-memory-admin",
+      "key": "construct-ui.nav.microFrontends.ent_memory_admin",
       "feature": "microFrontends",
       "feature_name": "Micro Frontends",
       "description": "Enterprise Memory Admin translation for Micro Frontends",
-      "value": "企业记忆管理员"
+      "value": "企业记忆管理员",
+      "original_key": "construct-ui.navigation.microFrontends.enterprise-memory-admin"
     },
     {
       "key": "construct-ui.navigation.microFrontends.loading",
@@ -4344,11 +4388,12 @@
       "value": "Integration Hub 没有可用的模型"
     },
     {
-      "key": "construct-ui.agentCreation.intelligence.modelsFetchErrorFailed",
+      "key": "construct-ui.agentCre.intelligence.modelsFetchErrorF.225506e",
       "feature": "intelligence",
       "feature_name": "Intelligence",
       "description": "Models Fetch Error Failed translation for Intelligence",
-      "value": "加载 IH 模型失败 ({{error}})"
+      "value": "加载 IH 模型失败 ({{error}})",
+      "original_key": "construct-ui.agentCreation.intelligence.modelsFetchErrorFailed"
     },
     {
       "key": "construct-ui.agentCreation.intelligence.examples.0",
@@ -4645,11 +4690,12 @@
       "value": "基本信息"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.sections.capabilitiesIntegrations",
+      "key": "construct-ui.agentCre.catalog.sections.capabilitiesI.6d328e3",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Capabilities Integrations translation for Sections",
-      "value": "能力与集成"
+      "value": "能力与集成",
+      "original_key": "construct-ui.agentCreation.catalog.sections.capabilitiesIntegrations"
     },
     {
       "key": "construct-ui.agentCreation.catalog.sections.category",
@@ -4778,11 +4824,12 @@
       "value": "用户指南 URL"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.fields.apiDocumentationUrl",
+      "key": "construct-ui.agentCreation.catalog.fields.api_Document_Url",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Api Documentation Url translation for Fields",
-      "value": "API 文档 URL"
+      "value": "API 文档 URL",
+      "original_key": "construct-ui.agentCreation.catalog.fields.apiDocumentationUrl"
     },
     {
       "key": "construct-ui.agentCreation.catalog.fields.coverImageUrl",
@@ -4799,11 +4846,12 @@
       "value": "演示视频 URL"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.fields.architecturalDiagramUrl",
+      "key": "construct-ui.agentCre.catalog.fields.architec_Diagra.cb313b4",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Architectural Diagram Url translation for Fields",
-      "value": "架构图 URL"
+      "value": "架构图 URL",
+      "original_key": "construct-ui.agentCreation.catalog.fields.architecturalDiagramUrl"
     },
     {
       "key": "construct-ui.agentCreation.catalog.pressEnterToAdd",
@@ -4876,11 +4924,12 @@
       "value": "使用案例标题"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.useCaseDescriptionPlaceholder",
+      "key": "construct-ui.agentCreation.catalog.use_Case_desc_Placeholder",
       "feature": "catalog",
       "feature_name": "Catalog",
       "description": "Use Case Description Placeholder translation for Catalog",
-      "value": "描述使用案例..."
+      "value": "描述使用案例...",
+      "original_key": "construct-ui.agentCreation.catalog.useCaseDescriptionPlaceholder"
     },
     {
       "key": "construct-ui.agentCreation.catalog.placeholders.version",
@@ -4939,11 +4988,12 @@
       "value": "例如：team@company.com"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.placeholders.supportChannel",
+      "key": "construct-ui.agentCre.catalog.placeholde.supportChan.b17caa3",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Support Channel translation for Placeholders",
-      "value": "例如：https://support.company.com 或 Slack 频道"
+      "value": "例如：https://support.company.com 或 Slack 频道",
+      "original_key": "construct-ui.agentCreation.catalog.placeholders.supportChannel"
     },
     {
       "key": "construct-ui.agentCreation.catalog.placeholders.url",
@@ -5002,11 +5052,12 @@
       "value": "业务成果"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.businessOutcomesSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.businessOutcomesS.4676691",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Business Outcomes Subtitle translation for Sections",
-      "value": "描述此智能体提供的价值"
+      "value": "描述此智能体提供的价值",
+      "original_key": "construct-ui.agentCreation.roi.sections.businessOutcomesSubtitle"
     },
     {
       "key": "construct-ui.agentCreation.roi.sections.currentBaseline",
@@ -5016,11 +5067,12 @@
       "value": "当前基准"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.currentBaselineSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.currentBaselineSu.bc42f1a",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Current Baseline Subtitle translation for Sections",
-      "value": "此智能体之前的手动工作"
+      "value": "此智能体之前的手动工作",
+      "original_key": "construct-ui.agentCreation.roi.sections.currentBaselineSubtitle"
     },
     {
       "key": "construct-ui.agentCreation.roi.sections.pricing",
@@ -5058,18 +5110,20 @@
       "value": "性能统计"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.performanceStatsSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.performanceStatsS.3068156",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Performance Stats Subtitle translation for Sections",
-      "value": "准确性、速度、可靠性等关键指标"
+      "value": "准确性、速度、可靠性等关键指标",
+      "original_key": "construct-ui.agentCreation.roi.sections.performanceStatsSubtitle"
     },
     {
-      "key": "construct-ui.agentCreation.roi.fields.expectedBusinessOutcome",
+      "key": "construct-ui.agentCre.roi.fields.expectedBusinessOut.b89f881",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Expected Business Outcome translation for Fields",
-      "value": "预期业务成果"
+      "value": "预期业务成果",
+      "original_key": "construct-ui.agentCreation.roi.fields.expectedBusinessOutcome"
     },
     {
       "key": "construct-ui.agentCreation.roi.fields.problemBeingSolved",
@@ -5184,32 +5238,36 @@
       "value": "添加性能统计"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.expectedBusinessOutcome",
+      "key": "construct-ui.agentCre.roi.placeholde.expectedBusines.502cc42",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Expected Business Outcome translation for Placeholders",
-      "value": "例如：将代码审查时间减少 60%..."
+      "value": "例如：将代码审查时间减少 60%...",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.expectedBusinessOutcome"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.problemBeingSolved",
+      "key": "construct-ui.agentCre.roi.placeholde.problemBeingSol.cd17a4b",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Problem Being Solved translation for Placeholders",
-      "value": "例如：手动代码审查缓慢且不一致..."
+      "value": "例如：手动代码审查缓慢且不一致...",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.problemBeingSolved"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.monthlyManualCost",
+      "key": "construct-ui.agentCre.roi.placeholde.monthlyManualCo.90aa54d",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Monthly Manual Cost translation for Placeholders",
-      "value": "例如：¥90,000"
+      "value": "例如：¥90,000",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.monthlyManualCost"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.monthlyManualHours",
+      "key": "construct-ui.agentCre.roi.placeholde.monthlyManualHo.2d344ba",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Monthly Manual Hours translation for Placeholders",
-      "value": "例如：540 小时"
+      "value": "例如：540 小时",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.monthlyManualHours"
     },
     {
       "key": "construct-ui.agentCreation.roi.placeholders.basePrice",
@@ -5233,18 +5291,20 @@
       "value": "例如：8 分钟"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.estimatedRunsPerMonth",
+      "key": "construct-ui.agentCre.roi.placeholde.estimatedRunsPe.0114049",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Estimated Runs Per Month translation for Placeholders",
-      "value": "例如：4000"
+      "value": "例如：4000",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.estimatedRunsPerMonth"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.estimatedMonthlyPrice",
+      "key": "construct-ui.agentCre.roi.placeholde.estimatedMonthl.86e8a11",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Estimated Monthly Price translation for Placeholders",
-      "value": "例如：¥2,000"
+      "value": "例如：¥2,000",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.estimatedMonthlyPrice"
     },
     {
       "key": "construct-ui.agentCreation.roi.placeholders.roiImpactSummary",
@@ -5527,11 +5587,12 @@
       "value": "每次请求"
     },
     {
-      "key": "construct-ui.agentCreation.stepAgent.viewProfileAndConfiguration",
+      "key": "construct-ui.agentCreation.stepAgent.view_Profile_And_config",
       "feature": "stepAgent",
       "feature_name": "Step Agent",
       "description": "View Profile And Configuration translation for Step Agent",
-      "value": "查看智能体简介和配置"
+      "value": "查看智能体简介和配置",
+      "original_key": "construct-ui.agentCreation.stepAgent.viewProfileAndConfiguration"
     },
     {
       "key": "construct-ui.agentCreation.stepAgent.mappedAgentDetails",
@@ -6192,11 +6253,12 @@
       "value": "当前旅程状态下无法运行。"
     },
     {
-      "key": "construct-ui.tooltips.journey.deliverablesAvailableAfterExecution",
+      "key": "construct-ui.tooltips.journey.delivs_avail_After_exec",
       "feature": "journey",
       "feature_name": "Journey",
       "description": "Deliverables Available After Execution translation for Journey",
-      "value": "旅程执行后将提供交付物。"
+      "value": "旅程执行后将提供交付物。",
+      "original_key": "construct-ui.tooltips.journey.deliverablesAvailableAfterExecution"
     },
     {
       "key": "construct-ui.tooltips.journey.journeyDisabledInCollab",
@@ -8712,25 +8774,28 @@
       "value": "执行者"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.success",
+      "key": "construct-ui.journey.step_exec_History.statusValues.success",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Success translation for Status Values",
-      "value": "成功"
+      "value": "成功",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.success"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.failed",
+      "key": "construct-ui.journey.step_exec_History.statusValues.fail",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Failed translation for Status Values",
-      "value": "失败"
+      "value": "失败",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.failed"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.running",
+      "key": "construct-ui.journey.step_exec_History.statusValues.running",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Running translation for Status Values",
-      "value": "运行中"
+      "value": "运行中",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.running"
     },
     {
       "key": "construct-ui.journey.hierarchy.subPhase",
@@ -9363,53 +9428,60 @@
       "value": "在浏览器中打开 Reinvention.AI 应用程序 URL，点击\"使用 SSO 登录\"，并使用您的企业凭据进行身份验证。系统可能会要求额外的验证，例如 OTP 或 MFA。验证成功后，您将根据分配的角色和权限被重定向到主页。"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-who-can-use.question",
+      "key": "construct-ui.help.faq.items.getting.question.55a6527",
       "feature": "getting-started-who-can-use",
       "feature_name": "Getting Started Who Can Use",
       "description": "Question translation for Getting Started Who Can Use",
-      "value": "谁可以使用 Reinvention.AI？"
+      "value": "谁可以使用 Reinvention.AI？",
+      "original_key": "construct-ui.help.faq.items.getting-started-who-can-use.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-who-can-use.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.8080c1c",
       "feature": "getting-started-who-can-use",
       "feature_name": "Getting Started Who Can Use",
       "description": "Answer translation for Getting Started Who Can Use",
-      "value": "该平台面向 Accenture 内部团队，包括销售、咨询、工程、安全和运营部门，以及已部署和配置该平台的客户组织。访问权限基于角色；您能看到和做什么取决于管理员分配给您的权限。"
+      "value": "该平台面向 Accenture 内部团队，包括销售、咨询、工程、安全和运营部门，以及已部署和配置该平台的客户组织。访问权限基于角色；您能看到和做什么取决于管理员分配给您的权限。",
+      "original_key": "construct-ui.help.faq.items.getting-started-who-can-use.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-login-trouble.question",
+      "key": "construct-ui.help.faq.items.getting.question.eb58f97",
       "feature": "getting-started-login-trouble",
       "feature_name": "Getting Started Login Trouble",
       "description": "Question translation for Getting Started Login Trouble",
-      "value": "如果登录遇到问题该怎么办？"
+      "value": "如果登录遇到问题该怎么办？",
+      "original_key": "construct-ui.help.faq.items.getting-started-login-trouble.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-login-trouble.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.be758f7",
       "feature": "getting-started-login-trouble",
       "feature_name": "Getting Started Login Trouble",
       "description": "Answer translation for Getting Started Login Trouble",
-      "value": "使用登录界面上的\"联系 IT 支持\"选项。确保您拥有有效的企业凭据，并且您的账户已启用 Reinvention.AI 的访问权限。"
+      "value": "使用登录界面上的\"联系 IT 支持\"选项。确保您拥有有效的企业凭据，并且您的账户已启用 Reinvention.AI 的访问权限。",
+      "original_key": "construct-ui.help.faq.items.getting-started-login-trouble.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-landing-screen.question",
+      "key": "construct-ui.help.faq.items.getting.question.c3f2651",
       "feature": "getting-started-landing-screen",
       "feature_name": "Getting Started Landing Screen",
       "description": "Question translation for Getting Started Landing Screen",
-      "value": "登录后的欢迎界面有什么内容？"
+      "value": "登录后的欢迎界面有什么内容？",
+      "original_key": "construct-ui.help.faq.items.getting-started-landing-screen.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-landing-screen.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.f7fd297",
       "feature": "getting-started-landing-screen",
       "feature_name": "Getting Started Landing Screen",
       "description": "Answer translation for Getting Started Landing Screen",
-      "value": "欢迎界面提供对对话的快速访问作为主要起始点、帮助您入门的提示词建议、所有平台功能的导航面板、按优先级显示任务的通知面板，以及左下角的个人资料。您还可以切换明暗模式。"
+      "value": "欢迎界面提供对对话的快速访问作为主要起始点、帮助您入门的提示词建议、所有平台功能的导航面板、按优先级显示任务的通知面板，以及左下角的个人资料。您还可以切换明暗模式。",
+      "original_key": "construct-ui.help.faq.items.getting-started-landing-screen.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.chat-primary-entry-point.question",
+      "key": "construct-ui.help.faq.items.chat-pr.question.57417c3",
       "feature": "chat-primary-entry-point",
       "feature_name": "Chat Primary Entry Point",
       "description": "Question translation for Chat Primary Entry Point",
-      "value": "什么是对话功能，为什么应该从那里开始？"
+      "value": "什么是对话功能，为什么应该从那里开始？",
+      "original_key": "construct-ui.help.faq.items.chat-primary-entry-point.question"
     },
     {
       "key": "construct-ui.help.faq.items.chat-primary-entry-point.answer",
@@ -9433,11 +9505,12 @@
       "value": "提问模式用于快速问题、澄清和探索，返回上下文答案而不触发任何工作流。计划模式用于战略和结构化思考，生成供审查的旅程草案或执行计划。智能体模式用于端到端执行，解读您的意图、创建或选择旅程、将智能体映射到活动并推动工作前进。您在提交输入之前从模式选择器中选择模式。"
     },
     {
-      "key": "construct-ui.help.faq.items.chat-automatic-execution.question",
+      "key": "construct-ui.help.faq.items.chat_automatic_exec.question",
       "feature": "chat-automatic-execution",
       "feature_name": "Chat Automatic Execution",
       "description": "Question translation for Chat Automatic Execution",
-      "value": "提交提示词时对话会自动执行工作吗？"
+      "value": "提交提示词时对话会自动执行工作吗？",
+      "original_key": "construct-ui.help.faq.items.chat-automatic-execution.question"
     },
     {
       "key": "construct-ui.help.faq.items.chat-automatic-execution.answer",
@@ -9489,11 +9562,12 @@
       "value": "可以。在自动模式下，系统会选择最合适的模型。在手动模式下，您可以为会话明确选择模型。除非您更改，否则所选模型适用于整个会话。"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-what-is-project.question",
+      "key": "construct-ui.help.faq.items.projs_what_is_proj.question",
       "feature": "projects-what-is-project",
       "feature_name": "Projects What Is Project",
       "description": "Question translation for Projects What Is Project",
-      "value": "什么是项目，我什么时候需要一个？"
+      "value": "什么是项目，我什么时候需要一个？",
+      "original_key": "construct-ui.help.faq.items.projects-what-is-project.question"
     },
     {
       "key": "construct-ui.help.faq.items.projects-what-is-project.answer",
@@ -9503,18 +9577,20 @@
       "value": "项目是一个结构化容器，将相关的对话会话、旅程、执行活动、上下文信息（如客户、行业和描述）以及团队成员组合在一起。当您希望跨多个会话持久保存和共享工作、与他人协作，或对某个计划保持治理和可追溯性时，需要一个项目。"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-work-without-project.question",
+      "key": "construct-ui.help.faq.items.projs_work_without_proj.question",
       "feature": "projects-work-without-project",
       "feature_name": "Projects Work Without Project",
       "description": "Question translation for Projects Work Without Project",
-      "value": "我可以不创建项目就工作吗？"
+      "value": "我可以不创建项目就工作吗？",
+      "original_key": "construct-ui.help.faq.items.projects-work-without-project.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-work-without-project.answer",
+      "key": "construct-ui.help.faq.items.projs_work_without_proj.answer",
       "feature": "projects-work-without-project",
       "feature_name": "Projects Work Without Project",
       "description": "Answer translation for Projects Work Without Project",
-      "value": "可以，对于简单或探索性工作。独立对话会话对一次性任务效果很好。但是，如果您的工作变得复杂、您想与他人协作，或者您希望旅程和输出超出单个会话持续存在，则需要一个项目。当系统检测到复杂性增加时，会建议创建一个项目。"
+      "value": "可以，对于简单或探索性工作。独立对话会话对一次性任务效果很好。但是，如果您的工作变得复杂、您想与他人协作，或者您希望旅程和输出超出单个会话持续存在，则需要一个项目。当系统检测到复杂性增加时，会建议创建一个项目。",
+      "original_key": "construct-ui.help.faq.items.projects-work-without-project.answer"
     },
     {
       "key": "construct-ui.help.faq.items.projects-how-created.question",
@@ -9545,39 +9621,44 @@
       "value": "是的。每当引入协作时，系统都会强制执行项目创建。如果您尝试在没有项目的情况下将团队成员分配给旅程活动，系统会提示您先创建一个。这确保所有协作执行都在受治理的、可审计的边界内进行。"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-chat-history-access.question",
+      "key": "construct-ui.help.faq.items.projs_c.question.3016a29",
       "feature": "projects-chat-history-access",
       "feature_name": "Projects Chat History Access",
       "description": "Question translation for Projects Chat History Access",
-      "value": "将某人添加到项目中会让他们访问我的对话历史吗？"
+      "value": "将某人添加到项目中会让他们访问我的对话历史吗？",
+      "original_key": "construct-ui.help.faq.items.projects-chat-history-access.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-chat-history-access.answer",
+      "key": "construct-ui.help.faq.items.projs_chat_history_access.answer",
       "feature": "projects-chat-history-access",
       "feature_name": "Projects Chat History Access",
       "description": "Answer translation for Projects Chat History Access",
-      "value": "不会。项目成员资格让团队成员访问共享的项目上下文、旅程和输出，而不是个人对话历史。个人对话仍对每个会话保持私密。"
+      "value": "不会。项目成员资格让团队成员访问共享的项目上下文、旅程和输出，而不是个人对话历史。个人对话仍对每个会话保持私密。",
+      "original_key": "construct-ui.help.faq.items.projects-chat-history-access.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-removed-member-work.question",
+      "key": "construct-ui.help.faq.items.projs_r.question.75344fc",
       "feature": "projects-removed-member-work",
       "feature_name": "Projects Removed Member Work",
       "description": "Question translation for Projects Removed Member Work",
-      "value": "从项目中移除的团队成员的工作会怎样？"
+      "value": "从项目中移除的团队成员的工作会怎样？",
+      "original_key": "construct-ui.help.faq.items.projects-removed-member-work.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-removed-member-work.answer",
+      "key": "construct-ui.help.faq.items.projs_removed_member_work.answer",
       "feature": "projects-removed-member-work",
       "feature_name": "Projects Removed Member Work",
       "description": "Answer translation for Projects Removed Member Work",
-      "value": "当您移除用户时，系统会识别他们拥有的任何活动工作，并提示您重新分配或保持未分配。他们的访问权限会立即被撤销。"
+      "value": "当您移除用户时，系统会识别他们拥有的任何活动工作，并提示您重新分配或保持未分配。他们的访问权限会立即被撤销。",
+      "original_key": "construct-ui.help.faq.items.projects-removed-member-work.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-what-is-journey.question",
+      "key": "construct-ui.help.faq.items.journey.question.0b83b1b",
       "feature": "journeys-what-is-journey",
       "feature_name": "Journeys What Is Journey",
       "description": "Question translation for Journeys What Is Journey",
-      "value": "什么是旅程？"
+      "value": "什么是旅程？",
+      "original_key": "construct-ui.help.faq.items.journeys-what-is-journey.question"
     },
     {
       "key": "construct-ui.help.faq.items.journeys-what-is-journey.answer",
@@ -9601,11 +9682,12 @@
       "value": "旅程可以由系统根据您的对话输入生成，从旅程库中的预建模板选择，或手动创建。您还可以浏览和过滤统一的提示词库，以快速启动结构化工作流。"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-lifecycle-states.question",
+      "key": "construct-ui.help.faq.items.journey.question.b6ae3ba",
       "feature": "journeys-lifecycle-states",
       "feature_name": "Journeys Lifecycle States",
       "description": "Question translation for Journeys Lifecycle States",
-      "value": "旅程活动会经历哪些生命周期状态？"
+      "value": "旅程活动会经历哪些生命周期状态？",
+      "original_key": "construct-ui.help.faq.items.journeys-lifecycle-states.question"
     },
     {
       "key": "construct-ui.help.faq.items.journeys-lifecycle-states.answer",
@@ -9615,46 +9697,52 @@
       "value": "每个活动都遵循定义的生命周期：草稿，只有名称且不可运行；已定义，添加了描述并有资格进行智能体映射；待审查，已映射智能体并等待治理批准；已批准执行，在触发条件和依赖关系满足后可以运行；执行中，正在积极运行；最后是已完成或失败。"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-modify-after-start.question",
+      "key": "construct-ui.help.faq.items.journey.question.c3fd17d",
       "feature": "journeys-modify-after-start",
       "feature_name": "Journeys Modify After Start",
       "description": "Question translation for Journeys Modify After Start",
-      "value": "旅程开始后我还能修改吗？"
+      "value": "旅程开始后我还能修改吗？",
+      "original_key": "construct-ui.help.faq.items.journeys-modify-after-start.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-modify-after-start.answer",
+      "key": "construct-ui.help.faq.items.journey.answer.d94af9d",
       "feature": "journeys-modify-after-start",
       "feature_name": "Journeys Modify After Start",
       "description": "Answer translation for Journeys Modify After Start",
-      "value": "您可以通过重新排序、拆分、更改描述或更新分配来修改尚未开始的活动。已执行或已完成的活动无法修改。这保护了执行记录的完整性和可审计性。"
+      "value": "您可以通过重新排序、拆分、更改描述或更新分配来修改尚未开始的活动。已执行或已完成的活动无法修改。这保护了执行记录的完整性和可审计性。",
+      "original_key": "construct-ui.help.faq.items.journeys-modify-after-start.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-execution-triggers.question",
+      "key": "construct-ui.help.faq.items.journeys_exec_triggers.question",
       "feature": "journeys-execution-triggers",
       "feature_name": "Journeys Execution Triggers",
       "description": "Question translation for Journeys Execution Triggers",
-      "value": "旅程活动有哪些执行触发器？"
+      "value": "旅程活动有哪些执行触发器？",
+      "original_key": "construct-ui.help.faq.items.journeys-execution-triggers.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-execution-triggers.answer",
+      "key": "construct-ui.help.faq.items.journeys_exec_triggers.answer",
       "feature": "journeys-execution-triggers",
       "feature_name": "Journeys Execution Triggers",
       "description": "Answer translation for Journeys Execution Triggers",
-      "value": "自动表示活动在批准后且依赖关系满足时立即运行。手动表示活动仅在您明确启动时运行。计划表示活动在定义的日期和时间运行，可选择重复。触发器仅适用于未来的执行。"
+      "value": "自动表示活动在批准后且依赖关系满足时立即运行。手动表示活动仅在您明确启动时运行。计划表示活动在定义的日期和时间运行，可选择重复。触发器仅适用于未来的执行。",
+      "original_key": "construct-ui.help.faq.items.journeys-execution-triggers.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-parallel-activities.question",
+      "key": "construct-ui.help.faq.items.journeys_parallel_acts.question",
       "feature": "journeys-parallel-activities",
       "feature_name": "Journeys Parallel Activities",
       "description": "Question translation for Journeys Parallel Activities",
-      "value": "旅程中的活动可以同时运行吗？"
+      "value": "旅程中的活动可以同时运行吗？",
+      "original_key": "construct-ui.help.faq.items.journeys-parallel-activities.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-parallel-activities.answer",
+      "key": "construct-ui.help.faq.items.journeys_parallel_acts.answer",
       "feature": "journeys-parallel-activities",
       "feature_name": "Journeys Parallel Activities",
       "description": "Answer translation for Journeys Parallel Activities",
-      "value": "可以。旅程支持串行排序（活动一个接一个运行）、并行排序（相互之间没有依赖关系的活动同时运行）以及分支（根据结果或决策采取不同的执行路径）。"
+      "value": "可以。旅程支持串行排序（活动一个接一个运行）、并行排序（相互之间没有依赖关系的活动同时运行）以及分支（根据结果或决策采取不同的执行路径）。",
+      "original_key": "construct-ui.help.faq.items.journeys-parallel-activities.answer"
     },
     {
       "key": "construct-ui.help.faq.items.agent-mapping-what-is.question",
@@ -9699,32 +9787,36 @@
       "value": "智能体可以来自平台本身、Accenture 或企业构建的库、合作伙伴和生态系统提供商，或在启用的地方来自用户创建的智能体。所有智能体必须从市场安装到注册表中，然后才能映射到活动。"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.question",
+      "key": "construct-ui.help.faq.items.agent_m.question.51a200b",
       "feature": "agent-mapping-marketplace-vs-registry",
       "feature_name": "Agent Mapping Marketplace Vs Registry",
       "description": "Question translation for Agent Mapping Marketplace Vs Registry",
-      "value": "市场和注册表有什么区别？"
+      "value": "市场和注册表有什么区别？",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.question"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.answer",
+      "key": "construct-ui.help.faq.items.agent_m.answer.8f873c4",
       "feature": "agent-mapping-marketplace-vs-registry",
       "feature_name": "Agent Mapping Marketplace Vs Registry",
       "description": "Answer translation for Agent Mapping Marketplace Vs Registry",
-      "value": "市场显示可供您的租户使用的所有智能体和能力。注册表只包含已安装且准备好在旅程中使用的智能体。智能体必须存在于注册表中才能分配给活动。并非所有用户都有权安装智能体，因为这由您的租户配置管理。"
+      "value": "市场显示可供您的租户使用的所有智能体和能力。注册表只包含已安装且准备好在旅程中使用的智能体。智能体必须存在于注册表中才能分配给活动。并非所有用户都有权安装智能体，因为这由您的租户配置管理。",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-execution-modes.question",
+      "key": "construct-ui.help.faq.items.agent_m.question.efd6f61",
       "feature": "agent-mapping-execution-modes",
       "feature_name": "Agent Mapping Execution Modes",
       "description": "Question translation for Agent Mapping Execution Modes",
-      "value": "有哪些执行模式？"
+      "value": "有哪些执行模式？",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-execution-modes.question"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-execution-modes.answer",
+      "key": "construct-ui.help.faq.items.agent_mapping_exec_modes.answer",
       "feature": "agent-mapping-execution-modes",
       "feature_name": "Agent Mapping Execution Modes",
       "description": "Answer translation for Agent Mapping Execution Modes",
-      "value": "智能体主导是完全自动化的，智能体独立执行活动。人工主导是由用户手动执行，没有映射智能体。混合或 HITL 意味着智能体执行，但在定义的点暂停进行人工检查点、批准或输入。"
+      "value": "智能体主导是完全自动化的，智能体独立执行活动。人工主导是由用户手动执行，没有映射智能体。混合或 HITL 意味着智能体执行，但在定义的点暂停进行人工检查点、批准或输入。",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-execution-modes.answer"
     },
     {
       "key": "construct-ui.help.faq.items.agent-mapping-failure.question",
@@ -9769,74 +9861,84 @@
       "value": "平台会发送一条通知，其中包含指向确切活动和任务上下文的直接链接。打开任务会显示活动详情、相关输入和输出、所需操作（如批准、拒绝或提供输入）以及活动的上下文和历史记录。"
     },
     {
-      "key": "construct-ui.help.faq.items.hitl-journey-while-pending.question",
+      "key": "construct-ui.help.faq.items.hitl-jo.question.dcbdb4a",
       "feature": "hitl-journey-while-pending",
       "feature_name": "Hitl Journey While Pending",
       "description": "Question translation for Hitl Journey While Pending",
-      "value": "HITL 任务待处理时旅程会怎样？"
+      "value": "HITL 任务待处理时旅程会怎样？",
+      "original_key": "construct-ui.help.faq.items.hitl-journey-while-pending.question"
     },
     {
-      "key": "construct-ui.help.faq.items.hitl-journey-while-pending.answer",
+      "key": "construct-ui.help.faq.items.hitl-jo.answer.c641331",
       "feature": "hitl-journey-while-pending",
       "feature_name": "Hitl Journey While Pending",
       "description": "Answer translation for Hitl Journey While Pending",
-      "value": "旅程在等待人工输入的活动处暂停。完成 HITL 任务后，您的操作会被记录，活动生命周期会更新，旅程执行会在适当的地方自动恢复，无需手动编排。"
+      "value": "旅程在等待人工输入的活动处暂停。完成 HITL 任务后，您的操作会被记录，活动生命周期会更新，旅程执行会在适当的地方自动恢复，无需手动编排。",
+      "original_key": "construct-ui.help.faq.items.hitl-journey-while-pending.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-where-to-see.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.76ce88e",
       "feature": "execution-history-where-to-see",
       "feature_name": "Execution History Where To See",
       "description": "Question translation for Execution History Where To See",
-      "value": "在哪里可以看到已执行的内容？"
+      "value": "在哪里可以看到已执行的内容？",
+      "original_key": "construct-ui.help.faq.items.execution-history-where-to-see.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-where-to-see.answer",
+      "key": "construct-ui.help.faq.items.exec_history_where_to_see.answer",
       "feature": "execution-history-where-to-see",
       "feature_name": "Execution History Where To See",
       "description": "Answer translation for Execution History Where To See",
-      "value": "执行历史在活动级别（包括各个尝试、使用的输入、生成的输出、错误和人工操作）和旅程级别（包括端到端序列、总耗时和最终结果）都可以查看。您无需启用任何日志记录，因为它作为平台正常运作的一部分自动捕获。"
+      "value": "执行历史在活动级别（包括各个尝试、使用的输入、生成的输出、错误和人工操作）和旅程级别（包括端到端序列、总耗时和最终结果）都可以查看。您无需启用任何日志记录，因为它作为平台正常运作的一部分自动捕获。",
+      "original_key": "construct-ui.help.faq.items.execution-history-where-to-see.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-full-audit-trail.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.7ba9a6c",
       "feature": "execution-history-full-audit-trail",
       "feature_name": "Execution History Full Audit Trail",
       "description": "Question translation for Execution History Full Audit Trail",
-      "value": "有完整的审计记录显示谁做了什么吗？"
+      "value": "有完整的审计记录显示谁做了什么吗？",
+      "original_key": "construct-ui.help.faq.items.execution-history-full-audit-trail.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-full-audit-trail.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.3fa90c8",
       "feature": "execution-history-full-audit-trail",
       "feature_name": "Execution History Full Audit Trail",
       "description": "Answer translation for Execution History Full Audit Trail",
-      "value": "有。Reinvention.AI 维护一个不可变的审计记录，记录谁发起了执行、哪些智能体运行了以及何时运行、执行了哪些批准或审查、执行前或执行期间进行了哪些更改，以及何时发生了重试或重新运行。即使旅程事后被修改，审计记录也会保留。"
+      "value": "有。Reinvention.AI 维护一个不可变的审计记录，记录谁发起了执行、哪些智能体运行了以及何时运行、执行了哪些批准或审查、执行前或执行期间进行了哪些更改，以及何时发生了重试或重新运行。即使旅程事后被修改，审计记录也会保留。",
+      "original_key": "construct-ui.help.faq.items.execution-history-full-audit-trail.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-monitor-running.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.f4edea4",
       "feature": "execution-history-monitor-running",
       "feature_name": "Execution History Monitor Running",
       "description": "Question translation for Execution History Monitor Running",
-      "value": "我可以在旅程运行时对其进行监控吗？"
+      "value": "我可以在旅程运行时对其进行监控吗？",
+      "original_key": "construct-ui.help.faq.items.execution-history-monitor-running.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-monitor-running.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.1feaa88",
       "feature": "execution-history-monitor-running",
       "feature_name": "Execution History Monitor Running",
       "description": "Answer translation for Execution History Monitor Running",
-      "value": "可以。活动状态在旅程画布上实时动态更新。活动活动显示动画指示符，已完成和失败的活动在视觉上有所区别，HITL 暂停有清晰标记。您可以直接监控进度，无需依赖任何外部工具或报告。"
+      "value": "可以。活动状态在旅程画布上实时动态更新。活动活动显示动画指示符，已完成和失败的活动在视觉上有所区别，HITL 暂停有清晰标记。您可以直接监控进度，无需依赖任何外部工具或报告。",
+      "original_key": "construct-ui.help.faq.items.execution-history-monitor-running.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-output-lineage.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.2da20ec",
       "feature": "execution-history-output-lineage",
       "feature_name": "Execution History Output Lineage",
       "description": "Question translation for Execution History Output Lineage",
-      "value": "输出是否可以追溯到其来源？"
+      "value": "输出是否可以追溯到其来源？",
+      "original_key": "construct-ui.help.faq.items.execution-history-output-lineage.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-output-lineage.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.3833a59",
       "feature": "execution-history-output-lineage",
       "feature_name": "Execution History Output Lineage",
       "description": "Answer translation for Execution History Output Lineage",
-      "value": "可以。每个输出都保留其完整的血统：原始对话会话、关联的旅程和活动、产生它的智能体或人工操作，以及执行时间戳。即使内容被编辑、审查或重用，这种血统也会保留。"
+      "value": "可以。每个输出都保留其完整的血统：原始对话会话、关联的旅程和活动、产生它的智能体或人工操作，以及执行时间戳。即使内容被编辑、审查或重用，这种血统也会保留。",
+      "original_key": "construct-ui.help.faq.items.execution-history-output-lineage.answer"
     },
     {
       "key": "construct-ui.help.faq.items.marketplace-what-is.question",
@@ -9867,39 +9969,44 @@
       "value": "使用收藏夹功能。您可以从项目列表、详情页或收藏夹视图将项目和对话会话标记为收藏。收藏夹会出现在您的个人收藏夹工作区中，对您的账户是私密的。其他用户无法看到或共享，也不会影响项目配置或旅程执行。"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.question",
+      "key": "construct-ui.help.faq.items.coming.question.c5f2f1c",
       "feature": "coming-after-mvp-dashboard",
       "feature_name": "Coming After Mvp Dashboard",
       "description": "Question translation for Coming After Mvp Dashboard",
-      "value": "会有一个能看到所有项目和旅程的仪表板吗？[即将推出]"
+      "value": "会有一个能看到所有项目和旅程的仪表板吗？[即将推出]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.question"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.answer",
+      "key": "construct-ui.help.faq.items.coming.answer.778cf1e",
       "feature": "coming-after-mvp-dashboard",
       "feature_name": "Coming After Mvp Dashboard",
       "description": "Answer translation for Coming After Mvp Dashboard",
-      "value": "是的。专用仪表板视图计划在 MVP 后的版本中推出。它将在一个地方呈现跨项目的执行状态、性能指标和 KPI 追踪。目前，执行监控在各个旅程级别可用。"
+      "value": "是的。专用仪表板视图计划在 MVP 后的版本中推出。它将在一个地方呈现跨项目的执行状态、性能指标和 KPI 追踪。目前，执行监控在各个旅程级别可用。",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.question",
+      "key": "construct-ui.help.faq.items.coming.question.c737007",
       "feature": "coming-after-mvp-structured-content",
       "feature_name": "Coming After Mvp Structured Content",
       "description": "Question translation for Coming After Mvp Structured Content",
-      "value": "结构化内容会有更丰富的编辑功能吗？[即将推出]"
+      "value": "结构化内容会有更丰富的编辑功能吗？[即将推出]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.question"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.answer",
+      "key": "construct-ui.help.faq.items.coming.answer.4b2afd1",
       "feature": "coming-after-mvp-structured-content",
       "feature_name": "Coming After Mvp Structured Content",
       "description": "Answer translation for Coming After Mvp Structured Content",
-      "value": "当前 MVP 在专用编辑器中呈现通过对话和旅程生成的结构化内容（如文档、计划和输出），并具有血统追踪功能。更丰富的协作编辑功能，包括评论、建议和多用户协同编辑，计划在未来版本中推出。"
+      "value": "当前 MVP 在专用编辑器中呈现通过对话和旅程生成的结构化内容（如文档、计划和输出），并具有血统追踪功能。更丰富的协作编辑功能，包括评论、建议和多用户协同编辑，计划在未来版本中推出。",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-worklist.question",
+      "key": "construct-ui.help.faq.items.coming.question.94e4050",
       "feature": "coming-after-mvp-worklist",
       "feature_name": "Coming After Mvp Worklist",
       "description": "Question translation for Coming After Mvp Worklist",
-      "value": "会有一个工作列表视图在一个地方管理我分配的任务吗？[即将推出]"
+      "value": "会有一个工作列表视图在一个地方管理我分配的任务吗？[即将推出]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-worklist.question"
     },
     {
       "key": "construct-ui.help.faq.items.coming-after-mvp-worklist.answer",
@@ -10014,11 +10121,12 @@
       "value": "选择行业"
     },
     {
-      "key": "construct-ui.project.general.placeholders.githubRepositoryLink",
+      "key": "construct-ui.proj.general.placeholders.githubRepositoryLink",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Github Repository Link translation for Placeholders",
-      "value": "https://github.com/owner/repo"
+      "value": "https://github.com/owner/repo",
+      "original_key": "construct-ui.project.general.placeholders.githubRepositoryLink"
     },
     {
       "key": "construct-ui.project.general.placeholders.branchName",
@@ -10133,32 +10241,36 @@
       "value": "{{tab}} 标签页"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.fixGeneralFields",
+      "key": "construct-ui.proj.config_Tabs.msgs.fixGeneralFields",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Fix General Fields translation for Messages",
-      "value": "请修正\"常规\"标签页上的字段。"
+      "value": "请修正\"常规\"标签页上的字段。",
+      "original_key": "construct-ui.project.configurationTabs.messages.fixGeneralFields"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.noChangesToUpdate",
+      "key": "construct-ui.proj.config_Tabs.msgs.noChangesToUpdate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "No Changes To Update translation for Messages",
-      "value": "没有需要更新的更改。"
+      "value": "没有需要更新的更改。",
+      "original_key": "construct-ui.project.configurationTabs.messages.noChangesToUpdate"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectUpdated",
+      "key": "construct-ui.proj.config_Tabs.msgs.proj_Updated",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Updated translation for Messages",
-      "value": "项目已成功更新。"
+      "value": "项目已成功更新。",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectUpdated"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectUpdatedWithName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectUpdatedWithName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Updated With Name translation for Messages",
-      "value": "项目\"{{name}}\"已成功更新。"
+      "value": "项目\"{{name}}\"已成功更新。",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectUpdatedWithName"
     },
     {
       "key": "construct-ui.project.configurationTabs.messages.projectSaved",
@@ -10168,39 +10280,44 @@
       "value": "项目已成功保存。"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectSavedWithName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectSavedWithName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Saved With Name translation for Messages",
-      "value": "项目\"{{name}}\"已成功保存。"
+      "value": "项目\"{{name}}\"已成功保存。",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectSavedWithName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.noChangesMade",
+      "key": "construct-ui.proj.config_Tabs.msgs.noChangesMade",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "No Changes Made translation for Messages",
-      "value": "项目没有任何更改"
+      "value": "项目没有任何更改",
+      "original_key": "construct-ui.project.configurationTabs.messages.noChangesMade"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.contextDefaultName",
+      "key": "construct-ui.proj.config_Tabs.msgs.contextDefaultName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context Default Name translation for Messages",
-      "value": "上下文"
+      "value": "上下文",
+      "original_key": "construct-ui.project.configurationTabs.messages.contextDefaultName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectContextDefaultName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectContextDefaultName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Context Default Name translation for Messages",
-      "value": "项目上下文"
+      "value": "项目上下文",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectContextDefaultName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.saveFailedDefault",
+      "key": "construct-ui.proj.config_Tabs.msgs.saveFailedDefault",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Save Failed Default translation for Messages",
-      "value": "保存项目失败，请重试。"
+      "value": "保存项目失败，请重试。",
+      "original_key": "construct-ui.project.configurationTabs.messages.saveFailedDefault"
     },
     {
       "key": "construct-ui.project.configurationTabs.saving.savingProject",
@@ -10210,11 +10327,12 @@
       "value": "正在保存项目..."
     },
     {
-      "key": "construct-ui.project.configurationTabs.saving.updatingProject",
+      "key": "construct-ui.proj.config_Tabs.saving.updating_proj",
       "feature": "saving",
       "feature_name": "Saving",
       "description": "Updating Project translation for Saving",
-      "value": "正在更新项目..."
+      "value": "正在更新项目...",
+      "original_key": "construct-ui.project.configurationTabs.saving.updatingProject"
     },
     {
       "key": "construct-ui.project.context.headers.contexts",
@@ -10434,11 +10552,12 @@
       "value": "复制 {{title}}"
     },
     {
-      "key": "construct-ui.project.context.messages.uploadedFileDescription",
+      "key": "construct-ui.proj.context.msgs.uploaded_File_desc",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Uploaded File Description translation for Messages",
-      "value": "此项目的上传文件上下文。"
+      "value": "此项目的上传文件上下文。",
+      "original_key": "construct-ui.project.context.messages.uploadedFileDescription"
     },
     {
       "key": "construct-ui.project.context.messages.attachmentsPrefix",
@@ -10469,11 +10588,12 @@
       "value": "上下文名称为必填项。"
     },
     {
-      "key": "construct-ui.project.context.messages.contextFileRequiredForCreate",
+      "key": "construct-ui.proj.context.msgs.contextFileRequiredForCreate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context File Required For Create translation for Messages",
-      "value": "创建上下文至少需要一个文件。"
+      "value": "创建上下文至少需要一个文件。",
+      "original_key": "construct-ui.project.context.messages.contextFileRequiredForCreate"
     },
     {
       "key": "construct-ui.project.context.messages.noDescriptionProvided",
@@ -11281,11 +11401,12 @@
       "value": "删除项目失败"
     },
     {
-      "key": "construct-ui.project.detail.messages.projectSavedSuccessfully",
+      "key": "construct-ui.proj.detail.msgs.proj_Saved_Successfully",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Saved Successfully translation for Messages",
-      "value": "项目保存成功。"
+      "value": "项目保存成功。",
+      "original_key": "construct-ui.project.detail.messages.projectSavedSuccessfully"
     },
     {
       "key": "construct-ui.project.detail.messages.saveProjectFailed",
@@ -11337,11 +11458,12 @@
       "value": "至少需要一个文件。"
     },
     {
-      "key": "construct-ui.project.detail.messages.contextFileRequiredCreate",
+      "key": "construct-ui.proj.detail.msgs.contextFileRequiredCreate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context File Required Create translation for Messages",
-      "value": "创建上下文至少需要一个文件。"
+      "value": "创建上下文至少需要一个文件。",
+      "original_key": "construct-ui.project.detail.messages.contextFileRequiredCreate"
     },
     {
       "key": "construct-ui.project.detail.messages.maxContexts",
@@ -11358,11 +11480,12 @@
       "value": "无法更新：此上下文没有服务器端 ID。"
     },
     {
-      "key": "construct-ui.project.detail.messages.contextUpdateDocumentRequired",
+      "key": "construct-ui.proj.detail.msgs.contextUpdateDocumentRequired",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context Update Document Required translation for Messages",
-      "value": "更新上下文至少需要一个文档。"
+      "value": "更新上下文至少需要一个文档。",
+      "original_key": "construct-ui.project.detail.messages.contextUpdateDocumentRequired"
     },
     {
       "key": "construct-ui.project.detail.messages.loadingProjectDetails",
@@ -11379,11 +11502,12 @@
       "value": "此会话尚未关联任何项目。"
     },
     {
-      "key": "construct-ui.project.detail.messages.loadProjectDetailsFailed",
+      "key": "construct-ui.proj.detail.msgs.load_proj_Details_fail",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Load Project Details Failed translation for Messages",
-      "value": "加载项目详情失败"
+      "value": "加载项目详情失败",
+      "original_key": "construct-ui.project.detail.messages.loadProjectDetailsFailed"
     },
     {
       "key": "construct-ui.project.detail.messages.noProjectMetadata",
@@ -11484,25 +11608,28 @@
       "value": "选择筛选器"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.sectionWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.sectionWithCount",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Section With Count translation for Filter",
-      "value": "部分 ({{count}})"
+      "value": "部分 ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.sectionWithCount"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.usersWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.usersWithCount",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Users With Count translation for Filter",
-      "value": "用户 ({{count}})"
+      "value": "用户 ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.usersWithCount"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.activityTypeWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.act_Type_With_Count",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Activity Type With Count translation for Filter",
-      "value": "活动类型 ({{count}})"
+      "value": "活动类型 ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.activityTypeWithCount"
     },
     {
       "key": "construct-ui.project.detail.activityLog.filter.inactive",
@@ -11547,11 +11674,12 @@
       "value": "团队成员"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.sections.chatSessions",
+      "key": "construct-ui.proj.detail.act_Log.sections.chatSessions",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Chat Sessions translation for Sections",
-      "value": "对话会话"
+      "value": "对话会话",
+      "original_key": "construct-ui.project.detail.activityLog.sections.chatSessions"
     },
     {
       "key": "construct-ui.project.detail.activityLog.sections.policies",
@@ -11736,11 +11864,12 @@
       "value": "排序方式"
     },
     {
-      "key": "construct-ui.pages.favorites.sortOptions.mostRecentlyFavorited",
+      "key": "construct-ui.pages.favorites.sortOptions.mostRecentl.ba099f3",
       "feature": "sortOptions",
       "feature_name": "Sort Options",
       "description": "Most Recently Favorited translation for Sort Options",
-      "value": "最近收藏"
+      "value": "最近收藏",
+      "original_key": "construct-ui.pages.favorites.sortOptions.mostRecentlyFavorited"
     },
     {
       "key": "construct-ui.pages.favorites.sortOptions.lastAccessed",
@@ -11855,11 +11984,12 @@
       "value": "已从收藏夹列表中删除"
     },
     {
-      "key": "construct-ui.pages.favorites.messages.failedToRemoveFavorites",
+      "key": "construct-ui.pages.favorites.msgs.failedToRemoveFavorites",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Failed To Remove Favorites translation for Messages",
-      "value": "从收藏夹删除失败"
+      "value": "从收藏夹删除失败",
+      "original_key": "construct-ui.pages.favorites.messages.failedToRemoveFavorites"
     },
     {
       "key": "construct-ui.pages.favorites.messages.failedToLoadFavorites",
@@ -11869,11 +11999,12 @@
       "value": "加载收藏夹失败"
     },
     {
-      "key": "construct-ui.pages.favorites.messages.failedToRefreshFavorites",
+      "key": "construct-ui.pages.favorites.msgs.failedToRefreshFavorites",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Failed To Refresh Favorites translation for Messages",
-      "value": "刷新收藏夹失败"
+      "value": "刷新收藏夹失败",
+      "original_key": "construct-ui.pages.favorites.messages.failedToRefreshFavorites"
     },
     {
       "key": "construct-ui.pages.favorites.messages.failedToRemoveFavorite",
@@ -12674,11 +12805,12 @@
       "value": "设计一个 "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.0.highlight.d9df4ee",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "企业韧性计划"
+      "value": "企业韧性计划",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.0.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.0.suffix",
@@ -12695,11 +12827,12 @@
       "value": "发掘 "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.1.highlight.9bd89d4",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "空白市场和增长机会"
+      "value": "空白市场和增长机会",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.1.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.1.suffix",
@@ -12716,11 +12849,12 @@
       "value": "识别 "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.2.highlight.327ffe0",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "跨企业职能的 AI 成本节约机会"
+      "value": "跨企业职能的 AI 成本节约机会",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.2.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.2.suffix",
@@ -12744,18 +12878,20 @@
       "value": "在几分钟内设计 "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.0.highlight.02dcf6b",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "端到端解决方案架构"
+      "value": "端到端解决方案架构",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.0.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.0.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.0.suffix.ed624d0",
       "feature": "0",
       "feature_name": "0",
       "description": "Suffix translation for 0",
-      "value": ""
+      "value": "",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.0.suffix"
     },
     {
       "key": "construct-ui.pages.home.slides.futureOfWork.features.1.text",
@@ -12765,18 +12901,20 @@
       "value": "构建 "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.1.highlight.f74fa70",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "真实应用、AI 智能体"
+      "value": "真实应用、AI 智能体",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.1.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.1.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.1.suffix.d65ba91",
       "feature": "1",
       "feature_name": "1",
       "description": "Suffix translation for 1",
-      "value": "和工作流"
+      "value": "和工作流",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.1.suffix"
     },
     {
       "key": "construct-ui.pages.home.slides.futureOfWork.features.2.text",
@@ -12786,88 +12924,100 @@
       "value": "自信地估算 "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.2.highlight.85d5850",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "成本、工作量和时间表"
+      "value": "成本、工作量和时间表",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.2.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.2.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.2.suffix.5cde97d",
       "feature": "2",
       "feature_name": "2",
       "description": "Suffix translation for 2",
-      "value": ""
+      "value": "",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.2.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.headline",
+      "key": "construct-ui.pages.home.slides.continu.headline.2312340",
       "feature": "continuouslyEverywhere",
       "feature_name": "Continuously Everywhere",
       "description": "Headline translation for Continuously Everywhere",
-      "value": "持续。无处不在。"
+      "value": "持续。无处不在。",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.headline"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.text.db7ae4e",
       "feature": "0",
       "feature_name": "0",
       "description": "Text translation for 0",
-      "value": "找到其他 "
+      "value": "找到其他 ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.highlight.ec474ea",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "此解决方案能带来价值"
+      "value": "此解决方案能带来价值",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.suffix.a6cb176",
       "feature": "0",
       "feature_name": "0",
       "description": "Suffix translation for 0",
-      "value": "的客户"
+      "value": "的客户",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.text.9d26ccd",
       "feature": "1",
       "feature_name": "1",
       "description": "Text translation for 1",
-      "value": "将此 "
+      "value": "将此 ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.highlight.aec1fd3",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "方法标准化为"
+      "value": "方法标准化为",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.suffix.856fbe0",
       "feature": "1",
       "feature_name": "1",
       "description": "Suffix translation for 1",
-      "value": "参考架构"
+      "value": "参考架构",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.text.28ece4e",
       "feature": "2",
       "feature_name": "2",
       "description": "Text translation for 2",
-      "value": "生成 "
+      "value": "生成 ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.highlight.222a127",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "客户特定的叙述或洞察"
+      "value": "客户特定的叙述或洞察",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.suffix.61a1c1f",
       "feature": "2",
       "feature_name": "2",
       "description": "Suffix translation for 2",
-      "value": ""
+      "value": "",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.suffix"
     },
     {
       "key": "construct-ui.pages.worklist.title",
@@ -13486,11 +13636,12 @@
       "value": "请输入有效的电子邮件地址。"
     },
     {
-      "key": "construct-ui.pages.earlyPreview.validation.businessUnitMaxLength",
+      "key": "construct-ui.pages.earlyPrevie.validation.businessUn.372aec9",
       "feature": "validation",
       "feature_name": "Validation",
       "description": "Business Unit Max Length translation for Validation",
-      "value": "业务单元不得超过 255 个字符。"
+      "value": "业务单元不得超过 255 个字符。",
+      "original_key": "construct-ui.pages.earlyPreview.validation.businessUnitMaxLength"
     },
     {
       "key": "construct-ui.pages.earlyPreview.validation.industryMaxLength",
@@ -13507,11 +13658,12 @@
       "value": "国家/地区不得超过 255 个字符。"
     },
     {
-      "key": "construct-ui.pages.earlyPreview.validation.disallowedCharacters",
+      "key": "construct-ui.pages.earlyPrevie.validation.disallowed.e7d5804",
       "feature": "validation",
       "feature_name": "Validation",
       "description": "Disallowed Characters translation for Validation",
-      "value": "输入包含不允许的字符。"
+      "value": "输入包含不允许的字符。",
+      "original_key": "construct-ui.pages.earlyPreview.validation.disallowedCharacters"
     },
     {
       "key": "construct-ui.pages.earlyPreview.validation.consentRequired",

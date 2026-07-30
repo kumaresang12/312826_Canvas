@@ -186,11 +186,12 @@
       "value": "リクエストが多すぎます。しばらく待ってから再試行してください。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.INTERNAL_SERVER_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.int_svr_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "INTERNAL SERVER ERROR translation for Codes",
-      "value": "予期しないエラーが発生しました。しばらくしてから再試行してください。"
+      "value": "予期しないエラーが発生しました。しばらくしてから再試行してください。",
+      "original_key": "construct-ui.common.errorMessages.codes.INTERNAL_SERVER_ERROR"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.BAD_GATEWAY",
@@ -214,18 +215,20 @@
       "value": "リクエストがタイムアウトしました。再試行してください。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_LANGUAGE_NOT_SUPPORTED",
+      "key": "construct-ui.common.error_msgs.codes.multi_lang_NOT_supp",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "MULTILINGUAL LANGUAGE NOT SUPPORTED translation for Codes",
-      "value": "選択した言語はサポートされていません。"
+      "value": "選択した言語はサポートされていません。",
+      "original_key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_LANGUAGE_NOT_SUPPORTED"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_TRANSLATION_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.multi_trans_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "MULTILINGUAL TRANSLATION FAILED translation for Codes",
-      "value": "翻訳に失敗しました。もう一度お試しください。"
+      "value": "翻訳に失敗しました。もう一度お試しください。",
+      "original_key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_TRANSLATION_FAILED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.SESSION_EXPIRED",
@@ -256,11 +259,12 @@
       "value": "同名のプロジェクトが既に存在します。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.PR_METADATA_EDIT_DISABLED",
+      "key": "construct-ui.common.error_msgs.codes.PR_METADATA_EDI.3fe8991",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "PR METADATA EDIT DISABLED translation for Codes",
-      "value": "このプロジェクトではメタデータ編集が無効です。"
+      "value": "このプロジェクトではメタデータ編集が無効です。",
+      "original_key": "construct-ui.common.errorMessages.codes.PR_METADATA_EDIT_DISABLED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.PR_VALIDATION_ERROR",
@@ -277,11 +281,12 @@
       "value": "このプロジェクト操作を実行する権限がありません。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.PR_EXTERNAL_SERVICE_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.PR_ext_svc_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "PR EXTERNAL SERVICE ERROR translation for Codes",
-      "value": "外部サービスが一時的に利用できません。もう一度お試しください。"
+      "value": "外部サービスが一時的に利用できません。もう一度お試しください。",
+      "original_key": "construct-ui.common.errorMessages.codes.PR_EXTERNAL_SERVICE_ERROR"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.PR_CREATE_FAILED",
@@ -333,11 +338,12 @@
       "value": "プロジェクトが見つかりません。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.ACCESS_TO_PROJECT_DENIED",
+      "key": "construct-ui.common.error_msgs.codes.ACCESS_TO_proj_DENIED",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "ACCESS TO PROJECT DENIED translation for Codes",
-      "value": "このプロジェクトへのアクセス権がありません。"
+      "value": "このプロジェクトへのアクセス権がありません。",
+      "original_key": "construct-ui.common.errorMessages.codes.ACCESS_TO_PROJECT_DENIED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.CH_SESSION_NOT_FOUND",
@@ -396,11 +402,12 @@
       "value": "アップロードセッションが見つかりません。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.AR_PRESIGNED_URL_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.AR_PRESIGNED_URL_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "AR PRESIGNED URL FAILED translation for Codes",
-      "value": "アップロードURLの生成に失敗しました。もう一度お試しください。"
+      "value": "アップロードURLの生成に失敗しました。もう一度お試しください。",
+      "original_key": "construct-ui.common.errorMessages.codes.AR_PRESIGNED_URL_FAILED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.AR_MISSING_PARAMS",
@@ -627,25 +634,28 @@
       "value": "統合データの読み込みに失敗しました。もう一度お試しください。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_PROJECT_ALREADY_EXISTS",
+      "key": "construct-ui.common.error_msgs.codes.EM_proj_ALREADY_EXISTS",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM PROJECT ALREADY EXISTS translation for Codes",
-      "value": "ナレッジベースに同名のプロジェクトが既に存在します。"
+      "value": "ナレッジベースに同名のプロジェクトが既に存在します。",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_PROJECT_ALREADY_EXISTS"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_TOKEN_EXCHANGE_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.EM_TOKEN_EXCHANGE_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM TOKEN EXCHANGE FAILED translation for Codes",
-      "value": "ナレッジベースとの認証に失敗しました。もう一度お試しください。"
+      "value": "ナレッジベースとの認証に失敗しました。もう一度お試しください。",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_TOKEN_EXCHANGE_FAILED"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_SERVICE_NOT_CONFIGURED",
+      "key": "construct-ui.common.error_msgs.codes.EM_svc_NOT_CONFIGURED",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM SERVICE NOT CONFIGURED translation for Codes",
-      "value": "ナレッジベースサービスが構成されていません。"
+      "value": "ナレッジベースサービスが構成されていません。",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_SERVICE_NOT_CONFIGURED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.EM_INIT_FAILED",
@@ -683,11 +693,12 @@
       "value": "統合サービスは一時的に利用できません。しばらくしてから再試行してください。"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EXTERNAL_SERVICE_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.ext_svc_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EXTERNAL SERVICE ERROR translation for Codes",
-      "value": "外部サービスが利用できません。しばらくしてから再試行してください。"
+      "value": "外部サービスが利用できません。しばらくしてから再試行してください。",
+      "original_key": "construct-ui.common.errorMessages.codes.EXTERNAL_SERVICE_ERROR"
     },
     {
       "key": "construct-ui.common.actions.retry",
@@ -949,32 +960,36 @@
       "value": "ステータス"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.cxoLevel",
+      "key": "construct-ui.common.promptLibra.buyerPerson.cxoLevel.61972a9",
       "feature": "buyerPersonaLevels",
       "feature_name": "Buyer Persona Levels",
       "description": "Cxo Level translation for Buyer Persona Levels",
-      "value": "CxO レベル"
+      "value": "CxO レベル",
+      "original_key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.cxoLevel"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.vpLevel",
+      "key": "construct-ui.common.promptLibra.buyerPerson.vpLevel.470518b",
       "feature": "buyerPersonaLevels",
       "feature_name": "Buyer Persona Levels",
       "description": "Vp Level translation for Buyer Persona Levels",
-      "value": "VP レベル"
+      "value": "VP レベル",
+      "original_key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.vpLevel"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.communicationsMedia",
+      "key": "construct-ui.common.promptLibra.industries.comms_Med.12a744e",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Communications Media translation for Industries",
-      "value": "通信・メディア"
+      "value": "通信・メディア",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.communicationsMedia"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.softwareAndPlatforms",
+      "key": "construct-ui.common.promptLibra.industries.softwareA.b7fb8a4",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Software And Platforms translation for Industries",
-      "value": "ソフトウェア・プラットフォーム"
+      "value": "ソフトウェア・プラットフォーム",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.softwareAndPlatforms"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.banking",
@@ -984,18 +999,20 @@
       "value": "銀行"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.capitalMarkets",
+      "key": "construct-ui.common.promptLibra.industries.capitalMa.aff26fa",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Capital Markets translation for Industries",
-      "value": "資本市場"
+      "value": "資本市場",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.capitalMarkets"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.insurance",
+      "key": "construct-ui.common.promptLibra.industries.insurance.248a1c4",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Insurance translation for Industries",
-      "value": "保険"
+      "value": "保険",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.insurance"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.health",
@@ -1005,39 +1022,44 @@
       "value": "ヘルス"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.publicService",
+      "key": "construct-ui.common.promptLibra.industries.public_sv.4b946a0",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Public Service translation for Industries",
-      "value": "公共サービス"
+      "value": "公共サービス",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.publicService"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.aerospaceAndDefense",
+      "key": "construct-ui.common.promptLibra.industries.aerospace.277daec",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Aerospace And Defense translation for Industries",
-      "value": "航空宇宙・防衛"
+      "value": "航空宇宙・防衛",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.aerospaceAndDefense"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.automotiveAndMobility",
+      "key": "construct-ui.common.promptLibra.industries.automotiv.0cdf234",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Automotive And Mobility translation for Industries",
-      "value": "自動車・モビリティ"
+      "value": "自動車・モビリティ",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.automotiveAndMobility"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.industrialEquipmentInfrastructureAndServices",
+      "key": "construct-ui.common.promptLibra.industries.industria.e5bb429",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Industrial Equipment Infrastructure And Services translation for Industries",
-      "value": "産業機器・インフラ・サービス"
+      "value": "産業機器・インフラ・サービス",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.industrialEquipmentInfrastructureAndServices"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.consumerGoodsAndServices",
+      "key": "construct-ui.common.promptLibra.industries.consumerG.2207296",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Consumer Goods And Services translation for Industries",
-      "value": "消費財・サービス"
+      "value": "消費財・サービス",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.consumerGoodsAndServices"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.retail",
@@ -1054,25 +1076,28 @@
       "value": "旅行"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.lifeSciences",
+      "key": "construct-ui.common.promptLibra.industries.lifeScien.df3829c",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Life Sciences translation for Industries",
-      "value": "ライフサイエンス"
+      "value": "ライフサイエンス",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.lifeSciences"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.chemicals",
+      "key": "construct-ui.common.promptLibra.industries.chemicals.bd38ab0",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Chemicals translation for Industries",
-      "value": "化学"
+      "value": "化学",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.chemicals"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.naturalResources",
+      "key": "construct-ui.common.promptLibra.industries.naturalRe.53c1a01",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Natural Resources translation for Industries",
-      "value": "天然資源"
+      "value": "天然資源",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.naturalResources"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.energy",
@@ -1082,11 +1107,12 @@
       "value": "エネルギー"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.utilities",
+      "key": "construct-ui.common.promptLibra.industries.utilities.04e8752",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Utilities translation for Industries",
-      "value": "公益事業"
+      "value": "公益事業",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.utilities"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.others",
@@ -1096,18 +1122,20 @@
       "value": "その他"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.cybersecurity",
+      "key": "construct-ui.common.promptLibraryFilters.partners.cybersec",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Cybersecurity translation for Partners",
-      "value": "サイバーセキュリティ"
+      "value": "サイバーセキュリティ",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.cybersecurity"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.digitalCore",
+      "key": "construct-ui.common.promptLibra.partners.digitalCore.e5ab053",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Digital Core translation for Partners",
-      "value": "デジタルコア"
+      "value": "デジタルコア",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.digitalCore"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.finance",
@@ -1117,11 +1145,12 @@
       "value": "財務"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.industryAndEnterprise",
+      "key": "construct-ui.common.promptLibra.partners.industry_An.31813c1",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Industry And Enterprise translation for Partners",
-      "value": "業界・企業"
+      "value": "業界・企業",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.industryAndEnterprise"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.song",
@@ -1131,11 +1160,12 @@
       "value": "Song"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.supplyChainAndEngineering",
+      "key": "construct-ui.common.promptLibra.partners.supplyChain.5e69b92",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Supply Chain And Engineering translation for Partners",
-      "value": "サプライチェーン・エンジニアリング"
+      "value": "サプライチェーン・エンジニアリング",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.supplyChainAndEngineering"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.talent",
@@ -1159,81 +1189,92 @@
       "value": "営業"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.solutionArchitect",
+      "key": "construct-ui.common.promptLibra.sellerRoles.solution.a2034ef",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Solution Architect translation for Seller Roles",
-      "value": "ソリューションアーキテクト"
+      "value": "ソリューションアーキテクト",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.solutionArchitect"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.consulting",
+      "key": "construct-ui.common.promptLibra.sellerRoles.consulti.db69ac4",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Consulting translation for Seller Roles",
-      "value": "コンサルティング"
+      "value": "コンサルティング",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.consulting"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.technology",
+      "key": "construct-ui.common.promptLibra.sellerRoles.technolo.14ae5a6",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Technology translation for Seller Roles",
-      "value": "テクノロジー"
+      "value": "テクノロジー",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.technology"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.operations",
+      "key": "construct-ui.common.promptLibra.sellerRoles.operatio.425b972",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Operations translation for Seller Roles",
-      "value": "オペレーション"
+      "value": "オペレーション",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.operations"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateVisibility.public",
+      "key": "construct-ui.common.promptLibra.templateVis.public.38f8ad3",
       "feature": "templateVisibility",
       "feature_name": "Template Visibility",
       "description": "Public translation for Template Visibility",
-      "value": "公開"
+      "value": "公開",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateVisibility.public"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateVisibility.private",
+      "key": "construct-ui.common.promptLibra.templateVis.private.e138749",
       "feature": "templateVisibility",
       "feature_name": "Template Visibility",
       "description": "Private translation for Template Visibility",
-      "value": "非公開"
+      "value": "非公開",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateVisibility.private"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.published",
+      "key": "construct-ui.common.promptLibra.templateSta.publishe.9fde094",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Published translation for Template Status",
-      "value": "公開済み"
+      "value": "公開済み",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.published"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingApproval",
+      "key": "construct-ui.common.promptLibra.templateSta.pendingA.d9e9064",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Pending Approval translation for Template Status",
-      "value": "承認待ち"
+      "value": "承認待ち",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingApproval"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingRemoval",
+      "key": "construct-ui.common.promptLibra.templateSta.pendingR.71ff980",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Pending Removal translation for Template Status",
-      "value": "削除待ち"
+      "value": "削除待ち",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingRemoval"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.rejected",
+      "key": "construct-ui.common.promptLibra.templateSta.rejected.012fe46",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Rejected translation for Template Status",
-      "value": "却下"
+      "value": "却下",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.rejected"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.disabled",
+      "key": "construct-ui.common.promptLibra.templateSta.disabled.a99882c",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Disabled translation for Template Status",
-      "value": "無効"
+      "value": "無効",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.disabled"
     },
     {
       "key": "construct-ui.dashboard.header.title",
@@ -1488,11 +1529,12 @@
       "value": "新規エージェント"
     },
     {
-      "key": "construct-ui.dashboard.overview.marketplaceStats.inLast30Days",
+      "key": "construct-ui.dashboard.overview.market_Stats.inLast30Days",
       "feature": "marketplaceStats",
       "feature_name": "Marketplace Stats",
       "description": "In Last30 Days translation for Marketplace Stats",
-      "value": "過去 30 日間"
+      "value": "過去 30 日間",
+      "original_key": "construct-ui.dashboard.overview.marketplaceStats.inLast30Days"
     },
     {
       "key": "construct-ui.dashboard.overview.empty.opportunities",
@@ -1621,11 +1663,12 @@
       "value": "お気に入り:"
     },
     {
-      "key": "construct-ui.dashboard.overview.favoriteLabels.projectFallback",
+      "key": "construct-ui.dashboard.overview.favoriteLabels.proj_Fallback",
       "feature": "favoriteLabels",
       "feature_name": "Favorite Labels",
       "description": "Project Fallback translation for Favorite Labels",
-      "value": "プロジェクト({{id}}…)"
+      "value": "プロジェクト({{id}}…)",
+      "original_key": "construct-ui.dashboard.overview.favoriteLabels.projectFallback"
     },
     {
       "key": "construct-ui.dashboard.ams.title",
@@ -2293,11 +2336,12 @@
       "value": "AMS チケットの詳細"
     },
     {
-      "key": "construct-ui.navigation.microFrontends.enterprise-memory-admin",
+      "key": "construct-ui.nav.microFrontends.ent_memory_admin",
       "feature": "microFrontends",
       "feature_name": "Micro Frontends",
       "description": "Enterprise Memory Admin translation for Micro Frontends",
-      "value": "エンタープライズ メモリ管理者"
+      "value": "エンタープライズ メモリ管理者",
+      "original_key": "construct-ui.navigation.microFrontends.enterprise-memory-admin"
     },
     {
       "key": "construct-ui.navigation.microFrontends.loading",
@@ -4344,11 +4388,12 @@
       "value": "Integration Hub から利用可能なモデルがありません"
     },
     {
-      "key": "construct-ui.agentCreation.intelligence.modelsFetchErrorFailed",
+      "key": "construct-ui.agentCre.intelligence.modelsFetchErrorF.225506e",
       "feature": "intelligence",
       "feature_name": "Intelligence",
       "description": "Models Fetch Error Failed translation for Intelligence",
-      "value": "IH モデルのロードに失敗しました({{error}})"
+      "value": "IH モデルのロードに失敗しました({{error}})",
+      "original_key": "construct-ui.agentCreation.intelligence.modelsFetchErrorFailed"
     },
     {
       "key": "construct-ui.agentCreation.intelligence.examples.0",
@@ -4645,11 +4690,12 @@
       "value": "基本情報"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.sections.capabilitiesIntegrations",
+      "key": "construct-ui.agentCre.catalog.sections.capabilitiesI.6d328e3",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Capabilities Integrations translation for Sections",
-      "value": "機能と統合"
+      "value": "機能と統合",
+      "original_key": "construct-ui.agentCreation.catalog.sections.capabilitiesIntegrations"
     },
     {
       "key": "construct-ui.agentCreation.catalog.sections.category",
@@ -4778,11 +4824,12 @@
       "value": "ユーザーガイド URL"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.fields.apiDocumentationUrl",
+      "key": "construct-ui.agentCreation.catalog.fields.api_Document_Url",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Api Documentation Url translation for Fields",
-      "value": "API ドキュメント URL"
+      "value": "API ドキュメント URL",
+      "original_key": "construct-ui.agentCreation.catalog.fields.apiDocumentationUrl"
     },
     {
       "key": "construct-ui.agentCreation.catalog.fields.coverImageUrl",
@@ -4799,11 +4846,12 @@
       "value": "デモビデオURL"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.fields.architecturalDiagramUrl",
+      "key": "construct-ui.agentCre.catalog.fields.architec_Diagra.cb313b4",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Architectural Diagram Url translation for Fields",
-      "value": "アーキテクチャ図URL"
+      "value": "アーキテクチャ図URL",
+      "original_key": "construct-ui.agentCreation.catalog.fields.architecturalDiagramUrl"
     },
     {
       "key": "construct-ui.agentCreation.catalog.pressEnterToAdd",
@@ -4876,11 +4924,12 @@
       "value": "ユースケースのタイトル"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.useCaseDescriptionPlaceholder",
+      "key": "construct-ui.agentCreation.catalog.use_Case_desc_Placeholder",
       "feature": "catalog",
       "feature_name": "Catalog",
       "description": "Use Case Description Placeholder translation for Catalog",
-      "value": "ユースケースを説明します..."
+      "value": "ユースケースを説明します...",
+      "original_key": "construct-ui.agentCreation.catalog.useCaseDescriptionPlaceholder"
     },
     {
       "key": "construct-ui.agentCreation.catalog.placeholders.version",
@@ -4939,11 +4988,12 @@
       "value": "例: Team@company.com"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.placeholders.supportChannel",
+      "key": "construct-ui.agentCre.catalog.placeholde.supportChan.b17caa3",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Support Channel translation for Placeholders",
-      "value": "例: https://support.company.com またはスラック チャネル"
+      "value": "例: https://support.company.com またはスラック チャネル",
+      "original_key": "construct-ui.agentCreation.catalog.placeholders.supportChannel"
     },
     {
       "key": "construct-ui.agentCreation.catalog.placeholders.url",
@@ -5002,11 +5052,12 @@
       "value": "ビジネスの成果"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.businessOutcomesSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.businessOutcomesS.4676691",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Business Outcomes Subtitle translation for Sections",
-      "value": "このエージェントが提供する価値を説明します"
+      "value": "このエージェントが提供する価値を説明します",
+      "original_key": "construct-ui.agentCreation.roi.sections.businessOutcomesSubtitle"
     },
     {
       "key": "construct-ui.agentCreation.roi.sections.currentBaseline",
@@ -5016,11 +5067,12 @@
       "value": "現在のベースライン"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.currentBaselineSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.currentBaselineSu.bc42f1a",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Current Baseline Subtitle translation for Sections",
-      "value": "このエージェントまでの手動作業"
+      "value": "このエージェントまでの手動作業",
+      "original_key": "construct-ui.agentCreation.roi.sections.currentBaselineSubtitle"
     },
     {
       "key": "construct-ui.agentCreation.roi.sections.pricing",
@@ -5058,18 +5110,20 @@
       "value": "パフォーマンス統計"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.performanceStatsSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.performanceStatsS.3068156",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Performance Stats Subtitle translation for Sections",
-      "value": "精度、速度、信頼性などの主要な指標"
+      "value": "精度、速度、信頼性などの主要な指標",
+      "original_key": "construct-ui.agentCreation.roi.sections.performanceStatsSubtitle"
     },
     {
-      "key": "construct-ui.agentCreation.roi.fields.expectedBusinessOutcome",
+      "key": "construct-ui.agentCre.roi.fields.expectedBusinessOut.b89f881",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Expected Business Outcome translation for Fields",
-      "value": "期待されるビジネス成果"
+      "value": "期待されるビジネス成果",
+      "original_key": "construct-ui.agentCreation.roi.fields.expectedBusinessOutcome"
     },
     {
       "key": "construct-ui.agentCreation.roi.fields.problemBeingSolved",
@@ -5184,32 +5238,36 @@
       "value": "パフォーマンス統計を追加"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.expectedBusinessOutcome",
+      "key": "construct-ui.agentCre.roi.placeholde.expectedBusines.502cc42",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Expected Business Outcome translation for Placeholders",
-      "value": "例:コードレビューにかかる時間を 60% 削減し、チーム全体でのレビューの一貫性を高めます..."
+      "value": "例:コードレビューにかかる時間を 60% 削減し、チーム全体でのレビューの一貫性を高めます...",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.expectedBusinessOutcome"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.problemBeingSolved",
+      "key": "construct-ui.agentCre.roi.placeholde.problemBeingSol.cd17a4b",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Problem Being Solved translation for Placeholders",
-      "value": "例:手動によるコードレビューは時間がかかり、一貫性がなく、PR ごとに平均 4 時間かかります..."
+      "value": "例:手動によるコードレビューは時間がかかり、一貫性がなく、PR ごとに平均 4 時間かかります...",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.problemBeingSolved"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.monthlyManualCost",
+      "key": "construct-ui.agentCre.roi.placeholde.monthlyManualCo.90aa54d",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Monthly Manual Cost translation for Placeholders",
-      "value": "例: $12,800"
+      "value": "例: $12,800",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.monthlyManualCost"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.monthlyManualHours",
+      "key": "construct-ui.agentCre.roi.placeholde.monthlyManualHo.2d344ba",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Monthly Manual Hours translation for Placeholders",
-      "value": "例: 540 時間"
+      "value": "例: 540 時間",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.monthlyManualHours"
     },
     {
       "key": "construct-ui.agentCreation.roi.placeholders.basePrice",
@@ -5233,18 +5291,20 @@
       "value": "例: 8 分"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.estimatedRunsPerMonth",
+      "key": "construct-ui.agentCre.roi.placeholde.estimatedRunsPe.0114049",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Estimated Runs Per Month translation for Placeholders",
-      "value": "例: 4000"
+      "value": "例: 4000",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.estimatedRunsPerMonth"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.estimatedMonthlyPrice",
+      "key": "construct-ui.agentCre.roi.placeholde.estimatedMonthl.86e8a11",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Estimated Monthly Price translation for Placeholders",
-      "value": "例: $320"
+      "value": "例: $320",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.estimatedMonthlyPrice"
     },
     {
       "key": "construct-ui.agentCreation.roi.placeholders.roiImpactSummary",
@@ -5527,11 +5587,12 @@
       "value": "リクエストごと"
     },
     {
-      "key": "construct-ui.agentCreation.stepAgent.viewProfileAndConfiguration",
+      "key": "construct-ui.agentCreation.stepAgent.view_Profile_And_config",
       "feature": "stepAgent",
       "feature_name": "Step Agent",
       "description": "View Profile And Configuration translation for Step Agent",
-      "value": "エージェントのプロフィールと設定"
+      "value": "エージェントのプロフィールと設定",
+      "original_key": "construct-ui.agentCreation.stepAgent.viewProfileAndConfiguration"
     },
     {
       "key": "construct-ui.agentCreation.stepAgent.mappedAgentDetails",
@@ -6192,11 +6253,12 @@
       "value": "現在のジャーニー状態では実行できません。"
     },
     {
-      "key": "construct-ui.tooltips.journey.deliverablesAvailableAfterExecution",
+      "key": "construct-ui.tooltips.journey.delivs_avail_After_exec",
       "feature": "journey",
       "feature_name": "Journey",
       "description": "Deliverables Available After Execution translation for Journey",
-      "value": "成果物はジャーニーの実行後に利用できます。"
+      "value": "成果物はジャーニーの実行後に利用できます。",
+      "original_key": "construct-ui.tooltips.journey.deliverablesAvailableAfterExecution"
     },
     {
       "key": "construct-ui.tooltips.journey.journeyDisabledInCollab",
@@ -8712,25 +8774,28 @@
       "value": "アクター"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.success",
+      "key": "construct-ui.journey.step_exec_History.statusValues.success",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Success translation for Status Values",
-      "value": "成功"
+      "value": "成功",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.success"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.failed",
+      "key": "construct-ui.journey.step_exec_History.statusValues.fail",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Failed translation for Status Values",
-      "value": "失敗"
+      "value": "失敗",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.failed"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.running",
+      "key": "construct-ui.journey.step_exec_History.statusValues.running",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Running translation for Status Values",
-      "value": "実行中"
+      "value": "実行中",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.running"
     },
     {
       "key": "construct-ui.journey.hierarchy.subPhase",
@@ -9363,53 +9428,60 @@
       "value": "ブラウザで Reinvention.AI アプリケーション URL を開き、[SSO でログイン] をクリックし、エンタープライズ資格情報で認証します。 OTP や MFA などの追加の検証を求められる場合があります。認証されると、割り当てられた役割と権限に基づいてホームページにリダイレクトされます。"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-who-can-use.question",
+      "key": "construct-ui.help.faq.items.getting.question.55a6527",
       "feature": "getting-started-who-can-use",
       "feature_name": "Getting Started Who Can Use",
       "description": "Question translation for Getting Started Who Can Use",
-      "value": "Reinvention.AI を使用できるのは誰ですか?"
+      "value": "Reinvention.AI を使用できるのは誰ですか?",
+      "original_key": "construct-ui.help.faq.items.getting-started-who-can-use.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-who-can-use.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.8080c1c",
       "feature": "getting-started-who-can-use",
       "feature_name": "Getting Started Who Can Use",
       "description": "Answer translation for Getting Started Who Can Use",
-      "value": "このプラットフォームは、営業、コンサルティング、エンジニアリング、セキュリティ、運用を含むアクセンチュアの社内チームと、プラットフォームが導入および構成されているクライアント組織が利用できます。アクセスはロールベースです。表示および実行できる内容は、管理者が割り当てた権限によって異なります。"
+      "value": "このプラットフォームは、営業、コンサルティング、エンジニアリング、セキュリティ、運用を含むアクセンチュアの社内チームと、プラットフォームが導入および構成されているクライアント組織が利用できます。アクセスはロールベースです。表示および実行できる内容は、管理者が割り当てた権限によって異なります。",
+      "original_key": "construct-ui.help.faq.items.getting-started-who-can-use.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-login-trouble.question",
+      "key": "construct-ui.help.faq.items.getting.question.eb58f97",
       "feature": "getting-started-login-trouble",
       "feature_name": "Getting Started Login Trouble",
       "description": "Question translation for Getting Started Login Trouble",
-      "value": "ログインに問題がある場合はどうなりますか?"
+      "value": "ログインに問題がある場合はどうなりますか?",
+      "original_key": "construct-ui.help.faq.items.getting-started-login-trouble.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-login-trouble.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.be758f7",
       "feature": "getting-started-login-trouble",
       "feature_name": "Getting Started Login Trouble",
       "description": "Answer translation for Getting Started Login Trouble",
-      "value": "ログイン画面の [IT サポートに問い合わせる] オプションを使用します。有効なエンタープライズ資格情報を持っていること、および Reinvention.AI へのアクセス許可がアカウントに対して有効になっていることを確認してください。"
+      "value": "ログイン画面の [IT サポートに問い合わせる] オプションを使用します。有効なエンタープライズ資格情報を持っていること、および Reinvention.AI へのアクセス許可がアカウントに対して有効になっていることを確認してください。",
+      "original_key": "construct-ui.help.faq.items.getting-started-login-trouble.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-landing-screen.question",
+      "key": "construct-ui.help.faq.items.getting.question.c3f2651",
       "feature": "getting-started-landing-screen",
       "feature_name": "Getting Started Landing Screen",
       "description": "Question translation for Getting Started Landing Screen",
-      "value": " ログイン後のランディング画面には何が表示されますか?"
+      "value": " ログイン後のランディング画面には何が表示されますか?",
+      "original_key": "construct-ui.help.faq.items.getting-started-landing-screen.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-landing-screen.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.f7fd297",
       "feature": "getting-started-landing-screen",
       "feature_name": "Getting Started Landing Screen",
       "description": "Answer translation for Getting Started Landing Screen",
-      "value": "ランディング画面では、主な開始点としてチャットに簡単にアクセスでき、開始に役立つプロンプトの提案、すべてのプラットフォーム機能のナビゲーション パネル、タスクを優先度別に表示する通知パネル、および左下隅のプロフィールが表示されます。ライト モードとダーク モードを切り替えることもできます。"
+      "value": "ランディング画面では、主な開始点としてチャットに簡単にアクセスでき、開始に役立つプロンプトの提案、すべてのプラットフォーム機能のナビゲーション パネル、タスクを優先度別に表示する通知パネル、および左下隅のプロフィールが表示されます。ライト モードとダーク モードを切り替えることもできます。",
+      "original_key": "construct-ui.help.faq.items.getting-started-landing-screen.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.chat-primary-entry-point.question",
+      "key": "construct-ui.help.faq.items.chat-pr.question.57417c3",
       "feature": "chat-primary-entry-point",
       "feature_name": "Chat Primary Entry Point",
       "description": "Question translation for Chat Primary Entry Point",
-      "value": "チャットとは何ですか?なぜそこから始めるべきですか?"
+      "value": "チャットとは何ですか?なぜそこから始めるべきですか?",
+      "original_key": "construct-ui.help.faq.items.chat-primary-entry-point.question"
     },
     {
       "key": "construct-ui.help.faq.items.chat-primary-entry-point.answer",
@@ -9433,11 +9505,12 @@
       "value": "質問モードは、簡単な質問、説明、探索用であり、ワークフローをトリガーせずに状況に応じた回答を返します。計画モードは戦略と構造化された思考のためのもので、レビュー用に計画の草案や実行計画を生成します。エージェント モードはエンドツーエンドの実行用であり、ユーザーの意図を解釈し、ジャーニーを作成または選択し、エージェントをアクティビティにマッピングして、作業を推進します。入力を送信する前に、モード セレクターからモードを選択します。"
     },
     {
-      "key": "construct-ui.help.faq.items.chat-automatic-execution.question",
+      "key": "construct-ui.help.faq.items.chat_automatic_exec.question",
       "feature": "chat-automatic-execution",
       "feature_name": "Chat Automatic Execution",
       "description": "Question translation for Chat Automatic Execution",
-      "value": "プロンプトを送信すると、チャットは自動的に作業を実行しますか?"
+      "value": "プロンプトを送信すると、チャットは自動的に作業を実行しますか?",
+      "original_key": "construct-ui.help.faq.items.chat-automatic-execution.question"
     },
     {
       "key": "construct-ui.help.faq.items.chat-automatic-execution.answer",
@@ -9489,11 +9562,12 @@
       "value": "はい。自動モードでは、システムが最も適切なモデルを選択します。手動モードでは、セッションのモデルを明示的に選択できます。選択したモデルは、変更しない限りセッション全体に適用されます。"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-what-is-project.question",
+      "key": "construct-ui.help.faq.items.projs_what_is_proj.question",
       "feature": "projects-what-is-project",
       "feature_name": "Projects What Is Project",
       "description": "Question translation for Projects What Is Project",
-      "value": "プロジェクトとは何ですか?いつ必要になりますか?"
+      "value": "プロジェクトとは何ですか?いつ必要になりますか?",
+      "original_key": "construct-ui.help.faq.items.projects-what-is-project.question"
     },
     {
       "key": "construct-ui.help.faq.items.projects-what-is-project.answer",
@@ -9503,18 +9577,20 @@
       "value": "プロジェクトは、関連するチャット セッション、ジャーニー、実行アクティビティ、クライアント、業界、説明などのコンテキスト情報、およびチーム メンバーをグループ化する構造化コンテナです。複数のセッション間で作業を永続化して共有したり、他のユーザーと共同作業したり、イニシアチブのガバナンスと追跡可能性を維持したりする場合には、いつでもプロジェクトが必要になります。"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-work-without-project.question",
+      "key": "construct-ui.help.faq.items.projs_work_without_proj.question",
       "feature": "projects-work-without-project",
       "feature_name": "Projects Work Without Project",
       "description": "Question translation for Projects Work Without Project",
-      "value": "プロジェクトを作成せずに作業できますか?"
+      "value": "プロジェクトを作成せずに作業できますか?",
+      "original_key": "construct-ui.help.faq.items.projects-work-without-project.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-work-without-project.answer",
+      "key": "construct-ui.help.faq.items.projs_work_without_proj.answer",
       "feature": "projects-work-without-project",
       "feature_name": "Projects Work Without Project",
       "description": "Answer translation for Projects Work Without Project",
-      "value": "単純な作業または探索的な作業の場合ははい、可能です。スタンドアロン チャット セッションは、1 回限りのタスクには問題なく機能します。ただし、作業が複雑になった場合、他のユーザーと共同作業したい場合、または単一のセッションを超えて継続的に作業と成果を維持したい場合は、プロジェクトが必要です。複雑さが増したことが検出されると、システムはプロジェクトの作成を推奨します。"
+      "value": "単純な作業または探索的な作業の場合ははい、可能です。スタンドアロン チャット セッションは、1 回限りのタスクには問題なく機能します。ただし、作業が複雑になった場合、他のユーザーと共同作業したい場合、または単一のセッションを超えて継続的に作業と成果を維持したい場合は、プロジェクトが必要です。複雑さが増したことが検出されると、システムはプロジェクトの作成を推奨します。",
+      "original_key": "construct-ui.help.faq.items.projects-work-without-project.answer"
     },
     {
       "key": "construct-ui.help.faq.items.projects-how-created.question",
@@ -9545,39 +9621,44 @@
       "value": "はい。システムは、コラボレーションが導入されるたびにプロジェクトの作成を強制します。プロジェクトなしでチーム メンバーをジャーニー アクティビティに割り当てようとすると、最初にプロジェクトを作成するように求められます。これにより、すべての共同実行が管理された監査可能な境界内で確実に行われます。"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-chat-history-access.question",
+      "key": "construct-ui.help.faq.items.projs_c.question.3016a29",
       "feature": "projects-chat-history-access",
       "feature_name": "Projects Chat History Access",
       "description": "Question translation for Projects Chat History Access",
-      "value": "プロジェクトに誰かを追加すると、その人は私のチャット履歴にアクセスできるようになりますか?"
+      "value": "プロジェクトに誰かを追加すると、その人は私のチャット履歴にアクセスできるようになりますか?",
+      "original_key": "construct-ui.help.faq.items.projects-chat-history-access.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-chat-history-access.answer",
+      "key": "construct-ui.help.faq.items.projs_chat_history_access.answer",
       "feature": "projects-chat-history-access",
       "feature_name": "Projects Chat History Access",
       "description": "Answer translation for Projects Chat History Access",
-      "value": "いいえ。プロジェクト メンバーシップにより、チーム メンバーは、個々のチャット履歴ではなく、共有プロジェクト コンテキスト、ジャーニー、出力にアクセスできるようになります。個々のチャットの会話は、各セッションに対して非公開のままです。"
+      "value": "いいえ。プロジェクト メンバーシップにより、チーム メンバーは、個々のチャット履歴ではなく、共有プロジェクト コンテキスト、ジャーニー、出力にアクセスできるようになります。個々のチャットの会話は、各セッションに対して非公開のままです。",
+      "original_key": "construct-ui.help.faq.items.projects-chat-history-access.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-removed-member-work.question",
+      "key": "construct-ui.help.faq.items.projs_r.question.75344fc",
       "feature": "projects-removed-member-work",
       "feature_name": "Projects Removed Member Work",
       "description": "Question translation for Projects Removed Member Work",
-      "value": "プロジェクトから削除されたチーム メンバーに割り当てられている作業はどうなりますか?"
+      "value": "プロジェクトから削除されたチーム メンバーに割り当てられている作業はどうなりますか?",
+      "original_key": "construct-ui.help.faq.items.projects-removed-member-work.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-removed-member-work.answer",
+      "key": "construct-ui.help.faq.items.projs_removed_member_work.answer",
       "feature": "projects-removed-member-work",
       "feature_name": "Projects Removed Member Work",
       "description": "Answer translation for Projects Removed Member Work",
-      "value": "ユーザーを削除すると、システムはそのユーザーが所有するアクティブな作業を識別し、再割り当てするか未割り当てのままにするかを求めるメッセージを表示します。アクセスは直ちに取り消されます。"
+      "value": "ユーザーを削除すると、システムはそのユーザーが所有するアクティブな作業を識別し、再割り当てするか未割り当てのままにするかを求めるメッセージを表示します。アクセスは直ちに取り消されます。",
+      "original_key": "construct-ui.help.faq.items.projects-removed-member-work.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-what-is-journey.question",
+      "key": "construct-ui.help.faq.items.journey.question.0b83b1b",
       "feature": "journeys-what-is-journey",
       "feature_name": "Journeys What Is Journey",
       "description": "Question translation for Journeys What Is Journey",
-      "value": "ジャーニーとは何ですか?"
+      "value": "ジャーニーとは何ですか?",
+      "original_key": "construct-ui.help.faq.items.journeys-what-is-journey.question"
     },
     {
       "key": "construct-ui.help.faq.items.journeys-what-is-journey.answer",
@@ -9601,11 +9682,12 @@
       "value": "ジャーニーは、チャットの入力に基づいてシステムによって生成されるか、ジャーニー ライブラリーで事前に構築されたテンプレートから選択するか、手動で作成できます。また、統合されたプロンプト ライブラリを参照してフィルタリングして、構造化されたワークフローをすぐに開始することもできます。"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-lifecycle-states.question",
+      "key": "construct-ui.help.faq.items.journey.question.b6ae3ba",
       "feature": "journeys-lifecycle-states",
       "feature_name": "Journeys Lifecycle States",
       "description": "Question translation for Journeys Lifecycle States",
-      "value": "アクティビティが通過するライフサイクルの状態は何ですか?"
+      "value": "アクティビティが通過するライフサイクルの状態は何ですか?",
+      "original_key": "construct-ui.help.faq.items.journeys-lifecycle-states.question"
     },
     {
       "key": "construct-ui.help.faq.items.journeys-lifecycle-states.answer",
@@ -9615,46 +9697,52 @@
       "value": "各アクティビティは、定義されたライフサイクルに従います。つまり、ドラフト、名前のみがあり、実行可能ではありません。定義済み。説明が追加され、エージェント マッピングの対象になります。レビューの準備完了。エージェントがマッピングされ、ガバナンスの承認を待っています。実行が承認されました。トリガーと依存関係が満たされると実行が許可されます。実行中 (アクティブに実行されている場合)。 "
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-modify-after-start.question",
+      "key": "construct-ui.help.faq.items.journey.question.c3fd17d",
       "feature": "journeys-modify-after-start",
       "feature_name": "Journeys Modify After Start",
       "description": "Question translation for Journeys Modify After Start",
-      "value": " 開始後にジャーニーを変更できますか?"
+      "value": " 開始後にジャーニーを変更できますか?",
+      "original_key": "construct-ui.help.faq.items.journeys-modify-after-start.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-modify-after-start.answer",
+      "key": "construct-ui.help.faq.items.journey.answer.d94af9d",
       "feature": "journeys-modify-after-start",
       "feature_name": "Journeys Modify After Start",
       "description": "Answer translation for Journeys Modify After Start",
-      "value": "まだ開始されていないアクティビティは、順序を変更したり、分割したり、説明を変更したり、割り当てを更新したりすることで変更できます。すでに実行または完了したアクティビティは変更できません。これにより、実行記録の整合性と監査可能性が維持されます。"
+      "value": "まだ開始されていないアクティビティは、順序を変更したり、分割したり、説明を変更したり、割り当てを更新したりすることで変更できます。すでに実行または完了したアクティビティは変更できません。これにより、実行記録の整合性と監査可能性が維持されます。",
+      "original_key": "construct-ui.help.faq.items.journeys-modify-after-start.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-execution-triggers.question",
+      "key": "construct-ui.help.faq.items.journeys_exec_triggers.question",
       "feature": "journeys-execution-triggers",
       "feature_name": "Journeys Execution Triggers",
       "description": "Question translation for Journeys Execution Triggers",
-      "value": "ジャーニー アクティビティにはどのような実行トリガーが使用できますか?"
+      "value": "ジャーニー アクティビティにはどのような実行トリガーが使用できますか?",
+      "original_key": "construct-ui.help.faq.items.journeys-execution-triggers.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-execution-triggers.answer",
+      "key": "construct-ui.help.faq.items.journeys_exec_triggers.answer",
       "feature": "journeys-execution-triggers",
       "feature_name": "Journeys Execution Triggers",
       "description": "Answer translation for Journeys Execution Triggers",
-      "value": "「自動」とは、アクティビティが承認され、依存関係が満たされるとすぐに実行されることを意味します。手動とは、明示的に開始した場合にのみアクティビティが実行されることを意味します。スケジュール済みとは、アクティビティが定義された日時に実行され、オプションで繰り返し実行されることを意味します。トリガーは今後の実行にのみ適用されます。"
+      "value": "「自動」とは、アクティビティが承認され、依存関係が満たされるとすぐに実行されることを意味します。手動とは、明示的に開始した場合にのみアクティビティが実行されることを意味します。スケジュール済みとは、アクティビティが定義された日時に実行され、オプションで繰り返し実行されることを意味します。トリガーは今後の実行にのみ適用されます。",
+      "original_key": "construct-ui.help.faq.items.journeys-execution-triggers.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-parallel-activities.question",
+      "key": "construct-ui.help.faq.items.journeys_parallel_acts.question",
       "feature": "journeys-parallel-activities",
       "feature_name": "Journeys Parallel Activities",
       "description": "Question translation for Journeys Parallel Activities",
-      "value": "ジャーニー内のアクティビティは同時に実行できますか?"
+      "value": "ジャーニー内のアクティビティは同時に実行できますか?",
+      "original_key": "construct-ui.help.faq.items.journeys-parallel-activities.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-parallel-activities.answer",
+      "key": "construct-ui.help.faq.items.journeys_parallel_acts.answer",
       "feature": "journeys-parallel-activities",
       "feature_name": "Journeys Parallel Activities",
       "description": "Answer translation for Journeys Parallel Activities",
-      "value": "はい。ジャーニーは、アクティビティが次々に実行されるシリアル シーケンス、相互に依存関係のないアクティビティが同時に実行される並列シーケンス、結果または決定に基づいて異なる実行パスが選択される分岐をサポートします。"
+      "value": "はい。ジャーニーは、アクティビティが次々に実行されるシリアル シーケンス、相互に依存関係のないアクティビティが同時に実行される並列シーケンス、結果または決定に基づいて異なる実行パスが選択される分岐をサポートします。",
+      "original_key": "construct-ui.help.faq.items.journeys-parallel-activities.answer"
     },
     {
       "key": "construct-ui.help.faq.items.agent-mapping-what-is.question",
@@ -9699,32 +9787,36 @@
       "value": "エージェントは、プラットフォーム自体、Accenture が構築または企業が構築したライブラリ、パートナーおよびエコシステム プロバイダー、または有効な場合はユーザーが作成したエージェントから取得できます。すべてのエージェントは、アクティビティにマッピングする前に、マーケットプレイスからレジストリにインストールする必要があります。"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.question",
+      "key": "construct-ui.help.faq.items.agent_m.question.51a200b",
       "feature": "agent-mapping-marketplace-vs-registry",
       "feature_name": "Agent Mapping Marketplace Vs Registry",
       "description": "Question translation for Agent Mapping Marketplace Vs Registry",
-      "value": "マーケットプレイスとレジストリの違いは何ですか?"
+      "value": "マーケットプレイスとレジストリの違いは何ですか?",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.question"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.answer",
+      "key": "construct-ui.help.faq.items.agent_m.answer.8f873c4",
       "feature": "agent-mapping-marketplace-vs-registry",
       "feature_name": "Agent Mapping Marketplace Vs Registry",
       "description": "Answer translation for Agent Mapping Marketplace Vs Registry",
-      "value": "マーケットプレイスには、テナントで使用できるすべてのエージェントと機能が表示されます。レジストリには、すでにインストールされており、ジャーニーですぐに使用できるエージェントのみが含まれています。エージェントをアクティビティに割り当てる前に、エージェントはレジストリに存在する必要があります。これはテナント構成によって制御されるため、すべてのユーザーがエージェントをインストールする権限を持っているわけではありません。"
+      "value": "マーケットプレイスには、テナントで使用できるすべてのエージェントと機能が表示されます。レジストリには、すでにインストールされており、ジャーニーですぐに使用できるエージェントのみが含まれています。エージェントをアクティビティに割り当てる前に、エージェントはレジストリに存在する必要があります。これはテナント構成によって制御されるため、すべてのユーザーがエージェントをインストールする権限を持っているわけではありません。",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-execution-modes.question",
+      "key": "construct-ui.help.faq.items.agent_m.question.efd6f61",
       "feature": "agent-mapping-execution-modes",
       "feature_name": "Agent Mapping Execution Modes",
       "description": "Question translation for Agent Mapping Execution Modes",
-      "value": "どのような実行モードが利用可能ですか?"
+      "value": "どのような実行モードが利用可能ですか?",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-execution-modes.question"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-execution-modes.answer",
+      "key": "construct-ui.help.faq.items.agent_mapping_exec_modes.answer",
       "feature": "agent-mapping-execution-modes",
       "feature_name": "Agent Mapping Execution Modes",
       "description": "Answer translation for Agent Mapping Execution Modes",
-      "value": "エージェント主導は完全に自動化されており、エージェントはアクティビティを独立して実行します。人間主導とは、エージェントがマッピングされていないユーザーによる手動実行です。ハイブリッドまたは HITL は、エージェントが実行されますが、人間によるチェックポイント、承認、または定義された時点での入力のために一時停止することを意味します。"
+      "value": "エージェント主導は完全に自動化されており、エージェントはアクティビティを独立して実行します。人間主導とは、エージェントがマッピングされていないユーザーによる手動実行です。ハイブリッドまたは HITL は、エージェントが実行されますが、人間によるチェックポイント、承認、または定義された時点での入力のために一時停止することを意味します。",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-execution-modes.answer"
     },
     {
       "key": "construct-ui.help.faq.items.agent-mapping-failure.question",
@@ -9769,74 +9861,84 @@
       "value": "プラットフォームは、正確なアクティビティおよびタスク コンテキストへの直接リンクを含む通知を送信します。タスクを開くと、アクティビティの詳細、関連する入力と出力、必要なアクション (承認、拒否、入力の提供など)、およびアクティビティのコンテキストと履歴が表示されます。"
     },
     {
-      "key": "construct-ui.help.faq.items.hitl-journey-while-pending.question",
+      "key": "construct-ui.help.faq.items.hitl-jo.question.dcbdb4a",
       "feature": "hitl-journey-while-pending",
       "feature_name": "Hitl Journey While Pending",
       "description": "Question translation for Hitl Journey While Pending",
-      "value": " HITL タスクが保留中の間、ジャーニーはどうなりますか?"
+      "value": " HITL タスクが保留中の間、ジャーニーはどうなりますか?",
+      "original_key": "construct-ui.help.faq.items.hitl-journey-while-pending.question"
     },
     {
-      "key": "construct-ui.help.faq.items.hitl-journey-while-pending.answer",
+      "key": "construct-ui.help.faq.items.hitl-jo.answer.c641331",
       "feature": "hitl-journey-while-pending",
       "feature_name": "Hitl Journey While Pending",
       "description": "Answer translation for Hitl Journey While Pending",
-      "value": " ジャーニーは、人間の入力を待機しているアクティビティで一時停止します。 HITL タスクを完了すると、アクションが記録され、アクティビティのライフサイクルが更新され、必要に応じてジャーニーの実行が自動的に再開されます。手動によるオーケストレーションは必要ありません。"
+      "value": " ジャーニーは、人間の入力を待機しているアクティビティで一時停止します。 HITL タスクを完了すると、アクションが記録され、アクティビティのライフサイクルが更新され、必要に応じてジャーニーの実行が自動的に再開されます。手動によるオーケストレーションは必要ありません。",
+      "original_key": "construct-ui.help.faq.items.hitl-journey-while-pending.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-where-to-see.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.76ce88e",
       "feature": "execution-history-where-to-see",
       "feature_name": "Execution History Where To See",
       "description": "Question translation for Execution History Where To See",
-      "value": "実行内容はどこで確認できますか?"
+      "value": "実行内容はどこで確認できますか?",
+      "original_key": "construct-ui.help.faq.items.execution-history-where-to-see.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-where-to-see.answer",
+      "key": "construct-ui.help.faq.items.exec_history_where_to_see.answer",
       "feature": "execution-history-where-to-see",
       "feature_name": "Execution History Where To See",
       "description": "Answer translation for Execution History Where To See",
-      "value": "実行履歴は、個々の試行、使用された入力、生成された出力、エラー、人間のアクションなどのアクティビティ レベルと、エンドツーエンドのシーケンス、全体の経過時間、最終的な結果。ログは通常のプラットフォーム操作の一部として自動的に取得されるため、ログを有効にする必要はありません。"
+      "value": "実行履歴は、個々の試行、使用された入力、生成された出力、エラー、人間のアクションなどのアクティビティ レベルと、エンドツーエンドのシーケンス、全体の経過時間、最終的な結果。ログは通常のプラットフォーム操作の一部として自動的に取得されるため、ログを有効にする必要はありません。",
+      "original_key": "construct-ui.help.faq.items.execution-history-where-to-see.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-full-audit-trail.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.7ba9a6c",
       "feature": "execution-history-full-audit-trail",
       "feature_name": "Execution History Full Audit Trail",
       "description": "Question translation for Execution History Full Audit Trail",
-      "value": "誰が何をしたかについての完全な監査証跡はありますか?"
+      "value": "誰が何をしたかについての完全な監査証跡はありますか?",
+      "original_key": "construct-ui.help.faq.items.execution-history-full-audit-trail.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-full-audit-trail.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.3fa90c8",
       "feature": "execution-history-full-audit-trail",
       "feature_name": "Execution History Full Audit Trail",
       "description": "Answer translation for Execution History Full Audit Trail",
-      "value": "はい。 Reinvention.AI は、誰が実行を開始したか、どのエージェントがいつ実行されたか、どのような承認またはレビューが実行されたか、実行前または実行中にどのような変更が行われたか、いつ再試行または再実行が行われたかを記録する不変の監査証跡を維持します。監査証跡は、ジャーニーが事後に変更された場合でも保存されます。"
+      "value": "はい。 Reinvention.AI は、誰が実行を開始したか、どのエージェントがいつ実行されたか、どのような承認またはレビューが実行されたか、実行前または実行中にどのような変更が行われたか、いつ再試行または再実行が行われたかを記録する不変の監査証跡を維持します。監査証跡は、ジャーニーが事後に変更された場合でも保存されます。",
+      "original_key": "construct-ui.help.faq.items.execution-history-full-audit-trail.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-monitor-running.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.f4edea4",
       "feature": "execution-history-monitor-running",
       "feature_name": "Execution History Monitor Running",
       "description": "Question translation for Execution History Monitor Running",
-      "value": "実行中のジャーニーを監視できますか?"
+      "value": "実行中のジャーニーを監視できますか?",
+      "original_key": "construct-ui.help.faq.items.execution-history-monitor-running.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-monitor-running.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.1feaa88",
       "feature": "execution-history-monitor-running",
       "feature_name": "Execution History Monitor Running",
       "description": "Answer translation for Execution History Monitor Running",
-      "value": "はい。アクティビティの状態は、ジャーニー キャンバス上でリアルタイムに動的に更新されます。アクティブなアクティビティにはアニメーション インジケータが表示され、完了したアクティビティと失敗したアクティビティが視覚的に区別され、HITL の一時停止が明確にマークされます。外部ツールやレポートに依存せずに、進行状況を直接監視できます。"
+      "value": "はい。アクティビティの状態は、ジャーニー キャンバス上でリアルタイムに動的に更新されます。アクティブなアクティビティにはアニメーション インジケータが表示され、完了したアクティビティと失敗したアクティビティが視覚的に区別され、HITL の一時停止が明確にマークされます。外部ツールやレポートに依存せずに、進行状況を直接監視できます。",
+      "original_key": "construct-ui.help.faq.items.execution-history-monitor-running.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-output-lineage.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.2da20ec",
       "feature": "execution-history-output-lineage",
       "feature_name": "Execution History Output Lineage",
       "description": "Question translation for Execution History Output Lineage",
-      "value": "出力は元に遡って追跡できますか?"
+      "value": "出力は元に遡って追跡できますか?",
+      "original_key": "construct-ui.help.faq.items.execution-history-output-lineage.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-output-lineage.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.3833a59",
       "feature": "execution-history-output-lineage",
       "feature_name": "Execution History Output Lineage",
       "description": "Answer translation for Execution History Output Lineage",
-      "value": "はい。すべての出力は、元のチャット セッション、関連するジャーニーとアクティビティ、それを生成したエージェントまたは人間のアクション、および実行タイムスタンプといった完全な系統を保持します。この系統は、コンテンツが編集、レビュー、または再利用されても保持されます。"
+      "value": "はい。すべての出力は、元のチャット セッション、関連するジャーニーとアクティビティ、それを生成したエージェントまたは人間のアクション、および実行タイムスタンプといった完全な系統を保持します。この系統は、コンテンツが編集、レビュー、または再利用されても保持されます。",
+      "original_key": "construct-ui.help.faq.items.execution-history-output-lineage.answer"
     },
     {
       "key": "construct-ui.help.faq.items.marketplace-what-is.question",
@@ -9867,39 +9969,44 @@
       "value": "「お気に入り」を使用します。プロジェクト リスト、詳細ページ、または [お気に入り] ビューから、プロジェクトとチャット セッションをお気に入りとしてマークできます。お気に入りは個人のお気に入りワークスペースに表示され、アカウントに対してプライベートになります。これらは他のユーザーには表示されず、他のユーザーと共有されることはなく、プロジェクトの構成やジャーニーの実行には影響しません。"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.question",
+      "key": "construct-ui.help.faq.items.coming.question.c5f2f1c",
       "feature": "coming-after-mvp-dashboard",
       "feature_name": "Coming After Mvp Dashboard",
       "description": "Question translation for Coming After Mvp Dashboard",
-      "value": "すべてのプロジェクトとジャーニーを可視化するダッシュボードはありますか? [近日公開]"
+      "value": "すべてのプロジェクトとジャーニーを可視化するダッシュボードはありますか? [近日公開]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.question"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.answer",
+      "key": "construct-ui.help.faq.items.coming.answer.778cf1e",
       "feature": "coming-after-mvp-dashboard",
       "feature_name": "Coming After Mvp Dashboard",
       "description": "Answer translation for Coming After Mvp Dashboard",
-      "value": "はい。専用のダッシュボード ビューは、MVP 後のリリースで計画されています。プロジェクト全体の実行ステータス、パフォーマンス指標、KPI 追跡を 1 か所で明らかにします。現時点では、実行モニタリングは個々のジャーニー レベルで利用できます。"
+      "value": "はい。専用のダッシュボード ビューは、MVP 後のリリースで計画されています。プロジェクト全体の実行ステータス、パフォーマンス指標、KPI 追跡を 1 か所で明らかにします。現時点では、実行モニタリングは個々のジャーニー レベルで利用できます。",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.question",
+      "key": "construct-ui.help.faq.items.coming.question.c737007",
       "feature": "coming-after-mvp-structured-content",
       "feature_name": "Coming After Mvp Structured Content",
       "description": "Question translation for Coming After Mvp Structured Content",
-      "value": "構造化コンテンツにはより豊富な編集機能が追加されますか? [近日公開]"
+      "value": "構造化コンテンツにはより豊富な編集機能が追加されますか? [近日公開]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.question"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.answer",
+      "key": "construct-ui.help.faq.items.coming.answer.4b2afd1",
       "feature": "coming-after-mvp-structured-content",
       "feature_name": "Coming After Mvp Structured Content",
       "description": "Answer translation for Coming After Mvp Structured Content",
-      "value": "現在の MVP は、チャットやジャーニーを通じて生成された文書、計画、出力などの構造化コンテンツを、リネージ追跡機能を備えた専用エディターで表示します。コメント、提案、マルチユーザー共同編集など、より充実した共同編集機能が将来のリリースで計画されています。"
+      "value": "現在の MVP は、チャットやジャーニーを通じて生成された文書、計画、出力などの構造化コンテンツを、リネージ追跡機能を備えた専用エディターで表示します。コメント、提案、マルチユーザー共同編集など、より充実した共同編集機能が将来のリリースで計画されています。",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-worklist.question",
+      "key": "construct-ui.help.faq.items.coming.question.94e4050",
       "feature": "coming-after-mvp-worklist",
       "feature_name": "Coming After Mvp Worklist",
       "description": "Question translation for Coming After Mvp Worklist",
-      "value": "割り当てられたタスクを 1 か所で管理するためのワークリスト ビューはありますか? [近日公開]"
+      "value": "割り当てられたタスクを 1 か所で管理するためのワークリスト ビューはありますか? [近日公開]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-worklist.question"
     },
     {
       "key": "construct-ui.help.faq.items.coming-after-mvp-worklist.answer",
@@ -10014,11 +10121,12 @@
       "value": "業界を選択してください"
     },
     {
-      "key": "construct-ui.project.general.placeholders.githubRepositoryLink",
+      "key": "construct-ui.proj.general.placeholders.githubRepositoryLink",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Github Repository Link translation for Placeholders",
-      "value": "https://github.com/owner/repo"
+      "value": "https://github.com/owner/repo",
+      "original_key": "construct-ui.project.general.placeholders.githubRepositoryLink"
     },
     {
       "key": "construct-ui.project.general.placeholders.branchName",
@@ -10133,32 +10241,36 @@
       "value": "{{tab}} タブ"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.fixGeneralFields",
+      "key": "construct-ui.proj.config_Tabs.msgs.fixGeneralFields",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Fix General Fields translation for Messages",
-      "value": "「全般」タブのフィールドを修正してください。"
+      "value": "「全般」タブのフィールドを修正してください。",
+      "original_key": "construct-ui.project.configurationTabs.messages.fixGeneralFields"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.noChangesToUpdate",
+      "key": "construct-ui.proj.config_Tabs.msgs.noChangesToUpdate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "No Changes To Update translation for Messages",
-      "value": "更新する変更はありません。"
+      "value": "更新する変更はありません。",
+      "original_key": "construct-ui.project.configurationTabs.messages.noChangesToUpdate"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectUpdated",
+      "key": "construct-ui.proj.config_Tabs.msgs.proj_Updated",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Updated translation for Messages",
-      "value": "プロジェクトは正常に更新されました。"
+      "value": "プロジェクトは正常に更新されました。",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectUpdated"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectUpdatedWithName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectUpdatedWithName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Updated With Name translation for Messages",
-      "value": "プロジェクト「{{name}}」は正常に更新されました。"
+      "value": "プロジェクト「{{name}}」は正常に更新されました。",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectUpdatedWithName"
     },
     {
       "key": "construct-ui.project.configurationTabs.messages.projectSaved",
@@ -10168,39 +10280,44 @@
       "value": "プロジェクトは正常に保存されました。"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectSavedWithName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectSavedWithName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Saved With Name translation for Messages",
-      "value": "プロジェクト「{{name}}」は正常に保存されました。"
+      "value": "プロジェクト「{{name}}」は正常に保存されました。",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectSavedWithName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.noChangesMade",
+      "key": "construct-ui.proj.config_Tabs.msgs.noChangesMade",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "No Changes Made translation for Messages",
-      "value": "プロジェクトには何も変更が加えられていません"
+      "value": "プロジェクトには何も変更が加えられていません",
+      "original_key": "construct-ui.project.configurationTabs.messages.noChangesMade"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.contextDefaultName",
+      "key": "construct-ui.proj.config_Tabs.msgs.contextDefaultName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context Default Name translation for Messages",
-      "value": "コンテクスト"
+      "value": "コンテクスト",
+      "original_key": "construct-ui.project.configurationTabs.messages.contextDefaultName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectContextDefaultName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectContextDefaultName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Context Default Name translation for Messages",
-      "value": "プロジェクトのコンテキスト"
+      "value": "プロジェクトのコンテキスト",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectContextDefaultName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.saveFailedDefault",
+      "key": "construct-ui.proj.config_Tabs.msgs.saveFailedDefault",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Save Failed Default translation for Messages",
-      "value": "プロジェクトの保存に失敗しました。もう一度試してください。"
+      "value": "プロジェクトの保存に失敗しました。もう一度試してください。",
+      "original_key": "construct-ui.project.configurationTabs.messages.saveFailedDefault"
     },
     {
       "key": "construct-ui.project.configurationTabs.saving.savingProject",
@@ -10210,11 +10327,12 @@
       "value": "プロジェクトを保存中..."
     },
     {
-      "key": "construct-ui.project.configurationTabs.saving.updatingProject",
+      "key": "construct-ui.proj.config_Tabs.saving.updating_proj",
       "feature": "saving",
       "feature_name": "Saving",
       "description": "Updating Project translation for Saving",
-      "value": "プロジェクトを更新しています..."
+      "value": "プロジェクトを更新しています...",
+      "original_key": "construct-ui.project.configurationTabs.saving.updatingProject"
     },
     {
       "key": "construct-ui.project.context.headers.contexts",
@@ -10434,11 +10552,12 @@
       "value": "{{title}} をコピー"
     },
     {
-      "key": "construct-ui.project.context.messages.uploadedFileDescription",
+      "key": "construct-ui.proj.context.msgs.uploaded_File_desc",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Uploaded File Description translation for Messages",
-      "value": "このプロジェクトのアップロードされたファイル コンテキスト。"
+      "value": "このプロジェクトのアップロードされたファイル コンテキスト。",
+      "original_key": "construct-ui.project.context.messages.uploadedFileDescription"
     },
     {
       "key": "construct-ui.project.context.messages.attachmentsPrefix",
@@ -10469,11 +10588,12 @@
       "value": "コンテキスト名は必須です。"
     },
     {
-      "key": "construct-ui.project.context.messages.contextFileRequiredForCreate",
+      "key": "construct-ui.proj.context.msgs.contextFileRequiredForCreate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context File Required For Create translation for Messages",
-      "value": "コンテキストを作成するには、少なくとも 1 つのファイルが必要です。"
+      "value": "コンテキストを作成するには、少なくとも 1 つのファイルが必要です。",
+      "original_key": "construct-ui.project.context.messages.contextFileRequiredForCreate"
     },
     {
       "key": "construct-ui.project.context.messages.noDescriptionProvided",
@@ -11281,11 +11401,12 @@
       "value": "プロジェクトの削除に失敗しました"
     },
     {
-      "key": "construct-ui.project.detail.messages.projectSavedSuccessfully",
+      "key": "construct-ui.proj.detail.msgs.proj_Saved_Successfully",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Saved Successfully translation for Messages",
-      "value": "プロジェクトは正常に保存されました。"
+      "value": "プロジェクトは正常に保存されました。",
+      "original_key": "construct-ui.project.detail.messages.projectSavedSuccessfully"
     },
     {
       "key": "construct-ui.project.detail.messages.saveProjectFailed",
@@ -11337,11 +11458,12 @@
       "value": "少なくとも 1 つのファイルが必要です。"
     },
     {
-      "key": "construct-ui.project.detail.messages.contextFileRequiredCreate",
+      "key": "construct-ui.proj.detail.msgs.contextFileRequiredCreate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context File Required Create translation for Messages",
-      "value": "コンテキストを作成するには、少なくとも 1 つのファイルが必要です。"
+      "value": "コンテキストを作成するには、少なくとも 1 つのファイルが必要です。",
+      "original_key": "construct-ui.project.detail.messages.contextFileRequiredCreate"
     },
     {
       "key": "construct-ui.project.detail.messages.maxContexts",
@@ -11358,11 +11480,12 @@
       "value": "更新できません: このコンテキストにはサーバー側 ID がありません。"
     },
     {
-      "key": "construct-ui.project.detail.messages.contextUpdateDocumentRequired",
+      "key": "construct-ui.proj.detail.msgs.contextUpdateDocumentRequired",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context Update Document Required translation for Messages",
-      "value": "少なくともコンテキストを更新するには 1 つのドキュメントが必要です。"
+      "value": "少なくともコンテキストを更新するには 1 つのドキュメントが必要です。",
+      "original_key": "construct-ui.project.detail.messages.contextUpdateDocumentRequired"
     },
     {
       "key": "construct-ui.project.detail.messages.loadingProjectDetails",
@@ -11379,11 +11502,12 @@
       "value": "このセッションにリンクされているプロジェクトはまだありません。"
     },
     {
-      "key": "construct-ui.project.detail.messages.loadProjectDetailsFailed",
+      "key": "construct-ui.proj.detail.msgs.load_proj_Details_fail",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Load Project Details Failed translation for Messages",
-      "value": "プロジェクトの詳細をロードできませんでした"
+      "value": "プロジェクトの詳細をロードできませんでした",
+      "original_key": "construct-ui.project.detail.messages.loadProjectDetailsFailed"
     },
     {
       "key": "construct-ui.project.detail.messages.noProjectMetadata",
@@ -11484,25 +11608,28 @@
       "value": "フィルターを選択"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.sectionWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.sectionWithCount",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Section With Count translation for Filter",
-      "value": "セクション ({{count}})"
+      "value": "セクション ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.sectionWithCount"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.usersWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.usersWithCount",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Users With Count translation for Filter",
-      "value": "ユーザー ({{count}})"
+      "value": "ユーザー ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.usersWithCount"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.activityTypeWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.act_Type_With_Count",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Activity Type With Count translation for Filter",
-      "value": "アクティビティタイプ ({{count}})"
+      "value": "アクティビティタイプ ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.activityTypeWithCount"
     },
     {
       "key": "construct-ui.project.detail.activityLog.filter.inactive",
@@ -11547,11 +11674,12 @@
       "value": "チームメンバー"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.sections.chatSessions",
+      "key": "construct-ui.proj.detail.act_Log.sections.chatSessions",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Chat Sessions translation for Sections",
-      "value": "チャットセッション"
+      "value": "チャットセッション",
+      "original_key": "construct-ui.project.detail.activityLog.sections.chatSessions"
     },
     {
       "key": "construct-ui.project.detail.activityLog.sections.policies",
@@ -11736,11 +11864,12 @@
       "value": "並べ替え"
     },
     {
-      "key": "construct-ui.pages.favorites.sortOptions.mostRecentlyFavorited",
+      "key": "construct-ui.pages.favorites.sortOptions.mostRecentl.ba099f3",
       "feature": "sortOptions",
       "feature_name": "Sort Options",
       "description": "Most Recently Favorited translation for Sort Options",
-      "value": "最近お気に入り"
+      "value": "最近お気に入り",
+      "original_key": "construct-ui.pages.favorites.sortOptions.mostRecentlyFavorited"
     },
     {
       "key": "construct-ui.pages.favorites.sortOptions.lastAccessed",
@@ -11855,11 +11984,12 @@
       "value": "お気に入りリストから削除されました"
     },
     {
-      "key": "construct-ui.pages.favorites.messages.failedToRemoveFavorites",
+      "key": "construct-ui.pages.favorites.msgs.failedToRemoveFavorites",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Failed To Remove Favorites translation for Messages",
-      "value": "お気に入りから削除できませんでした"
+      "value": "お気に入りから削除できませんでした",
+      "original_key": "construct-ui.pages.favorites.messages.failedToRemoveFavorites"
     },
     {
       "key": "construct-ui.pages.favorites.messages.failedToLoadFavorites",
@@ -11869,11 +11999,12 @@
       "value": "お気に入りのロードに失敗しました"
     },
     {
-      "key": "construct-ui.pages.favorites.messages.failedToRefreshFavorites",
+      "key": "construct-ui.pages.favorites.msgs.failedToRefreshFavorites",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Failed To Refresh Favorites translation for Messages",
-      "value": "お気に入りを更新できませんでした"
+      "value": "お気に入りを更新できませんでした",
+      "original_key": "construct-ui.pages.favorites.messages.failedToRefreshFavorites"
     },
     {
       "key": "construct-ui.pages.favorites.messages.failedToRemoveFavorite",
@@ -12674,11 +12805,12 @@
       "value": "Design an "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.0.highlight.d9df4ee",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "enterprise resilience programme"
+      "value": "enterprise resilience programme",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.0.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.0.suffix",
@@ -12695,11 +12827,12 @@
       "value": "Surface "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.1.highlight.9bd89d4",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "white-space and growth opportunities"
+      "value": "white-space and growth opportunities",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.1.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.1.suffix",
@@ -12716,11 +12849,12 @@
       "value": "Identify "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.2.highlight.327ffe0",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "AI-driven cost takeout opportunities"
+      "value": "AI-driven cost takeout opportunities",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.2.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.2.suffix",
@@ -12744,18 +12878,20 @@
       "value": "Design "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.0.highlight.02dcf6b",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "end-to-end solution architectures"
+      "value": "end-to-end solution architectures",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.0.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.0.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.0.suffix.ed624d0",
       "feature": "0",
       "feature_name": "0",
       "description": "Suffix translation for 0",
-      "value": " in minutes"
+      "value": " in minutes",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.0.suffix"
     },
     {
       "key": "construct-ui.pages.home.slides.futureOfWork.features.1.text",
@@ -12765,18 +12901,20 @@
       "value": "Build "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.1.highlight.f74fa70",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "real applications, AI agents,"
+      "value": "real applications, AI agents,",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.1.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.1.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.1.suffix.d65ba91",
       "feature": "1",
       "feature_name": "1",
       "description": "Suffix translation for 1",
-      "value": " and workflows"
+      "value": " and workflows",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.1.suffix"
     },
     {
       "key": "construct-ui.pages.home.slides.futureOfWork.features.2.text",
@@ -12786,88 +12924,100 @@
       "value": "Estimate "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.2.highlight.85d5850",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "cost, effort, and timelines"
+      "value": "cost, effort, and timelines",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.2.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.2.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.2.suffix.5cde97d",
       "feature": "2",
       "feature_name": "2",
       "description": "Suffix translation for 2",
-      "value": " with confidence"
+      "value": " with confidence",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.2.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.headline",
+      "key": "construct-ui.pages.home.slides.continu.headline.2312340",
       "feature": "continuouslyEverywhere",
       "feature_name": "Continuously Everywhere",
       "description": "Headline translation for Continuously Everywhere",
-      "value": "継続的に。どこでも。"
+      "value": "継続的に。どこでも。",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.headline"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.text.db7ae4e",
       "feature": "0",
       "feature_name": "0",
       "description": "Text translation for 0",
-      "value": "Find other clients "
+      "value": "Find other clients ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.highlight.ec474ea",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "where this solution would deliver"
+      "value": "where this solution would deliver",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.suffix.a6cb176",
       "feature": "0",
       "feature_name": "0",
       "description": "Suffix translation for 0",
-      "value": " value"
+      "value": " value",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.text.9d26ccd",
       "feature": "1",
       "feature_name": "1",
       "description": "Text translation for 1",
-      "value": "Standardize this "
+      "value": "Standardize this ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.highlight.aec1fd3",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "approach into a"
+      "value": "approach into a",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.suffix.856fbe0",
       "feature": "1",
       "feature_name": "1",
       "description": "Suffix translation for 1",
-      "value": " reference architecture"
+      "value": " reference architecture",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.text.28ece4e",
       "feature": "2",
       "feature_name": "2",
       "description": "Text translation for 2",
-      "value": "Generate "
+      "value": "Generate ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.highlight.222a127",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "client specific narration"
+      "value": "client specific narration",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.suffix.61a1c1f",
       "feature": "2",
       "feature_name": "2",
       "description": "Suffix translation for 2",
-      "value": " or insights"
+      "value": " or insights",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.suffix"
     },
     {
       "key": "construct-ui.pages.worklist.title",
@@ -13486,11 +13636,12 @@
       "value": "有効な電子メール アドレスを入力してください。"
     },
     {
-      "key": "construct-ui.pages.earlyPreview.validation.businessUnitMaxLength",
+      "key": "construct-ui.pages.earlyPrevie.validation.businessUn.372aec9",
       "feature": "validation",
       "feature_name": "Validation",
       "description": "Business Unit Max Length translation for Validation",
-      "value": "ビジネスユニットは 255 文字以下である必要があります。"
+      "value": "ビジネスユニットは 255 文字以下である必要があります。",
+      "original_key": "construct-ui.pages.earlyPreview.validation.businessUnitMaxLength"
     },
     {
       "key": "construct-ui.pages.earlyPreview.validation.industryMaxLength",
@@ -13507,11 +13658,12 @@
       "value": "国は 255 文字以下である必要があります。"
     },
     {
-      "key": "construct-ui.pages.earlyPreview.validation.disallowedCharacters",
+      "key": "construct-ui.pages.earlyPrevie.validation.disallowed.e7d5804",
       "feature": "validation",
       "feature_name": "Validation",
       "description": "Disallowed Characters translation for Validation",
-      "value": "入力には許可されていない文字が含まれています。"
+      "value": "入力には許可されていない文字が含まれています。",
+      "original_key": "construct-ui.pages.earlyPreview.validation.disallowedCharacters"
     },
     {
       "key": "construct-ui.pages.earlyPreview.validation.consentRequired",

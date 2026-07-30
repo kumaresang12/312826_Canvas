@@ -19,10 +19,11 @@ export const LOCALE_TRANSLATION_FIELDS = {
 
 export type LocaleCatalogEntry = {
   key: string;
+  original_key?: string;
   feature: string;
   feature_name: string;
   description: string;
-  [translationField: string]: string;
+  [translationField: string]: string | undefined;
 };
 
 export type LocaleCatalog = {
@@ -81,7 +82,8 @@ export function catalogToResources(
   const prefix = `${CONSTRUCT_UI_MODULE}.`;
 
   for (const entry of catalog.keys) {
-    if (!entry.key.startsWith(prefix)) {
+    const resourceKey = entry.original_key ?? entry.key;
+    if (!resourceKey.startsWith(prefix)) {
       continue;
     }
     const value = entry[translationField];
@@ -90,7 +92,7 @@ export function catalogToResources(
     }
     setResourceValue(
       resources,
-      entry.key.slice(prefix.length).split('.').map(decodeSegment),
+      resourceKey.slice(prefix.length).split('.').map(decodeSegment),
       value,
     );
   }

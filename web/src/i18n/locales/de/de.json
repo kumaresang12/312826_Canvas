@@ -186,11 +186,12 @@
       "value": "Zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.INTERNAL_SERVER_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.int_svr_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "INTERNAL SERVER ERROR translation for Codes",
-      "value": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es später erneut."
+      "value": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es später erneut.",
+      "original_key": "construct-ui.common.errorMessages.codes.INTERNAL_SERVER_ERROR"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.BAD_GATEWAY",
@@ -214,18 +215,20 @@
       "value": "Die Anfrage hat das Zeitlimit überschritten. Bitte versuchen Sie es erneut."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_LANGUAGE_NOT_SUPPORTED",
+      "key": "construct-ui.common.error_msgs.codes.multi_lang_NOT_supp",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "MULTILINGUAL LANGUAGE NOT SUPPORTED translation for Codes",
-      "value": "Die ausgewählte Sprache wird nicht unterstützt."
+      "value": "Die ausgewählte Sprache wird nicht unterstützt.",
+      "original_key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_LANGUAGE_NOT_SUPPORTED"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_TRANSLATION_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.multi_trans_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "MULTILINGUAL TRANSLATION FAILED translation for Codes",
-      "value": "Die Übersetzung ist fehlgeschlagen. Bitte versuchen Sie es erneut."
+      "value": "Die Übersetzung ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
+      "original_key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_TRANSLATION_FAILED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.SESSION_EXPIRED",
@@ -256,11 +259,12 @@
       "value": "Ein Projekt mit diesem Namen existiert bereits."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.PR_METADATA_EDIT_DISABLED",
+      "key": "construct-ui.common.error_msgs.codes.PR_METADATA_EDI.3fe8991",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "PR METADATA EDIT DISABLED translation for Codes",
-      "value": "Die Bearbeitung der Metadaten ist für dieses Projekt deaktiviert."
+      "value": "Die Bearbeitung der Metadaten ist für dieses Projekt deaktiviert.",
+      "original_key": "construct-ui.common.errorMessages.codes.PR_METADATA_EDIT_DISABLED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.PR_VALIDATION_ERROR",
@@ -277,11 +281,12 @@
       "value": "Sie sind nicht berechtigt, diese Projektaktion auszuführen."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.PR_EXTERNAL_SERVICE_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.PR_ext_svc_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "PR EXTERNAL SERVICE ERROR translation for Codes",
-      "value": "Ein externer Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es erneut."
+      "value": "Ein externer Dienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es erneut.",
+      "original_key": "construct-ui.common.errorMessages.codes.PR_EXTERNAL_SERVICE_ERROR"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.PR_CREATE_FAILED",
@@ -333,11 +338,12 @@
       "value": "Das Projekt wurde nicht gefunden."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.ACCESS_TO_PROJECT_DENIED",
+      "key": "construct-ui.common.error_msgs.codes.ACCESS_TO_proj_DENIED",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "ACCESS TO PROJECT DENIED translation for Codes",
-      "value": "Sie haben keinen Zugriff auf dieses Projekt."
+      "value": "Sie haben keinen Zugriff auf dieses Projekt.",
+      "original_key": "construct-ui.common.errorMessages.codes.ACCESS_TO_PROJECT_DENIED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.CH_SESSION_NOT_FOUND",
@@ -396,11 +402,12 @@
       "value": "Die Upload-Sitzung wurde nicht gefunden."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.AR_PRESIGNED_URL_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.AR_PRESIGNED_URL_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "AR PRESIGNED URL FAILED translation for Codes",
-      "value": "Die Upload-URL konnte nicht erzeugt werden. Bitte versuchen Sie es erneut."
+      "value": "Die Upload-URL konnte nicht erzeugt werden. Bitte versuchen Sie es erneut.",
+      "original_key": "construct-ui.common.errorMessages.codes.AR_PRESIGNED_URL_FAILED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.AR_MISSING_PARAMS",
@@ -627,25 +634,28 @@
       "value": "Integrationsdaten konnten nicht geladen werden. Bitte versuchen Sie es erneut."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_PROJECT_ALREADY_EXISTS",
+      "key": "construct-ui.common.error_msgs.codes.EM_proj_ALREADY_EXISTS",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM PROJECT ALREADY EXISTS translation for Codes",
-      "value": "Ein Projekt mit diesem Namen existiert bereits in der Wissensdatenbank."
+      "value": "Ein Projekt mit diesem Namen existiert bereits in der Wissensdatenbank.",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_PROJECT_ALREADY_EXISTS"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_TOKEN_EXCHANGE_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.EM_TOKEN_EXCHANGE_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM TOKEN EXCHANGE FAILED translation for Codes",
-      "value": "Authentifizierung bei der Wissensdatenbank fehlgeschlagen. Bitte versuchen Sie es erneut."
+      "value": "Authentifizierung bei der Wissensdatenbank fehlgeschlagen. Bitte versuchen Sie es erneut.",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_TOKEN_EXCHANGE_FAILED"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_SERVICE_NOT_CONFIGURED",
+      "key": "construct-ui.common.error_msgs.codes.EM_svc_NOT_CONFIGURED",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM SERVICE NOT CONFIGURED translation for Codes",
-      "value": "Der Wissensdatenbank-Dienst ist nicht konfiguriert."
+      "value": "Der Wissensdatenbank-Dienst ist nicht konfiguriert.",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_SERVICE_NOT_CONFIGURED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.EM_INIT_FAILED",
@@ -683,11 +693,12 @@
       "value": "Der Integrationsdienst ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EXTERNAL_SERVICE_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.ext_svc_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EXTERNAL SERVICE ERROR translation for Codes",
-      "value": "Ein externer Dienst ist nicht verfügbar. Bitte versuchen Sie es später erneut."
+      "value": "Ein externer Dienst ist nicht verfügbar. Bitte versuchen Sie es später erneut.",
+      "original_key": "construct-ui.common.errorMessages.codes.EXTERNAL_SERVICE_ERROR"
     },
     {
       "key": "construct-ui.common.actions.retry",
@@ -949,32 +960,36 @@
       "value": "Status"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.cxoLevel",
+      "key": "construct-ui.common.promptLibra.buyerPerson.cxoLevel.61972a9",
       "feature": "buyerPersonaLevels",
       "feature_name": "Buyer Persona Levels",
       "description": "Cxo Level translation for Buyer Persona Levels",
-      "value": "CxO-Ebene"
+      "value": "CxO-Ebene",
+      "original_key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.cxoLevel"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.vpLevel",
+      "key": "construct-ui.common.promptLibra.buyerPerson.vpLevel.470518b",
       "feature": "buyerPersonaLevels",
       "feature_name": "Buyer Persona Levels",
       "description": "Vp Level translation for Buyer Persona Levels",
-      "value": "VP-Ebene"
+      "value": "VP-Ebene",
+      "original_key": "construct-ui.common.promptLibraryFilters.buyerPersonaLevels.vpLevel"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.communicationsMedia",
+      "key": "construct-ui.common.promptLibra.industries.comms_Med.12a744e",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Communications Media translation for Industries",
-      "value": "Kommunikation und Medien"
+      "value": "Kommunikation und Medien",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.communicationsMedia"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.softwareAndPlatforms",
+      "key": "construct-ui.common.promptLibra.industries.softwareA.b7fb8a4",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Software And Platforms translation for Industries",
-      "value": "Software und Plattformen"
+      "value": "Software und Plattformen",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.softwareAndPlatforms"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.banking",
@@ -984,18 +999,20 @@
       "value": "Bankwesen"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.capitalMarkets",
+      "key": "construct-ui.common.promptLibra.industries.capitalMa.aff26fa",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Capital Markets translation for Industries",
-      "value": "Kapitalmärkte"
+      "value": "Kapitalmärkte",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.capitalMarkets"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.insurance",
+      "key": "construct-ui.common.promptLibra.industries.insurance.248a1c4",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Insurance translation for Industries",
-      "value": "Versicherungen"
+      "value": "Versicherungen",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.insurance"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.health",
@@ -1005,39 +1022,44 @@
       "value": "Gesundheit"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.publicService",
+      "key": "construct-ui.common.promptLibra.industries.public_sv.4b946a0",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Public Service translation for Industries",
-      "value": "Öffentlicher Dienst"
+      "value": "Öffentlicher Dienst",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.publicService"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.aerospaceAndDefense",
+      "key": "construct-ui.common.promptLibra.industries.aerospace.277daec",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Aerospace And Defense translation for Industries",
-      "value": "Luft- und Raumfahrt und Verteidigung"
+      "value": "Luft- und Raumfahrt und Verteidigung",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.aerospaceAndDefense"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.automotiveAndMobility",
+      "key": "construct-ui.common.promptLibra.industries.automotiv.0cdf234",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Automotive And Mobility translation for Industries",
-      "value": "Automobil und Mobilität"
+      "value": "Automobil und Mobilität",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.automotiveAndMobility"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.industrialEquipmentInfrastructureAndServices",
+      "key": "construct-ui.common.promptLibra.industries.industria.e5bb429",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Industrial Equipment Infrastructure And Services translation for Industries",
-      "value": "Industrieausrüstung, Infrastruktur und Dienstleistungen"
+      "value": "Industrieausrüstung, Infrastruktur und Dienstleistungen",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.industrialEquipmentInfrastructureAndServices"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.consumerGoodsAndServices",
+      "key": "construct-ui.common.promptLibra.industries.consumerG.2207296",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Consumer Goods And Services translation for Industries",
-      "value": "Konsumgüter und Dienstleistungen"
+      "value": "Konsumgüter und Dienstleistungen",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.consumerGoodsAndServices"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.retail",
@@ -1054,25 +1076,28 @@
       "value": "Reisen"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.lifeSciences",
+      "key": "construct-ui.common.promptLibra.industries.lifeScien.df3829c",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Life Sciences translation for Industries",
-      "value": "Biowissenschaften"
+      "value": "Biowissenschaften",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.lifeSciences"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.chemicals",
+      "key": "construct-ui.common.promptLibra.industries.chemicals.bd38ab0",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Chemicals translation for Industries",
-      "value": "Chemie"
+      "value": "Chemie",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.chemicals"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.naturalResources",
+      "key": "construct-ui.common.promptLibra.industries.naturalRe.53c1a01",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Natural Resources translation for Industries",
-      "value": "Natürliche Ressourcen"
+      "value": "Natürliche Ressourcen",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.naturalResources"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.energy",
@@ -1082,11 +1107,12 @@
       "value": "Energie"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.industries.utilities",
+      "key": "construct-ui.common.promptLibra.industries.utilities.04e8752",
       "feature": "industries",
       "feature_name": "Industries",
       "description": "Utilities translation for Industries",
-      "value": "Versorgungsunternehmen"
+      "value": "Versorgungsunternehmen",
+      "original_key": "construct-ui.common.promptLibraryFilters.industries.utilities"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.industries.others",
@@ -1096,18 +1122,20 @@
       "value": "Sonstige"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.cybersecurity",
+      "key": "construct-ui.common.promptLibraryFilters.partners.cybersec",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Cybersecurity translation for Partners",
-      "value": "Cybersicherheit"
+      "value": "Cybersicherheit",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.cybersecurity"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.digitalCore",
+      "key": "construct-ui.common.promptLibra.partners.digitalCore.e5ab053",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Digital Core translation for Partners",
-      "value": "Digitaler Kern"
+      "value": "Digitaler Kern",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.digitalCore"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.finance",
@@ -1117,11 +1145,12 @@
       "value": "Finanzen"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.industryAndEnterprise",
+      "key": "construct-ui.common.promptLibra.partners.industry_An.31813c1",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Industry And Enterprise translation for Partners",
-      "value": "Industrie und Unternehmen"
+      "value": "Industrie und Unternehmen",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.industryAndEnterprise"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.song",
@@ -1131,11 +1160,12 @@
       "value": "Song"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.partners.supplyChainAndEngineering",
+      "key": "construct-ui.common.promptLibra.partners.supplyChain.5e69b92",
       "feature": "partners",
       "feature_name": "Partners",
       "description": "Supply Chain And Engineering translation for Partners",
-      "value": "Lieferkette und Engineering"
+      "value": "Lieferkette und Engineering",
+      "original_key": "construct-ui.common.promptLibraryFilters.partners.supplyChainAndEngineering"
     },
     {
       "key": "construct-ui.common.promptLibraryFilters.partners.talent",
@@ -1159,81 +1189,92 @@
       "value": "Vertrieb"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.solutionArchitect",
+      "key": "construct-ui.common.promptLibra.sellerRoles.solution.a2034ef",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Solution Architect translation for Seller Roles",
-      "value": "Lösungsarchitekt"
+      "value": "Lösungsarchitekt",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.solutionArchitect"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.consulting",
+      "key": "construct-ui.common.promptLibra.sellerRoles.consulti.db69ac4",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Consulting translation for Seller Roles",
-      "value": "Beratung"
+      "value": "Beratung",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.consulting"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.technology",
+      "key": "construct-ui.common.promptLibra.sellerRoles.technolo.14ae5a6",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Technology translation for Seller Roles",
-      "value": "Technologie"
+      "value": "Technologie",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.technology"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.sellerRoles.operations",
+      "key": "construct-ui.common.promptLibra.sellerRoles.operatio.425b972",
       "feature": "sellerRoles",
       "feature_name": "Seller Roles",
       "description": "Operations translation for Seller Roles",
-      "value": "Betrieb"
+      "value": "Betrieb",
+      "original_key": "construct-ui.common.promptLibraryFilters.sellerRoles.operations"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateVisibility.public",
+      "key": "construct-ui.common.promptLibra.templateVis.public.38f8ad3",
       "feature": "templateVisibility",
       "feature_name": "Template Visibility",
       "description": "Public translation for Template Visibility",
-      "value": "Öffentlich"
+      "value": "Öffentlich",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateVisibility.public"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateVisibility.private",
+      "key": "construct-ui.common.promptLibra.templateVis.private.e138749",
       "feature": "templateVisibility",
       "feature_name": "Template Visibility",
       "description": "Private translation for Template Visibility",
-      "value": "Privat"
+      "value": "Privat",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateVisibility.private"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.published",
+      "key": "construct-ui.common.promptLibra.templateSta.publishe.9fde094",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Published translation for Template Status",
-      "value": "Veröffentlicht"
+      "value": "Veröffentlicht",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.published"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingApproval",
+      "key": "construct-ui.common.promptLibra.templateSta.pendingA.d9e9064",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Pending Approval translation for Template Status",
-      "value": "Wartet auf Genehmigung"
+      "value": "Wartet auf Genehmigung",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingApproval"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingRemoval",
+      "key": "construct-ui.common.promptLibra.templateSta.pendingR.71ff980",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Pending Removal translation for Template Status",
-      "value": "Wartet auf Entfernung"
+      "value": "Wartet auf Entfernung",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.pendingRemoval"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.rejected",
+      "key": "construct-ui.common.promptLibra.templateSta.rejected.012fe46",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Rejected translation for Template Status",
-      "value": "Abgelehnt"
+      "value": "Abgelehnt",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.rejected"
     },
     {
-      "key": "construct-ui.common.promptLibraryFilters.templateStatus.disabled",
+      "key": "construct-ui.common.promptLibra.templateSta.disabled.a99882c",
       "feature": "templateStatus",
       "feature_name": "Template Status",
       "description": "Disabled translation for Template Status",
-      "value": "Deaktiviert"
+      "value": "Deaktiviert",
+      "original_key": "construct-ui.common.promptLibraryFilters.templateStatus.disabled"
     },
     {
       "key": "construct-ui.dashboard.header.title",
@@ -1488,11 +1529,12 @@
       "value": "Neue Agents"
     },
     {
-      "key": "construct-ui.dashboard.overview.marketplaceStats.inLast30Days",
+      "key": "construct-ui.dashboard.overview.market_Stats.inLast30Days",
       "feature": "marketplaceStats",
       "feature_name": "Marketplace Stats",
       "description": "In Last30 Days translation for Marketplace Stats",
-      "value": "In den letzten 30 Tagen"
+      "value": "In den letzten 30 Tagen",
+      "original_key": "construct-ui.dashboard.overview.marketplaceStats.inLast30Days"
     },
     {
       "key": "construct-ui.dashboard.overview.empty.opportunities",
@@ -1621,11 +1663,12 @@
       "value": "Favorit:"
     },
     {
-      "key": "construct-ui.dashboard.overview.favoriteLabels.projectFallback",
+      "key": "construct-ui.dashboard.overview.favoriteLabels.proj_Fallback",
       "feature": "favoriteLabels",
       "feature_name": "Favorite Labels",
       "description": "Project Fallback translation for Favorite Labels",
-      "value": "Projekt ({{id}}…)"
+      "value": "Projekt ({{id}}…)",
+      "original_key": "construct-ui.dashboard.overview.favoriteLabels.projectFallback"
     },
     {
       "key": "construct-ui.dashboard.ams.title",
@@ -2293,11 +2336,12 @@
       "value": "AMS Ticket Details"
     },
     {
-      "key": "construct-ui.navigation.microFrontends.enterprise-memory-admin",
+      "key": "construct-ui.nav.microFrontends.ent_memory_admin",
       "feature": "microFrontends",
       "feature_name": "Micro Frontends",
       "description": "Enterprise Memory Admin translation for Micro Frontends",
-      "value": "Enterprise Memory Admin"
+      "value": "Enterprise Memory Admin",
+      "original_key": "construct-ui.navigation.microFrontends.enterprise-memory-admin"
     },
     {
       "key": "construct-ui.navigation.microFrontends.loading",
@@ -4344,11 +4388,12 @@
       "value": "Keine Modelle vom Integration Hub verfügbar"
     },
     {
-      "key": "construct-ui.agentCreation.intelligence.modelsFetchErrorFailed",
+      "key": "construct-ui.agentCre.intelligence.modelsFetchErrorF.225506e",
       "feature": "intelligence",
       "feature_name": "Intelligence",
       "description": "Models Fetch Error Failed translation for Intelligence",
-      "value": "IH-Modelle konnten nicht geladen werden ({{error}})"
+      "value": "IH-Modelle konnten nicht geladen werden ({{error}})",
+      "original_key": "construct-ui.agentCreation.intelligence.modelsFetchErrorFailed"
     },
     {
       "key": "construct-ui.agentCreation.intelligence.examples.0",
@@ -4645,11 +4690,12 @@
       "value": "Grundinformationen"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.sections.capabilitiesIntegrations",
+      "key": "construct-ui.agentCre.catalog.sections.capabilitiesI.6d328e3",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Capabilities Integrations translation for Sections",
-      "value": "Fähigkeiten und Integrationen"
+      "value": "Fähigkeiten und Integrationen",
+      "original_key": "construct-ui.agentCreation.catalog.sections.capabilitiesIntegrations"
     },
     {
       "key": "construct-ui.agentCreation.catalog.sections.category",
@@ -4778,11 +4824,12 @@
       "value": "Benutzerhandbuch-URL"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.fields.apiDocumentationUrl",
+      "key": "construct-ui.agentCreation.catalog.fields.api_Document_Url",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Api Documentation Url translation for Fields",
-      "value": "API-Dokumentations-URL"
+      "value": "API-Dokumentations-URL",
+      "original_key": "construct-ui.agentCreation.catalog.fields.apiDocumentationUrl"
     },
     {
       "key": "construct-ui.agentCreation.catalog.fields.coverImageUrl",
@@ -4799,11 +4846,12 @@
       "value": "Demo-Video-URL"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.fields.architecturalDiagramUrl",
+      "key": "construct-ui.agentCre.catalog.fields.architec_Diagra.cb313b4",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Architectural Diagram Url translation for Fields",
-      "value": "Architekturdiagramm-URL"
+      "value": "Architekturdiagramm-URL",
+      "original_key": "construct-ui.agentCreation.catalog.fields.architecturalDiagramUrl"
     },
     {
       "key": "construct-ui.agentCreation.catalog.pressEnterToAdd",
@@ -4876,11 +4924,12 @@
       "value": "Titel des Anwendungsfalls"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.useCaseDescriptionPlaceholder",
+      "key": "construct-ui.agentCreation.catalog.use_Case_desc_Placeholder",
       "feature": "catalog",
       "feature_name": "Catalog",
       "description": "Use Case Description Placeholder translation for Catalog",
-      "value": "Beschreiben Sie den Anwendungsfall..."
+      "value": "Beschreiben Sie den Anwendungsfall...",
+      "original_key": "construct-ui.agentCreation.catalog.useCaseDescriptionPlaceholder"
     },
     {
       "key": "construct-ui.agentCreation.catalog.placeholders.version",
@@ -4939,11 +4988,12 @@
       "value": "z. B. team@company.com"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.placeholders.supportChannel",
+      "key": "construct-ui.agentCre.catalog.placeholde.supportChan.b17caa3",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Support Channel translation for Placeholders",
-      "value": "z. B. https://support.company.com oder Slack-Kanal"
+      "value": "z. B. https://support.company.com oder Slack-Kanal",
+      "original_key": "construct-ui.agentCreation.catalog.placeholders.supportChannel"
     },
     {
       "key": "construct-ui.agentCreation.catalog.placeholders.url",
@@ -5002,11 +5052,12 @@
       "value": "Geschäftsergebnisse"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.businessOutcomesSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.businessOutcomesS.4676691",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Business Outcomes Subtitle translation for Sections",
-      "value": "Beschreiben Sie den Wert, den dieser Agent liefert"
+      "value": "Beschreiben Sie den Wert, den dieser Agent liefert",
+      "original_key": "construct-ui.agentCreation.roi.sections.businessOutcomesSubtitle"
     },
     {
       "key": "construct-ui.agentCreation.roi.sections.currentBaseline",
@@ -5016,11 +5067,12 @@
       "value": "Aktuelle Baseline"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.currentBaselineSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.currentBaselineSu.bc42f1a",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Current Baseline Subtitle translation for Sections",
-      "value": "Manueller Aufwand vor diesem Agent"
+      "value": "Manueller Aufwand vor diesem Agent",
+      "original_key": "construct-ui.agentCreation.roi.sections.currentBaselineSubtitle"
     },
     {
       "key": "construct-ui.agentCreation.roi.sections.pricing",
@@ -5058,18 +5110,20 @@
       "value": "Leistungskennzahlen"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.performanceStatsSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.performanceStatsS.3068156",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Performance Stats Subtitle translation for Sections",
-      "value": "Wichtige Metriken wie Genauigkeit, Geschwindigkeit, Zuverlässigkeit"
+      "value": "Wichtige Metriken wie Genauigkeit, Geschwindigkeit, Zuverlässigkeit",
+      "original_key": "construct-ui.agentCreation.roi.sections.performanceStatsSubtitle"
     },
     {
-      "key": "construct-ui.agentCreation.roi.fields.expectedBusinessOutcome",
+      "key": "construct-ui.agentCre.roi.fields.expectedBusinessOut.b89f881",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Expected Business Outcome translation for Fields",
-      "value": "Erwartetes Geschäftsergebnis"
+      "value": "Erwartetes Geschäftsergebnis",
+      "original_key": "construct-ui.agentCreation.roi.fields.expectedBusinessOutcome"
     },
     {
       "key": "construct-ui.agentCreation.roi.fields.problemBeingSolved",
@@ -5184,32 +5238,36 @@
       "value": "Leistungskennzahl hinzufügen"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.expectedBusinessOutcome",
+      "key": "construct-ui.agentCre.roi.placeholde.expectedBusines.502cc42",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Expected Business Outcome translation for Placeholders",
-      "value": "z. B. Zeit für Code-Review um 60 % reduzieren, Review-Konsistenz über Teams hinweg erhöhen..."
+      "value": "z. B. Zeit für Code-Review um 60 % reduzieren, Review-Konsistenz über Teams hinweg erhöhen...",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.expectedBusinessOutcome"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.problemBeingSolved",
+      "key": "construct-ui.agentCre.roi.placeholde.problemBeingSol.cd17a4b",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Problem Being Solved translation for Placeholders",
-      "value": "z. B. Manuelles Code-Review ist langsam und inkonsistent, dauert im Durchschnitt 4 Stunden pro PR..."
+      "value": "z. B. Manuelles Code-Review ist langsam und inkonsistent, dauert im Durchschnitt 4 Stunden pro PR...",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.problemBeingSolved"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.monthlyManualCost",
+      "key": "construct-ui.agentCre.roi.placeholde.monthlyManualCo.90aa54d",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Monthly Manual Cost translation for Placeholders",
-      "value": "z. B. 12.800 $"
+      "value": "z. B. 12.800 $",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.monthlyManualCost"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.monthlyManualHours",
+      "key": "construct-ui.agentCre.roi.placeholde.monthlyManualHo.2d344ba",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Monthly Manual Hours translation for Placeholders",
-      "value": "z. B. 540 Stunden"
+      "value": "z. B. 540 Stunden",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.monthlyManualHours"
     },
     {
       "key": "construct-ui.agentCreation.roi.placeholders.basePrice",
@@ -5233,18 +5291,20 @@
       "value": "z. B. 8 Minuten"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.estimatedRunsPerMonth",
+      "key": "construct-ui.agentCre.roi.placeholde.estimatedRunsPe.0114049",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Estimated Runs Per Month translation for Placeholders",
-      "value": "z. B. 4000"
+      "value": "z. B. 4000",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.estimatedRunsPerMonth"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.estimatedMonthlyPrice",
+      "key": "construct-ui.agentCre.roi.placeholde.estimatedMonthl.86e8a11",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Estimated Monthly Price translation for Placeholders",
-      "value": "z. B. 320 $"
+      "value": "z. B. 320 $",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.estimatedMonthlyPrice"
     },
     {
       "key": "construct-ui.agentCreation.roi.placeholders.roiImpactSummary",
@@ -5527,11 +5587,12 @@
       "value": "Pro Anfrage"
     },
     {
-      "key": "construct-ui.agentCreation.stepAgent.viewProfileAndConfiguration",
+      "key": "construct-ui.agentCreation.stepAgent.view_Profile_And_config",
       "feature": "stepAgent",
       "feature_name": "Step Agent",
       "description": "View Profile And Configuration translation for Step Agent",
-      "value": "Agent-Profil und -Konfiguration anzeigen"
+      "value": "Agent-Profil und -Konfiguration anzeigen",
+      "original_key": "construct-ui.agentCreation.stepAgent.viewProfileAndConfiguration"
     },
     {
       "key": "construct-ui.agentCreation.stepAgent.mappedAgentDetails",
@@ -6192,11 +6253,12 @@
       "value": "Ausführen ist für den aktuellen Journey-Zustand nicht verfügbar."
     },
     {
-      "key": "construct-ui.tooltips.journey.deliverablesAvailableAfterExecution",
+      "key": "construct-ui.tooltips.journey.delivs_avail_After_exec",
       "feature": "journey",
       "feature_name": "Journey",
       "description": "Deliverables Available After Execution translation for Journey",
-      "value": "Liefergegenstände werden nach der Journey-Ausführung verfügbar sein."
+      "value": "Liefergegenstände werden nach der Journey-Ausführung verfügbar sein.",
+      "original_key": "construct-ui.tooltips.journey.deliverablesAvailableAfterExecution"
     },
     {
       "key": "construct-ui.tooltips.journey.journeyDisabledInCollab",
@@ -8712,25 +8774,28 @@
       "value": "Akteur"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.success",
+      "key": "construct-ui.journey.step_exec_History.statusValues.success",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Success translation for Status Values",
-      "value": "Erfolg"
+      "value": "Erfolg",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.success"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.failed",
+      "key": "construct-ui.journey.step_exec_History.statusValues.fail",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Failed translation for Status Values",
-      "value": "Fehlgeschlagen"
+      "value": "Fehlgeschlagen",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.failed"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.running",
+      "key": "construct-ui.journey.step_exec_History.statusValues.running",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Running translation for Status Values",
-      "value": "Läuft"
+      "value": "Läuft",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.running"
     },
     {
       "key": "construct-ui.journey.hierarchy.subPhase",
@@ -9363,53 +9428,60 @@
       "value": "Öffnen Sie die Reinvention.AI-Anwendungs-URL in Ihrem Browser, klicken Sie auf „Login with SSO“ und authentifizieren Sie sich mit Ihren Unternehmensanmeldedaten. Möglicherweise werden Sie zur zusätzlichen Verifizierung wie OTP oder MFA aufgefordert. Nach der Authentifizierung werden Sie basierend auf Ihrer zugewiesenen Rolle und Ihren Berechtigungen zu Ihrer Startseite weitergeleitet."
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-who-can-use.question",
+      "key": "construct-ui.help.faq.items.getting.question.55a6527",
       "feature": "getting-started-who-can-use",
       "feature_name": "Getting Started Who Can Use",
       "description": "Question translation for Getting Started Who Can Use",
-      "value": "Wer kann Reinvention.AI nutzen?"
+      "value": "Wer kann Reinvention.AI nutzen?",
+      "original_key": "construct-ui.help.faq.items.getting-started-who-can-use.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-who-can-use.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.8080c1c",
       "feature": "getting-started-who-can-use",
       "feature_name": "Getting Started Who Can Use",
       "description": "Answer translation for Getting Started Who Can Use",
-      "value": "Die Plattform steht internen Accenture-Teams einschließlich Vertrieb, Beratung, Engineering, Sicherheit und Betrieb zur Verfügung sowie Kundenorganisationen, in denen die Plattform bereitgestellt und konfiguriert wurde. Der Zugriff ist rollenbasiert; was Sie sehen und tun können, hängt von den Berechtigungen ab, die Ihr Administrator zugewiesen hat."
+      "value": "Die Plattform steht internen Accenture-Teams einschließlich Vertrieb, Beratung, Engineering, Sicherheit und Betrieb zur Verfügung sowie Kundenorganisationen, in denen die Plattform bereitgestellt und konfiguriert wurde. Der Zugriff ist rollenbasiert; was Sie sehen und tun können, hängt von den Berechtigungen ab, die Ihr Administrator zugewiesen hat.",
+      "original_key": "construct-ui.help.faq.items.getting-started-who-can-use.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-login-trouble.question",
+      "key": "construct-ui.help.faq.items.getting.question.eb58f97",
       "feature": "getting-started-login-trouble",
       "feature_name": "Getting Started Login Trouble",
       "description": "Question translation for Getting Started Login Trouble",
-      "value": "Was passiert, wenn ich Probleme bei der Anmeldung habe?"
+      "value": "Was passiert, wenn ich Probleme bei der Anmeldung habe?",
+      "original_key": "construct-ui.help.faq.items.getting-started-login-trouble.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-login-trouble.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.be758f7",
       "feature": "getting-started-login-trouble",
       "feature_name": "Getting Started Login Trouble",
       "description": "Answer translation for Getting Started Login Trouble",
-      "value": "Verwenden Sie die Option „Contact IT Support“ auf dem Anmeldebildschirm. Stellen Sie sicher, dass Sie gültige Unternehmensanmeldedaten haben und dass die Zugriffsberechtigungen für Reinvention.AI für Ihr Konto aktiviert wurden."
+      "value": "Verwenden Sie die Option „Contact IT Support“ auf dem Anmeldebildschirm. Stellen Sie sicher, dass Sie gültige Unternehmensanmeldedaten haben und dass die Zugriffsberechtigungen für Reinvention.AI für Ihr Konto aktiviert wurden.",
+      "original_key": "construct-ui.help.faq.items.getting-started-login-trouble.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-landing-screen.question",
+      "key": "construct-ui.help.faq.items.getting.question.c3f2651",
       "feature": "getting-started-landing-screen",
       "feature_name": "Getting Started Landing Screen",
       "description": "Question translation for Getting Started Landing Screen",
-      "value": "Was befindet sich auf dem Startbildschirm nach der Anmeldung?"
+      "value": "Was befindet sich auf dem Startbildschirm nach der Anmeldung?",
+      "original_key": "construct-ui.help.faq.items.getting-started-landing-screen.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-landing-screen.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.f7fd297",
       "feature": "getting-started-landing-screen",
       "feature_name": "Getting Started Landing Screen",
       "description": "Answer translation for Getting Started Landing Screen",
-      "value": "Der Startbildschirm bietet Ihnen schnellen Zugriff auf Chat als primären Ausgangspunkt, Prompt-Vorschläge zum Einstieg, ein Navigationspanel für alle Plattformfunktionen, ein Benachrichtigungsfeld mit Aufgaben nach Priorität und Ihr Profil in der unteren linken Ecke. Sie können auch zwischen hellem und dunklem Modus wechseln."
+      "value": "Der Startbildschirm bietet Ihnen schnellen Zugriff auf Chat als primären Ausgangspunkt, Prompt-Vorschläge zum Einstieg, ein Navigationspanel für alle Plattformfunktionen, ein Benachrichtigungsfeld mit Aufgaben nach Priorität und Ihr Profil in der unteren linken Ecke. Sie können auch zwischen hellem und dunklem Modus wechseln.",
+      "original_key": "construct-ui.help.faq.items.getting-started-landing-screen.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.chat-primary-entry-point.question",
+      "key": "construct-ui.help.faq.items.chat-pr.question.57417c3",
       "feature": "chat-primary-entry-point",
       "feature_name": "Chat Primary Entry Point",
       "description": "Question translation for Chat Primary Entry Point",
-      "value": "Was ist Chat und warum sollte ich dort beginnen?"
+      "value": "Was ist Chat und warum sollte ich dort beginnen?",
+      "original_key": "construct-ui.help.faq.items.chat-primary-entry-point.question"
     },
     {
       "key": "construct-ui.help.faq.items.chat-primary-entry-point.answer",
@@ -9433,11 +9505,12 @@
       "value": "Der Ask-Modus eignet sich für schnelle Fragen, Klärungen und Exploration und liefert kontextbezogene Antworten, ohne einen Workflow auszulösen. Der Plan-Modus dient der Strategie und strukturierten Planung und erstellt einen Journey- oder Ausführungsplan zur Überprüfung. Der Agent-Modus ist für die End-to-End-Ausführung gedacht und interpretiert Ihre Absicht, erstellt oder wählt eine Journey, ordnet Agents Aktivitäten zu und treibt die Arbeit voran. Sie wählen den Modus über den Moduswahlschalter aus, bevor Sie Ihre Eingabe absenden."
     },
     {
-      "key": "construct-ui.help.faq.items.chat-automatic-execution.question",
+      "key": "construct-ui.help.faq.items.chat_automatic_exec.question",
       "feature": "chat-automatic-execution",
       "feature_name": "Chat Automatic Execution",
       "description": "Question translation for Chat Automatic Execution",
-      "value": "Führt Chat automatisch Arbeiten aus, wenn ich einen Prompt absende?"
+      "value": "Führt Chat automatisch Arbeiten aus, wenn ich einen Prompt absende?",
+      "original_key": "construct-ui.help.faq.items.chat-automatic-execution.question"
     },
     {
       "key": "construct-ui.help.faq.items.chat-automatic-execution.answer",
@@ -9489,11 +9562,12 @@
       "value": "Ja. Im Auto-Modus wählt das System das am besten geeignete Modell aus. Im manuellen Modus können Sie das Modell für die Sitzung explizit auswählen. Das ausgewählte Modell gilt für die gesamte Sitzung, sofern Sie es nicht ändern."
     },
     {
-      "key": "construct-ui.help.faq.items.projects-what-is-project.question",
+      "key": "construct-ui.help.faq.items.projs_what_is_proj.question",
       "feature": "projects-what-is-project",
       "feature_name": "Projects What Is Project",
       "description": "Question translation for Projects What Is Project",
-      "value": "Was ist ein Projekt und wann benötige ich eines?"
+      "value": "Was ist ein Projekt und wann benötige ich eines?",
+      "original_key": "construct-ui.help.faq.items.projects-what-is-project.question"
     },
     {
       "key": "construct-ui.help.faq.items.projects-what-is-project.answer",
@@ -9503,18 +9577,20 @@
       "value": "Ein Projekt ist ein strukturierter Container, der verwandte Chat-Sitzungen, Journeys, Ausführungsaktivitäten, Kontextinformationen wie Kunde, Branche und Beschreibung sowie Teammitglieder gruppiert. Sie benötigen ein Projekt, wenn Sie Arbeit über mehrere Sitzungen hinweg speichern und teilen, mit anderen zusammenarbeiten oder Governance und Nachverfolgbarkeit für eine Initiative aufrechterhalten möchten."
     },
     {
-      "key": "construct-ui.help.faq.items.projects-work-without-project.question",
+      "key": "construct-ui.help.faq.items.projs_work_without_proj.question",
       "feature": "projects-work-without-project",
       "feature_name": "Projects Work Without Project",
       "description": "Question translation for Projects Work Without Project",
-      "value": "Kann ich ohne Projekt arbeiten?"
+      "value": "Kann ich ohne Projekt arbeiten?",
+      "original_key": "construct-ui.help.faq.items.projects-work-without-project.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-work-without-project.answer",
+      "key": "construct-ui.help.faq.items.projs_work_without_proj.answer",
       "feature": "projects-work-without-project",
       "feature_name": "Projects Work Without Project",
       "description": "Answer translation for Projects Work Without Project",
-      "value": "Ja, für einfache oder explorative Arbeiten. Eigenständige Chat-Sitzungen eignen sich für einmalige Aufgaben. Wenn Ihre Arbeit jedoch komplexer wird, Sie mit anderen zusammenarbeiten möchten oder Journeys und Ausgaben über eine einzelne Sitzung hinaus bestehen sollen, ist ein Projekt erforderlich. Das System empfiehlt die Erstellung eines Projekts, wenn es erkennt, dass die Komplexität zugenommen hat."
+      "value": "Ja, für einfache oder explorative Arbeiten. Eigenständige Chat-Sitzungen eignen sich für einmalige Aufgaben. Wenn Ihre Arbeit jedoch komplexer wird, Sie mit anderen zusammenarbeiten möchten oder Journeys und Ausgaben über eine einzelne Sitzung hinaus bestehen sollen, ist ein Projekt erforderlich. Das System empfiehlt die Erstellung eines Projekts, wenn es erkennt, dass die Komplexität zugenommen hat.",
+      "original_key": "construct-ui.help.faq.items.projects-work-without-project.answer"
     },
     {
       "key": "construct-ui.help.faq.items.projects-how-created.question",
@@ -9545,39 +9621,44 @@
       "value": "Ja. Das System erzwingt die Projekterstellung, sobald Zusammenarbeit eingeführt wird. Wenn Sie versuchen, ein Teammitglied einer Journey-Aktivität zuzuweisen, ohne ein Projekt zu haben, werden Sie aufgefordert, zuerst eines zu erstellen. Dies stellt sicher, dass alle kollaborative Ausführung innerhalb einer kontrollierten, auditierbaren Grenze erfolgt."
     },
     {
-      "key": "construct-ui.help.faq.items.projects-chat-history-access.question",
+      "key": "construct-ui.help.faq.items.projs_c.question.3016a29",
       "feature": "projects-chat-history-access",
       "feature_name": "Projects Chat History Access",
       "description": "Question translation for Projects Chat History Access",
-      "value": "Erhalten Personen, die ich zu einem Projekt hinzufüge, Zugriff auf meinen Chat-Verlauf?"
+      "value": "Erhalten Personen, die ich zu einem Projekt hinzufüge, Zugriff auf meinen Chat-Verlauf?",
+      "original_key": "construct-ui.help.faq.items.projects-chat-history-access.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-chat-history-access.answer",
+      "key": "construct-ui.help.faq.items.projs_chat_history_access.answer",
       "feature": "projects-chat-history-access",
       "feature_name": "Projects Chat History Access",
       "description": "Answer translation for Projects Chat History Access",
-      "value": "Nein. Die Projektmitgliedschaft gibt Teammitgliedern Zugriff auf gemeinsamen Projektkontext, Journeys und Ausgaben, nicht auf einzelne Chat-Verläufe. Einzelne Chat-Unterhaltungen bleiben privat für jede Sitzung."
+      "value": "Nein. Die Projektmitgliedschaft gibt Teammitgliedern Zugriff auf gemeinsamen Projektkontext, Journeys und Ausgaben, nicht auf einzelne Chat-Verläufe. Einzelne Chat-Unterhaltungen bleiben privat für jede Sitzung.",
+      "original_key": "construct-ui.help.faq.items.projects-chat-history-access.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-removed-member-work.question",
+      "key": "construct-ui.help.faq.items.projs_r.question.75344fc",
       "feature": "projects-removed-member-work",
       "feature_name": "Projects Removed Member Work",
       "description": "Question translation for Projects Removed Member Work",
-      "value": "Was passiert mit Arbeit, die einem Teammitglied zugewiesen ist, das aus dem Projekt entfernt wird?"
+      "value": "Was passiert mit Arbeit, die einem Teammitglied zugewiesen ist, das aus dem Projekt entfernt wird?",
+      "original_key": "construct-ui.help.faq.items.projects-removed-member-work.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-removed-member-work.answer",
+      "key": "construct-ui.help.faq.items.projs_removed_member_work.answer",
       "feature": "projects-removed-member-work",
       "feature_name": "Projects Removed Member Work",
       "description": "Answer translation for Projects Removed Member Work",
-      "value": "Wenn Sie einen Benutzer entfernen, identifiziert das System alle aktiven Arbeiten, die er besitzt, und fordert Sie auf, diese neu zuzuweisen oder unzugewiesen zu lassen. Der Zugriff wird sofort widerrufen."
+      "value": "Wenn Sie einen Benutzer entfernen, identifiziert das System alle aktiven Arbeiten, die er besitzt, und fordert Sie auf, diese neu zuzuweisen oder unzugewiesen zu lassen. Der Zugriff wird sofort widerrufen.",
+      "original_key": "construct-ui.help.faq.items.projects-removed-member-work.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-what-is-journey.question",
+      "key": "construct-ui.help.faq.items.journey.question.0b83b1b",
       "feature": "journeys-what-is-journey",
       "feature_name": "Journeys What Is Journey",
       "description": "Question translation for Journeys What Is Journey",
-      "value": "Was ist eine Journey?"
+      "value": "Was ist eine Journey?",
+      "original_key": "construct-ui.help.faq.items.journeys-what-is-journey.question"
     },
     {
       "key": "construct-ui.help.faq.items.journeys-what-is-journey.answer",
@@ -9601,11 +9682,12 @@
       "value": "Journeys können vom System basierend auf Ihrer Chat-Eingabe generiert, aus vorgefertigten Vorlagen in der Journey Library ausgewählt oder manuell erstellt werden. Sie können auch eine einheitliche Prompt Library durchsuchen und filtern, um schnell strukturierte Workflows zu starten."
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-lifecycle-states.question",
+      "key": "construct-ui.help.faq.items.journey.question.b6ae3ba",
       "feature": "journeys-lifecycle-states",
       "feature_name": "Journeys Lifecycle States",
       "description": "Question translation for Journeys Lifecycle States",
-      "value": "Welche Lebenszyklusstatus durchläuft eine Journey-Aktivität?"
+      "value": "Welche Lebenszyklusstatus durchläuft eine Journey-Aktivität?",
+      "original_key": "construct-ui.help.faq.items.journeys-lifecycle-states.question"
     },
     {
       "key": "construct-ui.help.faq.items.journeys-lifecycle-states.answer",
@@ -9615,46 +9697,52 @@
       "value": "Jede Aktivität folgt einem definierten Lebenszyklus: Entwurf, wenn sie nur einen Namen hat und nicht ausführbar ist; Definiert, wenn eine Beschreibung hinzugefügt wurde und sie für die Agent-Zuordnung berechtigt ist; Bereit zur Prüfung, wenn ein Agent zugeordnet ist und auf Governance-Genehmigung wartet; Zur Ausführung freigegeben, wenn sie freigegeben ist und ausgeführt werden kann, sobald Trigger und Abhängigkeiten erfüllt sind; In Ausführung, wenn sie aktiv läuft; und schließlich Abgeschlossen oder Fehlgeschlagen."
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-modify-after-start.question",
+      "key": "construct-ui.help.faq.items.journey.question.c3fd17d",
       "feature": "journeys-modify-after-start",
       "feature_name": "Journeys Modify After Start",
       "description": "Question translation for Journeys Modify After Start",
-      "value": "Kann ich eine Journey nach dem Start ändern?"
+      "value": "Kann ich eine Journey nach dem Start ändern?",
+      "original_key": "construct-ui.help.faq.items.journeys-modify-after-start.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-modify-after-start.answer",
+      "key": "construct-ui.help.faq.items.journey.answer.d94af9d",
       "feature": "journeys-modify-after-start",
       "feature_name": "Journeys Modify After Start",
       "description": "Answer translation for Journeys Modify After Start",
-      "value": "Sie können Aktivitäten ändern, die noch nicht gestartet wurden, indem Sie sie neu anordnen, aufteilen, Beschreibungen ändern oder Zuweisungen aktualisieren. Bereits ausgeführte oder abgeschlossene Aktivitäten können nicht geändert werden. Dies wahrt die Integrität und Auditierbarkeit des Ausführungsprotokolls."
+      "value": "Sie können Aktivitäten ändern, die noch nicht gestartet wurden, indem Sie sie neu anordnen, aufteilen, Beschreibungen ändern oder Zuweisungen aktualisieren. Bereits ausgeführte oder abgeschlossene Aktivitäten können nicht geändert werden. Dies wahrt die Integrität und Auditierbarkeit des Ausführungsprotokolls.",
+      "original_key": "construct-ui.help.faq.items.journeys-modify-after-start.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-execution-triggers.question",
+      "key": "construct-ui.help.faq.items.journeys_exec_triggers.question",
       "feature": "journeys-execution-triggers",
       "feature_name": "Journeys Execution Triggers",
       "description": "Question translation for Journeys Execution Triggers",
-      "value": "Welche Ausführungstrigger sind für Journey-Aktivitäten verfügbar?"
+      "value": "Welche Ausführungstrigger sind für Journey-Aktivitäten verfügbar?",
+      "original_key": "construct-ui.help.faq.items.journeys-execution-triggers.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-execution-triggers.answer",
+      "key": "construct-ui.help.faq.items.journeys_exec_triggers.answer",
       "feature": "journeys-execution-triggers",
       "feature_name": "Journeys Execution Triggers",
       "description": "Answer translation for Journeys Execution Triggers",
-      "value": "Automatisch bedeutet, dass eine Aktivität ausgeführt wird, sobald sie genehmigt ist und Abhängigkeiten erfüllt sind. Manuell bedeutet, dass eine Aktivität nur ausgeführt wird, wenn Sie sie explizit starten. Geplant bedeutet, dass eine Aktivität zu einem definierten Datum und einer definierten Uhrzeit ausgeführt wird, mit optionaler Wiederholung. Trigger gelten nur für zukünftige Ausführungen."
+      "value": "Automatisch bedeutet, dass eine Aktivität ausgeführt wird, sobald sie genehmigt ist und Abhängigkeiten erfüllt sind. Manuell bedeutet, dass eine Aktivität nur ausgeführt wird, wenn Sie sie explizit starten. Geplant bedeutet, dass eine Aktivität zu einem definierten Datum und einer definierten Uhrzeit ausgeführt wird, mit optionaler Wiederholung. Trigger gelten nur für zukünftige Ausführungen.",
+      "original_key": "construct-ui.help.faq.items.journeys-execution-triggers.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-parallel-activities.question",
+      "key": "construct-ui.help.faq.items.journeys_parallel_acts.question",
       "feature": "journeys-parallel-activities",
       "feature_name": "Journeys Parallel Activities",
       "description": "Question translation for Journeys Parallel Activities",
-      "value": "Können Aktivitäten in einer Journey gleichzeitig laufen?"
+      "value": "Können Aktivitäten in einer Journey gleichzeitig laufen?",
+      "original_key": "construct-ui.help.faq.items.journeys-parallel-activities.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-parallel-activities.answer",
+      "key": "construct-ui.help.faq.items.journeys_parallel_acts.answer",
       "feature": "journeys-parallel-activities",
       "feature_name": "Journeys Parallel Activities",
       "description": "Answer translation for Journeys Parallel Activities",
-      "value": "Ja. Journeys unterstützen serielle Sequenzierung, bei der Aktivitäten nacheinander ausgeführt werden, parallele Sequenzierung, bei der Aktivitäten ohne gegenseitige Abhängigkeiten gleichzeitig laufen, und Verzweigung, bei der je nach Ergebnissen oder Entscheidungen unterschiedliche Ausführungspfade eingeschlagen werden."
+      "value": "Ja. Journeys unterstützen serielle Sequenzierung, bei der Aktivitäten nacheinander ausgeführt werden, parallele Sequenzierung, bei der Aktivitäten ohne gegenseitige Abhängigkeiten gleichzeitig laufen, und Verzweigung, bei der je nach Ergebnissen oder Entscheidungen unterschiedliche Ausführungspfade eingeschlagen werden.",
+      "original_key": "construct-ui.help.faq.items.journeys-parallel-activities.answer"
     },
     {
       "key": "construct-ui.help.faq.items.agent-mapping-what-is.question",
@@ -9699,32 +9787,36 @@
       "value": "Agents können von der Plattform selbst, aus von Accenture oder dem Unternehmen erstellten Bibliotheken, von Partnern und Ökosystem-Anbietern oder, wo aktiviert, von benutzererstellten Agents stammen. Alle Agents müssen aus dem Marketplace in die Registry installiert werden, bevor sie einer Aktivität zugeordnet werden können."
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.question",
+      "key": "construct-ui.help.faq.items.agent_m.question.51a200b",
       "feature": "agent-mapping-marketplace-vs-registry",
       "feature_name": "Agent Mapping Marketplace Vs Registry",
       "description": "Question translation for Agent Mapping Marketplace Vs Registry",
-      "value": "Was ist der Unterschied zwischen Marketplace und Registry?"
+      "value": "Was ist der Unterschied zwischen Marketplace und Registry?",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.question"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.answer",
+      "key": "construct-ui.help.faq.items.agent_m.answer.8f873c4",
       "feature": "agent-mapping-marketplace-vs-registry",
       "feature_name": "Agent Mapping Marketplace Vs Registry",
       "description": "Answer translation for Agent Mapping Marketplace Vs Registry",
-      "value": "Der Marketplace zeigt alle Agents und Fähigkeiten, die für Ihren Mandanten verfügbar sind. Die Registry enthält nur die Agents, die bereits installiert wurden und in Journeys einsatzbereit sind. Ein Agent muss in der Registry vorhanden sein, bevor er einer Aktivität zugewiesen werden kann. Nicht alle Benutzer haben die Berechtigung, Agents zu installieren, da dies durch Ihre Mandantenkonfiguration gesteuert wird."
+      "value": "Der Marketplace zeigt alle Agents und Fähigkeiten, die für Ihren Mandanten verfügbar sind. Die Registry enthält nur die Agents, die bereits installiert wurden und in Journeys einsatzbereit sind. Ein Agent muss in der Registry vorhanden sein, bevor er einer Aktivität zugewiesen werden kann. Nicht alle Benutzer haben die Berechtigung, Agents zu installieren, da dies durch Ihre Mandantenkonfiguration gesteuert wird.",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-execution-modes.question",
+      "key": "construct-ui.help.faq.items.agent_m.question.efd6f61",
       "feature": "agent-mapping-execution-modes",
       "feature_name": "Agent Mapping Execution Modes",
       "description": "Question translation for Agent Mapping Execution Modes",
-      "value": "Welche Ausführungsmodi sind verfügbar?"
+      "value": "Welche Ausführungsmodi sind verfügbar?",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-execution-modes.question"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-execution-modes.answer",
+      "key": "construct-ui.help.faq.items.agent_mapping_exec_modes.answer",
       "feature": "agent-mapping-execution-modes",
       "feature_name": "Agent Mapping Execution Modes",
       "description": "Answer translation for Agent Mapping Execution Modes",
-      "value": "Agent-geführt ist vollautomatisch und der Agent führt die Aktivität unabhängig aus. Mensch-geführt ist manuelle Ausführung durch einen Benutzer ohne zugeordneten Agent. Hybrid oder HITL bedeutet, dass der Agent ausführt, aber an definierten Punkten für menschliche Kontrollpunkte, Genehmigungen oder Eingaben pausiert."
+      "value": "Agent-geführt ist vollautomatisch und der Agent führt die Aktivität unabhängig aus. Mensch-geführt ist manuelle Ausführung durch einen Benutzer ohne zugeordneten Agent. Hybrid oder HITL bedeutet, dass der Agent ausführt, aber an definierten Punkten für menschliche Kontrollpunkte, Genehmigungen oder Eingaben pausiert.",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-execution-modes.answer"
     },
     {
       "key": "construct-ui.help.faq.items.agent-mapping-failure.question",
@@ -9769,74 +9861,84 @@
       "value": "Die Plattform sendet eine Benachrichtigung mit einem direkten Link zur genauen Aktivität und Aufgabenkontext. Beim Öffnen der Aufgabe sehen Sie die Aktivitätsdetails, relevante Eingaben und Ausgaben, die erforderliche Aktion wie Genehmigen, Ablehnen oder Eingabe bereitstellen sowie den Kontext und Verlauf der Aktivität."
     },
     {
-      "key": "construct-ui.help.faq.items.hitl-journey-while-pending.question",
+      "key": "construct-ui.help.faq.items.hitl-jo.question.dcbdb4a",
       "feature": "hitl-journey-while-pending",
       "feature_name": "Hitl Journey While Pending",
       "description": "Question translation for Hitl Journey While Pending",
-      "value": "Was passiert mit der Journey, während eine HITL-Aufgabe aussteht?"
+      "value": "Was passiert mit der Journey, während eine HITL-Aufgabe aussteht?",
+      "original_key": "construct-ui.help.faq.items.hitl-journey-while-pending.question"
     },
     {
-      "key": "construct-ui.help.faq.items.hitl-journey-while-pending.answer",
+      "key": "construct-ui.help.faq.items.hitl-jo.answer.c641331",
       "feature": "hitl-journey-while-pending",
       "feature_name": "Hitl Journey While Pending",
       "description": "Answer translation for Hitl Journey While Pending",
-      "value": "Die Journey pausiert an der Aktivität, die auf menschliche Eingabe wartet. Sobald Sie die HITL-Aufgabe abschließen, wird Ihre Aktion erfasst, der Aktivitätslebenszyklus aktualisiert und die Journey-Ausführung setzt dort fort, wo es angemessen ist, automatisch fort, ohne manuelle Orchestrierung."
+      "value": "Die Journey pausiert an der Aktivität, die auf menschliche Eingabe wartet. Sobald Sie die HITL-Aufgabe abschließen, wird Ihre Aktion erfasst, der Aktivitätslebenszyklus aktualisiert und die Journey-Ausführung setzt dort fort, wo es angemessen ist, automatisch fort, ohne manuelle Orchestrierung.",
+      "original_key": "construct-ui.help.faq.items.hitl-journey-while-pending.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-where-to-see.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.76ce88e",
       "feature": "execution-history-where-to-see",
       "feature_name": "Execution History Where To See",
       "description": "Question translation for Execution History Where To See",
-      "value": "Wo kann ich sehen, was ausgeführt wurde?"
+      "value": "Wo kann ich sehen, was ausgeführt wurde?",
+      "original_key": "construct-ui.help.faq.items.execution-history-where-to-see.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-where-to-see.answer",
+      "key": "construct-ui.help.faq.items.exec_history_where_to_see.answer",
       "feature": "execution-history-where-to-see",
       "feature_name": "Execution History Where To See",
       "description": "Answer translation for Execution History Where To See",
-      "value": "Der Ausführungsverlauf ist sowohl auf Aktivitätsebene verfügbar, einschließlich einzelner Versuche, verwendeter Eingaben, generierter Ausgaben, Fehler und menschlicher Aktionen, als auch auf Journey-Ebene, einschließlich der End-to-End-Sequenz, der Gesamtzeit und der Endergebnisse. Sie müssen kein Logging aktivieren, da es automatisch im Rahmen des normalen Plattformbetriebs erfasst wird."
+      "value": "Der Ausführungsverlauf ist sowohl auf Aktivitätsebene verfügbar, einschließlich einzelner Versuche, verwendeter Eingaben, generierter Ausgaben, Fehler und menschlicher Aktionen, als auch auf Journey-Ebene, einschließlich der End-to-End-Sequenz, der Gesamtzeit und der Endergebnisse. Sie müssen kein Logging aktivieren, da es automatisch im Rahmen des normalen Plattformbetriebs erfasst wird.",
+      "original_key": "construct-ui.help.faq.items.execution-history-where-to-see.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-full-audit-trail.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.7ba9a6c",
       "feature": "execution-history-full-audit-trail",
       "feature_name": "Execution History Full Audit Trail",
       "description": "Question translation for Execution History Full Audit Trail",
-      "value": "Gibt es einen vollständigen Audit-Trail darüber, wer was getan hat?"
+      "value": "Gibt es einen vollständigen Audit-Trail darüber, wer was getan hat?",
+      "original_key": "construct-ui.help.faq.items.execution-history-full-audit-trail.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-full-audit-trail.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.3fa90c8",
       "feature": "execution-history-full-audit-trail",
       "feature_name": "Execution History Full Audit Trail",
       "description": "Answer translation for Execution History Full Audit Trail",
-      "value": "Ja. Reinvention.AI führt einen unveränderlichen Audit-Trail, der erfasst, wer die Ausführung initiiert hat, welche Agents wann liefen, welche Genehmigungen oder Prüfungen durchgeführt wurden, welche Änderungen vor oder während der Ausführung vorgenommen wurden und wann Wiederholungen oder Neustarts stattfanden. Der Audit-Trail bleibt erhalten, auch wenn Journeys nachträglich geändert werden."
+      "value": "Ja. Reinvention.AI führt einen unveränderlichen Audit-Trail, der erfasst, wer die Ausführung initiiert hat, welche Agents wann liefen, welche Genehmigungen oder Prüfungen durchgeführt wurden, welche Änderungen vor oder während der Ausführung vorgenommen wurden und wann Wiederholungen oder Neustarts stattfanden. Der Audit-Trail bleibt erhalten, auch wenn Journeys nachträglich geändert werden.",
+      "original_key": "construct-ui.help.faq.items.execution-history-full-audit-trail.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-monitor-running.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.f4edea4",
       "feature": "execution-history-monitor-running",
       "feature_name": "Execution History Monitor Running",
       "description": "Question translation for Execution History Monitor Running",
-      "value": "Kann ich eine Journey während der Ausführung überwachen?"
+      "value": "Kann ich eine Journey während der Ausführung überwachen?",
+      "original_key": "construct-ui.help.faq.items.execution-history-monitor-running.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-monitor-running.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.1feaa88",
       "feature": "execution-history-monitor-running",
       "feature_name": "Execution History Monitor Running",
       "description": "Answer translation for Execution History Monitor Running",
-      "value": "Ja. Aktivitätsstatus werden in Echtzeit auf der Journey-Canvas dynamisch aktualisiert. Aktive Aktivitäten zeigen animierte Indikatoren, abgeschlossene und fehlgeschlagene Aktivitäten sind visuell unterscheidbar, und HITL-Pausen sind deutlich markiert. Sie können den Fortschritt direkt überwachen, ohne auf ein externes Tool oder einen Bericht angewiesen zu sein."
+      "value": "Ja. Aktivitätsstatus werden in Echtzeit auf der Journey-Canvas dynamisch aktualisiert. Aktive Aktivitäten zeigen animierte Indikatoren, abgeschlossene und fehlgeschlagene Aktivitäten sind visuell unterscheidbar, und HITL-Pausen sind deutlich markiert. Sie können den Fortschritt direkt überwachen, ohne auf ein externes Tool oder einen Bericht angewiesen zu sein.",
+      "original_key": "construct-ui.help.faq.items.execution-history-monitor-running.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-output-lineage.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.2da20ec",
       "feature": "execution-history-output-lineage",
       "feature_name": "Execution History Output Lineage",
       "description": "Question translation for Execution History Output Lineage",
-      "value": "Sind Ausgaben bis zu ihrem Ursprung nachverfolgbar?"
+      "value": "Sind Ausgaben bis zu ihrem Ursprung nachverfolgbar?",
+      "original_key": "construct-ui.help.faq.items.execution-history-output-lineage.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-output-lineage.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.3833a59",
       "feature": "execution-history-output-lineage",
       "feature_name": "Execution History Output Lineage",
       "description": "Answer translation for Execution History Output Lineage",
-      "value": "Ja. Jede Ausgabe behält ihre vollständige Herkunft: die ursprüngliche Chat-Sitzung, die zugehörige Journey und Aktivität, die Agent- oder menschliche Aktion, die sie erzeugt hat, und den Ausführungszeitstempel. Diese Herkunft bleibt erhalten, auch wenn Inhalte bearbeitet, geprüft oder wiederverwendet werden."
+      "value": "Ja. Jede Ausgabe behält ihre vollständige Herkunft: die ursprüngliche Chat-Sitzung, die zugehörige Journey und Aktivität, die Agent- oder menschliche Aktion, die sie erzeugt hat, und den Ausführungszeitstempel. Diese Herkunft bleibt erhalten, auch wenn Inhalte bearbeitet, geprüft oder wiederverwendet werden.",
+      "original_key": "construct-ui.help.faq.items.execution-history-output-lineage.answer"
     },
     {
       "key": "construct-ui.help.faq.items.marketplace-what-is.question",
@@ -9867,39 +9969,44 @@
       "value": "Verwenden Sie Favoriten. Sie können Projekte und Chat-Sitzungen als Favoriten aus der Projektliste, der Detailseite oder der Favoriten-Ansicht markieren. Favoriten erscheinen in Ihrem persönlichen Favoriten-Workspace und sind privat für Ihr Konto. Sie sind für andere Benutzer nicht sichtbar oder geteilt und beeinflussen nicht die Projektkonfiguration oder Journey-Ausführung."
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.question",
+      "key": "construct-ui.help.faq.items.coming.question.c5f2f1c",
       "feature": "coming-after-mvp-dashboard",
       "feature_name": "Coming After Mvp Dashboard",
       "description": "Question translation for Coming After Mvp Dashboard",
-      "value": "Wird es ein Dashboard mit Sichtbarkeit über alle meine Projekte und Journeys geben? [Demnächst]"
+      "value": "Wird es ein Dashboard mit Sichtbarkeit über alle meine Projekte und Journeys geben? [Demnächst]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.question"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.answer",
+      "key": "construct-ui.help.faq.items.coming.answer.778cf1e",
       "feature": "coming-after-mvp-dashboard",
       "feature_name": "Coming After Mvp Dashboard",
       "description": "Answer translation for Coming After Mvp Dashboard",
-      "value": "Ja. Eine dedizierte Dashboard-Ansicht ist für eine Version nach dem MVP geplant. Sie wird Ausführungsstatus, Leistungskennzahlen und KPI-Tracking über Projekte hinweg an einem Ort anzeigen. Derzeit ist die Ausführungsüberwachung auf Journey-Ebene verfügbar."
+      "value": "Ja. Eine dedizierte Dashboard-Ansicht ist für eine Version nach dem MVP geplant. Sie wird Ausführungsstatus, Leistungskennzahlen und KPI-Tracking über Projekte hinweg an einem Ort anzeigen. Derzeit ist die Ausführungsüberwachung auf Journey-Ebene verfügbar.",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.question",
+      "key": "construct-ui.help.faq.items.coming.question.c737007",
       "feature": "coming-after-mvp-structured-content",
       "feature_name": "Coming After Mvp Structured Content",
       "description": "Question translation for Coming After Mvp Structured Content",
-      "value": "Wird Structured Content umfangreichere Bearbeitungsfunktionen haben? [Demnächst]"
+      "value": "Wird Structured Content umfangreichere Bearbeitungsfunktionen haben? [Demnächst]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.question"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.answer",
+      "key": "construct-ui.help.faq.items.coming.answer.4b2afd1",
       "feature": "coming-after-mvp-structured-content",
       "feature_name": "Coming After Mvp Structured Content",
       "description": "Answer translation for Coming After Mvp Structured Content",
-      "value": "Das aktuelle MVP zeigt strukturierte Inhalte wie Dokumente, Pläne und über Chat und Journeys generierte Ausgaben in einem dedizierten Editor mit Herkunftsverfolgung an. Umfangreichere kollaborative Bearbeitungsfunktionen, einschließlich Kommentare, Vorschläge und Mehrbenutzer-Co-Editing, sind für eine zukünftige Version geplant."
+      "value": "Das aktuelle MVP zeigt strukturierte Inhalte wie Dokumente, Pläne und über Chat und Journeys generierte Ausgaben in einem dedizierten Editor mit Herkunftsverfolgung an. Umfangreichere kollaborative Bearbeitungsfunktionen, einschließlich Kommentare, Vorschläge und Mehrbenutzer-Co-Editing, sind für eine zukünftige Version geplant.",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-worklist.question",
+      "key": "construct-ui.help.faq.items.coming.question.94e4050",
       "feature": "coming-after-mvp-worklist",
       "feature_name": "Coming After Mvp Worklist",
       "description": "Question translation for Coming After Mvp Worklist",
-      "value": "Wird es eine Worklist-Ansicht geben, um meine zugewiesenen Aufgaben an einem Ort zu verwalten? [Demnächst]"
+      "value": "Wird es eine Worklist-Ansicht geben, um meine zugewiesenen Aufgaben an einem Ort zu verwalten? [Demnächst]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-worklist.question"
     },
     {
       "key": "construct-ui.help.faq.items.coming-after-mvp-worklist.answer",
@@ -10014,11 +10121,12 @@
       "value": "Branche auswählen"
     },
     {
-      "key": "construct-ui.project.general.placeholders.githubRepositoryLink",
+      "key": "construct-ui.proj.general.placeholders.githubRepositoryLink",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Github Repository Link translation for Placeholders",
-      "value": "https://github.com/owner/repo"
+      "value": "https://github.com/owner/repo",
+      "original_key": "construct-ui.project.general.placeholders.githubRepositoryLink"
     },
     {
       "key": "construct-ui.project.general.placeholders.branchName",
@@ -10133,32 +10241,36 @@
       "value": "Tab {{tab}}"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.fixGeneralFields",
+      "key": "construct-ui.proj.config_Tabs.msgs.fixGeneralFields",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Fix General Fields translation for Messages",
-      "value": "Bitte korrigieren Sie die Felder auf dem Tab „Allgemein“."
+      "value": "Bitte korrigieren Sie die Felder auf dem Tab „Allgemein“.",
+      "original_key": "construct-ui.project.configurationTabs.messages.fixGeneralFields"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.noChangesToUpdate",
+      "key": "construct-ui.proj.config_Tabs.msgs.noChangesToUpdate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "No Changes To Update translation for Messages",
-      "value": "Keine Änderungen zum Aktualisieren."
+      "value": "Keine Änderungen zum Aktualisieren.",
+      "original_key": "construct-ui.project.configurationTabs.messages.noChangesToUpdate"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectUpdated",
+      "key": "construct-ui.proj.config_Tabs.msgs.proj_Updated",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Updated translation for Messages",
-      "value": "Das Projekt wurde erfolgreich aktualisiert."
+      "value": "Das Projekt wurde erfolgreich aktualisiert.",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectUpdated"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectUpdatedWithName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectUpdatedWithName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Updated With Name translation for Messages",
-      "value": "Das Projekt „{{name}}“ wurde erfolgreich aktualisiert."
+      "value": "Das Projekt „{{name}}“ wurde erfolgreich aktualisiert.",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectUpdatedWithName"
     },
     {
       "key": "construct-ui.project.configurationTabs.messages.projectSaved",
@@ -10168,39 +10280,44 @@
       "value": "Das Projekt wurde erfolgreich gespeichert."
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectSavedWithName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectSavedWithName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Saved With Name translation for Messages",
-      "value": "Das Projekt „{{name}}“ wurde erfolgreich gespeichert."
+      "value": "Das Projekt „{{name}}“ wurde erfolgreich gespeichert.",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectSavedWithName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.noChangesMade",
+      "key": "construct-ui.proj.config_Tabs.msgs.noChangesMade",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "No Changes Made translation for Messages",
-      "value": "Am Projekt wurden keine Änderungen vorgenommen"
+      "value": "Am Projekt wurden keine Änderungen vorgenommen",
+      "original_key": "construct-ui.project.configurationTabs.messages.noChangesMade"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.contextDefaultName",
+      "key": "construct-ui.proj.config_Tabs.msgs.contextDefaultName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context Default Name translation for Messages",
-      "value": "Kontext"
+      "value": "Kontext",
+      "original_key": "construct-ui.project.configurationTabs.messages.contextDefaultName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectContextDefaultName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectContextDefaultName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Context Default Name translation for Messages",
-      "value": "Projektkontext"
+      "value": "Projektkontext",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectContextDefaultName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.saveFailedDefault",
+      "key": "construct-ui.proj.config_Tabs.msgs.saveFailedDefault",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Save Failed Default translation for Messages",
-      "value": "Projekt konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
+      "value": "Projekt konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+      "original_key": "construct-ui.project.configurationTabs.messages.saveFailedDefault"
     },
     {
       "key": "construct-ui.project.configurationTabs.saving.savingProject",
@@ -10210,11 +10327,12 @@
       "value": "Projekt wird gespeichert..."
     },
     {
-      "key": "construct-ui.project.configurationTabs.saving.updatingProject",
+      "key": "construct-ui.proj.config_Tabs.saving.updating_proj",
       "feature": "saving",
       "feature_name": "Saving",
       "description": "Updating Project translation for Saving",
-      "value": "Projekt wird aktualisiert..."
+      "value": "Projekt wird aktualisiert...",
+      "original_key": "construct-ui.project.configurationTabs.saving.updatingProject"
     },
     {
       "key": "construct-ui.project.context.headers.contexts",
@@ -10434,11 +10552,12 @@
       "value": "{{title}} kopieren"
     },
     {
-      "key": "construct-ui.project.context.messages.uploadedFileDescription",
+      "key": "construct-ui.proj.context.msgs.uploaded_File_desc",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Uploaded File Description translation for Messages",
-      "value": "Hochgeladener Dateikontext für dieses Projekt."
+      "value": "Hochgeladener Dateikontext für dieses Projekt.",
+      "original_key": "construct-ui.project.context.messages.uploadedFileDescription"
     },
     {
       "key": "construct-ui.project.context.messages.attachmentsPrefix",
@@ -10469,11 +10588,12 @@
       "value": "Kontextname ist erforderlich."
     },
     {
-      "key": "construct-ui.project.context.messages.contextFileRequiredForCreate",
+      "key": "construct-ui.proj.context.msgs.contextFileRequiredForCreate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context File Required For Create translation for Messages",
-      "value": "Mindestens eine Datei ist erforderlich, um einen Kontext zu erstellen."
+      "value": "Mindestens eine Datei ist erforderlich, um einen Kontext zu erstellen.",
+      "original_key": "construct-ui.project.context.messages.contextFileRequiredForCreate"
     },
     {
       "key": "construct-ui.project.context.messages.noDescriptionProvided",
@@ -11281,11 +11401,12 @@
       "value": "Projekt konnte nicht gelöscht werden"
     },
     {
-      "key": "construct-ui.project.detail.messages.projectSavedSuccessfully",
+      "key": "construct-ui.proj.detail.msgs.proj_Saved_Successfully",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Saved Successfully translation for Messages",
-      "value": "Projekt erfolgreich gespeichert."
+      "value": "Projekt erfolgreich gespeichert.",
+      "original_key": "construct-ui.project.detail.messages.projectSavedSuccessfully"
     },
     {
       "key": "construct-ui.project.detail.messages.saveProjectFailed",
@@ -11337,11 +11458,12 @@
       "value": "Mindestens eine Datei ist erforderlich."
     },
     {
-      "key": "construct-ui.project.detail.messages.contextFileRequiredCreate",
+      "key": "construct-ui.proj.detail.msgs.contextFileRequiredCreate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context File Required Create translation for Messages",
-      "value": "Mindestens eine Datei ist erforderlich, um einen Kontext zu erstellen."
+      "value": "Mindestens eine Datei ist erforderlich, um einen Kontext zu erstellen.",
+      "original_key": "construct-ui.project.detail.messages.contextFileRequiredCreate"
     },
     {
       "key": "construct-ui.project.detail.messages.maxContexts",
@@ -11358,11 +11480,12 @@
       "value": "Aktualisierung nicht möglich: Dieser Kontext hat keine serverseitige ID."
     },
     {
-      "key": "construct-ui.project.detail.messages.contextUpdateDocumentRequired",
+      "key": "construct-ui.proj.detail.msgs.contextUpdateDocumentRequired",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context Update Document Required translation for Messages",
-      "value": "Mindestens ein Dokument ist erforderlich, um den Kontext zu aktualisieren."
+      "value": "Mindestens ein Dokument ist erforderlich, um den Kontext zu aktualisieren.",
+      "original_key": "construct-ui.project.detail.messages.contextUpdateDocumentRequired"
     },
     {
       "key": "construct-ui.project.detail.messages.loadingProjectDetails",
@@ -11379,11 +11502,12 @@
       "value": "Mit dieser Sitzung ist noch kein Projekt verknüpft."
     },
     {
-      "key": "construct-ui.project.detail.messages.loadProjectDetailsFailed",
+      "key": "construct-ui.proj.detail.msgs.load_proj_Details_fail",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Load Project Details Failed translation for Messages",
-      "value": "Projektdetails konnten nicht geladen werden"
+      "value": "Projektdetails konnten nicht geladen werden",
+      "original_key": "construct-ui.project.detail.messages.loadProjectDetailsFailed"
     },
     {
       "key": "construct-ui.project.detail.messages.noProjectMetadata",
@@ -11484,25 +11608,28 @@
       "value": "Filter auswählen"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.sectionWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.sectionWithCount",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Section With Count translation for Filter",
-      "value": "Bereich ({{count}})"
+      "value": "Bereich ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.sectionWithCount"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.usersWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.usersWithCount",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Users With Count translation for Filter",
-      "value": "Benutzer ({{count}})"
+      "value": "Benutzer ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.usersWithCount"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.activityTypeWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.act_Type_With_Count",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Activity Type With Count translation for Filter",
-      "value": "Aktivitätstyp ({{count}})"
+      "value": "Aktivitätstyp ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.activityTypeWithCount"
     },
     {
       "key": "construct-ui.project.detail.activityLog.filter.inactive",
@@ -11547,11 +11674,12 @@
       "value": "Teammitglieder"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.sections.chatSessions",
+      "key": "construct-ui.proj.detail.act_Log.sections.chatSessions",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Chat Sessions translation for Sections",
-      "value": "Chat-Sitzungen"
+      "value": "Chat-Sitzungen",
+      "original_key": "construct-ui.project.detail.activityLog.sections.chatSessions"
     },
     {
       "key": "construct-ui.project.detail.activityLog.sections.policies",
@@ -11736,11 +11864,12 @@
       "value": "Sortieren nach"
     },
     {
-      "key": "construct-ui.pages.favorites.sortOptions.mostRecentlyFavorited",
+      "key": "construct-ui.pages.favorites.sortOptions.mostRecentl.ba099f3",
       "feature": "sortOptions",
       "feature_name": "Sort Options",
       "description": "Most Recently Favorited translation for Sort Options",
-      "value": "Zuletzt favorisiert"
+      "value": "Zuletzt favorisiert",
+      "original_key": "construct-ui.pages.favorites.sortOptions.mostRecentlyFavorited"
     },
     {
       "key": "construct-ui.pages.favorites.sortOptions.lastAccessed",
@@ -11855,11 +11984,12 @@
       "value": "Aus der Favoritenliste entfernt"
     },
     {
-      "key": "construct-ui.pages.favorites.messages.failedToRemoveFavorites",
+      "key": "construct-ui.pages.favorites.msgs.failedToRemoveFavorites",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Failed To Remove Favorites translation for Messages",
-      "value": "Entfernen aus Favoriten fehlgeschlagen"
+      "value": "Entfernen aus Favoriten fehlgeschlagen",
+      "original_key": "construct-ui.pages.favorites.messages.failedToRemoveFavorites"
     },
     {
       "key": "construct-ui.pages.favorites.messages.failedToLoadFavorites",
@@ -11869,11 +11999,12 @@
       "value": "Favoriten konnten nicht geladen werden"
     },
     {
-      "key": "construct-ui.pages.favorites.messages.failedToRefreshFavorites",
+      "key": "construct-ui.pages.favorites.msgs.failedToRefreshFavorites",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Failed To Refresh Favorites translation for Messages",
-      "value": "Favoriten konnten nicht aktualisiert werden"
+      "value": "Favoriten konnten nicht aktualisiert werden",
+      "original_key": "construct-ui.pages.favorites.messages.failedToRefreshFavorites"
     },
     {
       "key": "construct-ui.pages.favorites.messages.failedToRemoveFavorite",
@@ -12674,11 +12805,12 @@
       "value": "Entwerfen Sie ein "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.0.highlight.d9df4ee",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "Enterprise-Resilienzprogramm"
+      "value": "Enterprise-Resilienzprogramm",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.0.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.0.suffix",
@@ -12695,11 +12827,12 @@
       "value": "Identifizieren Sie "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.1.highlight.9bd89d4",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "White-Space- und Wachstumschancen"
+      "value": "White-Space- und Wachstumschancen",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.1.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.1.suffix",
@@ -12716,11 +12849,12 @@
       "value": "Erkennen Sie "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.2.highlight.327ffe0",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "KI-gestützte Kostensenkungspotenziale"
+      "value": "KI-gestützte Kostensenkungspotenziale",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.2.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.2.suffix",
@@ -12744,18 +12878,20 @@
       "value": "Entwerfen Sie "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.0.highlight.02dcf6b",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "End-to-End-Lösungsarchitekturen"
+      "value": "End-to-End-Lösungsarchitekturen",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.0.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.0.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.0.suffix.ed624d0",
       "feature": "0",
       "feature_name": "0",
       "description": "Suffix translation for 0",
-      "value": " in Minuten"
+      "value": " in Minuten",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.0.suffix"
     },
     {
       "key": "construct-ui.pages.home.slides.futureOfWork.features.1.text",
@@ -12765,18 +12901,20 @@
       "value": "Erstellen Sie "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.1.highlight.f74fa70",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "echte Anwendungen, KI-Agents"
+      "value": "echte Anwendungen, KI-Agents",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.1.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.1.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.1.suffix.d65ba91",
       "feature": "1",
       "feature_name": "1",
       "description": "Suffix translation for 1",
-      "value": " und Workflows"
+      "value": " und Workflows",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.1.suffix"
     },
     {
       "key": "construct-ui.pages.home.slides.futureOfWork.features.2.text",
@@ -12786,88 +12924,100 @@
       "value": "Schätzen Sie "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.2.highlight.85d5850",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "Kosten, Aufwand und Zeitpläne"
+      "value": "Kosten, Aufwand und Zeitpläne",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.2.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.2.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.2.suffix.5cde97d",
       "feature": "2",
       "feature_name": "2",
       "description": "Suffix translation for 2",
-      "value": " mit Vertrauen"
+      "value": " mit Vertrauen",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.2.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.headline",
+      "key": "construct-ui.pages.home.slides.continu.headline.2312340",
       "feature": "continuouslyEverywhere",
       "feature_name": "Continuously Everywhere",
       "description": "Headline translation for Continuously Everywhere",
-      "value": "KONTINUIERLICH. ÜBERALL."
+      "value": "KONTINUIERLICH. ÜBERALL.",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.headline"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.text.db7ae4e",
       "feature": "0",
       "feature_name": "0",
       "description": "Text translation for 0",
-      "value": "Finden Sie andere Kunden, "
+      "value": "Finden Sie andere Kunden, ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.highlight.ec474ea",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "bei denen diese Lösung Mehrwert liefert"
+      "value": "bei denen diese Lösung Mehrwert liefert",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.suffix.a6cb176",
       "feature": "0",
       "feature_name": "0",
       "description": "Suffix translation for 0",
-      "value": ""
+      "value": "",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.text.9d26ccd",
       "feature": "1",
       "feature_name": "1",
       "description": "Text translation for 1",
-      "value": "Standardisieren Sie diesen "
+      "value": "Standardisieren Sie diesen ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.highlight.aec1fd3",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "Ansatz zu einer"
+      "value": "Ansatz zu einer",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.suffix.856fbe0",
       "feature": "1",
       "feature_name": "1",
       "description": "Suffix translation for 1",
-      "value": " Referenzarchitektur"
+      "value": " Referenzarchitektur",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.text.28ece4e",
       "feature": "2",
       "feature_name": "2",
       "description": "Text translation for 2",
-      "value": "Generieren Sie "
+      "value": "Generieren Sie ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.highlight.222a127",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "kundenspezifische Narration"
+      "value": "kundenspezifische Narration",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.suffix.61a1c1f",
       "feature": "2",
       "feature_name": "2",
       "description": "Suffix translation for 2",
-      "value": " oder Erkenntnisse"
+      "value": " oder Erkenntnisse",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.suffix"
     },
     {
       "key": "construct-ui.pages.worklist.title",
@@ -13486,11 +13636,12 @@
       "value": "Bitte geben Sie eine gültige E-Mail-Adresse ein."
     },
     {
-      "key": "construct-ui.pages.earlyPreview.validation.businessUnitMaxLength",
+      "key": "construct-ui.pages.earlyPrevie.validation.businessUn.372aec9",
       "feature": "validation",
       "feature_name": "Validation",
       "description": "Business Unit Max Length translation for Validation",
-      "value": "Business Unit darf höchstens 255 Zeichen lang sein."
+      "value": "Business Unit darf höchstens 255 Zeichen lang sein.",
+      "original_key": "construct-ui.pages.earlyPreview.validation.businessUnitMaxLength"
     },
     {
       "key": "construct-ui.pages.earlyPreview.validation.industryMaxLength",
@@ -13507,11 +13658,12 @@
       "value": "Land darf höchstens 255 Zeichen lang sein."
     },
     {
-      "key": "construct-ui.pages.earlyPreview.validation.disallowedCharacters",
+      "key": "construct-ui.pages.earlyPrevie.validation.disallowed.e7d5804",
       "feature": "validation",
       "feature_name": "Validation",
       "description": "Disallowed Characters translation for Validation",
-      "value": "Die Eingabe enthält nicht zulässige Zeichen."
+      "value": "Die Eingabe enthält nicht zulässige Zeichen.",
+      "original_key": "construct-ui.pages.earlyPreview.validation.disallowedCharacters"
     },
     {
       "key": "construct-ui.pages.earlyPreview.validation.consentRequired",

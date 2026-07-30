@@ -186,11 +186,12 @@
       "value": "عدد كبير جدا من الطلبات. يرجى الانتظار قليلا ثم المحاولة مرة أخرى."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.INTERNAL_SERVER_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.int_svr_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "INTERNAL SERVER ERROR translation for Codes",
-      "value": "حدث خطأ غير متوقع. يرجى المحاولة لاحقا."
+      "value": "حدث خطأ غير متوقع. يرجى المحاولة لاحقا.",
+      "original_key": "construct-ui.common.errorMessages.codes.INTERNAL_SERVER_ERROR"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.BAD_GATEWAY",
@@ -214,18 +215,20 @@
       "value": "انتهت مهلة الطلب. يرجى المحاولة مرة أخرى."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_LANGUAGE_NOT_SUPPORTED",
+      "key": "construct-ui.common.error_msgs.codes.multi_lang_NOT_supp",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "MULTILINGUAL LANGUAGE NOT SUPPORTED translation for Codes",
-      "value": "اللغة المحددة غير مدعومة."
+      "value": "اللغة المحددة غير مدعومة.",
+      "original_key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_LANGUAGE_NOT_SUPPORTED"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_TRANSLATION_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.multi_trans_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "MULTILINGUAL TRANSLATION FAILED translation for Codes",
-      "value": "فشلت الترجمة. يرجى المحاولة مرة أخرى."
+      "value": "فشلت الترجمة. يرجى المحاولة مرة أخرى.",
+      "original_key": "construct-ui.common.errorMessages.codes.MULTILINGUAL_TRANSLATION_FAILED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.SESSION_EXPIRED",
@@ -256,11 +259,12 @@
       "value": "يوجد مشروع بهذا الاسم بالفعل."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.PR_METADATA_EDIT_DISABLED",
+      "key": "construct-ui.common.error_msgs.codes.PR_METADATA_EDI.3fe8991",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "PR METADATA EDIT DISABLED translation for Codes",
-      "value": "تحرير بيانات التعريف معطل لهذا المشروع."
+      "value": "تحرير بيانات التعريف معطل لهذا المشروع.",
+      "original_key": "construct-ui.common.errorMessages.codes.PR_METADATA_EDIT_DISABLED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.PR_VALIDATION_ERROR",
@@ -277,11 +281,12 @@
       "value": "أنت غير مخول لتنفيذ هذا الإجراء على المشروع."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.PR_EXTERNAL_SERVICE_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.PR_ext_svc_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "PR EXTERNAL SERVICE ERROR translation for Codes",
-      "value": "خدمة خارجية غير متاحة مؤقتا. يرجى المحاولة مرة أخرى."
+      "value": "خدمة خارجية غير متاحة مؤقتا. يرجى المحاولة مرة أخرى.",
+      "original_key": "construct-ui.common.errorMessages.codes.PR_EXTERNAL_SERVICE_ERROR"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.PR_CREATE_FAILED",
@@ -333,11 +338,12 @@
       "value": "لم يتم العثور على المشروع."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.ACCESS_TO_PROJECT_DENIED",
+      "key": "construct-ui.common.error_msgs.codes.ACCESS_TO_proj_DENIED",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "ACCESS TO PROJECT DENIED translation for Codes",
-      "value": "ليس لديك وصول إلى هذا المشروع."
+      "value": "ليس لديك وصول إلى هذا المشروع.",
+      "original_key": "construct-ui.common.errorMessages.codes.ACCESS_TO_PROJECT_DENIED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.CH_SESSION_NOT_FOUND",
@@ -396,11 +402,12 @@
       "value": "لم يتم العثور على جلسة الرفع."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.AR_PRESIGNED_URL_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.AR_PRESIGNED_URL_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "AR PRESIGNED URL FAILED translation for Codes",
-      "value": "فشل إنشاء رابط الرفع. يرجى المحاولة مرة أخرى."
+      "value": "فشل إنشاء رابط الرفع. يرجى المحاولة مرة أخرى.",
+      "original_key": "construct-ui.common.errorMessages.codes.AR_PRESIGNED_URL_FAILED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.AR_MISSING_PARAMS",
@@ -627,25 +634,28 @@
       "value": "فشل تحميل بيانات التكامل. يرجى المحاولة مرة أخرى."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_PROJECT_ALREADY_EXISTS",
+      "key": "construct-ui.common.error_msgs.codes.EM_proj_ALREADY_EXISTS",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM PROJECT ALREADY EXISTS translation for Codes",
-      "value": "يوجد مشروع بهذا الاسم بالفعل في قاعدة المعرفة."
+      "value": "يوجد مشروع بهذا الاسم بالفعل في قاعدة المعرفة.",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_PROJECT_ALREADY_EXISTS"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_TOKEN_EXCHANGE_FAILED",
+      "key": "construct-ui.common.error_msgs.codes.EM_TOKEN_EXCHANGE_fail",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM TOKEN EXCHANGE FAILED translation for Codes",
-      "value": "فشل المصادقة مع قاعدة المعرفة. يرجى المحاولة مرة أخرى."
+      "value": "فشل المصادقة مع قاعدة المعرفة. يرجى المحاولة مرة أخرى.",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_TOKEN_EXCHANGE_FAILED"
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EM_SERVICE_NOT_CONFIGURED",
+      "key": "construct-ui.common.error_msgs.codes.EM_svc_NOT_CONFIGURED",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EM SERVICE NOT CONFIGURED translation for Codes",
-      "value": "خدمة قاعدة المعرفة غير مهيأة."
+      "value": "خدمة قاعدة المعرفة غير مهيأة.",
+      "original_key": "construct-ui.common.errorMessages.codes.EM_SERVICE_NOT_CONFIGURED"
     },
     {
       "key": "construct-ui.common.errorMessages.codes.EM_INIT_FAILED",
@@ -683,11 +693,12 @@
       "value": "خدمة التكامل غير متاحة مؤقتا. يرجى المحاولة لاحقا."
     },
     {
-      "key": "construct-ui.common.errorMessages.codes.EXTERNAL_SERVICE_ERROR",
+      "key": "construct-ui.common.error_msgs.codes.ext_svc_ERROR",
       "feature": "codes",
       "feature_name": "Codes",
       "description": "EXTERNAL SERVICE ERROR translation for Codes",
-      "value": "خدمة خارجية غير متاحة. يرجى المحاولة لاحقا."
+      "value": "خدمة خارجية غير متاحة. يرجى المحاولة لاحقا.",
+      "original_key": "construct-ui.common.errorMessages.codes.EXTERNAL_SERVICE_ERROR"
     },
     {
       "key": "construct-ui.common.actions.retry",
@@ -1180,11 +1191,12 @@
       "value": "جديد الوكلاء"
     },
     {
-      "key": "construct-ui.dashboard.overview.marketplaceStats.inLast30Days",
+      "key": "construct-ui.dashboard.overview.market_Stats.inLast30Days",
       "feature": "marketplaceStats",
       "feature_name": "Marketplace Stats",
       "description": "In Last30 Days translation for Marketplace Stats",
-      "value": "في آخر 30 يومًا"
+      "value": "في آخر 30 يومًا",
+      "original_key": "construct-ui.dashboard.overview.marketplaceStats.inLast30Days"
     },
     {
       "key": "construct-ui.dashboard.overview.empty.opportunities",
@@ -1313,11 +1325,12 @@
       "value": "المفضل:"
     },
     {
-      "key": "construct-ui.dashboard.overview.favoriteLabels.projectFallback",
+      "key": "construct-ui.dashboard.overview.favoriteLabels.proj_Fallback",
       "feature": "favoriteLabels",
       "feature_name": "Favorite Labels",
       "description": "Project Fallback translation for Favorite Labels",
-      "value": "المشروع ({{id}}…)"
+      "value": "المشروع ({{id}}…)",
+      "original_key": "construct-ui.dashboard.overview.favoriteLabels.projectFallback"
     },
     {
       "key": "construct-ui.dashboard.ams.title",
@@ -1985,11 +1998,12 @@
       "value": "تفاصيل تذكرة AMS"
     },
     {
-      "key": "construct-ui.navigation.microFrontends.enterprise-memory-admin",
+      "key": "construct-ui.nav.microFrontends.ent_memory_admin",
       "feature": "microFrontends",
       "feature_name": "Micro Frontends",
       "description": "Enterprise Memory Admin translation for Micro Frontends",
-      "value": "مسؤول ذاكرة المؤسسة"
+      "value": "مسؤول ذاكرة المؤسسة",
+      "original_key": "construct-ui.navigation.microFrontends.enterprise-memory-admin"
     },
     {
       "key": "construct-ui.navigation.microFrontends.loading",
@@ -4036,11 +4050,12 @@
       "value": "لا تتوفر نماذج من Integration Hub"
     },
     {
-      "key": "construct-ui.agentCreation.intelligence.modelsFetchErrorFailed",
+      "key": "construct-ui.agentCre.intelligence.modelsFetchErrorF.225506e",
       "feature": "intelligence",
       "feature_name": "Intelligence",
       "description": "Models Fetch Error Failed translation for Intelligence",
-      "value": "فشل في تحميل نماذج IH ({{error}})"
+      "value": "فشل في تحميل نماذج IH ({{error}})",
+      "original_key": "construct-ui.agentCreation.intelligence.modelsFetchErrorFailed"
     },
     {
       "key": "construct-ui.agentCreation.intelligence.examples.0",
@@ -4337,11 +4352,12 @@
       "value": "المعلومات الأساسية"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.sections.capabilitiesIntegrations",
+      "key": "construct-ui.agentCre.catalog.sections.capabilitiesI.6d328e3",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Capabilities Integrations translation for Sections",
-      "value": "القدرات والتكاملات"
+      "value": "القدرات والتكاملات",
+      "original_key": "construct-ui.agentCreation.catalog.sections.capabilitiesIntegrations"
     },
     {
       "key": "construct-ui.agentCreation.catalog.sections.category",
@@ -4470,11 +4486,12 @@
       "value": "User Guide URL"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.fields.apiDocumentationUrl",
+      "key": "construct-ui.agentCreation.catalog.fields.api_Document_Url",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Api Documentation Url translation for Fields",
-      "value": "عنوان URL لوثائق API"
+      "value": "عنوان URL لوثائق API",
+      "original_key": "construct-ui.agentCreation.catalog.fields.apiDocumentationUrl"
     },
     {
       "key": "construct-ui.agentCreation.catalog.fields.coverImageUrl",
@@ -4491,11 +4508,12 @@
       "value": "عنوان URL للفيديو التجريبي"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.fields.architecturalDiagramUrl",
+      "key": "construct-ui.agentCre.catalog.fields.architec_Diagra.cb313b4",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Architectural Diagram Url translation for Fields",
-      "value": "عنوان URL للمخطط المعماري"
+      "value": "عنوان URL للمخطط المعماري",
+      "original_key": "construct-ui.agentCreation.catalog.fields.architecturalDiagramUrl"
     },
     {
       "key": "construct-ui.agentCreation.catalog.pressEnterToAdd",
@@ -4568,11 +4586,12 @@
       "value": "استخدام عنوان الحالة"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.useCaseDescriptionPlaceholder",
+      "key": "construct-ui.agentCreation.catalog.use_Case_desc_Placeholder",
       "feature": "catalog",
       "feature_name": "Catalog",
       "description": "Use Case Description Placeholder translation for Catalog",
-      "value": "وصف حالة الاستخدام..."
+      "value": "وصف حالة الاستخدام...",
+      "original_key": "construct-ui.agentCreation.catalog.useCaseDescriptionPlaceholder"
     },
     {
       "key": "construct-ui.agentCreation.catalog.placeholders.version",
@@ -4631,11 +4650,12 @@
       "value": "على سبيل المثال. team@company.com"
     },
     {
-      "key": "construct-ui.agentCreation.catalog.placeholders.supportChannel",
+      "key": "construct-ui.agentCre.catalog.placeholde.supportChan.b17caa3",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Support Channel translation for Placeholders",
-      "value": "على سبيل المثال. https://support.company.com أو قناة Slack"
+      "value": "على سبيل المثال. https://support.company.com أو قناة Slack",
+      "original_key": "construct-ui.agentCreation.catalog.placeholders.supportChannel"
     },
     {
       "key": "construct-ui.agentCreation.catalog.placeholders.url",
@@ -4694,11 +4714,12 @@
       "value": "نتائج الأعمال"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.businessOutcomesSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.businessOutcomesS.4676691",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Business Outcomes Subtitle translation for Sections",
-      "value": "وصف القيمة التي يقدمها هذا الوكيل"
+      "value": "وصف القيمة التي يقدمها هذا الوكيل",
+      "original_key": "construct-ui.agentCreation.roi.sections.businessOutcomesSubtitle"
     },
     {
       "key": "construct-ui.agentCreation.roi.sections.currentBaseline",
@@ -4708,11 +4729,12 @@
       "value": "خط الأساس الحالي"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.currentBaselineSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.currentBaselineSu.bc42f1a",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Current Baseline Subtitle translation for Sections",
-      "value": "الجهد اليدوي قبل هذا الوكيل"
+      "value": "الجهد اليدوي قبل هذا الوكيل",
+      "original_key": "construct-ui.agentCreation.roi.sections.currentBaselineSubtitle"
     },
     {
       "key": "construct-ui.agentCreation.roi.sections.pricing",
@@ -4750,18 +4772,20 @@
       "value": "إحصائيات الأداء"
     },
     {
-      "key": "construct-ui.agentCreation.roi.sections.performanceStatsSubtitle",
+      "key": "construct-ui.agentCre.roi.sections.performanceStatsS.3068156",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Performance Stats Subtitle translation for Sections",
-      "value": "المقاييس الرئيسية مثل الدقة والسرعة والموثوقية"
+      "value": "المقاييس الرئيسية مثل الدقة والسرعة والموثوقية",
+      "original_key": "construct-ui.agentCreation.roi.sections.performanceStatsSubtitle"
     },
     {
-      "key": "construct-ui.agentCreation.roi.fields.expectedBusinessOutcome",
+      "key": "construct-ui.agentCre.roi.fields.expectedBusinessOut.b89f881",
       "feature": "fields",
       "feature_name": "Fields",
       "description": "Expected Business Outcome translation for Fields",
-      "value": "نتائج الأعمال المتوقعة"
+      "value": "نتائج الأعمال المتوقعة",
+      "original_key": "construct-ui.agentCreation.roi.fields.expectedBusinessOutcome"
     },
     {
       "key": "construct-ui.agentCreation.roi.fields.problemBeingSolved",
@@ -4876,32 +4900,36 @@
       "value": "إضافة إحصائيات الأداء"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.expectedBusinessOutcome",
+      "key": "construct-ui.agentCre.roi.placeholde.expectedBusines.502cc42",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Expected Business Outcome translation for Placeholders",
-      "value": "على سبيل المثال. تقليل الوقت المستغرق في مراجعة التعليمات البرمجية بنسبة 60%، وزيادة اتساق المراجعة عبر الفرق..."
+      "value": "على سبيل المثال. تقليل الوقت المستغرق في مراجعة التعليمات البرمجية بنسبة 60%، وزيادة اتساق المراجعة عبر الفرق...",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.expectedBusinessOutcome"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.problemBeingSolved",
+      "key": "construct-ui.agentCre.roi.placeholde.problemBeingSol.cd17a4b",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Problem Being Solved translation for Placeholders",
-      "value": "على سبيل المثال. تعد المراجعة اليدوية للكود بطيئة وغير متسقة، وتستغرق في المتوسط ​​4 ساعات لكل علاقة عامة..."
+      "value": "على سبيل المثال. تعد المراجعة اليدوية للكود بطيئة وغير متسقة، وتستغرق في المتوسط ​​4 ساعات لكل علاقة عامة...",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.problemBeingSolved"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.monthlyManualCost",
+      "key": "construct-ui.agentCre.roi.placeholde.monthlyManualCo.90aa54d",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Monthly Manual Cost translation for Placeholders",
-      "value": "على سبيل المثال. 12,800 دولار أمريكي"
+      "value": "على سبيل المثال. 12,800 دولار أمريكي",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.monthlyManualCost"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.monthlyManualHours",
+      "key": "construct-ui.agentCre.roi.placeholde.monthlyManualHo.2d344ba",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Monthly Manual Hours translation for Placeholders",
-      "value": "على سبيل المثال. 540 ساعة"
+      "value": "على سبيل المثال. 540 ساعة",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.monthlyManualHours"
     },
     {
       "key": "construct-ui.agentCreation.roi.placeholders.basePrice",
@@ -4925,18 +4953,20 @@
       "value": "على سبيل المثال. 8 دقائق"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.estimatedRunsPerMonth",
+      "key": "construct-ui.agentCre.roi.placeholde.estimatedRunsPe.0114049",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Estimated Runs Per Month translation for Placeholders",
-      "value": "على سبيل المثال. 4000"
+      "value": "على سبيل المثال. 4000",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.estimatedRunsPerMonth"
     },
     {
-      "key": "construct-ui.agentCreation.roi.placeholders.estimatedMonthlyPrice",
+      "key": "construct-ui.agentCre.roi.placeholde.estimatedMonthl.86e8a11",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Estimated Monthly Price translation for Placeholders",
-      "value": "على سبيل المثال. 320 دولارًا أمريكيًا"
+      "value": "على سبيل المثال. 320 دولارًا أمريكيًا",
+      "original_key": "construct-ui.agentCreation.roi.placeholders.estimatedMonthlyPrice"
     },
     {
       "key": "construct-ui.agentCreation.roi.placeholders.roiImpactSummary",
@@ -5219,11 +5249,12 @@
       "value": "لكل طلب"
     },
     {
-      "key": "construct-ui.agentCreation.stepAgent.viewProfileAndConfiguration",
+      "key": "construct-ui.agentCreation.stepAgent.view_Profile_And_config",
       "feature": "stepAgent",
       "feature_name": "Step Agent",
       "description": "View Profile And Configuration translation for Step Agent",
-      "value": "عرض ملف تعريف الوكيل وتكوينه"
+      "value": "عرض ملف تعريف الوكيل وتكوينه",
+      "original_key": "construct-ui.agentCreation.stepAgent.viewProfileAndConfiguration"
     },
     {
       "key": "construct-ui.agentCreation.stepAgent.mappedAgentDetails",
@@ -5884,11 +5915,12 @@
       "value": "التشغيل غير متاح للحالة الحالية للرحلة."
     },
     {
-      "key": "construct-ui.tooltips.journey.deliverablesAvailableAfterExecution",
+      "key": "construct-ui.tooltips.journey.delivs_avail_After_exec",
       "feature": "journey",
       "feature_name": "Journey",
       "description": "Deliverables Available After Execution translation for Journey",
-      "value": "ستتوفر المخرجات بعد تنفيذ الرحلة."
+      "value": "ستتوفر المخرجات بعد تنفيذ الرحلة.",
+      "original_key": "construct-ui.tooltips.journey.deliverablesAvailableAfterExecution"
     },
     {
       "key": "construct-ui.tooltips.journey.journeyDisabledInCollab",
@@ -8404,25 +8436,28 @@
       "value": "الممثل"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.success",
+      "key": "construct-ui.journey.step_exec_History.statusValues.success",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Success translation for Status Values",
-      "value": "النجاح"
+      "value": "النجاح",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.success"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.failed",
+      "key": "construct-ui.journey.step_exec_History.statusValues.fail",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Failed translation for Status Values",
-      "value": "فشل"
+      "value": "فشل",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.failed"
     },
     {
-      "key": "construct-ui.journey.stepExecutionHistory.statusValues.running",
+      "key": "construct-ui.journey.step_exec_History.statusValues.running",
       "feature": "statusValues",
       "feature_name": "Status Values",
       "description": "Running translation for Status Values",
-      "value": "الجري"
+      "value": "الجري",
+      "original_key": "construct-ui.journey.stepExecutionHistory.statusValues.running"
     },
     {
       "key": "construct-ui.journey.hierarchy.subPhase",
@@ -9055,53 +9090,60 @@
       "value": "افتح عنوان URL لتطبيق Reinvention.AI في متصفحك، وانقر فوق تسجيل الدخول باستخدام SSO، وقم بالمصادقة باستخدام بيانات اعتماد مؤسستك. قد تتم مطالبتك بإجراء تحقق إضافي مثل OTP أو MFA. بمجرد المصادقة، تتم إعادة توجيهك إلى صفحتك الرئيسية بناءً على الدور والأذونات المعينة لك. "
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-who-can-use.question",
+      "key": "construct-ui.help.faq.items.getting.question.55a6527",
       "feature": "getting-started-who-can-use",
       "feature_name": "Getting Started Who Can Use",
       "description": "Question translation for Getting Started Who Can Use",
-      "value": "من يمكنه استخدام Reinvention.AI؟ "
+      "value": "من يمكنه استخدام Reinvention.AI؟ ",
+      "original_key": "construct-ui.help.faq.items.getting-started-who-can-use.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-who-can-use.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.8080c1c",
       "feature": "getting-started-who-can-use",
       "feature_name": "Getting Started Who Can Use",
       "description": "Answer translation for Getting Started Who Can Use",
-      "value": " النظام الأساسي متاح لفرق Accenture الداخلية بما في ذلك المبيعات والاستشارات والهندسة والأمن والعمليات، بالإضافة إلى مؤسسات العملاء حيث تم نشر النظام الأساسي وتهيئته. الوصول يعتمد على الدور؛ يعتمد ما يمكنك رؤيته والقيام به على الأذونات التي عيّنها المسؤول لديك. "
+      "value": " النظام الأساسي متاح لفرق Accenture الداخلية بما في ذلك المبيعات والاستشارات والهندسة والأمن والعمليات، بالإضافة إلى مؤسسات العملاء حيث تم نشر النظام الأساسي وتهيئته. الوصول يعتمد على الدور؛ يعتمد ما يمكنك رؤيته والقيام به على الأذونات التي عيّنها المسؤول لديك. ",
+      "original_key": "construct-ui.help.faq.items.getting-started-who-can-use.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-login-trouble.question",
+      "key": "construct-ui.help.faq.items.getting.question.eb58f97",
       "feature": "getting-started-login-trouble",
       "feature_name": "Getting Started Login Trouble",
       "description": "Question translation for Getting Started Login Trouble",
-      "value": "ماذا يحدث إذا واجهت مشكلة في تسجيل الدخول؟ "
+      "value": "ماذا يحدث إذا واجهت مشكلة في تسجيل الدخول؟ ",
+      "original_key": "construct-ui.help.faq.items.getting-started-login-trouble.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-login-trouble.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.be758f7",
       "feature": "getting-started-login-trouble",
       "feature_name": "Getting Started Login Trouble",
       "description": "Answer translation for Getting Started Login Trouble",
-      "value": "استخدم خيار الاتصال بدعم تكنولوجيا المعلومات على شاشة تسجيل الدخول. تأكد من أن لديك بيانات اعتماد صالحة للمؤسسة وأن أذونات الوصول إلى Reinvention.AI قد تم تمكينها لحسابك. "
+      "value": "استخدم خيار الاتصال بدعم تكنولوجيا المعلومات على شاشة تسجيل الدخول. تأكد من أن لديك بيانات اعتماد صالحة للمؤسسة وأن أذونات الوصول إلى Reinvention.AI قد تم تمكينها لحسابك. ",
+      "original_key": "construct-ui.help.faq.items.getting-started-login-trouble.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-landing-screen.question",
+      "key": "construct-ui.help.faq.items.getting.question.c3f2651",
       "feature": "getting-started-landing-screen",
       "feature_name": "Getting Started Landing Screen",
       "description": "Question translation for Getting Started Landing Screen",
-      "value": "ما الذي يظهر على الشاشة المقصودة بعد تسجيل الدخول؟"
+      "value": "ما الذي يظهر على الشاشة المقصودة بعد تسجيل الدخول؟",
+      "original_key": "construct-ui.help.faq.items.getting-started-landing-screen.question"
     },
     {
-      "key": "construct-ui.help.faq.items.getting-started-landing-screen.answer",
+      "key": "construct-ui.help.faq.items.getting.answer.f7fd297",
       "feature": "getting-started-landing-screen",
       "feature_name": "Getting Started Landing Screen",
       "description": "Answer translation for Getting Started Landing Screen",
-      "value": "تمنحك الشاشة المقصودة وصولاً سريعًا إلى الدردشة كنقطة انطلاق أساسية، واقتراحات سريعة لمساعدتك على البدء، ولوحة تنقل لجميع ميزات النظام الأساسي، ولوحة إشعارات تعرض المهام حسب الأولوية، وملفك الشخصي في الزاوية السفلية اليسرى. يمكنك أيضًا التبديل بين الوضع الفاتح والداكن. "
+      "value": "تمنحك الشاشة المقصودة وصولاً سريعًا إلى الدردشة كنقطة انطلاق أساسية، واقتراحات سريعة لمساعدتك على البدء، ولوحة تنقل لجميع ميزات النظام الأساسي، ولوحة إشعارات تعرض المهام حسب الأولوية، وملفك الشخصي في الزاوية السفلية اليسرى. يمكنك أيضًا التبديل بين الوضع الفاتح والداكن. ",
+      "original_key": "construct-ui.help.faq.items.getting-started-landing-screen.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.chat-primary-entry-point.question",
+      "key": "construct-ui.help.faq.items.chat-pr.question.57417c3",
       "feature": "chat-primary-entry-point",
       "feature_name": "Chat Primary Entry Point",
       "description": "Question translation for Chat Primary Entry Point",
-      "value": "ما هي الدردشة ولماذا يجب أن أبدأ هناك؟ "
+      "value": "ما هي الدردشة ولماذا يجب أن أبدأ هناك؟ ",
+      "original_key": "construct-ui.help.faq.items.chat-primary-entry-point.question"
     },
     {
       "key": "construct-ui.help.faq.items.chat-primary-entry-point.answer",
@@ -9125,11 +9167,12 @@
       "value": "وضع السؤال مخصص للأسئلة السريعة والتوضيحات والاستكشاف وإرجاع الإجابات السياقية دون تشغيل أي سير عمل. وضع الخطة مخصص للاستراتيجية والتفكير المنظم ويقوم بإنشاء مسودة رحلة أو خطة تنفيذ للمراجعة. وضع الوكيل مخصص للتنفيذ الشامل ويفسر نيتك، وينشئ رحلة أو يحددها، ويعين الوكلاء للأنشطة، ويدفع العمل إلى الأمام. يمكنك تحديد الوضع من محدد الوضع قبل إرسال مدخلاتك. "
     },
     {
-      "key": "construct-ui.help.faq.items.chat-automatic-execution.question",
+      "key": "construct-ui.help.faq.items.chat_automatic_exec.question",
       "feature": "chat-automatic-execution",
       "feature_name": "Chat Automatic Execution",
       "description": "Question translation for Chat Automatic Execution",
-      "value": "هل تنفذ الدردشة العمل تلقائيًا عندما أرسل مطالبة؟"
+      "value": "هل تنفذ الدردشة العمل تلقائيًا عندما أرسل مطالبة؟",
+      "original_key": "construct-ui.help.faq.items.chat-automatic-execution.question"
     },
     {
       "key": "construct-ui.help.faq.items.chat-automatic-execution.answer",
@@ -9181,11 +9224,12 @@
       "value": "نعم. في الوضع التلقائي، يقوم النظام باختيار النموذج الأنسب. في الوضع اليدوي، يمكنك اختيار نموذج الجلسة بوضوح. ينطبق النموذج المحدد على الجلسة بأكملها ما لم تقم بتغييره. "
     },
     {
-      "key": "construct-ui.help.faq.items.projects-what-is-project.question",
+      "key": "construct-ui.help.faq.items.projs_what_is_proj.question",
       "feature": "projects-what-is-project",
       "feature_name": "Projects What Is Project",
       "description": "Question translation for Projects What Is Project",
-      "value": "ما هو المشروع ومتى أحتاج إليه؟ "
+      "value": "ما هو المشروع ومتى أحتاج إليه؟ ",
+      "original_key": "construct-ui.help.faq.items.projects-what-is-project.question"
     },
     {
       "key": "construct-ui.help.faq.items.projects-what-is-project.answer",
@@ -9195,18 +9239,20 @@
       "value": "المشروع عبارة عن حاوية منظمة تجمع جلسات الدردشة والرحلات وأنشطة التنفيذ والمعلومات السياقية مثل العميل والصناعة والوصف وأعضاء الفريق ذات الصلة. أنت بحاجة إلى مشروع في أي وقت تريد فيه الاستمرار ومشاركة العمل عبر جلسات متعددة، أو التعاون مع الآخرين، أو الحفاظ على الإدارة وإمكانية التتبع لمبادرة ما. "
     },
     {
-      "key": "construct-ui.help.faq.items.projects-work-without-project.question",
+      "key": "construct-ui.help.faq.items.projs_work_without_proj.question",
       "feature": "projects-work-without-project",
       "feature_name": "Projects Work Without Project",
       "description": "Question translation for Projects Work Without Project",
-      "value": "هل يمكنني العمل دون إنشاء مشروع؟"
+      "value": "هل يمكنني العمل دون إنشاء مشروع؟",
+      "original_key": "construct-ui.help.faq.items.projects-work-without-project.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-work-without-project.answer",
+      "key": "construct-ui.help.faq.items.projs_work_without_proj.answer",
       "feature": "projects-work-without-project",
       "feature_name": "Projects Work Without Project",
       "description": "Answer translation for Projects Work Without Project",
-      "value": "نعم، للعمل البسيط أو الاستكشافي. تعمل جلسات الدردشة المستقلة بشكل جيد مع المهام لمرة واحدة. ومع ذلك، إذا زاد تعقيد عملك، أو إذا كنت ترغب في التعاون مع الآخرين، أو إذا كنت تريد أن تستمر الرحلات والمخرجات بعد جلسة واحدة، فإن المشروع مطلوب. سيوصي النظام بإنشاء واحد عندما يكتشف أن التعقيد قد زاد. "
+      "value": "نعم، للعمل البسيط أو الاستكشافي. تعمل جلسات الدردشة المستقلة بشكل جيد مع المهام لمرة واحدة. ومع ذلك، إذا زاد تعقيد عملك، أو إذا كنت ترغب في التعاون مع الآخرين، أو إذا كنت تريد أن تستمر الرحلات والمخرجات بعد جلسة واحدة، فإن المشروع مطلوب. سيوصي النظام بإنشاء واحد عندما يكتشف أن التعقيد قد زاد. ",
+      "original_key": "construct-ui.help.faq.items.projects-work-without-project.answer"
     },
     {
       "key": "construct-ui.help.faq.items.projects-how-created.question",
@@ -9237,39 +9283,44 @@
       "value": "نعم. يفرض النظام إنشاء المشروع كلما تم تقديم التعاون. إذا حاولت تعيين أحد أعضاء الفريق لنشاط رحلة بدون مشروع، فستتم مطالبتك بإنشاء واحد أولاً. وهذا يضمن أن كل عمليات التنفيذ التعاوني تتم ضمن حدود محكومة وقابلة للتدقيق. "
     },
     {
-      "key": "construct-ui.help.faq.items.projects-chat-history-access.question",
+      "key": "construct-ui.help.faq.items.projs_c.question.3016a29",
       "feature": "projects-chat-history-access",
       "feature_name": "Projects Chat History Access",
       "description": "Question translation for Projects Chat History Access",
-      "value": "هل تؤدي إضافة شخص ما إلى المشروع إلى منحه إمكانية الوصول إلى سجل الدردشة الخاص بي؟"
+      "value": "هل تؤدي إضافة شخص ما إلى المشروع إلى منحه إمكانية الوصول إلى سجل الدردشة الخاص بي؟",
+      "original_key": "construct-ui.help.faq.items.projects-chat-history-access.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-chat-history-access.answer",
+      "key": "construct-ui.help.faq.items.projs_chat_history_access.answer",
       "feature": "projects-chat-history-access",
       "feature_name": "Projects Chat History Access",
       "description": "Answer translation for Projects Chat History Access",
-      "value": "لا. تمنح عضوية المشروع أعضاء الفريق إمكانية الوصول إلى سياق المشروع المشترك والرحلات والمخرجات، وليس إلى محفوظات الدردشة الفردية. تظل محادثات الدردشة الفردية خاصة بكل جلسة. "
+      "value": "لا. تمنح عضوية المشروع أعضاء الفريق إمكانية الوصول إلى سياق المشروع المشترك والرحلات والمخرجات، وليس إلى محفوظات الدردشة الفردية. تظل محادثات الدردشة الفردية خاصة بكل جلسة. ",
+      "original_key": "construct-ui.help.faq.items.projects-chat-history-access.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-removed-member-work.question",
+      "key": "construct-ui.help.faq.items.projs_r.question.75344fc",
       "feature": "projects-removed-member-work",
       "feature_name": "Projects Removed Member Work",
       "description": "Question translation for Projects Removed Member Work",
-      "value": "ماذا يحدث للعمل الذي تم تعيينه لعضو الفريق الذي تمت إزالته من المشروع؟ "
+      "value": "ماذا يحدث للعمل الذي تم تعيينه لعضو الفريق الذي تمت إزالته من المشروع؟ ",
+      "original_key": "construct-ui.help.faq.items.projects-removed-member-work.question"
     },
     {
-      "key": "construct-ui.help.faq.items.projects-removed-member-work.answer",
+      "key": "construct-ui.help.faq.items.projs_removed_member_work.answer",
       "feature": "projects-removed-member-work",
       "feature_name": "Projects Removed Member Work",
       "description": "Answer translation for Projects Removed Member Work",
-      "value": "عندما تقوم بإزالة مستخدم، يحدد النظام أي عمل نشط يمتلكه ويطالبك بإعادة تعيينه أو تركه بدون تعيين. يتم إلغاء وصولهم على الفور. "
+      "value": "عندما تقوم بإزالة مستخدم، يحدد النظام أي عمل نشط يمتلكه ويطالبك بإعادة تعيينه أو تركه بدون تعيين. يتم إلغاء وصولهم على الفور. ",
+      "original_key": "construct-ui.help.faq.items.projects-removed-member-work.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-what-is-journey.question",
+      "key": "construct-ui.help.faq.items.journey.question.0b83b1b",
       "feature": "journeys-what-is-journey",
       "feature_name": "Journeys What Is Journey",
       "description": "Question translation for Journeys What Is Journey",
-      "value": "ما هي الرحلة؟ "
+      "value": "ما هي الرحلة؟ ",
+      "original_key": "construct-ui.help.faq.items.journeys-what-is-journey.question"
     },
     {
       "key": "construct-ui.help.faq.items.journeys-what-is-journey.answer",
@@ -9293,11 +9344,12 @@
       "value": " يمكن إنشاء الرحلات بواسطة النظام بناءً على مدخلات الدردشة الخاصة بك، أو تحديدها من القوالب المعدة مسبقًا في مكتبة الرحلات، أو إنشاؤها يدويًا. يمكنك أيضًا تصفح وتصفية مكتبة موجه موحدة لبدء سير العمل المنظم بسرعة. "
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-lifecycle-states.question",
+      "key": "construct-ui.help.faq.items.journey.question.b6ae3ba",
       "feature": "journeys-lifecycle-states",
       "feature_name": "Journeys Lifecycle States",
       "description": "Question translation for Journeys Lifecycle States",
-      "value": "ما هي حالات دورة الحياة التي يمر بها النشاط؟ "
+      "value": "ما هي حالات دورة الحياة التي يمر بها النشاط؟ ",
+      "original_key": "construct-ui.help.faq.items.journeys-lifecycle-states.question"
     },
     {
       "key": "construct-ui.help.faq.items.journeys-lifecycle-states.answer",
@@ -9307,46 +9359,52 @@
       "value": "يتبع كل نشاط دورة حياة محددة: مسودة، حيث يكون لها اسم فقط وغير قابل للتشغيل؛ محدد، حيث تتم إضافة الوصف ويصبح مؤهلاً لتعيين الوكيل؛ جاهز للمراجعة، حيث يتم تعيين الوكيل وهو في انتظار موافقة الإدارة؛ تمت الموافقة على التنفيذ، حيث يتم مسحه للتشغيل بمجرد استيفاء المشغلات والتبعيات؛ التنفيذ، حيث يتم تشغيله بنشاط؛ وأخيرًا مكتملة أو فاشلة. "
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-modify-after-start.question",
+      "key": "construct-ui.help.faq.items.journey.question.c3fd17d",
       "feature": "journeys-modify-after-start",
       "feature_name": "Journeys Modify After Start",
       "description": "Question translation for Journeys Modify After Start",
-      "value": "هل يمكنني تعديل الرحلة بعد بدايتها؟"
+      "value": "هل يمكنني تعديل الرحلة بعد بدايتها؟",
+      "original_key": "construct-ui.help.faq.items.journeys-modify-after-start.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-modify-after-start.answer",
+      "key": "construct-ui.help.faq.items.journey.answer.d94af9d",
       "feature": "journeys-modify-after-start",
       "feature_name": "Journeys Modify After Start",
       "description": "Answer translation for Journeys Modify After Start",
-      "value": "يمكنك تعديل الأنشطة التي لم تبدأ بعد عن طريق إعادة ترتيبها، أو تقسيمها، أو تغيير الأوصاف، أو تحديث المهام. لا يمكن تعديل الأنشطة التي تم تنفيذها أو إكمالها بالفعل. وهذا يحافظ على سلامة سجل التنفيذ وقابلية تدقيقه. "
+      "value": "يمكنك تعديل الأنشطة التي لم تبدأ بعد عن طريق إعادة ترتيبها، أو تقسيمها، أو تغيير الأوصاف، أو تحديث المهام. لا يمكن تعديل الأنشطة التي تم تنفيذها أو إكمالها بالفعل. وهذا يحافظ على سلامة سجل التنفيذ وقابلية تدقيقه. ",
+      "original_key": "construct-ui.help.faq.items.journeys-modify-after-start.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-execution-triggers.question",
+      "key": "construct-ui.help.faq.items.journeys_exec_triggers.question",
       "feature": "journeys-execution-triggers",
       "feature_name": "Journeys Execution Triggers",
       "description": "Question translation for Journeys Execution Triggers",
-      "value": "ما هي مشغلات التنفيذ المتاحة لأنشطة الرحلة؟ "
+      "value": "ما هي مشغلات التنفيذ المتاحة لأنشطة الرحلة؟ ",
+      "original_key": "construct-ui.help.faq.items.journeys-execution-triggers.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-execution-triggers.answer",
+      "key": "construct-ui.help.faq.items.journeys_exec_triggers.answer",
       "feature": "journeys-execution-triggers",
       "feature_name": "Journeys Execution Triggers",
       "description": "Answer translation for Journeys Execution Triggers",
-      "value": "تلقائي يعني تشغيل النشاط بمجرد الموافقة عليه واستيفاء التبعيات. \"يدوي\" يعني أن النشاط يتم تشغيله فقط عندما تبدأه بشكل صريح. \"مجدول\" يعني تشغيل النشاط في تاريخ ووقت محددين، مع تكرار اختياري. تنطبق المشغلات على عمليات التنفيذ المستقبلية فقط."
+      "value": "تلقائي يعني تشغيل النشاط بمجرد الموافقة عليه واستيفاء التبعيات. \"يدوي\" يعني أن النشاط يتم تشغيله فقط عندما تبدأه بشكل صريح. \"مجدول\" يعني تشغيل النشاط في تاريخ ووقت محددين، مع تكرار اختياري. تنطبق المشغلات على عمليات التنفيذ المستقبلية فقط.",
+      "original_key": "construct-ui.help.faq.items.journeys-execution-triggers.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-parallel-activities.question",
+      "key": "construct-ui.help.faq.items.journeys_parallel_acts.question",
       "feature": "journeys-parallel-activities",
       "feature_name": "Journeys Parallel Activities",
       "description": "Question translation for Journeys Parallel Activities",
-      "value": "هل يمكن تشغيل الأنشطة في الرحلة في نفس الوقت؟"
+      "value": "هل يمكن تشغيل الأنشطة في الرحلة في نفس الوقت؟",
+      "original_key": "construct-ui.help.faq.items.journeys-parallel-activities.question"
     },
     {
-      "key": "construct-ui.help.faq.items.journeys-parallel-activities.answer",
+      "key": "construct-ui.help.faq.items.journeys_parallel_acts.answer",
       "feature": "journeys-parallel-activities",
       "feature_name": "Journeys Parallel Activities",
       "description": "Answer translation for Journeys Parallel Activities",
-      "value": "نعم. تدعم الرحلات التسلسل التسلسلي حيث يتم تشغيل الأنشطة واحدًا تلو الآخر، والتسلسل المتوازي حيث تعمل الأنشطة التي لا تعتمد على بعضها البعض في وقت واحد، والتفرع حيث يتم اتخاذ مسارات تنفيذ مختلفة بناءً على النتائج أو القرارات. "
+      "value": "نعم. تدعم الرحلات التسلسل التسلسلي حيث يتم تشغيل الأنشطة واحدًا تلو الآخر، والتسلسل المتوازي حيث تعمل الأنشطة التي لا تعتمد على بعضها البعض في وقت واحد، والتفرع حيث يتم اتخاذ مسارات تنفيذ مختلفة بناءً على النتائج أو القرارات. ",
+      "original_key": "construct-ui.help.faq.items.journeys-parallel-activities.answer"
     },
     {
       "key": "construct-ui.help.faq.items.agent-mapping-what-is.question",
@@ -9391,32 +9449,36 @@
       "value": "يمكن أن يأتي الوكلاء من النظام الأساسي نفسه، أو من المكتبات المبنية بواسطة Accenture أو المكتبات المبنية على مستوى المؤسسة، أو من الشركاء وموفري النظام البيئي، أو، حيثما يكون ذلك ممكنًا، من الوكلاء الذين أنشأهم المستخدمون. يجب تثبيت جميع الوكلاء من Marketplace في السجل قبل أن يتم تعيينهم إلى أي نشاط. "
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.question",
+      "key": "construct-ui.help.faq.items.agent_m.question.51a200b",
       "feature": "agent-mapping-marketplace-vs-registry",
       "feature_name": "Agent Mapping Marketplace Vs Registry",
       "description": "Question translation for Agent Mapping Marketplace Vs Registry",
-      "value": "ما الفرق بين Marketplace والسجل؟ "
+      "value": "ما الفرق بين Marketplace والسجل؟ ",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.question"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.answer",
+      "key": "construct-ui.help.faq.items.agent_m.answer.8f873c4",
       "feature": "agent-mapping-marketplace-vs-registry",
       "feature_name": "Agent Mapping Marketplace Vs Registry",
       "description": "Answer translation for Agent Mapping Marketplace Vs Registry",
-      "value": "يعرض Marketplace جميع الوكلاء والإمكانات المتاحة للمستأجر الخاص بك. يحتوي السجل فقط على الوكلاء الذين تم تثبيتهم بالفعل وجاهزون للاستخدام في الرحلات. يجب أن يكون الوكيل موجودًا في السجل قبل أن يتم تعيينه لنشاط ما. ليس لدى جميع المستخدمين إذن لتثبيت الوكلاء، لأن هذا يخضع لتكوين المستأجر الخاص بك. "
+      "value": "يعرض Marketplace جميع الوكلاء والإمكانات المتاحة للمستأجر الخاص بك. يحتوي السجل فقط على الوكلاء الذين تم تثبيتهم بالفعل وجاهزون للاستخدام في الرحلات. يجب أن يكون الوكيل موجودًا في السجل قبل أن يتم تعيينه لنشاط ما. ليس لدى جميع المستخدمين إذن لتثبيت الوكلاء، لأن هذا يخضع لتكوين المستأجر الخاص بك. ",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-marketplace-vs-registry.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-execution-modes.question",
+      "key": "construct-ui.help.faq.items.agent_m.question.efd6f61",
       "feature": "agent-mapping-execution-modes",
       "feature_name": "Agent Mapping Execution Modes",
       "description": "Question translation for Agent Mapping Execution Modes",
-      "value": "ما هي أوضاع التنفيذ المتاحة؟ "
+      "value": "ما هي أوضاع التنفيذ المتاحة؟ ",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-execution-modes.question"
     },
     {
-      "key": "construct-ui.help.faq.items.agent-mapping-execution-modes.answer",
+      "key": "construct-ui.help.faq.items.agent_mapping_exec_modes.answer",
       "feature": "agent-mapping-execution-modes",
       "feature_name": "Agent Mapping Execution Modes",
       "description": "Answer translation for Agent Mapping Execution Modes",
-      "value": "يتم تشغيل الوكلاء بشكل تلقائي بالكامل ويقوم الوكيل بتنفيذ النشاط بشكل مستقل. يتم تنفيذ عملية القيادة البشرية يدويًا بواسطة مستخدم دون تعيين وكيل. الهجين أو HITL يعني أن الوكيل ينفذ ولكن يتوقف مؤقتًا لنقاط التفتيش البشرية أو الموافقات أو المدخلات عند نقاط محددة. "
+      "value": "يتم تشغيل الوكلاء بشكل تلقائي بالكامل ويقوم الوكيل بتنفيذ النشاط بشكل مستقل. يتم تنفيذ عملية القيادة البشرية يدويًا بواسطة مستخدم دون تعيين وكيل. الهجين أو HITL يعني أن الوكيل ينفذ ولكن يتوقف مؤقتًا لنقاط التفتيش البشرية أو الموافقات أو المدخلات عند نقاط محددة. ",
+      "original_key": "construct-ui.help.faq.items.agent-mapping-execution-modes.answer"
     },
     {
       "key": "construct-ui.help.faq.items.agent-mapping-failure.question",
@@ -9461,74 +9523,84 @@
       "value": "يرسل النظام الأساسي إشعارًا يحتوي على رابط مباشر للنشاط الدقيق وسياق المهمة. يؤدي فتح المهمة إلى إظهار تفاصيل النشاط والمدخلات والمخرجات ذات الصلة والإجراء المطلوب مثل الموافقة أو الرفض أو تقديم المدخلات وسياق النشاط وتاريخه. "
     },
     {
-      "key": "construct-ui.help.faq.items.hitl-journey-while-pending.question",
+      "key": "construct-ui.help.faq.items.hitl-jo.question.dcbdb4a",
       "feature": "hitl-journey-while-pending",
       "feature_name": "Hitl Journey While Pending",
       "description": "Question translation for Hitl Journey While Pending",
-      "value": "ماذا يحدث للرحلة عندما تكون مهمة HITL معلقة؟"
+      "value": "ماذا يحدث للرحلة عندما تكون مهمة HITL معلقة؟",
+      "original_key": "construct-ui.help.faq.items.hitl-journey-while-pending.question"
     },
     {
-      "key": "construct-ui.help.faq.items.hitl-journey-while-pending.answer",
+      "key": "construct-ui.help.faq.items.hitl-jo.answer.c641331",
       "feature": "hitl-journey-while-pending",
       "feature_name": "Hitl Journey While Pending",
       "description": "Answer translation for Hitl Journey While Pending",
-      "value": "تتوقف الرحلة مؤقتًا عند النشاط في انتظار الإدخال البشري. بمجرد إكمال مهمة HITL، يتم تسجيل الإجراء الخاص بك، وتحديث دورة حياة النشاط، واستئناف تنفيذ الرحلة تلقائيًا عند الاقتضاء، دون الحاجة إلى تنسيق يدوي. "
+      "value": "تتوقف الرحلة مؤقتًا عند النشاط في انتظار الإدخال البشري. بمجرد إكمال مهمة HITL، يتم تسجيل الإجراء الخاص بك، وتحديث دورة حياة النشاط، واستئناف تنفيذ الرحلة تلقائيًا عند الاقتضاء، دون الحاجة إلى تنسيق يدوي. ",
+      "original_key": "construct-ui.help.faq.items.hitl-journey-while-pending.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-where-to-see.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.76ce88e",
       "feature": "execution-history-where-to-see",
       "feature_name": "Execution History Where To See",
       "description": "Question translation for Execution History Where To See",
-      "value": "أين يمكنني رؤية ما تم تنفيذه؟ "
+      "value": "أين يمكنني رؤية ما تم تنفيذه؟ ",
+      "original_key": "construct-ui.help.faq.items.execution-history-where-to-see.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-where-to-see.answer",
+      "key": "construct-ui.help.faq.items.exec_history_where_to_see.answer",
       "feature": "execution-history-where-to-see",
       "feature_name": "Execution History Where To See",
       "description": "Answer translation for Execution History Where To See",
-      "value": "يتوفر سجل التنفيذ على مستوى النشاط، بما في ذلك المحاولات الفردية، والمدخلات المستخدمة، والمخرجات التي تم إنشاؤها، والأخطاء، والإجراءات البشرية، ومستوى الرحلة، بما في ذلك التسلسل من النهاية إلى النهاية، والوقت الإجمالي المنقضي، والوقت النهائي. النتائج. لا تحتاج إلى تمكين أي تسجيل لأنه يتم التقاطه تلقائيًا كجزء من تشغيل النظام الأساسي العادي. "
+      "value": "يتوفر سجل التنفيذ على مستوى النشاط، بما في ذلك المحاولات الفردية، والمدخلات المستخدمة، والمخرجات التي تم إنشاؤها، والأخطاء، والإجراءات البشرية، ومستوى الرحلة، بما في ذلك التسلسل من النهاية إلى النهاية، والوقت الإجمالي المنقضي، والوقت النهائي. النتائج. لا تحتاج إلى تمكين أي تسجيل لأنه يتم التقاطه تلقائيًا كجزء من تشغيل النظام الأساسي العادي. ",
+      "original_key": "construct-ui.help.faq.items.execution-history-where-to-see.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-full-audit-trail.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.7ba9a6c",
       "feature": "execution-history-full-audit-trail",
       "feature_name": "Execution History Full Audit Trail",
       "description": "Question translation for Execution History Full Audit Trail",
-      "value": "هل هناك سجل تدقيق كامل لمن فعل ماذا؟"
+      "value": "هل هناك سجل تدقيق كامل لمن فعل ماذا؟",
+      "original_key": "construct-ui.help.faq.items.execution-history-full-audit-trail.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-full-audit-trail.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.3fa90c8",
       "feature": "execution-history-full-audit-trail",
       "feature_name": "Execution History Full Audit Trail",
       "description": "Answer translation for Execution History Full Audit Trail",
-      "value": "نعم. تحتفظ Reinvention.AI بمسار تدقيق غير قابل للتغيير يسجل من بدأ التنفيذ، وأي الوكلاء قاموا بتشغيله ومتى، وما هي الموافقات أو المراجعات التي تم إجراؤها، وما هي التغييرات التي تم إجراؤها قبل التنفيذ أو أثناءه، ومتى حدثت عمليات إعادة المحاولة أو إعادة التشغيل. يتم الاحتفاظ بمسار التدقيق حتى عندما يتم تعديل الرحلات بعد حدوثها. "
+      "value": "نعم. تحتفظ Reinvention.AI بمسار تدقيق غير قابل للتغيير يسجل من بدأ التنفيذ، وأي الوكلاء قاموا بتشغيله ومتى، وما هي الموافقات أو المراجعات التي تم إجراؤها، وما هي التغييرات التي تم إجراؤها قبل التنفيذ أو أثناءه، ومتى حدثت عمليات إعادة المحاولة أو إعادة التشغيل. يتم الاحتفاظ بمسار التدقيق حتى عندما يتم تعديل الرحلات بعد حدوثها. ",
+      "original_key": "construct-ui.help.faq.items.execution-history-full-audit-trail.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-monitor-running.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.f4edea4",
       "feature": "execution-history-monitor-running",
       "feature_name": "Execution History Monitor Running",
       "description": "Question translation for Execution History Monitor Running",
-      "value": "هل يمكنني مراقبة الرحلة أثناء تشغيلها؟"
+      "value": "هل يمكنني مراقبة الرحلة أثناء تشغيلها؟",
+      "original_key": "construct-ui.help.faq.items.execution-history-monitor-running.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-monitor-running.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.1feaa88",
       "feature": "execution-history-monitor-running",
       "feature_name": "Execution History Monitor Running",
       "description": "Answer translation for Execution History Monitor Running",
-      "value": "نعم. يتم تحديث حالات النشاط ديناميكيًا على لوحة الرحلة في الوقت الفعلي. تعرض الأنشطة النشطة مؤشرات متحركة، ويتم تمييز الأنشطة المكتملة والفاشلة بصريًا، ويتم وضع علامة واضحة على توقفات HITL. يمكنك مراقبة التقدم مباشرة دون الاعتماد على أي أداة أو تقرير خارجي. "
+      "value": "نعم. يتم تحديث حالات النشاط ديناميكيًا على لوحة الرحلة في الوقت الفعلي. تعرض الأنشطة النشطة مؤشرات متحركة، ويتم تمييز الأنشطة المكتملة والفاشلة بصريًا، ويتم وضع علامة واضحة على توقفات HITL. يمكنك مراقبة التقدم مباشرة دون الاعتماد على أي أداة أو تقرير خارجي. ",
+      "original_key": "construct-ui.help.faq.items.execution-history-monitor-running.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-output-lineage.question",
+      "key": "construct-ui.help.faq.items.exec_hi.question.2da20ec",
       "feature": "execution-history-output-lineage",
       "feature_name": "Execution History Output Lineage",
       "description": "Question translation for Execution History Output Lineage",
-      "value": "هل يمكن إرجاع المخرجات إلى أصلها؟"
+      "value": "هل يمكن إرجاع المخرجات إلى أصلها؟",
+      "original_key": "construct-ui.help.faq.items.execution-history-output-lineage.question"
     },
     {
-      "key": "construct-ui.help.faq.items.execution-history-output-lineage.answer",
+      "key": "construct-ui.help.faq.items.exec_hi.answer.3833a59",
       "feature": "execution-history-output-lineage",
       "feature_name": "Execution History Output Lineage",
       "description": "Answer translation for Execution History Output Lineage",
-      "value": "نعم. يحتفظ كل مخرج بنسبه الكامل: جلسة الدردشة الأصلية، والرحلة والنشاط المرتبطين به، والعامل أو الإجراء البشري الذي أنتجه، والطابع الزمني للتنفيذ. يتم الحفاظ على هذه السلالة حتى عندما يتم تحرير المحتوى أو مراجعته أو إعادة استخدامه. "
+      "value": "نعم. يحتفظ كل مخرج بنسبه الكامل: جلسة الدردشة الأصلية، والرحلة والنشاط المرتبطين به، والعامل أو الإجراء البشري الذي أنتجه، والطابع الزمني للتنفيذ. يتم الحفاظ على هذه السلالة حتى عندما يتم تحرير المحتوى أو مراجعته أو إعادة استخدامه. ",
+      "original_key": "construct-ui.help.faq.items.execution-history-output-lineage.answer"
     },
     {
       "key": "construct-ui.help.faq.items.marketplace-what-is.question",
@@ -9559,39 +9631,44 @@
       "value": "استخدم المفضلة. يمكنك وضع علامة على المشاريع وجلسات الدردشة كمفضلة من قائمة المشاريع أو صفحة التفاصيل أو عرض المفضلة. تظهر المفضلة في مساحة عمل المفضلة الشخصية الخاصة بك وتكون خاصة بحسابك. وهي غير مرئية أو مشتركة مع المستخدمين الآخرين، ولا تؤثر على تكوين المشروع أو تنفيذ الرحلة. "
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.question",
+      "key": "construct-ui.help.faq.items.coming.question.c5f2f1c",
       "feature": "coming-after-mvp-dashboard",
       "feature_name": "Coming After Mvp Dashboard",
       "description": "Question translation for Coming After Mvp Dashboard",
-      "value": " هل ستكون هناك لوحة تحكم تتمتع برؤية عبر جميع مشاريعي ورحلاتي؟ [قريبًا] "
+      "value": " هل ستكون هناك لوحة تحكم تتمتع برؤية عبر جميع مشاريعي ورحلاتي؟ [قريبًا] ",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.question"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.answer",
+      "key": "construct-ui.help.faq.items.coming.answer.778cf1e",
       "feature": "coming-after-mvp-dashboard",
       "feature_name": "Coming After Mvp Dashboard",
       "description": "Answer translation for Coming After Mvp Dashboard",
-      "value": "نعم. تم التخطيط لعرض لوحة معلومات مخصص لإصدار ما بعد MVP. سيتم عرض حالة التنفيذ ومقاييس الأداء وتتبع مؤشرات الأداء الرئيسية عبر المشاريع في مكان واحد. في الوقت الحالي، تتوفر مراقبة التنفيذ على مستوى الرحلة الفردية. "
+      "value": "نعم. تم التخطيط لعرض لوحة معلومات مخصص لإصدار ما بعد MVP. سيتم عرض حالة التنفيذ ومقاييس الأداء وتتبع مؤشرات الأداء الرئيسية عبر المشاريع في مكان واحد. في الوقت الحالي، تتوفر مراقبة التنفيذ على مستوى الرحلة الفردية. ",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-dashboard.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.question",
+      "key": "construct-ui.help.faq.items.coming.question.c737007",
       "feature": "coming-after-mvp-structured-content",
       "feature_name": "Coming After Mvp Structured Content",
       "description": "Question translation for Coming After Mvp Structured Content",
-      "value": "هل يتمتع المحتوى المنظم بقدرات تحرير أكثر ثراءً؟ [قريبًا] "
+      "value": "هل يتمتع المحتوى المنظم بقدرات تحرير أكثر ثراءً؟ [قريبًا] ",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.question"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.answer",
+      "key": "construct-ui.help.faq.items.coming.answer.4b2afd1",
       "feature": "coming-after-mvp-structured-content",
       "feature_name": "Coming After Mvp Structured Content",
       "description": "Answer translation for Coming After Mvp Structured Content",
-      "value": " يعرض MVP الحالي محتوى منظمًا مثل المستندات والخطط والمخرجات التي تم إنشاؤها من خلال الدردشة والرحلات في محرر مخصص مع تتبع النسب. تم التخطيط لإصدار مستقبلي لميزات تحرير تعاونية أكثر ثراءً، بما في ذلك التعليقات والاقتراحات والتحرير المشترك لعدة مستخدمين. "
+      "value": " يعرض MVP الحالي محتوى منظمًا مثل المستندات والخطط والمخرجات التي تم إنشاؤها من خلال الدردشة والرحلات في محرر مخصص مع تتبع النسب. تم التخطيط لإصدار مستقبلي لميزات تحرير تعاونية أكثر ثراءً، بما في ذلك التعليقات والاقتراحات والتحرير المشترك لعدة مستخدمين. ",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-structured-content.answer"
     },
     {
-      "key": "construct-ui.help.faq.items.coming-after-mvp-worklist.question",
+      "key": "construct-ui.help.faq.items.coming.question.94e4050",
       "feature": "coming-after-mvp-worklist",
       "feature_name": "Coming After Mvp Worklist",
       "description": "Question translation for Coming After Mvp Worklist",
-      "value": "هل سيكون هناك عرض قائمة عمل لإدارة المهام المخصصة لي في مكان واحد؟ [قريبًا]"
+      "value": "هل سيكون هناك عرض قائمة عمل لإدارة المهام المخصصة لي في مكان واحد؟ [قريبًا]",
+      "original_key": "construct-ui.help.faq.items.coming-after-mvp-worklist.question"
     },
     {
       "key": "construct-ui.help.faq.items.coming-after-mvp-worklist.answer",
@@ -9706,11 +9783,12 @@
       "value": "اختر الصناعة"
     },
     {
-      "key": "construct-ui.project.general.placeholders.githubRepositoryLink",
+      "key": "construct-ui.proj.general.placeholders.githubRepositoryLink",
       "feature": "placeholders",
       "feature_name": "Placeholders",
       "description": "Github Repository Link translation for Placeholders",
-      "value": "https://github.com/owner/repo"
+      "value": "https://github.com/owner/repo",
+      "original_key": "construct-ui.project.general.placeholders.githubRepositoryLink"
     },
     {
       "key": "construct-ui.project.general.placeholders.branchName",
@@ -9825,32 +9903,36 @@
       "value": "{{tab}} علامة التبويب"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.fixGeneralFields",
+      "key": "construct-ui.proj.config_Tabs.msgs.fixGeneralFields",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Fix General Fields translation for Messages",
-      "value": "الرجاء إصلاح الحقول الموجودة في علامة التبويب عام."
+      "value": "الرجاء إصلاح الحقول الموجودة في علامة التبويب عام.",
+      "original_key": "construct-ui.project.configurationTabs.messages.fixGeneralFields"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.noChangesToUpdate",
+      "key": "construct-ui.proj.config_Tabs.msgs.noChangesToUpdate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "No Changes To Update translation for Messages",
-      "value": "لا توجد تغييرات للتحديث."
+      "value": "لا توجد تغييرات للتحديث.",
+      "original_key": "construct-ui.project.configurationTabs.messages.noChangesToUpdate"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectUpdated",
+      "key": "construct-ui.proj.config_Tabs.msgs.proj_Updated",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Updated translation for Messages",
-      "value": "تم المشروع بنجاح تم التحديث."
+      "value": "تم المشروع بنجاح تم التحديث.",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectUpdated"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectUpdatedWithName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectUpdatedWithName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Updated With Name translation for Messages",
-      "value": "تم تحديث المشروع '{{name}}' بنجاح."
+      "value": "تم تحديث المشروع '{{name}}' بنجاح.",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectUpdatedWithName"
     },
     {
       "key": "construct-ui.project.configurationTabs.messages.projectSaved",
@@ -9860,39 +9942,44 @@
       "value": "تم حفظ المشروع بنجاح."
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectSavedWithName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectSavedWithName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Saved With Name translation for Messages",
-      "value": "تم حفظ المشروع '{{name}}' بنجاح."
+      "value": "تم حفظ المشروع '{{name}}' بنجاح.",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectSavedWithName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.noChangesMade",
+      "key": "construct-ui.proj.config_Tabs.msgs.noChangesMade",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "No Changes Made translation for Messages",
-      "value": "لم يتم إجراء أي تغييرات على المشروع"
+      "value": "لم يتم إجراء أي تغييرات على المشروع",
+      "original_key": "construct-ui.project.configurationTabs.messages.noChangesMade"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.contextDefaultName",
+      "key": "construct-ui.proj.config_Tabs.msgs.contextDefaultName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context Default Name translation for Messages",
-      "value": "السياق"
+      "value": "السياق",
+      "original_key": "construct-ui.project.configurationTabs.messages.contextDefaultName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.projectContextDefaultName",
+      "key": "construct-ui.proj.config_Tabs.msgs.projectContextDefaultName",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Context Default Name translation for Messages",
-      "value": "المشروع السياق"
+      "value": "المشروع السياق",
+      "original_key": "construct-ui.project.configurationTabs.messages.projectContextDefaultName"
     },
     {
-      "key": "construct-ui.project.configurationTabs.messages.saveFailedDefault",
+      "key": "construct-ui.proj.config_Tabs.msgs.saveFailedDefault",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Save Failed Default translation for Messages",
-      "value": "فشل في حفظ المشروع. الرجاء المحاولة مرة أخرى."
+      "value": "فشل في حفظ المشروع. الرجاء المحاولة مرة أخرى.",
+      "original_key": "construct-ui.project.configurationTabs.messages.saveFailedDefault"
     },
     {
       "key": "construct-ui.project.configurationTabs.saving.savingProject",
@@ -9902,11 +9989,12 @@
       "value": "حفظ المشروع..."
     },
     {
-      "key": "construct-ui.project.configurationTabs.saving.updatingProject",
+      "key": "construct-ui.proj.config_Tabs.saving.updating_proj",
       "feature": "saving",
       "feature_name": "Saving",
       "description": "Updating Project translation for Saving",
-      "value": "تحديث المشروع..."
+      "value": "تحديث المشروع...",
+      "original_key": "construct-ui.project.configurationTabs.saving.updatingProject"
     },
     {
       "key": "construct-ui.project.context.headers.contexts",
@@ -10126,11 +10214,12 @@
       "value": "نسخ {{title}}"
     },
     {
-      "key": "construct-ui.project.context.messages.uploadedFileDescription",
+      "key": "construct-ui.proj.context.msgs.uploaded_File_desc",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Uploaded File Description translation for Messages",
-      "value": "سياق الملف الذي تم تحميله لهذا مشروع."
+      "value": "سياق الملف الذي تم تحميله لهذا مشروع.",
+      "original_key": "construct-ui.project.context.messages.uploadedFileDescription"
     },
     {
       "key": "construct-ui.project.context.messages.attachmentsPrefix",
@@ -10161,11 +10250,12 @@
       "value": "اسم السياق مطلوب."
     },
     {
-      "key": "construct-ui.project.context.messages.contextFileRequiredForCreate",
+      "key": "construct-ui.proj.context.msgs.contextFileRequiredForCreate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context File Required For Create translation for Messages",
-      "value": "مطلوب ملف واحد على الأقل لإنشاء سياق."
+      "value": "مطلوب ملف واحد على الأقل لإنشاء سياق.",
+      "original_key": "construct-ui.project.context.messages.contextFileRequiredForCreate"
     },
     {
       "key": "construct-ui.project.context.messages.noDescriptionProvided",
@@ -10973,11 +11063,12 @@
       "value": "فشل في حذف المشروع"
     },
     {
-      "key": "construct-ui.project.detail.messages.projectSavedSuccessfully",
+      "key": "construct-ui.proj.detail.msgs.proj_Saved_Successfully",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Project Saved Successfully translation for Messages",
-      "value": "تم حفظ المشروع بنجاح."
+      "value": "تم حفظ المشروع بنجاح.",
+      "original_key": "construct-ui.project.detail.messages.projectSavedSuccessfully"
     },
     {
       "key": "construct-ui.project.detail.messages.saveProjectFailed",
@@ -11029,11 +11120,12 @@
       "value": "مطلوب ملف واحد على الأقل."
     },
     {
-      "key": "construct-ui.project.detail.messages.contextFileRequiredCreate",
+      "key": "construct-ui.proj.detail.msgs.contextFileRequiredCreate",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context File Required Create translation for Messages",
-      "value": "مطلوب ملف واحد على الأقل لإنشاء سياق."
+      "value": "مطلوب ملف واحد على الأقل لإنشاء سياق.",
+      "original_key": "construct-ui.project.detail.messages.contextFileRequiredCreate"
     },
     {
       "key": "construct-ui.project.detail.messages.maxContexts",
@@ -11050,11 +11142,12 @@
       "value": "لا يمكن التحديث: لا يحتوي هذا السياق على جانب الخادم ID."
     },
     {
-      "key": "construct-ui.project.detail.messages.contextUpdateDocumentRequired",
+      "key": "construct-ui.proj.detail.msgs.contextUpdateDocumentRequired",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Context Update Document Required translation for Messages",
-      "value": "مطلوب مستند واحد على الأقل لتحديث السياق."
+      "value": "مطلوب مستند واحد على الأقل لتحديث السياق.",
+      "original_key": "construct-ui.project.detail.messages.contextUpdateDocumentRequired"
     },
     {
       "key": "construct-ui.project.detail.messages.loadingProjectDetails",
@@ -11071,11 +11164,12 @@
       "value": "لم يتم ربط أي مشروع بهذه الجلسة حتى الآن."
     },
     {
-      "key": "construct-ui.project.detail.messages.loadProjectDetailsFailed",
+      "key": "construct-ui.proj.detail.msgs.load_proj_Details_fail",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Load Project Details Failed translation for Messages",
-      "value": "فشل تحميل تفاصيل المشروع"
+      "value": "فشل تحميل تفاصيل المشروع",
+      "original_key": "construct-ui.project.detail.messages.loadProjectDetailsFailed"
     },
     {
       "key": "construct-ui.project.detail.messages.noProjectMetadata",
@@ -11176,25 +11270,28 @@
       "value": "حدد عوامل التصفية"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.sectionWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.sectionWithCount",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Section With Count translation for Filter",
-      "value": "القسم ({{count}})"
+      "value": "القسم ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.sectionWithCount"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.usersWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.usersWithCount",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Users With Count translation for Filter",
-      "value": "المستخدمون ({{count}})"
+      "value": "المستخدمون ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.usersWithCount"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.filter.activityTypeWithCount",
+      "key": "construct-ui.proj.detail.act_Log.filter.act_Type_With_Count",
       "feature": "filter",
       "feature_name": "Filter",
       "description": "Activity Type With Count translation for Filter",
-      "value": "نوع النشاط ({{count}})"
+      "value": "نوع النشاط ({{count}})",
+      "original_key": "construct-ui.project.detail.activityLog.filter.activityTypeWithCount"
     },
     {
       "key": "construct-ui.project.detail.activityLog.filter.inactive",
@@ -11239,11 +11336,12 @@
       "value": "أعضاء الفريق"
     },
     {
-      "key": "construct-ui.project.detail.activityLog.sections.chatSessions",
+      "key": "construct-ui.proj.detail.act_Log.sections.chatSessions",
       "feature": "sections",
       "feature_name": "Sections",
       "description": "Chat Sessions translation for Sections",
-      "value": "الدردشة الجلسات"
+      "value": "الدردشة الجلسات",
+      "original_key": "construct-ui.project.detail.activityLog.sections.chatSessions"
     },
     {
       "key": "construct-ui.project.detail.activityLog.sections.policies",
@@ -11428,11 +11526,12 @@
       "value": "فرز حسب"
     },
     {
-      "key": "construct-ui.pages.favorites.sortOptions.mostRecentlyFavorited",
+      "key": "construct-ui.pages.favorites.sortOptions.mostRecentl.ba099f3",
       "feature": "sortOptions",
       "feature_name": "Sort Options",
       "description": "Most Recently Favorited translation for Sort Options",
-      "value": "المفضلة مؤخرًا"
+      "value": "المفضلة مؤخرًا",
+      "original_key": "construct-ui.pages.favorites.sortOptions.mostRecentlyFavorited"
     },
     {
       "key": "construct-ui.pages.favorites.sortOptions.lastAccessed",
@@ -11547,11 +11646,12 @@
       "value": "تمت الإزالة من قائمة المفضلة"
     },
     {
-      "key": "construct-ui.pages.favorites.messages.failedToRemoveFavorites",
+      "key": "construct-ui.pages.favorites.msgs.failedToRemoveFavorites",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Failed To Remove Favorites translation for Messages",
-      "value": "فشلت الإزالة من المفضلة"
+      "value": "فشلت الإزالة من المفضلة",
+      "original_key": "construct-ui.pages.favorites.messages.failedToRemoveFavorites"
     },
     {
       "key": "construct-ui.pages.favorites.messages.failedToLoadFavorites",
@@ -11561,11 +11661,12 @@
       "value": "فشل في تحميل المفضلة"
     },
     {
-      "key": "construct-ui.pages.favorites.messages.failedToRefreshFavorites",
+      "key": "construct-ui.pages.favorites.msgs.failedToRefreshFavorites",
       "feature": "messages",
       "feature_name": "Messages",
       "description": "Failed To Refresh Favorites translation for Messages",
-      "value": "فشل في تحديث المفضلة"
+      "value": "فشل في تحديث المفضلة",
+      "original_key": "construct-ui.pages.favorites.messages.failedToRefreshFavorites"
     },
     {
       "key": "construct-ui.pages.favorites.messages.failedToRemoveFavorite",
@@ -12366,11 +12467,12 @@
       "value": "Design an "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.0.highlight.d9df4ee",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "enterprise resilience programme"
+      "value": "enterprise resilience programme",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.0.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.0.suffix",
@@ -12387,11 +12489,12 @@
       "value": "Surface "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.1.highlight.9bd89d4",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "white-space and growth opportunities"
+      "value": "white-space and growth opportunities",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.1.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.1.suffix",
@@ -12408,11 +12511,12 @@
       "value": "Identify "
     },
     {
-      "key": "construct-ui.pages.home.slides.whatsNext.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.what.feat.2.highlight.327ffe0",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "AI-driven cost takeout opportunities"
+      "value": "AI-driven cost takeout opportunities",
+      "original_key": "construct-ui.pages.home.slides.whatsNext.features.2.highlight"
     },
     {
       "key": "construct-ui.pages.home.slides.whatsNext.features.2.suffix",
@@ -12436,18 +12540,20 @@
       "value": "Design "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.0.highlight.02dcf6b",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "end-to-end solution architectures"
+      "value": "end-to-end solution architectures",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.0.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.0.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.0.suffix.ed624d0",
       "feature": "0",
       "feature_name": "0",
       "description": "Suffix translation for 0",
-      "value": " in minutes"
+      "value": " in minutes",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.0.suffix"
     },
     {
       "key": "construct-ui.pages.home.slides.futureOfWork.features.1.text",
@@ -12457,18 +12563,20 @@
       "value": "Build "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.1.highlight.f74fa70",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "real applications, AI agents,"
+      "value": "real applications, AI agents,",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.1.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.1.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.1.suffix.d65ba91",
       "feature": "1",
       "feature_name": "1",
       "description": "Suffix translation for 1",
-      "value": " and workflows"
+      "value": " and workflows",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.1.suffix"
     },
     {
       "key": "construct-ui.pages.home.slides.futureOfWork.features.2.text",
@@ -12478,88 +12586,100 @@
       "value": "Estimate "
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.futu.feat.2.highlight.85d5850",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "cost, effort, and timelines"
+      "value": "cost, effort, and timelines",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.2.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.futureOfWork.features.2.suffix",
+      "key": "construct-ui.pages.home.slid.futu.feat.2.suffix.5cde97d",
       "feature": "2",
       "feature_name": "2",
       "description": "Suffix translation for 2",
-      "value": " with confidence"
+      "value": " with confidence",
+      "original_key": "construct-ui.pages.home.slides.futureOfWork.features.2.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.headline",
+      "key": "construct-ui.pages.home.slides.continu.headline.2312340",
       "feature": "continuouslyEverywhere",
       "feature_name": "Continuously Everywhere",
       "description": "Headline translation for Continuously Everywhere",
-      "value": "بشكل مستمر. في كل مكان."
+      "value": "بشكل مستمر. في كل مكان.",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.headline"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.text.db7ae4e",
       "feature": "0",
       "feature_name": "0",
       "description": "Text translation for 0",
-      "value": "Find other clients "
+      "value": "Find other clients ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.highlight.ec474ea",
       "feature": "0",
       "feature_name": "0",
       "description": "Highlight translation for 0",
-      "value": "where this solution would deliver"
+      "value": "where this solution would deliver",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.0.suffix.a6cb176",
       "feature": "0",
       "feature_name": "0",
       "description": "Suffix translation for 0",
-      "value": " value"
+      "value": " value",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.0.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.text.9d26ccd",
       "feature": "1",
       "feature_name": "1",
       "description": "Text translation for 1",
-      "value": "Standardize this "
+      "value": "Standardize this ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.highlight.aec1fd3",
       "feature": "1",
       "feature_name": "1",
       "description": "Highlight translation for 1",
-      "value": "approach into a"
+      "value": "approach into a",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.1.suffix.856fbe0",
       "feature": "1",
       "feature_name": "1",
       "description": "Suffix translation for 1",
-      "value": " reference architecture"
+      "value": " reference architecture",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.1.suffix"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.text",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.text.28ece4e",
       "feature": "2",
       "feature_name": "2",
       "description": "Text translation for 2",
-      "value": "Generate "
+      "value": "Generate ",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.text"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.highlight",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.highlight.222a127",
       "feature": "2",
       "feature_name": "2",
       "description": "Highlight translation for 2",
-      "value": "client specific narration"
+      "value": "client specific narration",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.highlight"
     },
     {
-      "key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.suffix",
+      "key": "construct-ui.pages.home.slid.cont.feat.2.suffix.61a1c1f",
       "feature": "2",
       "feature_name": "2",
       "description": "Suffix translation for 2",
-      "value": " or insights"
+      "value": " or insights",
+      "original_key": "construct-ui.pages.home.slides.continuouslyEverywhere.features.2.suffix"
     },
     {
       "key": "construct-ui.pages.worklist.title",
@@ -13178,11 +13298,12 @@
       "value": "الرجاء إدخال عنوان بريد إلكتروني صالح."
     },
     {
-      "key": "construct-ui.pages.earlyPreview.validation.businessUnitMaxLength",
+      "key": "construct-ui.pages.earlyPrevie.validation.businessUn.372aec9",
       "feature": "validation",
       "feature_name": "Validation",
       "description": "Business Unit Max Length translation for Validation",
-      "value": "يجب أن تكون وحدة الأعمال 255 حرفًا أو أقل."
+      "value": "يجب أن تكون وحدة الأعمال 255 حرفًا أو أقل.",
+      "original_key": "construct-ui.pages.earlyPreview.validation.businessUnitMaxLength"
     },
     {
       "key": "construct-ui.pages.earlyPreview.validation.industryMaxLength",
@@ -13199,11 +13320,12 @@
       "value": "يجب أن يكون عدد الأحرف 255 حرفًا أو أقل."
     },
     {
-      "key": "construct-ui.pages.earlyPreview.validation.disallowedCharacters",
+      "key": "construct-ui.pages.earlyPrevie.validation.disallowed.e7d5804",
       "feature": "validation",
       "feature_name": "Validation",
       "description": "Disallowed Characters translation for Validation",
-      "value": "يحتوي الإدخال على أحرف غير مسموح بها."
+      "value": "يحتوي الإدخال على أحرف غير مسموح بها.",
+      "original_key": "construct-ui.pages.earlyPreview.validation.disallowedCharacters"
     },
     {
       "key": "construct-ui.pages.earlyPreview.validation.consentRequired",
