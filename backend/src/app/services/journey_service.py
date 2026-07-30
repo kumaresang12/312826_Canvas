@@ -64,7 +64,8 @@ def apply_my_templates_scope(
     Rules:
     - all (no template_type) + template library: prompts + public journeys + requester's private journeys
     - all (no template_type) + my templates: creator-owned rows
-    - journey + template library: public + published or pending_removal
+    - journey + template library: public + published, pending_removal, or a
+      republish that still has a previously approved version
     - journey + my templates: creator-owned rows
     - prompt: no visibility/status restrictions; creator scope applies only when my_templates=true
     """
@@ -1976,6 +1977,8 @@ def _strip_runtime_fields_from_step(step: dict[str, Any]) -> dict[str, Any]:
 
 def _strip_runtime_fields_from_flow_json(
     flow_json: dict[str, Any] | None,
+    *,
+    remap_ids: bool = True,
 ) -> dict[str, Any]:
     """Return a deep-cleaned copy of *flow_json* ready for template storage.
 
@@ -1984,6 +1987,9 @@ def _strip_runtime_fields_from_flow_json(
     - User assignments are removed from steps.
     - The top-level journey execution block is cleared.
     - Step status is reset to 'pending' so using the template starts fresh.
+    - IDs are regenerated only when creating a template copy.  State
+      comparisons must preserve IDs, otherwise two identical flows appear
+      different on every comparison.
     """
     if not isinstance(flow_json, dict):
         return {}
@@ -2021,7 +2027,7 @@ def _strip_runtime_fields_from_flow_json(
                         if isinstance(s, dict)
                     ]
 
-    return _remap_template_flow_ids(cleaned)
+    return _remap_template_flow_ids(cleaned) if remap_ids else cleaned
 
 
 def _remap_template_flow_ids(flow_json: dict[str, Any]) -> dict[str, Any]:
@@ -4021,7 +4027,13 @@ def get_journey_template_for_user(
                     ),
                     JourneyTemplate.creator_id == creator_id,
                     JourneyTemplate.visibility != "private",
-                    JourneyTemplate.status.in_(["published", "pending_removal"]),
+                    or_(
+                        JourneyTemplate.status.in_(["published", "pending_removal"]),
+                        and_(
+                            JourneyTemplate.status == "pending_approval",
+                            JourneyTemplate.approved_journey_version_id.is_not(None),
+                        ),
+                    ),
                     JourneyTemplate.visibility == "private",
                     JourneyTemplate.status.in_(["published", "pending_approval"]),
                 )
@@ -4060,6 +4072,22 @@ def get_journey_template_for_user(
             all_journey_ids = list(
                 set([str(j) for j in new_journey_ids] + [str(j) for j in source_journey_ids])
             )
+
+            # The template itself does not own provenance.  Its copied journey
+            # preserves the authored journey's source type, so use that for the
+            # card and fall back to the source journey for older copies.
+            journey_source_type_map: dict[str, str] = {}
+            if all_journey_ids:
+                journey_source_rows = session.exec(
+                    select(Journey.journey_id, Journey.source_type).where(
+                        Journey.journey_id.in_(all_journey_ids)
+                    )
+                ).all()
+                journey_source_type_map = {
+                    str(journey_id): str(source_type).strip()
+                    for journey_id, source_type in journey_source_rows
+                    if source_type is not None and str(source_type).strip()
+                }
 
             requester_user = str(requester_user_id) if requester_user_id else None
 
@@ -4115,8 +4143,14 @@ def get_journey_template_for_user(
                     "approver_name": template.approver_name,
                     "created_at": template.created_at,
                     "approver_comments": template.approver_comments,
+                    "approved_journey_version_id": str(template.approved_journey_version_id) if template.approved_journey_version_id else None,
+                    "pending_journey_version_id": str(template.pending_journey_version_id) if template.pending_journey_version_id else None,
                     "source_journey_id": template.source_journey_id,
                     "new_journey_id": template.new_journey_id,
+                    "source_type": journey_source_type_map.get(
+                        str(template.new_journey_id or template.source_journey_id),
+                        "User-created",
+                    ),
                     "em_template_id": template.em_template_id,
                     "em_version_no": template.em_version_no,
                     "chat_id": (
@@ -4305,7 +4339,8 @@ def has_unsubmitted_template_journey_changes(
                 # Ignore execution/runtime-only flow changes when deciding
                 # whether the author changed the reviewable journey content.
                 "flow_json": _strip_runtime_fields_from_flow_json(
-                    flow_json if isinstance(flow_json, dict) else {}
+                    flow_json if isinstance(flow_json, dict) else {},
+                    remap_ids=False,
                 ),
                 "execution_payload": (
                     execution_payload if isinstance(execution_payload, dict) else {}
@@ -4578,10 +4613,15 @@ def cancel_template_review(
     caller_id: str,
     tenant_id: str,
 ) -> dict:
-    """Creator withdraws a removal request (pending_removal → published).
+    """Creator withdraws an in-flight template review request.
 
-    Only allowed when status == 'pending_removal'. Creators cannot withdraw a
-    pending_approval submission — only the approver can act on that via /deny.
+    Supported transitions:
+    - ``pending_removal → published`` for a removal request.
+    - ``pending_approval → rejected`` when a previously rejected template was
+      re-submitted for review.
+
+    A first-ever pending submission remains a discard-only flow; it must not be
+    converted into a rejected template merely by calling this endpoint.
     """
     try:
         with Session(engine) as session:
@@ -4590,52 +4630,96 @@ def cancel_template_review(
             # --- Guard: must be the creator ---
             if tmpl.creator_id and tmpl.creator_id != caller_id:
                 raise ValidationError(
-                    message="Only the template creator can withdraw a removal request",
+                    message="Only the template creator can withdraw a review request",
                     details={},
                 )
 
-            # --- Guard: must be pending_removal ---
-            if tmpl.status != "pending_removal":
+            previous_status = tmpl.status
+            task_category: str
+            restored_status: str
+
+            if previous_status == "pending_removal":
+                tmpl.status = "published"
+                task_category = "template_removal"
+                restored_status = "published"
+            elif (
+                previous_status == "pending_approval"
+                and bool((tmpl.approver_comments or "").strip())
+            ):
+                # The rejection comment is retained when a rejected template is
+                # re-submitted. This covers both initial templates and prior
+                # published versions that were later rejected, while still
+                # distinguishing an initial pending submission (which uses
+                # /discard) because a rejection reason is required.
+                if tmpl.pending_journey_version_id is not None:
+                    pending_version = session.get(
+                        JourneyVersion, tmpl.pending_journey_version_id
+                    )
+                    if pending_version is not None:
+                        session.delete(pending_version)
+                tmpl.pending_journey_version_id = None
+                tmpl.status = "rejected"
+                task_category = "template_approval"
+                restored_status = "rejected"
+            elif (
+                previous_status == "pending_approval"
+                and tmpl.approved_journey_version_id is not None
+            ):
+                # A previously publicly-approved template re-submitted for review.
+                # approved_journey_version_id is only set by approve_template,
+                # making it the reliable indicator that this template was already
+                # approved at least once. Restore to published rather than deleting.
+                if tmpl.pending_journey_version_id is not None:
+                    pending_version = session.get(
+                        JourneyVersion, tmpl.pending_journey_version_id
+                    )
+                    if pending_version is not None:
+                        session.delete(pending_version)
+                tmpl.pending_journey_version_id = None
+                tmpl.status = "published"
+                task_category = "template_approval"
+                restored_status = "published"
+            else:
                 raise ValidationError(
                     message=(
-                        f"Cannot withdraw: template status is '{tmpl.status}'. "
-                        "Only a pending_removal request can be withdrawn by the creator."
+                        f"Cannot withdraw: template status is '{previous_status}'. "
+                        "Only a pending removal request or a rejected template "
+                        "re-submission can be withdrawn by the creator."
                     ),
-                    details={"current_status": tmpl.status},
+                    details={"current_status": previous_status},
                 )
 
-            tmpl.status = "published"
             session.add(tmpl)
             session.commit()
             session.refresh(tmpl)
+            resolved_template_id = str(tmpl.template_id)
 
-        # Close the pending_removal worklist task
+        # Close the matching in-flight worklist task.
         try:
             from app.services.worklist_service import close_template_approval_task
             close_template_approval_task(
                 template_id=template_id,
-                task_category="template_removal",
+                task_category=task_category,
             )
         except Exception:
             logger.warning(
-                "Failed to close template_removal worklist task for template %s",
+                "Failed to close %s worklist task for template %s",
+                task_category,
                 template_id,
                 exc_info=True,
             )
 
         return {
-            "template_id": str(tmpl.template_id),
-            "status": "published",
+            "template_id": resolved_template_id,
+            "status": restored_status,
         }
 
     except (NotFoundError, ValidationError):
         raise
     except Exception as e:
-        logger.error(
-            "Error cancelling removal for template %s: %s", template_id, e, exc_info=True
-        )
+        logger.error("Error cancelling review for template %s: %s", template_id, e, exc_info=True)
         raise DatabaseError(
-            message="Failed to cancel template removal", details=str(e)
+            message="Failed to cancel template review", details=str(e)
         ) from e
 
 

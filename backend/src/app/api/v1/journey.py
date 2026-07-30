@@ -1077,8 +1077,8 @@ async def api_template_duplicate_check(
     """Check whether a similar template already exists in Enterprise Memory.
 
     Returns the EM duplicate-check response including a similarity score.
-    Score >= 0.95 means a near-identical template exists (FE should disable publish).
-    Score < 0.95 means a similar template exists (FE should warn but allow publish).
+    Score >= 0.90 means a near-identical template exists (FE should disable publish).
+    Score < 0.90 means a similar template exists (FE should warn but allow publish).
     EM must be available to complete this check. Configuration or upstream EM
     failures are surfaced as BFF errors, including the available upstream
     reason, rather than being represented as a successful ``available: false``
@@ -1775,10 +1775,10 @@ async def api_cancel_template_review(
     template_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Cancel an in-flight review request (PV-07).
+    """Cancel an in-flight creator review request (PV-07).
 
-    Only allowed when a prior approved version exists (approved_journey_version_id is not null).
-    Status reverts to 'published'.
+    Supported transitions are ``pending_removal → published`` and any rejected
+    template's re-submission ``pending_approval → rejected``.
     """
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
@@ -1978,7 +1978,11 @@ async def api_get_template_details(
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
 
-        from app.db.models import Journey, JourneyTemplate as JourneyTemplateModel
+        from app.db.models import (
+            Journey,
+            JourneyTemplate as JourneyTemplateModel,
+            JourneyVersion,
+        )
         from sqlmodel import Session, select as sql_select
         from app.db.engine import engine
 
@@ -2000,6 +2004,24 @@ async def api_get_template_details(
                 if tmpl is not None and tmpl.source_journey_id is not None
                 else None
             )
+            approved_flow_json = None
+            if tmpl is not None and tmpl.approved_journey_version_id is not None:
+                approved_version = _s.get(
+                    JourneyVersion, tmpl.approved_journey_version_id
+                )
+                if isinstance(getattr(approved_version, "snapshot_json", None), dict):
+                    approved_flow_json = approved_version.snapshot_json
+
+            # A pending review must be rendered from the immutable version that
+            # was submitted for approval, not from the backing journey's latest
+            # editable draft. The latter may already contain unsubmitted edits.
+            pending_flow_json = None
+            if tmpl is not None and tmpl.pending_journey_version_id is not None:
+                pending_version = _s.get(
+                    JourneyVersion, tmpl.pending_journey_version_id
+                )
+                if isinstance(getattr(pending_version, "snapshot_json", None), dict):
+                    pending_flow_json = pending_version.snapshot_json
 
         if not tmpl:
             raise HTTPException(
@@ -2048,6 +2070,12 @@ async def api_get_template_details(
             or "User-created",
             "pending_journey_version_id": str(tmpl.pending_journey_version_id) if tmpl.pending_journey_version_id else None,
             "approved_journey_version_id": str(tmpl.approved_journey_version_id) if tmpl.approved_journey_version_id else None,
+            # Library viewers must render the approved snapshot, not the backing
+            # journey's working draft copied into ``flow_json`` during re-publish.
+            "approved_flow_json": approved_flow_json,
+            # Worklist reviewers render this submitted snapshot while a review
+            # is pending, preserving the exact content they are approving.
+            "pending_flow_json": pending_flow_json,
             "flow_json": tmpl.flow_json or {"steps": []},
             "execution_payload": tmpl.execution_payload or {},
             "has_unsubmitted_journey_changes": has_unsubmitted_changes,
