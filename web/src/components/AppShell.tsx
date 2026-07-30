@@ -21,7 +21,6 @@ import {
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
-
 import {
   isJourneyEventPayload,
   normalizeToJourneyEventPayload,
