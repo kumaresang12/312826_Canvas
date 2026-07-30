@@ -561,6 +561,12 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	const badgeTextColor = isCardActive ? '#FFFFFF' : color;
 	const badgeBackgroundColor = isCardActive ? color : 'var(--color-bg-default)';
 	const badgeBorderColor = isCardActive ? color : colorWithOpacityFn(color, 0.45);
+	const localizedBadgeLabel =
+		labelPrefix === 'Phase'
+			? tJourney('phase?.label', { num: order })
+			: labelPrefix === 'Sub Phase'
+				? tJourney('subPhase?.label', { num: order })
+				: `${tJourney('hierarchy?.activity')} ${order}`;
 
 	// Determine status badge properties (matching DiagramStepNode / StepNode logic)
 	const normalizedStatus = resolveJourneyStepBadgeStatus(status, primaryAgentId);
@@ -624,11 +630,40 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 	}, [isAddMenuOpen]);
 
 	const renderStatText = (text: string, alt?: string) => {
+		const normalizedText = text.trim().toLowerCase();
+		if (normalizedText === 'in progress') {
+			return tJourney('hierarchy?.inProgress');
+		}
+		if (normalizedText === 'completed') {
+			return tJourney('hierarchy?.completed');
+		}
+		if (normalizedText === 'yet to start') {
+			return tJourney('hierarchy?.yetToStart');
+		}
+
 		const match = text.match(/^(\d+)\s+(.*)$/);
 		if (!match) return text;
 
 		const [, count, label] = match;
 		const normalizedLabel = label.toLowerCase();
+		const localizedLabel =
+			normalizedLabel === 'sub-phase'
+				? tJourney('hierarchy?.subPhase')
+				: normalizedLabel === 'sub-phases'
+					? tJourney('hierarchy?.subPhases')
+					: normalizedLabel === 'activity'
+						? tJourney('hierarchy?.activity')
+						: normalizedLabel === 'activities'
+							? tJourney('hierarchy?.activities')
+							: normalizedLabel === 'agent'
+								? tJourney('hierarchy?.agent')
+								: normalizedLabel === 'agents'
+									? tJourney('hierarchy?.agents')
+									: normalizedLabel === 'sub-activity'
+										? tJourney('hierarchy?.subActivity')
+										: normalizedLabel === 'sub-activities'
+											? tJourney('hierarchy?.subActivities')
+											: label;
 		const shouldUseCounterStyle = ['sub-phases', 'activities', 'agents', 'sub-activities'].includes(normalizedLabel)
 			|| ['sub-phases', 'activities', 'agents', 'sub-activities'].includes((alt ?? '').toLowerCase());
 
@@ -637,7 +672,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 				<div className="justify-start">
 					<span className="text-[var(--color-text-default)] text-xs font-medium font-['Inter']">{count}</span>
 					<span className="text-[var(--color-text-default)] text-xs font-normal font-['Inter']"> </span>
-					<span className="text-[var(--color-text-muted)] text-xs font-normal font-['Inter']">{label}</span>
+					<span className="text-[var(--color-text-muted)] text-xs font-normal font-['Inter']">{localizedLabel}</span>
 				</div>
 			);
 		}
@@ -645,7 +680,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 		return (
 			<>
 				<span className="font-semibold">{count}</span>{' '}
-				<span>{label}</span>
+				<span>{localizedLabel}</span>
 			</>
 		);
 	};
@@ -668,12 +703,12 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					{badgeIcon ? (
 						<ColoredIcon
 							src={badgeIcon}
-							alt={`${labelPrefix} icon`}
+							alt=""
 							color={badgeTextColor}
 							mode="filter"
 						/>
 					) : null}
-					{labelPrefix} {order}
+					{localizedBadgeLabel}
 				</span>
 			</div>
 
@@ -826,7 +861,9 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 						item.text.toLowerCase() === 'yet to start' ? (
 							<span key={item.text} className="inline-flex items-center gap-1.5">
 								<span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--color-text-muted)' }} />
-								<span className="justify-start text-[var(--color-text-default)] text-xs font-normal font-['Inter']">Yet to start</span>
+								<span className="justify-start text-[var(--color-text-default)] text-xs font-normal font-['Inter']">
+									{tJourney('hierarchy?.yetToStart')}
+								</span>
 							</span>
 						) : (
 							<div key={item.text} className="inline-flex items-center gap-1">

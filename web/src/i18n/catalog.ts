@@ -1,0 +1,99 @@
+import type { ResourceLanguage } from 'i18next';
+
+export const CONSTRUCT_UI_MODULE = 'construct-ui';
+
+export const LOCALE_TRANSLATION_FIELDS = {
+  en: 'value',
+  fr: 'value',
+  es: 'value',
+  de: 'value',
+  it: 'value',
+  ar: 'value',
+  ja: 'value',
+  ko: 'value',
+  pt: 'value',
+  cs: 'value',
+  hu: 'value',
+  zh: 'value',
+} as const;
+
+export type LocaleCatalogEntry = {
+  key: string;
+  feature: string;
+  feature_name: string;
+  description: string;
+  [translationField: string]: string;
+};
+
+export type LocaleCatalog = {
+  module: string;
+  module_name: string;
+  description: string;
+  keys: LocaleCatalogEntry[];
+};
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function setResourceValue(
+  root: Record<string, unknown>,
+  path: string[],
+  value: string,
+): void {
+  let cursor: Record<string, unknown> | unknown[] = root;
+
+  path.forEach((segment, index) => {
+    const isLast = index === path.length - 1;
+    const key: string | number = /^\d+$/.test(segment)
+      ? Number(segment)
+      : segment;
+
+    if (isLast) {
+      cursor[key as keyof typeof cursor] = value;
+      return;
+    }
+
+    const nextIsArray = /^\d+$/.test(path[index + 1] ?? '');
+    const current = cursor[key as keyof typeof cursor];
+    if (
+      current === null ||
+      typeof current !== 'object' ||
+      (nextIsArray && !Array.isArray(current))
+    ) {
+      cursor[key as keyof typeof cursor] = nextIsArray ? [] : {};
+    }
+    cursor = cursor[key as keyof typeof cursor] as
+      | Record<string, unknown>
+      | unknown[];
+  });
+}
+
+export function catalogToResources(
+  catalog: LocaleCatalog,
+  translationField: string,
+): ResourceLanguage {
+  const resources: Record<string, unknown> = {};
+  const prefix = `${CONSTRUCT_UI_MODULE}.`;
+
+  for (const entry of catalog.keys) {
+    if (!entry.key.startsWith(prefix)) {
+      continue;
+    }
+    const value = entry[translationField];
+    if (typeof value !== 'string') {
+      continue;
+    }
+    setResourceValue(
+      resources,
+      entry.key.slice(prefix.length).split('.').map(decodeSegment),
+      value,
+    );
+  }
+
+  return resources as ResourceLanguage;
+}

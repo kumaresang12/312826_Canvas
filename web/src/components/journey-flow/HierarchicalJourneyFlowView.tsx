@@ -1482,6 +1482,7 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({
   onAction,
   triggerRef,
 }) => {
+  const { t: tTooltip } = useTranslation("tooltips");
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({
     top: 0,
@@ -1530,7 +1531,7 @@ const StepContextMenu: React.FC<StepContextMenuProps> = ({
   if (!isOpen) return null;
 
   const menuItems = [
-    { id: "run", label: "Run", enabled: true },
+    { id: "run", label: tTooltip("journey?.runs"), enabled: true },
     { id: "configure", label: "Configure", enabled: true },
     { id: "duplicate", label: "Duplicate", enabled: false },
     { id: "add-sub-activity", label: "Add Sub-Activity", enabled: false },
@@ -1978,6 +1979,7 @@ const StepItem: React.FC<StepItemProps> = ({
   isAddActivityDisabled = false,
 }) => {
   const isTemplatePreview = useContext(TemplatePreviewContext);
+  const { t: tJourney } = useTranslation("journey");
   const [isExpanded, setIsExpanded] = useState(false);
   const [isStepSelected, setIsStepSelected] = useState(false);
   const [isStepHovered, setIsStepHovered] = useState(false);
@@ -2015,10 +2017,10 @@ const StepItem: React.FC<StepItemProps> = ({
 
   const statusText =
     effectiveStatus === "active" || effectiveStatus === "running"
-      ? "In Progress"
+      ? tJourney("hierarchy?.inProgress")
       : effectiveStatus === "completed"
-        ? "Completed"
-        : "Yet to start";
+        ? tJourney("hierarchy?.completed")
+        : tJourney("hierarchy?.yetToStart");
 
   const phaseState: PhaseState =
     effectiveStatus === "completed"
@@ -2587,6 +2589,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
   liveStatusByStepId,
   isAddActivityDisabled = false,
 }) => {
+  const { t: tJourney } = useTranslation("journey");
   const [isCardFocused, setIsCardFocused] = useState(false);
   const activitiesCount = useMemo(() => {
     return subPhase.steps?.length ?? 0;
@@ -2594,10 +2597,10 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
 
   const statusText =
     subPhase.status === "active"
-      ? "In Progress"
+      ? tJourney("hierarchy?.inProgress")
       : subPhase.status === "completed"
-        ? "Completed"
-        : "Yet to start";
+        ? tJourney("hierarchy?.completed")
+        : tJourney("hierarchy?.yetToStart");
 
   const phaseState: PhaseState =
     subPhase.status === "completed"
@@ -2629,7 +2632,7 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
             border: `1px solid ${isActiveFocus ? phaseStyles.primaryColor : phaseStyles.strokeColor}`,
           }}
         >
-          Sub Phase {subPhase.order}
+          {tJourney("subPhase?.label", { num: subPhase.order })}
         </span>
       </div>
 
@@ -2672,12 +2675,16 @@ const SubPhaseCard: React.FC<SubPhaseCardProps> = ({
             <span className="flex items-center gap-1">
               <img
                 src={img("journey-hierarchy.svg")}
-                alt="Activities"
+                alt={tJourney("hierarchy?.activities")}
                 className="w-3 h-3"
                 style={getPhaseIconStyle(phaseIndex)}
               />
               {activitiesCount}{" "}
-              {activitiesCount === 1 ? "Activity" : "Activities"}
+              {tJourney(
+                activitiesCount === 1
+                  ? "hierarchy?.activity"
+                  : "hierarchy?.activities",
+              )}
             </span>
             {!useContext(TemplatePreviewContext) && (
               <>
@@ -2845,6 +2852,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
   liveStatusByStepId,
   isAddActivityDisabled = false,
 }) => {
+  const { t: tJourney } = useTranslation("journey");
   const [isCardFocused, setIsCardFocused] = useState(false);
   const activitiesCount = useMemo(() => countActivities(phase), [phase]);
   const agentsCount = useMemo(() => countAgents(phase), [phase]);
@@ -2897,7 +2905,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
               transition: "filter 0.2s ease-in-out",
             }}
           />
-          Phase {phase.order}
+          {tJourney("phase?.label", { num: phase.order })}
         </span>
       </div>
 
@@ -2957,7 +2965,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
               <span className="flex items-center gap-1 text-xs">
                 <img
                   src={img("journey-subphase.svg")}
-                  alt="Sub-Phases"
+                  alt={tJourney("hierarchy?.subPhases")}
                   className="w-3.5 h-3.5"
                   style={getPhaseIconStyle(phaseIndex)}
                 />
@@ -2975,7 +2983,11 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  {subPhasesCount === 1 ? "Sub-Phase" : "Sub-Phases"}
+                  {tJourney(
+                    subPhasesCount === 1
+                      ? "hierarchy?.subPhase"
+                      : "hierarchy?.subPhases",
+                  )}
                 </span>
               </span>
               <span
@@ -2988,7 +3000,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
               <span className="flex items-center gap-1 text-xs">
                 <img
                   src={img("journey-hierarchy.svg")}
-                  alt="Activities"
+                  alt={tJourney("hierarchy?.activities")}
                   className="w-3.5 h-3.5"
                   style={getPhaseIconStyle(phaseIndex)}
                 />
@@ -3006,7 +3018,11 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  {activitiesCount === 1 ? "Activity" : "Activities"}
+                  {tJourney(
+                    activitiesCount === 1
+                      ? "hierarchy?.activity"
+                      : "hierarchy?.activities",
+                  )}
                 </span>
               </span>
               <span
@@ -3019,7 +3035,7 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
               <span className="flex items-center gap-1 text-xs">
                 <img
                   src={img("journey-agents.svg")}
-                  alt="Agents"
+                  alt={tJourney("hierarchy?.agents")}
                   className="w-3.5 h-3.5"
                   style={getPhaseIconStyle(phaseIndex)}
                 />
@@ -3037,7 +3053,11 @@ const PhaseCard: React.FC<PhaseCardProps> = ({
                     fontWeight: "400",
                   }}
                 >
-                  {agentsCount === 1 ? "Agent" : "Agents"}
+                  {tJourney(
+                    agentsCount === 1
+                      ? "hierarchy?.agent"
+                      : "hierarchy?.agents",
+                  )}
                 </span>
               </span>
             </div>
@@ -3146,6 +3166,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
   onSectionClick,
   onFlowClick,
 }) => {
+  const { t: tTooltip } = useTranslation("tooltips");
   const dropdownRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
 
@@ -3264,7 +3285,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
       {/* Dependency View Section */}
       <div>
         <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-3 px-4">
-          DEPENDENCY VIEW
+          {tTooltip("journey?.dependencyView")}
         </div>
         <div className="space-y-1">
           <MenuItem
@@ -3275,7 +3296,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
                 className="w-4 h-4"
               />
             }
-            label="Section"
+            label={tTooltip("journey?.sectionMode")}
             isSelected={dependencyView === "section"}
             onClick={() => {
               onDependencyViewChange("section");
@@ -3287,7 +3308,7 @@ const ViewOptionsDropdown: React.FC<ViewOptionsDropdownProps> = ({
             icon={
               <img src={img("journey-route.svg")} alt="" className="w-4 h-4" />
             }
-            label="Flow"
+            label={tTooltip("journey?.flowMode")}
             isSelected={dependencyView === "flow"}
             onClick={() => {
               onDependencyViewChange("flow");
@@ -5636,6 +5657,7 @@ const HierarchicalJourneyFlowView: React.FC<
   onViewComments,
 }) => {
   const { t: tTooltip } = useTranslation("tooltips");
+  const { t: tJourney } = useTranslation("journey");
   const isJourneyReadOnly = _isReadOnly || isTemplatePreview;
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
@@ -6909,7 +6931,7 @@ const HierarchicalJourneyFlowView: React.FC<
   // button (above "Collapse all") and the corresponding tab in the tab
   // bar were removed by request, which leaves this handler — and its
   // dependencies (`fetchBranchCommitShas`, `handleCompareCommits`) and
-  // the `activeTab === "Diff"` JSX panel below — orphaned but
+  // the `activeTab === "diff"` JSX panel below — orphaned but
   // intentionally preserved so the feature can be re-wired without
   // resurrecting from git. The leading underscore is the project's
   // ESLint-sanctioned marker for intentionally-unused identifiers
@@ -7145,8 +7167,8 @@ const HierarchicalJourneyFlowView: React.FC<
   const viewOptionsButtonRef = useRef<HTMLButtonElement>(null);
 
   // Active tab state
-  const [activeTab, setActiveTab] = useState(() =>
-    isCollabChat ? tTooltip("journey?.deliverablesTab") : tTooltip("journey?.journeyTab"),
+  const [activeTab, setActiveTab] = useState<"journey" | "deliverables" | "diff">(
+    () => (isCollabChat ? "deliverables" : "journey"),
   );
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
   const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
@@ -7159,14 +7181,13 @@ const HierarchicalJourneyFlowView: React.FC<
 
   useEffect(() => {
     if (!isCollabChat) return;
-    const deliverablesTab = tTooltip("journey?.deliverablesTab");
-    if (activeTab !== deliverablesTab) {
-      setActiveTab(deliverablesTab);
+    if (activeTab !== "deliverables") {
+      setActiveTab("deliverables");
     }
     if (isJourneyModeView) {
       setIsJourneyModeView(false);
     }
-  }, [isCollabChat, activeTab, isJourneyModeView, tTooltip]);
+  }, [isCollabChat, activeTab, isJourneyModeView]);
 
   // Zoom state
   const [zoomLevel, setZoomLevel] = useState(100);
@@ -8009,7 +8030,7 @@ const HierarchicalJourneyFlowView: React.FC<
   }, [currentDocument.phases, sectionStreamRemountTick]);
 
   useEffect(() => {
-    if (activeTab !== "Journey" || isJourneyModeView) {
+    if (activeTab !== "journey" || isJourneyModeView) {
       return;
     }
     setSectionFitViewRequest((previous) => previous + 1);
@@ -8017,7 +8038,7 @@ const HierarchicalJourneyFlowView: React.FC<
 
   // Keep dropdown dependency selection in sync with the actual rendered view
   useEffect(() => {
-    if (activeTab !== "Journey" || !isJourneyModeView) {
+    if (activeTab !== "journey" || !isJourneyModeView) {
       setDependencyView("section");
       return;
     }
@@ -8028,7 +8049,7 @@ const HierarchicalJourneyFlowView: React.FC<
     if (
       !isViewTask ||
       !focusedPhaseId ||
-      activeTab !== "Journey" ||
+      activeTab !== "journey" ||
       isJourneyModeView
     ) {
       return;
@@ -8456,7 +8477,7 @@ const HierarchicalJourneyFlowView: React.FC<
                       className="text-[var(--color-text-muted)] font-bold hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
                       onClick={() => setShowFullDescription(false)}
                     >
-                      <span>Show less</span>
+                      <span>{tJourney("actions?.showLess")}</span>
                       <img
                         src={img("journey-showmore.svg")}
                         alt=""
@@ -8469,7 +8490,7 @@ const HierarchicalJourneyFlowView: React.FC<
                       className="text-[var(--color-text-muted)] font-medium hover:text-[var(--color-text-default)] ml-1 whitespace-nowrap inline-flex items-center gap-1 align-baseline"
                       onClick={() => setShowFullDescription(true)}
                     >
-                      <span>Show more</span>
+                      <span>{tJourney("actions?.showMore")}</span>
                       <img
                         src={img("journey-showmore.svg")}
                         alt=""
@@ -8762,6 +8783,7 @@ const HierarchicalJourneyFlowView: React.FC<
             <div className="flex items-center justify-between px-6">
               <div className="flex items-center gap-8">
                 {[0, 1].map((tabIndex) => {
+                  const tabId = tabIndex === 0 ? "journey" : "deliverables";
                   const tabLabel = tabIndex === 0 ? journeyTabLabel : deliverablesTabLabel;
                   const isJourneyDisabled = isCollabChat && tabIndex === 0;
                   const isDeliverablesDisabled =
@@ -8808,13 +8830,13 @@ const HierarchicalJourneyFlowView: React.FC<
                           }
                           setShowDeliverablesTooltip(false);
                           setShowJourneyDisabledTooltip(false);
-                          setActiveTab(tabLabel);
+                          setActiveTab(tabId);
                           // Intentionally do NOT reset `isJourneyModeView`
                           // when leaving the Journey tab — preserving it
                           // lets the user return to whichever sub-mode
                           // (Section or Flow) they were last in. The
                           // Section/Flow render branches are both gated on
-                          // `activeTab === "Journey"`, so the flag has no
+                          // `activeTab === "journey"`, so the flag has no
                           // visual effect while another tab is active. The
                           // collab-chat invariant that forces Section mode
                           // is enforced by its own effect (see the
@@ -8825,13 +8847,13 @@ const HierarchicalJourneyFlowView: React.FC<
                         className={`relative py-4 text-base transition-colors ${
                           isDisabled
                             ? "font-normal text-[var(--color-text-muted)] opacity-40 cursor-not-allowed"
-                            : activeTab === tabLabel
+                            : activeTab === tabId
                               ? "font-bold text-[var(--color-text-default)]"
                               : "font-normal text-[var(--color-text-muted)] hover:text-[var(--color-text-default)]"
                         }`}
                       >
                         {tabLabel}
-                        {activeTab === tabLabel && !isDisabled && (
+                        {activeTab === tabId && !isDisabled && (
                           <span className="absolute bottom-0 left-0 right-0 h-[3px] bg-[var(--color-primary)] rounded-t-sm" />
                         )}
                       </button>
@@ -8855,13 +8877,17 @@ const HierarchicalJourneyFlowView: React.FC<
               </div>
 
               {/* Collapse / Expand All toggle — shown on Journey section and flow views */}
-              {activeTab === journeyTabLabel && (
+              {activeTab === "journey" && (
                 <div className="flex items-center gap-2 py-2">
                   <button
                     className="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-default)] transition-colors"
                     onClick={handleToggleAll}
                   >
-                    {isAllCollapsed ? "Expand all" : "Collapse all"}
+                    {tJourney(
+                      isAllCollapsed
+                        ? "hierarchy?.expandAll"
+                        : "hierarchy?.collapseAll",
+                    )}
                   </button>
                   <button
                     className="w-8 h-8 flex items-center justify-center rounded-[6px] border border-[var(--color-border-default)] hover:bg-[var(--color-bg-subtle)] transition-colors"
@@ -8905,7 +8931,7 @@ const HierarchicalJourneyFlowView: React.FC<
           </div>
 
           {/* Deliverables tab - FullScreenMarkdownPreview */}
-          {activeTab === deliverablesTabLabel && journeyRunStarted && (
+          {activeTab === "deliverables" && journeyRunStarted && (
             <div className="flex-1 overflow-hidden relative">
               <FullScreenMarkdownPreview
                 chatSessionId={chatSessionId}
@@ -8913,7 +8939,7 @@ const HierarchicalJourneyFlowView: React.FC<
                 onOpenPublishedCode={onOpenPublishedCode}
                 onClose={() => {
                   if (!isCollabChat) {
-                    setActiveTab(journeyTabLabel);
+                    setActiveTab("journey");
                   }
                 }}
               />
@@ -8921,7 +8947,7 @@ const HierarchicalJourneyFlowView: React.FC<
           )}
 
           {/* Diff tab — commit-compare powered by local JSON responses */}
-          {activeTab === "Diff" && (
+          {activeTab === "diff" && (
             <div
               className="flex-1 overflow-hidden relative flex flex-col"
               style={{ minHeight: 0 }}
@@ -9103,7 +9129,7 @@ const HierarchicalJourneyFlowView: React.FC<
           )}
 
           {/* Phases List - with zoom transform and dot background */}
-          {activeTab === journeyTabLabel && isJourneyModeView ? (
+          {activeTab === "journey" && isJourneyModeView ? (
             <HierarchicalJourneyFlowMode
               document={currentDocument}
               journeyId={journeyId}
@@ -9124,7 +9150,7 @@ const HierarchicalJourneyFlowView: React.FC<
               zoomLevel={zoomLevel}
               onSelectedActivityIdsChange={setSelectedGroupedStepIds}
             />
-          ) : activeTab === journeyTabLabel ? (
+          ) : activeTab === "journey" ? (
             <JourneySectionReactFlowView
               key={sectionViewRefreshKey}
               document={currentDocument}
@@ -9152,7 +9178,7 @@ const HierarchicalJourneyFlowView: React.FC<
           ) : null}
 
           {/* Bottom Toolbar - Zoom Controls */}
-          {activeTab === journeyTabLabel && (
+          {activeTab === "journey" && (
             <>
               {!isJourneyReadOnly && (
                 <div className="journey-bottom-gradient absolute bottom-0 left-0 right-0 pointer-events-none h-[133px] rounded-[8px]" />
@@ -9261,7 +9287,7 @@ const HierarchicalJourneyFlowView: React.FC<
                   onSectionClick={() => setIsJourneyModeView(false)}
                   onFlowClick={() => {
                     if (isCollabChat) return;
-                    setActiveTab(journeyTabLabel);
+                    setActiveTab("journey");
                     setIsJourneyModeView(true);
                   }}
                 />

@@ -13,6 +13,7 @@ import ja from './locales/ja/ja.json';
 import ko from './locales/ko/ko.json';
 import pt from './locales/pt/pt.json';
 import zh from './locales/zh/zh.json';
+import { catalogToResources, LOCALE_TRANSLATION_FIELDS } from './catalog';
 import { I18N_NAMESPACES } from './namespaces';
 import { DEFAULT_LOCALE, LOCALE_STORAGE_KEY, type AppLocale, SUPPORTED_LOCALES } from './types';
 import { applyDocumentLocale } from './documentLocale';
@@ -39,18 +40,18 @@ const initialLocale = resolveInitialLocale();
 
 void i18n.use(initReactI18next).init({
   resources: {
-    en,
-    fr,
-    es,
-    de,
-    it,
-    ar,
-    ja,
-    ko,
-    pt,
-    cs,
-    hu,
-    zh,
+    en: catalogToResources(en, LOCALE_TRANSLATION_FIELDS.en),
+    fr: catalogToResources(fr, LOCALE_TRANSLATION_FIELDS.fr),
+    es: catalogToResources(es, LOCALE_TRANSLATION_FIELDS.es),
+    de: catalogToResources(de, LOCALE_TRANSLATION_FIELDS.de),
+    it: catalogToResources(it, LOCALE_TRANSLATION_FIELDS.it),
+    ar: catalogToResources(ar, LOCALE_TRANSLATION_FIELDS.ar),
+    ja: catalogToResources(ja, LOCALE_TRANSLATION_FIELDS.ja),
+    ko: catalogToResources(ko, LOCALE_TRANSLATION_FIELDS.ko),
+    pt: catalogToResources(pt, LOCALE_TRANSLATION_FIELDS.pt),
+    cs: catalogToResources(cs, LOCALE_TRANSLATION_FIELDS.cs),
+    hu: catalogToResources(hu, LOCALE_TRANSLATION_FIELDS.hu),
+    zh: catalogToResources(zh, LOCALE_TRANSLATION_FIELDS.zh),
   },
   lng: initialLocale,
   fallbackLng: DEFAULT_LOCALE,
