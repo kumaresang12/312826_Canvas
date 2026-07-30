@@ -41,7 +41,7 @@ permissions:
 jobs:
   build:
     name: Build & Publish
-    uses: Accenture-NEU/312826_ci-cd/.github/workflows/pnpm-build-publish.yml@dev
+    uses: Accenture-NEU/312826_ci-cd/.github/workflows/pnpm-build-publish.yml@feat/RIAI-0000-REBODM
     with:
       app-name: canvas-web
       ecr-repository: reinvention-ai/canvas-web
