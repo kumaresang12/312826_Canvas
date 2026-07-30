@@ -1,4 +1,4 @@
-import type { CSSProperties, FC } from 'react';
+import type { FC } from 'react';
 import {
   Bar,
   BarChart as UiBarChart,
@@ -11,44 +11,36 @@ import {
 } from '@riai/canvas-ui';
 import { asArray, asRecord, asString, type StreamFrame } from './streamFrame';
 
-/** Maps a streamed `barchart` / `barChart` frame onto Framework chart primitives. */
+/**
+ * Thin adapter — same idea as AppSidebar: compose Framework chart primitives
+ * (Storybook Components/Charts → Bar — grouped).
+ * Stream `frame.data`: `{ data: Row[], xKey?, yKey?, unit? }`.
+ */
 export const BarChart: FC<{ frame: StreamFrame }> = ({ frame }) => {
   const data = asRecord(frame.data);
-  const labels = asArray<string>(data.labels).map((l) => asString(l));
-  const values = asArray<unknown>(data.values).map((n) =>
-    typeof n === 'number' ? n : Number(n) || 0,
-  );
-  const unit = asString(data.unit) || undefined;
-  if (labels.length === 0 || values.length === 0) return null;
+  const rows = asArray<Record<string, string | number>>(data.data);
+  if (rows.length === 0) return null;
 
-  const chartData = labels.map((label, i) => ({ label, value: values[i] ?? 0 }));
-  const chartBox: CSSProperties = { width: '100%', height: 280 };
+  const xKey = asString(data.xKey, 'label');
+  const yKey = asString(data.yKey, 'value');
+  const unit = asString(data.unit) || undefined;
 
   return (
     <section className="ask-ai-surface">
       {frame.title ? <h3 className="ask-ai-surface__title">{frame.title}</h3> : null}
-      <div style={chartBox}>
-        <ResponsiveContainer width="100%" height="100%">
-          <UiBarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="var(--color-border-secondary)" />
-            <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              width={36}
-              tick={{ fontSize: 12 }}
-              unit={unit ? ` ${unit}` : undefined}
-            />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Bar
-              dataKey="value"
-              fill="var(--color-fg-brand-primary)"
-              radius={[6, 6, 0, 0]}
-              maxBarSize={40}
-            />
-          </UiBarChart>
-        </ResponsiveContainer>
-      </div>
+      <ResponsiveContainer width="100%" height={320}>
+        <UiBarChart data={rows} barGap={4}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey={xKey} />
+          <YAxis unit={unit ? ` ${unit}` : undefined} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          <Bar
+            dataKey={yKey}
+            fill="var(--color-utility-brand-600)"
+            radius={[4, 4, 0, 0]}
+          />
+        </UiBarChart>
+      </ResponsiveContainer>
     </section>
   );
 };

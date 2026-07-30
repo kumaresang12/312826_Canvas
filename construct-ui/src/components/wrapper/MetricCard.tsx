@@ -2,38 +2,33 @@ import type { FC } from 'react';
 import { MetricsSimple } from '@riai/canvas-ui';
 import { asArray, asRecord, asString, type StreamFrame } from './streamFrame';
 
-type Kpi = { label?: string; value?: string; change?: string; trend?: string };
-
-/** Maps a streamed metric/kpi frame onto Framework MetricsSimple. */
+/**
+ * Thin adapter — same idea as AppSidebar: pass Framework props through.
+ * Stream `frame.data` should match MetricsSimple: `{ title, subtitle, type?, trend?, change? }`
+ * or `{ items: [...] }` for a row of cards.
+ */
 export const MetricCard: FC<{ frame: StreamFrame }> = ({ frame }) => {
   const data = asRecord(frame.data);
-  let items = asArray<Kpi>(data.items);
-  if (items.length === 0 && (data.value || data.label || data.subtitle)) {
-    items = [
-      {
-        label: asString(data.subtitle ?? data.label, 'Metric'),
-        value: asString(data.value, '—'),
-        change: asString(data.change) || undefined,
-        trend: asString(data.trend) || undefined,
-      },
-    ];
-  }
-  if (items.length === 0) return null;
+  const items = asArray<Record<string, unknown>>(data.items);
+  const list = items.length > 0 ? items : [data];
 
   return (
     <div className="ask-ai-metrics">
       {frame.title ? <h3 className="ask-ai-surface__title">{frame.title}</h3> : null}
       <div className="ask-ai-metrics__grid">
-        {items.map((item, i) => (
-          <MetricsSimple
-            key={`${asString(item.label, 'metric')}-${i}`}
-            subtitle={asString(item.label, 'Metric')}
-            title={asString(item.value, '—')}
-            change={item.change}
-            type="modern"
-            trend={item.trend === 'negative' ? 'negative' : 'positive'}
-          />
-        ))}
+        {list.map((item, i) => {
+          const m = asRecord(item);
+          return (
+            <MetricsSimple
+              key={i}
+              title={asString(m.title)}
+              subtitle={asString(m.subtitle)}
+              type={m.type === 'simple' || m.type === 'trend' ? m.type : 'modern'}
+              trend={m.trend === 'negative' ? 'negative' : 'positive'}
+              change={asString(m.change) || undefined}
+            />
+          );
+        })}
       </div>
     </div>
   );
