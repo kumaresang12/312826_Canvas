@@ -3,13 +3,10 @@ import functools
 import time
 import json
 import logging
-import uuid
 from datetime import datetime, timezone
 from typing import Dict, Any
 
 import httpx
-from fastapi import HTTPException
-
 
 from sqlmodel import Session, select, desc
 from uuid import UUID
@@ -103,58 +100,6 @@ def attach_workflow_id_to_pending(workflow_id: str) -> int:
         logger.info("attach_workflow_id_to_pending: attached workflow_id=%s to %d pending requests", workflow_id, updated)
     return updated
 
-
-async def upload_hitl_file_and_get_presigned_url(
-    file_bytes: bytes,
-    filename: str,
-    content_type: str,
-    workflow_id: str,
-    access_token: str | None = None,
-) -> str | None:
-    """Upload a HITL file to MinIO + Enterprise Memory and return a 24h presigned URL."""
-    import asyncio
-    import io
-    from functools import partial
-
-    from app.services.artifact_service import ArtifactService, _get_minio_client  # noqa: PLC0415
-
-    bucket_name = settings.minio_bucket_name
-    object_path = f"hitl/{workflow_id}/{filename}"
-
-    minio_client = _get_minio_client()
-    file_obj = io.BytesIO(file_bytes)
-
-    loop = asyncio.get_running_loop()
-    await loop.run_in_executor(
-        None,
-        partial(
-            minio_client.upload_file_object,
-            bucket_name=bucket_name,
-            object_name=object_path,
-            file_obj=file_obj,
-            length=len(file_bytes),
-            content_type=content_type,
-        ),
-    )
-    logger.info("HITL file uploaded to MinIO: bucket=%s path=%s", bucket_name, object_path)
-
-    artifact_svc = ArtifactService()
-    file_obj.seek(0)
-    await artifact_svc._send_to_enterprise_memory(
-        access_token=access_token,
-        tenant_id=settings.em_tenant_id,
-        file_obj=file_obj,
-        filename=filename,
-        content_type=content_type,
-    )
-
-    presigned_url = minio_client.generate_presigned_url(
-        bucket_name=bucket_name,
-        object_name=object_path,
-        expires_in=86400,
-    )
-    logger.info("HITL presigned URL generated for %s", object_path)
-    return presigned_url
 
 
 def _update_canvas_journey_status(workflow_id: str, new_status: str) -> bool:
@@ -480,17 +425,3 @@ async def forward_response_to_execution(workflow_id: str, body: Dict[str, Any], 
             raise
 
 
-async def forward_response_to_ih(request_id: str, body: Dict[str, Any], ih_access_token: str | None = None) -> Dict[str, Any]:
-    """Forward a HITL response using request_id correlation, merging stored pending event metadata."""
-    pending_meta = get_pending_request(request_id)
-    if not pending_meta:
-        logger.warning("forward_response_to_ih: no pending meta found for request_id=%s", request_id)
-
-    workflow_id = None
-    if isinstance(pending_meta, dict):
-        workflow_id = pending_meta.get("workflow_id")
-
-    if not workflow_id:
-        raise HTTPException(status_code=400, detail=f"Cannot resolve workflow_id for request_id={request_id}")
-
-    return await forward_response_to_execution(workflow_id, body, ih_access_token=ih_access_token)
