@@ -1035,7 +1035,7 @@ async def deploy_http_agent_to_ecs(
             "cpu": settings.ecs_cpu,
             "memory": settings.ecs_memory,
             "desired_count": settings.ecs_desired_count,
-            "health_check_path": "/health",
+            "health_check_path": "/.well-known/agent-card.json" if protocol == "a2a" else "/health",
             "command": ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", str(settings.ecs_container_port)],
         },
         "env": ecs_env,
