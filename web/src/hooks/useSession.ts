@@ -1660,13 +1660,6 @@ export const useSession = (
           let finalContent =
             existingContent.trim().length > 0 ? existingContent : strippedText;
 
-          // When IH sends only an EXECUTION_PAYLOAD with no surrounding text, the buffer
-          // is empty. Show a brief confirmation so the chat panel is not blank.
-          if (!finalContent.trim() && currentMessage.canvasData?.kind === "journey") {
-            finalContent =
-              "Journey plan created. Review the phases on the left, then click **Run** to execute it.";
-          }
-
           const resolvedParts =
             finalContent.trim() && finalParts.every((p) => p.type !== "text" || !(p.value as string)?.trim())
               ? [{ type: "text" as const, value: finalContent }, ...finalParts.filter((p) => p.type !== "text")]

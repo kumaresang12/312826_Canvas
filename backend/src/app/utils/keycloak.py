@@ -191,6 +191,10 @@ async def exchange_token_for_access(
 
     Returns the new access token string, or None on failure.
     """
+    if settings.bypass_auth:
+        # IH also runs with auth disabled locally; pass the token through as-is.
+        return access_token
+
     token_url = f"{settings.keycloak_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
     client_id = settings.keycloak_client_id
     client_secret = settings.keycloak_client_secret
