@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import ReactDOM from "react-dom/client";
 
 import "./monaco-env";
@@ -101,13 +101,15 @@ if (rootElement) {
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
       <LocaleProvider>
-        <ThemeProvider initialTenant="default" initialMode="light">
-          <AuthProvider>
-            <ProjectsProvider>
-              <App />
-            </ProjectsProvider>
-          </AuthProvider>
-        </ThemeProvider>
+        <Suspense fallback={null}>
+          <ThemeProvider initialTenant="default" initialMode="light">
+            <AuthProvider>
+              <ProjectsProvider>
+                <App />
+              </ProjectsProvider>
+            </AuthProvider>
+          </ThemeProvider>
+        </Suspense>
       </LocaleProvider>
     </React.StrictMode>,
   );
