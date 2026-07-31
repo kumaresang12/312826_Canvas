@@ -18,10 +18,10 @@
   "comment": "@riai/canvas-* are installed from AWS CodeArtifact (see .npmrc). The extra runtime deps below (@module-federation/runtime, @untitledui/icons, react-aria-components, recharts, tailwind-merge) are transitive deps of the canvas packages, kept explicit for the Docker build; prune any that resolve transitively once verified.",
   "dependencies": {
     "@module-federation/runtime": "^2.5.1",
-    "@riai/canvas-contracts": "0.6.0-alpha.1",
+    "@riai/canvas-contracts": "0.6.0-alpha.2",
     "@riai/canvas-federation": "0.1.0",
-    "@riai/canvas-shell": "0.6.0-alpha.1",
-    "@riai/canvas-ui": "0.6.0-alpha.1",
+    "@riai/canvas-shell": "0.6.0-alpha.2",
+    "@riai/canvas-ui": "0.6.0-alpha.2",
     "@untitledui/icons": "^0.0.22",
     "react": "^18.3.1",
     "react-aria-components": "^1.19.0",

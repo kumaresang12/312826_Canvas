@@ -30,20 +30,9 @@ function isTabularContext(pathname: string): boolean {
   );
 }
 
-// Routes that want the shell-owned card + breadcrumb chrome bar (no tab bar).
-// Projects uses this so the shell renders the "Projects" breadcrumb trail.
-function isPageCardContext(pathname: string): boolean {
-  // Framework projects plugin (@riai/canvas-projects) mounts at /home/projects.
-  return pathname === '/home/projects' || pathname.startsWith('/home/projects/');
-}
-
 export const AppLayout: React.FC = () => {
   const { pathname } = useLocation();
-  const contentChrome = isTabularContext(pathname)
-    ? 'tabular'
-    : isPageCardContext(pathname)
-      ? 'page-card'
-      : 'page';
+  const contentChrome = isTabularContext(pathname) ? 'tabular' : 'page';
 
   return (
     <Layout header={AppHeader} sidebar={AppSidebar} tabBar={AppTabBar} contentChrome={contentChrome} />
