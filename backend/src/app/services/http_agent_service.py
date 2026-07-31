@@ -1404,7 +1404,7 @@ agent_graph = build_graph()'''
         em_example_lines = (
             "EM_BASE_URL=\nEM_TENANT_ID=\nEM_CLASSIFICATION_CONTEXT=\n"
             "EM_LANGUAGE=en\nEM_SIMILARITY_PERCENTAGE=60\nEM_CHUNK_LIMIT=10\n"
-            "EM_INGESTION_IDS=\nEM_TOKEN_AUDIENCE=enterprise-memory-backend-core\n"
+            "EM_INGESTION_IDS=\nEM_COLLECTION_ID=\nEM_TOKEN_AUDIENCE=enterprise-memory-backend-core\n"
             "KEYCLOAK_URL=\nKEYCLOAK_REALM=\nKEYCLOAK_CLIENT_ID=\n"
             "KEYCLOAK_CLIENT_SECRET=\nKEYCLOAK_VERIFY_SSL=true\nKEYCLOAK_ENABLED=true\n"
         )
@@ -1496,6 +1496,7 @@ agent_graph = build_graph()'''
             f"EM_SIMILARITY_PERCENTAGE={em.similarity_percentage or 60}\n"
             f"EM_CHUNK_LIMIT={em.chunk_limit or 10}\n"
             f"EM_INGESTION_IDS={ingestion_ids_str}\n"
+            f"EM_COLLECTION_ID={em.collection_id or ''}\n"
             f"EM_TOKEN_AUDIENCE={em.em_token_audience or settings.em_audience or 'enterprise-memory-backend-core'}\n"
             f"KEYCLOAK_URL={settings.keycloak_url or ''}\n"
             f"KEYCLOAK_REALM={settings.keycloak_realm or ''}\n"
@@ -1599,6 +1600,15 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
                 )
                 logger.info("Agent %s: merged %d knowledge-file ingestion id(s) into em_config",
                             agent_id, len(kf_ingestion_ids))
+
+            # Fall back to collection_id stored on the agent row if not already in em_config.
+            if not payload.em_config.collection_id and agent_record.get("collection_id"):
+                payload = payload.model_copy(
+                    update={"em_config": payload.em_config.model_copy(
+                        update={"collection_id": agent_record["collection_id"]}
+                    )}
+                )
+                logger.info("Agent %s: collection_id set from DB: %s", agent_id, agent_record["collection_id"])
 
         build_dir = await asyncio.get_event_loop().run_in_executor(
             None, lambda: _generate_build_files(build_id, agent_id, payload, port)
@@ -1835,6 +1845,7 @@ agent_graph = build_graph()'''
             f"EM_SIMILARITY_PERCENTAGE={em.similarity_percentage or 60}\n"
             f"EM_CHUNK_LIMIT={em.chunk_limit or 10}\n"
             f"EM_INGESTION_IDS={','.join(em.ingestion_ids or [])}\n"
+            f"EM_COLLECTION_ID={em.collection_id or ''}\n"
             f"EM_TOKEN_AUDIENCE={em.em_token_audience or settings.em_audience or 'enterprise-memory-backend-core'}\n"
             f"KEYCLOAK_URL={settings.keycloak_url or ''}\n"
             f"KEYCLOAK_REALM={settings.keycloak_realm or ''}\n"

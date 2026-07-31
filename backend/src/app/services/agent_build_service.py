@@ -24,10 +24,15 @@ def create_agent_building(
     user_id: str,
     payload: AgentBuildRequest,
 ) -> dict:
-    """Insert an agent row with status='CREATING' and return its dict."""
+    """Insert or update an agent row with status='CREATING' and return its dict.
+
+    If payload.agent_id is provided the existing agent is updated in-place
+    (all payload fields overwrite DB values).  Otherwise a new row is inserted.
+    """
+    from app.api.exceptions import ValidationError, NotFoundError
+
     name = (payload.name or "").strip()
     if not name:
-        from app.api.exceptions import ValidationError
         raise ValidationError("name is required")
 
     knowledge_files = None
@@ -37,38 +42,45 @@ def create_agent_building(
         knowledge_files = [{"ingestion_id": iid} for iid in payload.em_config.ingestion_ids]
 
     ensure_tenant_and_user_in_canvas(tenant_id=tenant_id, user_id=user_id)
+
     with Session(audit_engine) as session:
-        agent = Agent(
-            tenant_id=tenant_id,
-            user_id=user_id,
-            name=name,
-            icon=payload.icon,
-            description=payload.description,
-            # Extended metadata
-            domain=payload.domain,
-            environment=payload.environment,
-            business_goal=payload.business_goal,
-            target_audience=payload.target_audience,
-            agent_pattern=payload.agent_pattern,
-            agent_users=[u.model_dump() for u in payload.agent_users] if payload.agent_users else None,
-            success_metrics=payload.success_metrics if payload.success_metrics else None,
-            # Instructions
-            instructions=payload.instructions,
-            instruction_template=payload.instruction_template,
-            # Prompt configuration
-            tone=payload.tone,
-            style=payload.style,
-            effective_instructions=payload.effective_instructions,
-            prompt_health=payload.prompt_health,
-            # Runtime
-            protocol=payload.protocol,
-            model=payload.model,
-            tools=[t.model_dump() for t in payload.tools],
-            knowledge_files=knowledge_files,
-            catalog_config=payload.catalog_config,
-            status="CREATING",
-        )
-        session.add(agent)
+        if payload.agent_id:
+            agent = session.get(Agent, uuid.UUID(payload.agent_id))
+            if not agent or agent.tenant_id != tenant_id:
+                raise NotFoundError(f"Agent {payload.agent_id} not found")
+        else:
+            agent = Agent(tenant_id=tenant_id, user_id=user_id)
+            session.add(agent)
+
+        agent.name = name
+        agent.icon = payload.icon
+        agent.description = payload.description
+        # Extended metadata
+        agent.domain = payload.domain
+        agent.environment = payload.environment
+        agent.business_goal = payload.business_goal
+        agent.target_audience = payload.target_audience
+        agent.agent_pattern = payload.agent_pattern
+        agent.agent_users = [u.model_dump() for u in payload.agent_users] if payload.agent_users else None
+        agent.success_metrics = payload.success_metrics if payload.success_metrics else None
+        # Instructions
+        agent.instructions = payload.instructions
+        agent.instruction_template = payload.instruction_template
+        # Prompt configuration
+        agent.tone = payload.tone
+        agent.style = payload.style
+        agent.effective_instructions = payload.effective_instructions
+        agent.prompt_health = payload.prompt_health
+        # Runtime
+        agent.protocol = payload.protocol
+        agent.model = payload.model
+        agent.tools = [t.model_dump() for t in payload.tools]
+        if knowledge_files is not None:
+            agent.knowledge_files = knowledge_files
+        agent.catalog_config = payload.catalog_config
+        agent.status = "CREATING"
+        agent.updated_at = datetime.now(timezone.utc)
+
         session.commit()
         session.refresh(agent)
         return agent.model_dump(mode="json")
@@ -160,6 +172,7 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
     knowledge_files_metadata = [
         AgentKnowledgeFileMetadata(
             ingestion_id=kf.get("ingestion_id"),
+            collection_id=kf.get("collection_id"),
             size_bytes=kf.get("size_bytes"),
             minio_bucket_name=kf.get("minio_bucket_name"),
             minio_object_path=kf.get("minio_object_path"),
@@ -182,8 +195,13 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
                 tenant_id=settings.em_tenant_id or "",
                 classification_context="sop",
                 ingestion_ids=ingestion_ids,
+                collection_id=agent_dict.get("collection_id"),
                 em_token_audience=settings.em_audience or "enterprise-memory-backend-core",
             )
+
+    # Carry collection_id forward even if em_config was restored from runtime_config.
+    if em_config is not None and not em_config.collection_id and agent_dict.get("collection_id"):
+        em_config = em_config.model_copy(update={"collection_id": agent_dict["collection_id"]})
 
     from app.models.agent import AgentUserPermission
     raw_agent_users = agent_dict.get("agent_users") or []

@@ -13,6 +13,7 @@ class EnterpriseMemoryConfig(BaseModel):
     similarity_percentage: int = 60
     chunk_limit: int = 10
     ingestion_ids: list[str] = Field(default_factory=list)
+    collection_id: str | None = None
     em_token_audience: str = "enterprise-memory-backend-core"
 
 
@@ -28,6 +29,7 @@ class AgentKnowledgeFileMetadata(BaseModel):
     minio_bucket_name: str | None = None
     minio_object_path: str | None = None
     ingestion_id: str | None = None
+    collection_id: str | None = None
 
 
 class AgentUserPermission(BaseModel):
@@ -84,6 +86,7 @@ class AgentPreviewRequest(BaseModel):
 
 
 class AgentBuildRequest(BaseModel):
+    agent_id: str | None = None
     name: str
     description: str | None = None
     icon: str | None = None
