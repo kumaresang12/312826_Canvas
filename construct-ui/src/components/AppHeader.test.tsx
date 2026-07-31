@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const togglePanel = vi.fn();
@@ -72,19 +72,17 @@ describe('AppHeader', () => {
     refreshUnreadCount.mockClear();
   });
 
-  it('wires the notification bell to togglePanel with unread count', () => {
+  // TEMP(testing): notifications disabled in AppHeader — restore bell assertions when re-enabled.
+  it('does not render the notification bell while notifications are temporarily disabled', () => {
     render(
       <MemoryRouter>
         <AppHeader />
       </MemoryRouter>,
     );
 
-    const bell = screen.getByRole('button', { name: 'Notifications' });
-    expect(bell).not.toBeDisabled();
-    expect(bell).toHaveAttribute('data-unread', '3');
-
-    fireEvent.click(bell);
-    expect(togglePanel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Notifications' })).not.toBeInTheDocument();
+    expect(refreshUnreadCount).not.toHaveBeenCalled();
+    expect(togglePanel).not.toHaveBeenCalled();
   });
 
   it('renders the tenant/workspace menu trigger alongside support and theme', () => {

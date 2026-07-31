@@ -1,14 +1,16 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   HeaderBar,
-  NotificationBell,
+  // TEMP(testing): notifications disabled — re-enable NotificationBell import below
+  // NotificationBell,
   SupportIcon,
   ThemeToggleButton,
   useTheme,
 } from '@riai/canvas-ui';
 import { HeaderBrand, useBranding } from '@riai/canvas-shell';
-import { useNotificationStore } from '@/stores/notificationStore';
+// TEMP(testing): notifications disabled — re-enable store import + bell wiring below
+// import { useNotificationStore } from '@/stores/notificationStore';
 import { TenantWorkspaceMenu } from './TenantWorkspaceMenu';
 
 /**
@@ -19,15 +21,16 @@ import { TenantWorkspaceMenu } from './TenantWorkspaceMenu';
 export const AppHeader: React.FC = () => {
   const { mode, setMode } = useTheme();
   const { support } = useBranding();
-  const unreadCount = useNotificationStore((s) => s.unreadCount);
-  const togglePanel = useNotificationStore((s) => s.togglePanel);
-  const refreshUnreadCount = useNotificationStore((s) => s.refreshUnreadCount);
-  const currentUserId = useNotificationStore((s) => s.currentUser?.id);
-
-  useEffect(() => {
-    if (!currentUserId) return;
-    void refreshUnreadCount();
-  }, [currentUserId, refreshUnreadCount]);
+  // TEMP(testing): notifications disabled — stops unread-count API from AppHeader.
+  // const unreadCount = useNotificationStore((s) => s.unreadCount);
+  // const togglePanel = useNotificationStore((s) => s.togglePanel);
+  // const refreshUnreadCount = useNotificationStore((s) => s.refreshUnreadCount);
+  // const currentUserId = useNotificationStore((s) => s.currentUser?.id);
+  //
+  // useEffect(() => {
+  //   if (!currentUserId) return;
+  //   void refreshUnreadCount();
+  // }, [currentUserId, refreshUnreadCount]);
 
   const supportLabel = support?.label ?? 'Support';
 
@@ -63,11 +66,13 @@ export const AppHeader: React.FC = () => {
             mode={mode}
             onToggle={() => setMode(mode === 'dark' ? 'light' : 'dark')}
           />
+          {/* TEMP(testing): notifications disabled — re-enable bell to restore UI.
           <NotificationBell
             unreadCount={unreadCount}
             onClick={togglePanel}
             disabled={false}
           />
+          */}
         </>
       }
     />

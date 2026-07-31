@@ -1,5 +1,6 @@
-import { NotificationCenter } from '../../../web/src/components/NotificationCenter';
-import { AuthProvider } from '../../packages/legacy/src/shims/auth/AuthProvider';
+// TEMP(testing): notifications disabled — re-enable imports + NotificationCenter mount below.
+// import { NotificationCenter } from '../../../web/src/components/NotificationCenter';
+// import { AuthProvider } from '../../packages/legacy/src/shims/auth/AuthProvider';
 
 /**
  * Hosts the legacy NotificationCenter at shell layout level so the panel works
@@ -12,11 +13,15 @@ import { AuthProvider } from '../../packages/legacy/src/shims/auth/AuthProvider'
  * useNotificationRealtime → useAuth requires that context. AppLayout sits
  * under CanvasProvider, so the shim can read shell auth; without this wrap
  * /home crashes with "useAuth must be used within an AuthProvider".
+ *
+ * TEMP(testing): return null so WS + unread-count + list APIs are not started.
+ * Restore the AuthProvider + NotificationCenter return when re-enabling.
  */
 export function AppNotificationHost() {
-  return (
-    <AuthProvider>
-      <NotificationCenter />
-    </AuthProvider>
-  );
+  return null;
+  // return (
+  //   <AuthProvider>
+  //     <NotificationCenter />
+  //   </AuthProvider>
+  // );
 }
