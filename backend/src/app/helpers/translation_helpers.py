@@ -110,6 +110,14 @@ _ENGLISH_LOCALES = frozenset({"en", "en-us", "en-gb", "eng", "english"})
 # Primary language tags supported for translation.
 SUPPORTED_LANGUAGES: frozenset[str] = frozenset({"en", "de", "fr", "pt", "cs", "hu", "zh", "it", "ja"})
 
+# Human-readable display names for language codes (supported + common unsupported, for UI messages).
+LANGUAGE_DISPLAY_NAMES: dict[str, str] = {
+    "en": "English", "fr": "French", "de": "German", "it": "Italian",
+    "ja": "Japanese", "pt": "Portuguese", "cs": "Czech", "hu": "Hungarian", "zh": "Chinese",
+    "ar": "Arabic", "es": "Spanish", "ko": "Korean", "ru": "Russian",
+    "nl": "Dutch", "pl": "Polish", "tr": "Turkish", "hi": "Hindi",
+}
+
 
 def _primary_tag(language: str) -> str:
     """Return the primary subtag of a BCP-47 code in lower-case (e.g. 'de-DE' → 'de')."""

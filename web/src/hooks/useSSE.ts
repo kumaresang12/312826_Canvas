@@ -53,7 +53,7 @@ export interface UseSSEReturn {
   startStream: (
     userMessage: string,
     model?: string,
-    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; versionId?: string | null; guardrails_message?: string }
+    options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; versionId?: string | null; guardrails_message?: string; preferred_language?: string }
   ) => void;
   stopStream: () => void;
 }
@@ -93,7 +93,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
     async (
       userMessage: string,
       model?: string,
-      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; versionId?: string | null; guardrails_message?: string }
+      options?: { shareProjectContext?: boolean; askMode?: boolean | null; overrideUrl?: string; overrideBody?: Record<string, unknown>; versionId?: string | null; guardrails_message?: string; preferred_language?: string }
     ) => {
       // Close any existing stream
       stopStream();
@@ -138,6 +138,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
               ...(options?.shareProjectContext === true && { share_project_context: true }),
               ...(options?.versionId != null && { version_id: options.versionId }),
               ...(options?.guardrails_message !== undefined && { guardrails_message: options.guardrails_message }),
+              ...(options?.preferred_language != null && { preferred_language: options.preferred_language }),
             });
         const headers = new Headers({
           'Content-Type': 'application/json',
