@@ -134,7 +134,11 @@ export const AppSidebar: React.FC = () => {
             />
           </span>
           <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
-          <SidebarNavItem to="/home/marketplace" label="Marketplace" icon="marketplace" />
+          {/* Marketplace MFE: keep this rail slot (between Dashboards and Projects) for
+              product order. Plugin is in VITE_CANVAS_PLUGINS with appearInSidebar:false
+              so FederatedRemoteNavItems does not also render it. Shell RemoteRouteLoader
+              loads the remote when navigating to basePath /marketplace. */}
+          <SidebarNavItem to="/marketplace" label="Marketplace" icon="marketplace" />
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
