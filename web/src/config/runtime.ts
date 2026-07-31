@@ -21,6 +21,7 @@ declare global {
 
 export interface RuntimeConfig {
   VITE_API_BASE_URL?: string;
+  VITE_CP_API_BASE_URL?: string;
   VITE_EM_API_BASE_URL?: string;
   VITE_OPA_URL?: string;
   VITE_MICROSITE_URL?: string;
