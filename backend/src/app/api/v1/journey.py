@@ -874,6 +874,7 @@ async def api_get_journey_draft(
 
 @router.put("/{journey_id}/draft")
 async def api_update_journey_draft(
+    request_headers: Request,
     journey_id: UUID,
     request: JourneyUpdateDraftRequiredRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -886,6 +887,7 @@ async def api_update_journey_draft(
             project_id,
             current_flow,
             active_version_id,
+            current_execution_payload,
         ) = get_journey_draft_context_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
@@ -970,11 +972,17 @@ async def api_update_journey_draft(
         draft_update_context = {
             "requested_flow": request.flow_json,
             "journey_id": str(journey_id),
+            "execution_payload": current_execution_payload,
         }
         if active_version_id is not None:
             # This is server-resolved state, not client input. It ensures PUT
             # reconciliation uses the same version baseline shown on the canvas.
             draft_update_context["base_flow"] = current_flow
+
+        preferred_language = resolve_language(
+            (request.preferred_language if request else None)
+            or parse_accept_language(request_headers.headers.get("Accept-Language"))
+        )
 
         stream = stream_and_log_chat_completion(
             message=message,
@@ -987,6 +995,7 @@ async def api_update_journey_draft(
             model=request.model if request.model is not None else None,
             version_id=active_version_id,
             version_seq=version_seq,
+            preferred_language=preferred_language,
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")
