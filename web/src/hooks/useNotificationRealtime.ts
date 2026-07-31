@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
 import { useNotificationStore } from '../stores/notificationStore';
+import { refreshStepVisualizations } from '../visualization';
 import type {
   Notification,
   NotificationExportContext,
@@ -372,12 +373,40 @@ export function useNotificationRealtime() {
           if (payload.event !== 'new_notification' || !payload.data) {
             return;
           }
-          mergeNotification(mapRealtimeNotification(payload.data));
+          const mapped = mapRealtimeNotification(payload.data);
+          mergeNotification(mapped);
           // Sync unread count with server after merging — keeps bell count accurate
           // (same as runBackfill does on connect, for consistency across the app)
           useNotificationStore.getState().refreshUnreadCount().catch((err) => {
             console.warn('Failed to refresh unread count after new notification', err);
           });
+
+          // Handle GenWizard step output: refresh visualization cache and signal the UI.
+          if (mapped.type === 'genwizard_step_output_received') {
+            const stepId = mapped.taskContext?.stepId;
+            const journeyId = mapped.taskContext?.journeyId;
+            const chatSessionId =
+              mapped.taskContext?.chatId ||
+              String(payload.data.chat_session_id ?? '').trim() ||
+              undefined;
+
+            if (stepId && journeyId) {
+              void refreshStepVisualizations(stepId, journeyId);
+            }
+
+            window.dispatchEvent(
+              new CustomEvent('llm-system-event', {
+                detail: {
+                  event: 'genwizard_step_output_received',
+                  source: 'notification',
+                  chatSessionId,
+                  journeyId,
+                  step_uuid: stepId,
+                  step_status: String(payload.data.step_status ?? '').trim() || undefined,
+                },
+              }),
+            );
+          }
         } catch (err) {
           console.error('Failed to parse notification websocket payload', err);
         }

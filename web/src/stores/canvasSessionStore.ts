@@ -85,6 +85,12 @@ export interface CanvasSessionStore {
   }>) => void;
   /** Reset activity log UI state to defaults */
   resetActivityLogState: () => void;
+  /** One-shot flag: open Deliverables tab when this chatId becomes active (set by notification CTA). */
+  pendingDeliverablesChatId: string | null;
+  setPendingDeliverablesChatId: (id: string | null) => void;
+  /** Step to pre-select in Deliverables when the pending flag fires. */
+  pendingDeliverablesStepId: string | null;
+  setPendingDeliverablesStepId: (id: string | null) => void;
 }
 
 const DEFAULT_ACTIVITY_LOG_STATE: CanvasSessionStore['activityLogState'] = {
@@ -189,6 +195,10 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
             },
           })),
         resetActivityLogState: () => set({ activityLogState: DEFAULT_ACTIVITY_LOG_STATE }),
+        pendingDeliverablesChatId: null,
+        setPendingDeliverablesChatId: (id) => set({ pendingDeliverablesChatId: id }),
+        pendingDeliverablesStepId: null,
+        setPendingDeliverablesStepId: (id) => set({ pendingDeliverablesStepId: id }),
     }),
     {
       name: "canvas-session",

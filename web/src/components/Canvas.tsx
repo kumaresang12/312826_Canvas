@@ -1049,7 +1049,14 @@ const Canvas: React.FC<CanvasProps> = ({
     }
   }, [resolvedJourneyStatusForActiveTab]);
 
-  // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
+  // Consume the pending-deliverables flag set by the notification "Show output" CTA.
+  // Covers the cross-session case where the user wasn't already on the target chat.
+  useEffect(() => {
+    const pending = useCanvasSessionStore.getState().pendingDeliverablesChatId;
+    if (!pending || pending !== activeChatSessionId) return;
+    // Don't clear here — HierarchicalJourneyFlowView runs its effect next and must still read the flag.
+    setJourneyRunStarted(true);
+  }, [activeChatSessionId]);
   // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
 
   const handleContentPanelDrag = useCallback(
@@ -2746,6 +2753,11 @@ const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (meta.event === "journey_run_completed") {
+      setJourneyRunStarted(true);
+    }
+
+    // A GenWizard step has finished and output is ready: ungate the Deliverables tab.
+    if (meta.event === "genwizard_step_output_received") {
       setJourneyRunStarted(true);
     }
 

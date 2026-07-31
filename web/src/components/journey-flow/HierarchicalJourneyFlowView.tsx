@@ -57,6 +57,7 @@ import {
 } from "../../stores/stepProgressStore";
 import { useHitlStore } from "../../stores/useHitlStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
+
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
@@ -7190,6 +7191,8 @@ const HierarchicalJourneyFlowView: React.FC<
   const [activeTab, setActiveTab] = useState(() =>
     isCollabChat ? "Deliverables" : "Journey",
   );
+  // Step to pre-select in the Deliverables tab when opened via a notification CTA.
+  const [deliverablesInitialStepId, setDeliverablesInitialStepId] = useState<string | null>(null);
   const [isJourneyModeView, setIsJourneyModeView] = useState(false);
   const [showDeliverablesTooltip, setShowDeliverablesTooltip] = useState(false);
   const [showJourneyDisabledTooltip, setShowJourneyDisabledTooltip] =
@@ -7209,7 +7212,47 @@ const HierarchicalJourneyFlowView: React.FC<
     }
   }, [isCollabChat, activeTab, isJourneyModeView]);
 
-  // Zoom state
+  // When a GenWizard step output notification arrives, auto-switch to the Deliverables tab
+  // so the freshly-refreshed visualization is immediately visible.
+  useEffect(() => {
+    const handleGenwizardOutput = (event: Event) => {
+      const detail =
+        (event as CustomEvent<Record<string, unknown>>).detail ?? {};
+      if (detail.event !== "genwizard_step_output_received") return;
+      const targetChatSessionId =
+        typeof detail.chatSessionId === "string" ? detail.chatSessionId : null;
+      if (
+        targetChatSessionId &&
+        chatSessionId &&
+        targetChatSessionId !== chatSessionId
+      ) {
+        return;
+      }
+      const stepUuid =
+        typeof detail.step_uuid === "string" ? detail.step_uuid.trim() : null;
+      if (stepUuid) {
+        setDeliverablesInitialStepId(stepUuid);
+      }
+      setActiveTab("Deliverables");
+    };
+    window.addEventListener("llm-system-event", handleGenwizardOutput);
+    return () =>
+      window.removeEventListener("llm-system-event", handleGenwizardOutput);
+  }, [chatSessionId]);
+
+  // Handles the cross-session case: pending flag set by notification CTA before navigation.
+  useEffect(() => {
+    const pending = useCanvasSessionStore.getState().pendingDeliverablesChatId;
+    if (!pending || pending !== chatSessionId) return;
+    useCanvasSessionStore.getState().setPendingDeliverablesChatId(null);
+    const stepId = useCanvasSessionStore.getState().pendingDeliverablesStepId;
+    if (stepId) {
+      setDeliverablesInitialStepId(stepId);
+      useCanvasSessionStore.getState().setPendingDeliverablesStepId(null);
+    }
+    setActiveTab("Deliverables");
+  }, [chatSessionId]);
+
   const [zoomLevel, setZoomLevel] = useState(100);
   const MIN_ZOOM = 25;
   const MAX_ZOOM = 200;
@@ -8957,6 +9000,7 @@ const HierarchicalJourneyFlowView: React.FC<
                 chatSessionId={chatSessionId}
                 projectId={projectId}
                 onOpenPublishedCode={onOpenPublishedCode}
+                initialStepId={deliverablesInitialStepId ?? undefined}
                 onClose={() => {
                   if (!isCollabChat) {
                     setActiveTab("Journey");

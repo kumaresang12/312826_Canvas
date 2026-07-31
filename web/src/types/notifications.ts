@@ -31,7 +31,8 @@ export type NotificationType =
   | 'template_removal_requested'
   | 'template_removal_submitted'
   | 'template_removal_denied'
-  | 'template_reenabled';
+  | 'template_reenabled'
+  | 'genwizard_step_output_received';
 
 /** Priority for display and sorting */
 export type NotificationPriority = 'High' | 'Medium' | 'Low';

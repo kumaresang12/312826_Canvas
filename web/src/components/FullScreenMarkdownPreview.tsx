@@ -606,6 +606,8 @@ export interface FullScreenMarkdownPreviewProps {
   onOpenPublishedCode?: (request: PublishedCodeLaunchRequest) => void;
   onShareLink?: () => void;
   contentTitle?: string;
+  /** Pre-select a specific step when the panel first mounts (e.g. from a notification CTA). */
+  initialStepId?: string;
 }
 
 const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
@@ -615,6 +617,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   onOpenPublishedCode,
   onShareLink: _onShareLink,
   contentTitle,
+  initialStepId: initialStepIdProp,
 }) => {
   const { mode } = useTheme();
   const { document: journeyDocument } = useStrategyFlowStore();
@@ -699,9 +702,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     [orderedJourneySteps, isStepSelectable],
   );
 
-  // ── Initial step: prefer the step that was active on the canvas ────────────
+  // ── Initial step: prefer an explicitly-provided step (e.g. from notification CTA),
+  // then the active canvas step, then the current in-progress step, then first selectable.
   const initialStepId = useMemo(() => {
     if (!journeyDocument) return null;
+    if (initialStepIdProp) {
+      const propStep = findStepByIdentifier(
+        journeyDocument.steps,
+        initialStepIdProp,
+      );
+      if (propStep && isStepSelectable(propStep.id)) {
+        return propStep.id;
+      }
+    }
     const activeStep = findStepByIdentifier(
       journeyDocument.steps,
       activeStepId,
@@ -719,6 +732,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     return firstSelectableStepId;
   }, [
     journeyDocument,
+    initialStepIdProp,
     activeStepId,
     currentStepId,
     firstSelectableStepId,

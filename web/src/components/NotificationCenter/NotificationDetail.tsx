@@ -4,9 +4,11 @@ import { useNavigate } from 'react-router-dom';
 import { downloadNotificationArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/paths';
+import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';
+import { refreshStepVisualizations } from '../../visualization';
 
 import { handleNotificationInviteResponse } from './inviteResponse';
 import { formatNotificationKeyDetailValue } from './notificationDetailDisplay';
@@ -77,6 +79,13 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     notification.type === 'collaboration_invited' &&
     Boolean(collabInviteStepId && collabInviteCollabId) &&
     !respondedInviteIds.has(notification.id);
+  const showOutputChatId = (
+    notification.taskContext?.chatId ||
+    String(notification.raw?.chat_session_id ?? '')
+  ).trim();
+  const hasShowOutputAction =
+    notification.type === 'genwizard_step_output_received' &&
+    Boolean(showOutputChatId && notification.taskContext?.journeyId);
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
@@ -148,6 +157,22 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     }
   };
 
+  const handleShowOutput = () => {
+    const { journeyId, stepId } = notification.taskContext ?? {};
+    if (stepId && journeyId) void refreshStepVisualizations(stepId, journeyId);
+    useCanvasSessionStore.getState().setPendingDeliverablesChatId(showOutputChatId);
+    if (stepId) useCanvasSessionStore.getState().setPendingDeliverablesStepId(stepId);
+    // Handles the already-on-same-session case where chatSessionId won't change.
+    window.dispatchEvent(new CustomEvent('llm-system-event', {
+      detail: { event: 'genwizard_step_output_received', source: 'notification', chatSessionId: showOutputChatId, journeyId, step_uuid: stepId },
+    }));
+    if (notification.status === 'unread') markAsRead(notification.id);
+    closePanel();
+    navigate(ROUTE_PATHS.PLAYGROUND, {
+      state: { sessionId: showOutputChatId, journey_ids: journeyId ? [journeyId] : [] },
+    });
+  };
+
   const handleInviteResponse = async (_action: 'accept' | 'decline') => {
     if (!hasCollabInviteAction) return;
 
@@ -213,6 +238,15 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
               </>
             )}
           </span>
+          {hasShowOutputAction && (
+            <button
+              type="button"
+              onClick={handleShowOutput}
+              className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline"
+            >
+              Show output <span aria-hidden>→</span>
+            </button>
+          )}
           {hasTaskAction && (
             <button
               type="button"
