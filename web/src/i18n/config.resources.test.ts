@@ -1,26 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import ar from './locales/ar/ar.json';
-import cs from './locales/cs/cs.json';
-import de from './locales/de/de.json';
-import en from './locales/en/en.json';
-import es from './locales/es/es.json';
-import fr from './locales/fr/fr.json';
-import hu from './locales/hu/hu.json';
-import itLocale from './locales/it/it.json';
-import ja from './locales/ja/ja.json';
-import ko from './locales/ko/ko.json';
-import pt from './locales/pt/pt.json';
-import zh from './locales/zh/zh.json';
-import {
-  catalogToResources,
-  CONSTRUCT_UI_MODULE,
-  LOCALE_TRANSLATION_FIELDS,
-  type LocaleCatalog,
-} from './catalog';
+import ar from './locales/ar/ar';
+import cs from './locales/cs/cs';
+import de from './locales/de/de';
+import en from './locales/en/en';
+import es from './locales/es/es';
+import fr from './locales/fr/fr';
+import hu from './locales/hu/hu';
+import itLocale from './locales/it/it';
+import ja from './locales/ja/ja';
+import ko from './locales/ko/ko';
+import pt from './locales/pt/pt';
+import zh from './locales/zh/zh';
+import { CONSTRUCT_MODULE, flatLocaleToResources } from './catalog';
 import { I18N_NAMESPACES } from './namespaces';
 
-const catalogs = {
+const locales = {
   en,
   fr,
   es,
@@ -36,16 +31,11 @@ const catalogs = {
 } as const;
 
 const resources = Object.fromEntries(
-  Object.entries(catalogs).map(([locale, catalog]) => [
+  Object.entries(locales).map(([locale, translations]) => [
     locale,
-    catalogToResources(
-      catalog as LocaleCatalog,
-      LOCALE_TRANSLATION_FIELDS[
-        locale as keyof typeof LOCALE_TRANSLATION_FIELDS
-      ],
-    ),
+    flatLocaleToResources(translations),
   ]),
-) as Record<keyof typeof catalogs, Record<string, unknown>>;
+) as Record<keyof typeof locales, Record<string, unknown>>;
 
 function getResourceValue(
   resource: Record<string, unknown>,
@@ -113,33 +103,18 @@ const journeyRunTooltipKeys = [
 ] as const;
 
 describe('i18n locale resources', () => {
-  it('uses the Construct UI catalog schema for every language file', () => {
-    for (const [locale, catalog] of Object.entries(catalogs)) {
-      const translationField =
-        LOCALE_TRANSLATION_FIELDS[
-          locale as keyof typeof LOCALE_TRANSLATION_FIELDS
-        ];
-      expect(catalog.module).toBe(CONSTRUCT_UI_MODULE);
-      expect(catalog.module_name).toBe('Construct UI');
-      expect(catalog.description.trim()).not.toBe('');
-      expect(catalog.keys.length).toBeGreaterThan(0);
-
-      for (const entry of catalog.keys) {
-        expect(entry.key).toMatch(/^construct-ui\./);
-        expect(entry.key.length, `${locale} key exceeds 60 characters`).toBeLessThanOrEqual(
-          60,
-        );
-        if ('original_key' in entry) {
-          expect(entry.original_key).toMatch(/^construct-ui\./);
-        }
-        expect(entry.feature.trim()).not.toBe('');
-        expect(entry.feature_name.trim()).not.toBe('');
-        expect(entry.description.trim()).not.toBe('');
-        expect(
-          (entry as Record<string, unknown>)[translationField],
-          `${locale} missing ${translationField} for ${entry.key}`,
-        ).toBeTypeOf('string');
-      }
+  it('uses flat TypeScript maps with Construct-prefixed keys for every locale', () => {
+    for (const [locale, translations] of Object.entries(locales)) {
+      const keys = Object.keys(translations);
+      expect(keys.length, `${locale} locale is empty`).toBeGreaterThan(0);
+      expect(
+        keys.every((key) => key.startsWith(`${CONSTRUCT_MODULE}.`)),
+        `${locale} contains a non-Construct key`,
+      ).toBe(true);
+      expect(
+        Object.values(translations).every((value) => typeof value === 'string'),
+        `${locale} contains a non-string translation`,
+      ).toBe(true);
     }
   });
 

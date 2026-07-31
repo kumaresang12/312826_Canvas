@@ -1,6 +1,6 @@
 import type { ResourceLanguage } from 'i18next';
 
-export const CONSTRUCT_UI_MODULE = 'construct-ui';
+export const CONSTRUCT_MODULE = 'construct';
 
 export const LOCALE_TRANSLATION_FIELDS = {
   en: 'value',
@@ -33,6 +33,8 @@ export type LocaleCatalog = {
   keys: LocaleCatalogEntry[];
 };
 
+export type FlatLocale = Record<string, string>;
+
 function decodeSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
@@ -53,22 +55,26 @@ function setResourceValue(
     const key: string | number = /^\d+$/.test(segment)
       ? Number(segment)
       : segment;
+    const container = cursor as unknown as Record<
+      string | number,
+      unknown
+    >;
 
     if (isLast) {
-      cursor[key as keyof typeof cursor] = value;
+      container[key] = value;
       return;
     }
 
     const nextIsArray = /^\d+$/.test(path[index + 1] ?? '');
-    const current = cursor[key as keyof typeof cursor];
+    const current = container[key];
     if (
       current === null ||
       typeof current !== 'object' ||
       (nextIsArray && !Array.isArray(current))
     ) {
-      cursor[key as keyof typeof cursor] = nextIsArray ? [] : {};
+      container[key] = nextIsArray ? [] : {};
     }
-    cursor = cursor[key as keyof typeof cursor] as
+    cursor = container[key] as
       | Record<string, unknown>
       | unknown[];
   });
@@ -79,7 +85,7 @@ export function catalogToResources(
   translationField: string,
 ): ResourceLanguage {
   const resources: Record<string, unknown> = {};
-  const prefix = `${CONSTRUCT_UI_MODULE}.`;
+  const prefix = `${catalog.module}.`;
 
   for (const entry of catalog.keys) {
     const resourceKey = entry.original_key ?? entry.key;
@@ -93,6 +99,25 @@ export function catalogToResources(
     setResourceValue(
       resources,
       resourceKey.slice(prefix.length).split('.').map(decodeSegment),
+      value,
+    );
+  }
+
+  return resources as ResourceLanguage;
+}
+
+export function flatLocaleToResources(
+  locale: FlatLocale,
+  module = CONSTRUCT_MODULE,
+): ResourceLanguage {
+  const resources: Record<string, unknown> = {};
+  const prefix = `${module}.`;
+
+  for (const [key, value] of Object.entries(locale)) {
+    if (!key.startsWith(prefix) || typeof value !== 'string') continue;
+    setResourceValue(
+      resources,
+      key.slice(prefix.length).split('.').map(decodeSegment),
       value,
     );
   }

@@ -24,19 +24,23 @@ const repoRoot = resolve(__dirname, '..');
 // It computes the target from source+importer itself (no this.resolve), so it keeps
 // working after the now-dead web auth files are deleted. web/src is otherwise untouched.
 // ─────────────────────────────────────────────────────────────────────────────
-function legacyAuthShim() {
+function legacyCompatibilityShim() {
   const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
   const shimDir = resolve(__dirname, 'packages/legacy/src/shims/auth');
   const targets: Array<[string, string]> = [
     [`${webSrc}/auth/hooks/useAuth`, resolve(shimDir, 'useAuth.ts')],
     [`${webSrc}/auth/context/AuthProvider`, resolve(shimDir, 'AuthProvider.tsx')],
     [`${webSrc}/auth/components/ProtectedRoute`, resolve(shimDir, 'ProtectedRoute.tsx')],
+    [
+      `${webSrc}/contexts/LocaleProvider`,
+      resolve(__dirname, 'packages/legacy/src/shims/i18n/LocaleProvider.tsx'),
+    ],
   ];
   return {
     name: 'legacy-auth-shim',
     enforce: 'pre' as const,
     resolveId(source: string, importer: string | undefined) {
-      if (!importer || !/useAuth|AuthProvider|ProtectedRoute/.test(source)) return null;
+      if (!importer || !/useAuth|AuthProvider|ProtectedRoute|LocaleProvider/.test(source)) return null;
       let abs: string;
       if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
       else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
@@ -190,6 +194,9 @@ export default defineConfig(({ mode }) => {
   // .env / .env.local are not in process.env when this file runs — load explicitly.
   const env = loadEnv(mode, __dirname, '');
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
+  const localisationProxyTarget =
+    env.VITE_LOCALISATION_PROXY_TARGET ||
+    'https://dev01.riai-le.accenture.com';
 
   return {
     customLogger: logger,
@@ -197,7 +204,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       tailwindcss(),
       federationPlugin,
-      legacyAuthShim(),
+      legacyCompatibilityShim(),
       cpRemotePlugin(),
       react(),
       bundleBuckets(),
@@ -250,8 +257,18 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/v1':     silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/api':    silenced({ target: apiProxyTarget, changeOrigin: true }),
+        // OAuth redirects back to /auth/callback; it must reach the BFF for
+        // state validation and code exchange before returning to the frontend.
+        '/auth':   silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/login':  silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/logout': silenced({ target: apiProxyTarget, changeOrigin: true }),
+        // Localisation is served by Control Plane. Keep the browser request
+        // same-origin so the BFF session cookie is included.
+        '/riai/cp-superadmin-backend/': silenced({
+          target: localisationProxyTarget,
+          changeOrigin: true,
+          secure: true,
+        }),
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
         '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),

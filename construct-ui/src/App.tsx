@@ -8,15 +8,45 @@ import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
-import { createOrUpdateCurrentUser } from './api/users';
+import { LocalePreferenceBridge } from './components/LocalePreferenceBridge';
+import {
+  createOrUpdateCurrentUser,
+  getCurrentAuthenticatedUser,
+} from './api/users';
+import {
+  applyInitialLocalePreference,
+  syncLocalisationResources,
+} from './api/localisation';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 
 registerPlugins(pluginRegistry);
 
 function handleAuthenticated() {
-  void createOrUpdateCurrentUser().catch((err) =>
-    console.warn('[Auth] Failed to sync user:', err),
-  );
+  void Promise.allSettled([
+    createOrUpdateCurrentUser(),
+    getCurrentAuthenticatedUser(),
+    syncLocalisationResources(),
+  ]).then(([userSyncResult, authMeResult, localisationResult]) => {
+    if (userSyncResult.status === 'rejected') {
+      console.warn('[Auth] Failed to sync user:', userSyncResult.reason);
+    }
+    if (authMeResult.status === 'rejected') {
+      console.warn('[Auth] Failed to load current user:', authMeResult.reason);
+    }
+    if (localisationResult.status === 'rejected') {
+      console.warn(
+        '[i18n] Failed to sync localisation resources:',
+        localisationResult.reason,
+      );
+    } else {
+      applyInitialLocalePreference(
+        authMeResult.status === 'fulfilled'
+          ? authMeResult.value?.preferred_language
+          : null,
+        localisationResult.value,
+      );
+    }
+  });
 }
 
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
@@ -44,6 +74,7 @@ export function App() {
         }}
       >
         <CanvasAuthBridge />
+        <LocalePreferenceBridge />
         <FloatingVideoPreview />
         <BrowserRouter basename={routerBasename}>
           {/* The legacy plugin's catch-all `*` route currently owns the whole space
