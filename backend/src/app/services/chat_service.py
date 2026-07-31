@@ -3565,9 +3565,10 @@ async def handleIHResponse(
                     if journey_title:
                         fallback_flow["journey_title"] = journey_title
 
-                    # This fallback bypasses EXECUTION_PAYLOAD flow construction,
-                    # so translate its visible titles/descriptions directly before
-                    # storing the draft.
+                    # Translate the flow_json directly using the LLM before storing
+                    # the draft. translate_execution_payload_descriptions walks any
+                    # nested dict/list and translates TRANSLATABLE_KEYS fields
+                    # (title, description, journey_title, etc.) in place.
                     if preferred_language:
                         try:
                             from app.helpers.translation_helpers import (  # noqa: PLC0415
@@ -3587,6 +3588,17 @@ async def handleIHResponse(
                                 "Failed to translate fallback draft flow to %s",
                                 preferred_language,
                             )
+
+                    # Preserve the draft's execution_payload so PUT /draft does not
+                    # overwrite it with an empty dict when IH returns no payload.
+                    # draft_update_context carries it from get_journey_draft_context_for_user.
+                    draft_execution_payload = (
+                        draft_update_context.get("execution_payload")
+                        if isinstance(draft_update_context, dict)
+                        else None
+                    )
+                    if not isinstance(exec_payload, dict) and isinstance(draft_execution_payload, dict):
+                        exec_payload = draft_execution_payload
 
                     existing_jid = None
                     if isinstance(draft_update_context, dict):

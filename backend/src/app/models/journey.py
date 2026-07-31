@@ -87,6 +87,7 @@ class JourneyUpdateDraftRequiredRequest(BaseModel):
     flow_json: dict[str, Any]
     flow_metadata: dict[str, Any] | None = None
     model: str | None = None
+    preferred_language: str | None = None
 
 class JourneyVersionCreateRequest(BaseModel):
     draft_id: UUID | None = None

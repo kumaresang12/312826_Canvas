@@ -1447,8 +1447,8 @@ def get_journey_draft_context_for_user(
     journey_id: str,
     tenant_id: str,
     user_id: str,
-) -> tuple[UUID, UUID | None, dict, UUID | None]:
-    """Return chat/project/current-flow/active-version context for draft updates."""
+) -> tuple[UUID, UUID | None, dict, UUID | None, dict]:
+    """Return chat/project/current-flow/active-version/execution-payload context for draft updates."""
     try:
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
@@ -1519,12 +1519,16 @@ def get_journey_draft_context_for_user(
             current_flow = (
                 draft.flow_json if draft and draft.flow_json else {"steps": []}
             )
+            current_execution_payload = (
+                draft.execution_payload if draft and draft.execution_payload else {}
+            )
 
             return (
                 chat_id,
                 project_id,
                 current_flow,
                 active_version_id,
+                current_execution_payload,
             )
 
     except NotFoundError:
