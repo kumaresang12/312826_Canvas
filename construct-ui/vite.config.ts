@@ -254,6 +254,16 @@ export default defineConfig(({ mode }) => {
         'react',
         'react-dom',
         'react-router-dom',
+        // i18next + react-i18next: @riai/canvas-shell now uses useTranslation() internally
+        // (LanguageConfigProvider). Without deduplication, Vite creates two module instances —
+        // one for the shell bundle, one for the app — with different I18nContext objects.
+        // That breaks React context propagation across the boundary (same symptom as two Reacts).
+        'i18next',
+        'react-i18next',
+        // @riai/canvas-contracts: AuthContext, useAuth et al. must resolve to a single instance
+        // so the AuthProvider in @riai/canvas-shell and consumers like CanvasAuthBridge share
+        // the same context object.
+        '@riai/canvas-contracts',
         '@module-federation/runtime',
         'react-aria-components',
         '@untitledui/icons',

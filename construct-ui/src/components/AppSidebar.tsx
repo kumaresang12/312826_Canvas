@@ -1,5 +1,6 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Sidebar } from '@riai/canvas-ui';
 import {
   SidebarNavItem,
@@ -14,8 +15,7 @@ import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
 import { openNewChat, openRegularChat } from '../sidebar/openChatNavigation';
 import { getRoleByEmail } from '@/utils/userRoles';
-import { LanguageSwitcher } from './LanguageSwitcher';
-
+import { useLanguageStore } from '../shared/stores/languageStore';
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
  * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
@@ -28,6 +28,63 @@ export const AppSidebar: React.FC = () => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { allChats } = useSidebarData();
+  const { i18n } = useTranslation();
+  const languageOptions = useLanguageStore((s) => s.options);
+  const [isLanguageLoading, setIsLanguageLoading] = useState(false);
+  const loadedLangsRef = useRef(new Set<string>());
+
+  // On initial mount (after manifest loads), silently fetch the current language's API
+  // translations and merge them as overrides on top of the bundled code translations.
+  // This runs without a loading spinner — the user sees the bundled English immediately
+  // and the overrides apply in the background.
+  useEffect(() => {
+    if (languageOptions.length === 0) return;
+    const current = languageOptions.find((l) => l.code === i18n.language);
+    const source = current?.source;
+    if (!source || source.type !== 'loader') return;
+    if (loadedLangsRef.current.has(current.code)) return;
+
+    loadedLangsRef.current.add(current.code);
+    void (async () => {
+      try {
+        const bundles = await source.load();
+        for (const [ns, resources] of Object.entries(bundles)) {
+          i18n.addResourceBundle(current.code, ns, resources, true, true);
+        }
+        void i18n.changeLanguage(current.code);
+      } catch (err) {
+        console.error(`[i18n] Failed to load initial "${current.code}" overrides:`, err);
+      }
+    })();
+  }, [languageOptions, i18n]);
+
+  const displayLanguages = useMemo(
+    () => languageOptions.map(({ code, label, flag }) => ({ code, label, flag })),
+    [languageOptions],
+  );
+
+  const handleLanguageChange = useCallback(
+    async (code: string) => {
+      const option = languageOptions.find((l) => l.code === code);
+      if (!option) return;
+      if (option.source?.type === 'loader' && !loadedLangsRef.current.has(code)) {
+        setIsLanguageLoading(true);
+        try {
+          const bundles = await option.source.load();
+          for (const [ns, resources] of Object.entries(bundles)) {
+            i18n.addResourceBundle(code, ns, resources, true, true);
+          }
+          loadedLangsRef.current.add(code);
+        } catch (err) {
+          console.error(`[i18n] Failed to load "${code}" bundle:`, err);
+        } finally {
+          setIsLanguageLoading(false);
+        }
+      }
+      void i18n.changeLanguage(code);
+    },
+    [i18n, languageOptions],
+  );
 
   const handleRecentChatClick = useCallback(
     (id: string, title: string | null) => {
@@ -70,13 +127,16 @@ export const AppSidebar: React.FC = () => {
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
-          <LanguageSwitcher />
         </>
       }
       user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}
       onSignOut={() => void logout()}
-      onProfileClick={() => navigate('/profile')}
+      onAccountMenuClick={() => navigate('/profile')}
       storageKey="riai-sidebar-collapsed"
+      languages={displayLanguages.length >= 2 ? displayLanguages : undefined}
+      currentLanguage={i18n.language}
+      onLanguageChange={handleLanguageChange}
+      isLanguageLoading={isLanguageLoading}
     >
       <ProjectsSection />
       <RecentChatsSection

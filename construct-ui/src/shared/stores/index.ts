@@ -8,3 +8,5 @@
 
 export { useChatSyncStore } from './chatSyncStore';
 export type { ChatSyncStore, ChatSyncState, ChatSyncActions } from './chatSyncStore';
+
+export { useLanguageStore } from './languageStore';
