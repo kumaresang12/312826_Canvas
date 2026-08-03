@@ -77,6 +77,8 @@ class RailDecision:
     message: str | None = None
     suggested_actions: list[str] = field(default_factory=list)
     latency_ms: float = 0
+    selected_language: str | None = None
+    detected_language: str | None = None
 
 
 def _parse(data: dict[str, Any]) -> RailDecision:
@@ -92,6 +94,8 @@ def _parse(data: dict[str, Any]) -> RailDecision:
         message=data.get("message"),
         suggested_actions=data.get("suggested_actions") or [],
         latency_ms=data.get("latency_ms", 0),
+        selected_language=data.get("selected_language"),
+        detected_language=data.get("detected_language"),
     )
 
 
@@ -141,6 +145,7 @@ async def check_prompt(
             "descriptions": policy_descriptions or [],
         },
         "prompt": message,
+        "preferred_language": resolved_lang,
         "workflow_context": workflow_context or "",
         "uploaded_documents": uploaded_documents or [],
         "conversation_history": conversation_history or [],

@@ -24,6 +24,7 @@ import {
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
+  usePostCustomChatMessage,
   useRemoveChatHistoryProjectContext,
   useRenameChatSession,
   type JourneyVersionItem,
@@ -183,6 +184,11 @@ function formatVersionDate(dateStr: string): string {
   });
   return `${localDate} at ${localTime}`;
 }
+
+const LANGUAGE_DISPLAY_NAMES: Record<string, string> = {
+  en: "English", fr: "French", de: "German", it: "Italian",
+  ja: "Japanese", pt: "Portuguese", cs: "Czech", hu: "Hungarian", zh: "Chinese",
+};
 
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Agent", label: "Agent", value: "Agent" },
@@ -1022,6 +1028,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [contextSwitchWarnings, setContextSwitchWarnings] = useState<
     ContextSwitchWarning[]
   >([]);
+  type LanguageSwitchWarning = {
+    id: string;
+    selectedLanguage: string;
+    detectedLanguage: string;
+    originalMessage: string;
+    actions: Array<{ key: string; label: string }>;
+    resolved?: boolean;
+  };
+  const [languageSwitchWarning, setLanguageSwitchWarning] =
+    useState<LanguageSwitchWarning | null>(null);
+  const [sessionPreferredLanguage, setSessionPreferredLanguage] = useState<string | null>(null);
+
+  const postCustomChatMessage = usePostCustomChatMessage();
   const [contextSelectionHistory, setContextSelectionHistory] = useState<
     Array<{ id: string; label: string; timestamp: number }>
   >([]);
@@ -1527,6 +1546,31 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       ) {
         return;
       }
+      if (d.event === "language_switch_warning") {
+        const actions = Array.isArray(d.actions)
+          ? (d.actions as Array<{ key: string; label: string }>)
+          : [
+              { key: "switch", label: `Yes, switch to ${LANGUAGE_DISPLAY_NAMES[String(d.detected_language ?? "").toLowerCase()] ?? String(d.detected_language ?? "").toUpperCase()}` },
+              { key: "continue", label: `No, continue in ${LANGUAGE_DISPLAY_NAMES[String(d.selected_language ?? "").toLowerCase()] ?? String(d.selected_language ?? "").toUpperCase()}` },
+            ];
+        setLanguageSwitchWarning({
+          id: `lang-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          selectedLanguage: String(d.selected_language ?? "en"),
+          detectedLanguage: String(d.detected_language ?? "en"),
+          originalMessage: typeof d.original_message === "string" ? d.original_message : "",
+          actions,
+        });
+        return;
+      }
+      if (d.event === "unsupported_language") {
+        const name = typeof d.detected_language_name === "string" && d.detected_language_name
+          ? d.detected_language_name
+          : String(d.detected_language ?? "Unknown").toUpperCase();
+        onAddAssistantMessageOnly?.(
+          `The prompt language "${name}" is not supported by Canvas. Please write your message in one of the supported languages.`,
+        );
+        return;
+      }
       if (d.event !== "context_switch_warning") return;
       const warningMessage =
         typeof d.message === "string" && d.message.trim()
@@ -1689,6 +1733,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   useEffect(() => {
     setContextSwitchWarnings([]);
     setContextSelectionHistory([]);
+    setLanguageSwitchWarning(null);
+    setSessionPreferredLanguage(null);
   }, [chatSessionId]);
 
   // Fix 3: reset version panel when switching tabs
@@ -2836,7 +2882,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const streamOptions = {
     askMode: isAskModeSelected,
     ...(activeVersionId !== null && !isVersionViewMode && { versionId: activeVersionId }),
-  } as const;
+    ...(sessionPreferredLanguage != null && { preferred_language: sessionPreferredLanguage }),
+  };
 
   const handleSend = async () => {
     if (
@@ -4288,6 +4335,78 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 </div>
               );
             })}
+            {/* Language switch confirmation card */}
+            {languageSwitchWarning && !languageSwitchWarning.resolved && (
+              <div
+                style={{
+                  margin: "8px 12px 0 12px",
+                  padding: "12px",
+                  border: "1px solid var(--color-border-default)",
+                  borderRadius: 10,
+                  background: "var(--color-background-subtle, #f8fafb)",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "var(--color-text-primary)",
+                    marginBottom: 12,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  {`Your message appears to be in a different language than your selected language. Would you like to switch?`}
+                </div>
+                <div className="button-group" style={{ margin: 0 }}>
+                  {languageSwitchWarning.actions.map((action) => (
+                    <button
+                      key={action.key}
+                      type="button"
+                      className={`button-group__option${action.key === "switch" ? " active" : ""}`}
+                      onClick={() => {
+                        if (action.key === "switch") {
+                          const originalMsg = languageSwitchWarning.originalMessage;
+                          const detectedLang = languageSwitchWarning.detectedLanguage;
+                          setSessionPreferredLanguage(detectedLang);
+                          setLanguageSwitchWarning((w) => w ? { ...w, resolved: true } : null);
+                          if (originalMsg && onSendMessage) {
+                            void onSendMessage(originalMsg, selectedModel, {
+                              askMode: isAskModeSelected,
+                              preferred_language: detectedLang,
+                            });
+                          }
+                        } else {
+                          const langCode = languageSwitchWarning.selectedLanguage.toLowerCase();
+                          const langName = LANGUAGE_DISPLAY_NAMES[langCode] ?? languageSwitchWarning.selectedLanguage.toUpperCase();
+                          const advisoryMsg = `Please proceed in ${langName} language - Assist`;
+                          const selTs = Date.now();
+                          setLanguageSwitchWarning((w) => w ? { ...w, resolved: true } : null);
+                          setContextSelectionHistory((prev) => [
+                            ...prev,
+                            { id: `sel-${selTs}`, label: action.label, timestamp: selTs },
+                          ]);
+                          if (chatSessionId) {
+                            setCustomEventMessagesByChat((prev) => {
+                              const existing = prev[chatSessionId] ?? [];
+                              return {
+                                ...prev,
+                                [chatSessionId]: [
+                                  ...existing,
+                                  { id: `lang-adv-${selTs}`, content: advisoryMsg, timestamp: selTs + 1 },
+                                ],
+                              };
+                            });
+                            void postCustomChatMessage(chatSessionId, advisoryMsg);
+                          }
+                        }
+                      }}
+                    >
+                      <div className="button-group__title">{action.label}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
             {(activeStreamsProp > 0 || isThinkingFromTools) && (
               <div

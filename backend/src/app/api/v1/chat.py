@@ -61,7 +61,7 @@ from app.services.project_authorization_service import (
 from app.services.artifact_service import ArtifactService
 from app.services.audit_service import emit_audit_event
 from app.helpers import event_helper
-from app.helpers.translation_helpers import parse_accept_language, resolve_language
+from app.helpers.translation_helpers import parse_accept_language, resolve_language, SUPPORTED_LANGUAGES, LANGUAGE_DISPLAY_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -168,6 +168,58 @@ async def _policy_reject_stream(rule: str | None, message: str, reason: str = ""
         }
     ) + "\n\n"
     yield "data: " + json.dumps({"type": "content", "content": full_message}) + "\n\n"
+    yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
+    yield "data: [DONE]\n\n"
+
+
+
+async def _language_switch_warning_stream(
+    *,
+    selected_language: str,
+    detected_language: str,
+    original_message: str,
+):
+    """Emit a language-switch confirmation card.
+
+    Emits stream_start → system_generated (language_switch_warning) →
+    stream_end → [DONE]. No LLM call is made.
+
+    Frontend should render two buttons:
+      - switch: call changeLanguage(detected_language) then re-send original_message
+      - continue: call /custom-message to log advisory, let user retype in selected language
+    """
+    selected_name = LANGUAGE_DISPLAY_NAMES.get(selected_language.lower(), selected_language.upper())
+    detected_name = LANGUAGE_DISPLAY_NAMES.get(detected_language.lower(), detected_language.upper())
+    yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+    yield "data: " + json.dumps({
+        "type": "system_generated",
+        "metadata": {
+            "event": "language_switch_warning",
+            "selected_language": selected_language,
+            "detected_language": detected_language,
+            "original_message": original_message,
+            "actions": [
+                {"key": "switch", "label": f"Yes, switch to {detected_name}"},
+                {"key": "continue", "label": f"No, continue in {selected_name}"},
+            ],
+        },
+    }) + "\n\n"
+    yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
+    yield "data: [DONE]\n\n"
+
+
+async def _unsupported_language_stream(*, detected_language: str):
+    """Emit an unsupported-language notification card. No LLM call is made."""
+    lang_name = LANGUAGE_DISPLAY_NAMES.get(detected_language.lower(), detected_language.upper())
+    yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+    yield "data: " + json.dumps({
+        "type": "system_generated",
+        "metadata": {
+            "event": "unsupported_language",
+            "detected_language": detected_language,
+            "detected_language_name": lang_name,
+        },
+    }) + "\n\n"
     yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
     yield "data: [DONE]\n\n"
 
@@ -1183,6 +1235,32 @@ async def stream_chat_handler(
 
         if payload.guardrails_confirmed and payload.reset_context:
             chat_documents = []
+
+        # Unsupported prompt language — block before mismatch check.
+        if (
+            rail_decision.detected_language
+            and rail_decision.detected_language.lower() not in SUPPORTED_LANGUAGES
+        ):
+            return StreamingResponse(
+                _unsupported_language_stream(detected_language=rail_decision.detected_language),
+                media_type="text/event-stream",
+            )
+
+        # Language mismatch — show confirmation card before proceeding.
+        if (
+            rail_decision.soft_warning
+            and rail_decision.rule_violated == "prompt_language_mismatch"
+            and rail_decision.selected_language
+            and rail_decision.detected_language
+        ):
+            return StreamingResponse(
+                _language_switch_warning_stream(
+                    selected_language=rail_decision.selected_language,
+                    detected_language=rail_decision.detected_language,
+                    original_message=payload.message,
+                ),
+                media_type="text/event-stream",
+            )
 
         # AC11: soft warning — let request through but prepend an advisory SSE event.
         soft_warning_prefix = None
