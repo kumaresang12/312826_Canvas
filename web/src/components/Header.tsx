@@ -4,6 +4,7 @@ import { BiBuoy } from "react-icons/bi";
 import { Link, useLocation } from "react-router-dom";
 
 import { authFetch } from "../api/auth-fetch";
+import { fetchWorkspacesOnce } from "../api/workspacesService";
 import { getConfig } from "../config/runtime";
 import { useTheme } from "../contexts/ThemeProvider";
 import { ROUTE_PATHS } from "../router/paths";
@@ -27,20 +28,10 @@ interface TenantMenuItem {
   section: "tenant" | "workspace";
 }
 
-interface WorkspacesMyResponse {
-  workspaces?: Array<{
-    id?: string;
-    name?: string;
-    workspace_type?: string;
-  }>;
-}
-
 const MENU_WIDTH = 280;
 const MENU_OFFSET = 8;
 const VIEWPORT_PADDING = 8;
 const CP_API_BASE_URL = getConfig("VITE_CP_API_BASE_URL").trim().replace(/\/$/, "");
-let cachedWorkspaceMenuItems: TenantMenuItem[] | null = null;
-let workspaceMenuItemsRequest: Promise<TenantMenuItem[]> | null = null;
 
 function getWorkspacesMyUrl(): string {
   if (!CP_API_BASE_URL) {
@@ -50,64 +41,6 @@ function getWorkspacesMyUrl(): string {
     return CP_API_BASE_URL;
   }
   return `${CP_API_BASE_URL}/v1/workspaces/my`;
-}
-
-function normalizeWorkspaceMenuItems(payload: WorkspacesMyResponse): TenantMenuItem[] {
-  const workspaces = Array.isArray(payload.workspaces) ? payload.workspaces : [];
-
-  const normalized = workspaces
-    .map((workspace) => {
-      const name = typeof workspace.name === "string" ? workspace.name.trim() : "";
-      const id = typeof workspace.id === "string" ? workspace.id.trim() : "";
-      const workspaceType =
-        typeof workspace.workspace_type === "string"
-          ? workspace.workspace_type.trim().toLowerCase()
-          : "";
-
-      if (!name || !id) return null;
-      if (workspaceType !== "tenant" && workspaceType !== "workspace") return null;
-
-      return {
-        id,
-        label: name,
-        section: workspaceType,
-      } as TenantMenuItem;
-    })
-    .filter((item): item is TenantMenuItem => item !== null);
-
-  return normalized;
-}
-
-async function fetchWorkspaceMenuItemsOnce(): Promise<TenantMenuItem[]> {
-  if (cachedWorkspaceMenuItems) {
-    return cachedWorkspaceMenuItems;
-  }
-
-  if (workspaceMenuItemsRequest) {
-    return workspaceMenuItemsRequest;
-  }
-
-  workspaceMenuItemsRequest = (async () => {
-    const response = await authFetch(getWorkspacesMyUrl(), {
-      method: "GET",
-      headers: { Accept: "application/json" },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch workspaces: ${response.status}`);
-    }
-
-    const payload = (await response.json()) as WorkspacesMyResponse;
-    const normalizedItems = normalizeWorkspaceMenuItems(payload);
-    cachedWorkspaceMenuItems = normalizedItems;
-    return cachedWorkspaceMenuItems;
-  })();
-
-  try {
-    return await workspaceMenuItemsRequest;
-  } finally {
-    workspaceMenuItemsRequest = null;
-  }
 }
 
 const Header: React.FC<HeaderProps> = ({
@@ -121,6 +54,7 @@ const Header: React.FC<HeaderProps> = ({
   const togglePanel = useNotificationStore((s) => s.togglePanel);
   const location = useLocation();
   const [tenantMenuItems, setTenantMenuItems] = useState<TenantMenuItem[]>([]);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [isTenantMenuOpen, setIsTenantMenuOpen] = useState(false);
   const [selectedMenuId, setSelectedMenuId] = useState<string | null>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
@@ -181,18 +115,28 @@ const Header: React.FC<HeaderProps> = ({
 
     const loadWorkspaces = async () => {
       try {
-        const normalizedItems = await fetchWorkspaceMenuItemsOnce();
+        // fetchWorkspacesOnce handles caching + in-flight dedup — always safe to call
+        const normalizedItems = await fetchWorkspacesOnce(
+          (url) => authFetch(url, {
+            method: "GET",
+            headers: { Accept: "application/json", "X-Skip-Sso-Redirect": "1" },
+          }),
+          getWorkspacesMyUrl()
+        );
+
         if (!isActive) return;
 
+        setWorkspaceError(null);
         setTenantMenuItems(normalizedItems);
         setSelectedMenuId((prev) => {
           if (normalizedItems.length === 0) return null;
           if (normalizedItems.some((item) => item.id === prev)) return prev;
           const firstTenant = normalizedItems.find((item) => item.section === "tenant");
-          return (firstTenant ?? normalizedItems[0]).id;
+          return (firstTenant ?? normalizedItems[0])?.id ?? null;
         });
       } catch (error) {
-        console.warn("[Header] Failed to load /v1/workspaces/my", error);
+        if (isActive) setWorkspaceError('Failed to load workspaces');
+        console.warn("[Header] Error loading workspaces:", error);
       }
     };
 
@@ -378,79 +322,102 @@ const Header: React.FC<HeaderProps> = ({
               left: menuPosition.left,
             }}
           >
-            <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
-              Tenant
-            </div>
-            {tenantMenuItems.filter((item) => item.section === "tenant").map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                className="relative flex w-full cursor-default select-none items-center rounded-lg px-3 py-2 outline-none transition-colors focus:bg-muted focus:text-foreground text-[13px]"
-                onClick={() => handleMenuItemSelect(item.id)}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full mr-2"
-                  style={{ background: "rgb(33, 196, 93)" }}
-                  aria-hidden="true"
-                />
-                <span className="flex-1 truncate text-left">{item.label}</span>
-                {selectedMenuId === item.id && (
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-3.5 h-3.5 text-foreground"
-                    width={24}
-                    height={24}
-                    aria-hidden="true"
+            {workspaceError ? (
+              <div className="flex items-center gap-2 px-3 py-2.5 text-[13px] text-red-500">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 shrink-0" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span>Failed to load workspaces</span>
+              </div>
+            ) : tenantMenuItems.length === 0 ? (
+              <div className="px-3 py-2.5 text-[13px] text-[#74777a]">No workspaces available</div>
+            ) : null}
+            {tenantMenuItems.some((item) => item.section === "tenant") && (
+              <>
+                <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
+                  Tenant
+                </div>
+                {tenantMenuItems.filter((item) => item.section === "tenant").map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    className="relative flex w-full cursor-default select-none items-center rounded-lg px-3 py-2 outline-none transition-colors focus:bg-muted focus:text-foreground text-[13px]"
+                    onClick={() => handleMenuItemSelect(item.id)}
                   >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                )}
-              </button>
-            ))}
-            <div role="separator" aria-orientation="horizontal" className="-mx-1 my-1 h-px bg-[#f3f5f7]" />
-            <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
-              Workspace
-            </div>
-            {tenantMenuItems.filter((item) => item.section === "workspace").map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                className="relative flex w-full cursor-default select-none items-center rounded-lg px-3 py-2 outline-none transition-colors focus:bg-muted focus:text-foreground text-[13px]"
-                onClick={() => handleMenuItemSelect(item.id)}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full mr-2"
-                  style={{ background: "rgb(33, 196, 93)" }}
-                  aria-hidden="true"
-                />
-                <span className="flex-1 truncate text-left">{item.label}</span>
-                {selectedMenuId === item.id && (
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-3.5 h-3.5 text-foreground"
-                    width={24}
-                    height={24}
-                    aria-hidden="true"
+                    <span
+                      className="w-1.5 h-1.5 rounded-full mr-2"
+                      style={{ background: "rgb(33, 196, 93)" }}
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1 truncate text-left">{item.label}</span>
+                    {selectedMenuId === item.id && (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="w-3.5 h-3.5 text-foreground"
+                        width={24}
+                        height={24}
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    )}
+                  </button>
+                ))}
+              </>
+            )}
+            {tenantMenuItems.some((item) => item.section === "tenant") &&
+             tenantMenuItems.some((item) => item.section === "workspace") && (
+              <div role="separator" aria-orientation="horizontal" className="-mx-1 my-1 h-px bg-[#f3f5f7]" />
+            )}
+            {tenantMenuItems.some((item) => item.section === "workspace") && (
+              <>
+                <div className="px-2 py-1.5 text-[11px] uppercase tracking-wider text-[#74777a] font-medium">
+                  Workspace
+                </div>
+                {tenantMenuItems.filter((item) => item.section === "workspace").map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    className="relative flex w-full cursor-default select-none items-center rounded-lg px-3 py-2 outline-none transition-colors focus:bg-muted focus:text-foreground text-[13px]"
+                    onClick={() => handleMenuItemSelect(item.id)}
                   >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                )}
-              </button>
-            ))}
+                    <span
+                      className="w-1.5 h-1.5 rounded-full mr-2"
+                      style={{ background: "rgb(33, 196, 93)" }}
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1 truncate text-left">{item.label}</span>
+                    {selectedMenuId === item.id && (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="w-3.5 h-3.5 text-foreground"
+                        width={24}
+                        height={24}
+                        aria-hidden="true"
+                      >
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    )}
+                  </button>
+                ))}
+              </>
+            )}
           </div>,
           document.body
         )}
