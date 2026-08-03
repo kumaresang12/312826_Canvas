@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { LuShare2 } from "react-icons/lu";
 import { BsCheck } from "react-icons/bs";
 
 import copyIcon from "../icons/copy.svg";
@@ -19,6 +21,8 @@ interface AskModeToolbarProps {
   onOpenProject?: () => void;
   onSaveAsProject?: () => void;
   onMenu?: () => void;
+  onShare?: () => void;
+  isShareDisabled?: boolean;
 }
 
 type ActionKey = "copy" | "history" | "open-project" | "save-as-project" | "menu";
@@ -33,7 +37,10 @@ export function AskModeToolbar({
   onOpenProject,
   onSaveAsProject,
   onMenu,
+  onShare,
+  isShareDisabled = false,
 }: AskModeToolbarProps) {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const allToolbarActions: {
     key: ActionKey;
     src: string;
@@ -57,7 +64,7 @@ export function AskModeToolbar({
       disabled: !isSaveAsProjectEnabled,
       askModeOnly: true,
     },
-    { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: true },
+    { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: !onShare },
   ];
   const toolbarActions = allToolbarActions.filter(
     (action) => !action.askModeOnly || isAskMode,
@@ -68,12 +75,15 @@ export function AskModeToolbar({
     else if (key === "history") onHistory?.();
     else if (key === "open-project") onOpenProject?.();
     else if (key === "save-as-project") onSaveAsProject?.();
-    else if (key === "menu") onMenu?.();
+    else if (key === "menu") {
+      onMenu?.();
+      setIsMenuOpen((open) => !open);
+    }
   };
 
   return (
     <div className="app-canvas__content-actions app-canvas__content-actions--ask-mode">
-      <div className="app-canvas__ask-mode-icon-group">
+      <div className="app-canvas__ask-mode-icon-group relative">
         {toolbarActions.map(({ key, src, ariaLabel, disabled }) => (
           <AppTooltip
             key={key}
@@ -104,6 +114,23 @@ export function AskModeToolbar({
             </button>
           </AppTooltip>
         ))}
+        {isMenuOpen ? (
+          <div className="absolute right-0 top-full z-50 mt-1 min-w-36 rounded-md border border-gray-200 bg-white p-1 shadow-lg">
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-[#1d163d] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={isShareDisabled}
+              onClick={() => {
+                if (!isShareDisabled) onShare?.();
+                setIsMenuOpen(false);
+              }}
+            >
+              <LuShare2 size={15} aria-hidden />
+              <span>Share</span>
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
