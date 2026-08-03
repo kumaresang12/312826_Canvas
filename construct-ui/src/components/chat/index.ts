@@ -6,6 +6,7 @@
 export { ChatPanel } from './ChatPanel';
 export { RightPanelProvider } from './RightPanelContext';
 export { useRightPanel, useRightPanelStore } from './rightPanelStore';
+export type { RightPanelContentProps } from './rightPanelUtils';
 
 export * from './types';
 export * from './chatTypes';

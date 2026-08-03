@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
-import ChatPanel from "../components/ChatPanel";
+import { ChatPanel } from "@construct-ui/components/chat";
 import { StepProgressEffects } from "../components/StepProgressEffects";
 import {
   usePostCustomChatMessage,
@@ -187,6 +187,8 @@ const AmsDashboardPage: React.FC = () => {
                   onAddUserMessageOnly={session.addUserMessageOnly}
                   onAddAssistantMessageOnly={session.addAssistantMessageOnly}
                   onCloseChat={() => setIsSideChatOpen(false)}
+                  isTemplateNoEdit={false}
+                  isTemplateReadOnly={false}
                 />
               ) : (
                 <div className="flex h-full items-center justify-center px-6 text-sm text-text-secondary">
