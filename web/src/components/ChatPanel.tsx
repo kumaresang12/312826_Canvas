@@ -20,6 +20,7 @@ import {
   postHitlResponse,
   useAddChatHistoryProjectContext,
   useGetChatSessionHistory,
+  useGetJourneyById,
   useGetJourneyVersion,
   useGetJourneyVersions,
   useGetPresignedArtifactUrl,
@@ -602,6 +603,11 @@ interface ChatPanelProps {
   /** Boundary message DB UUID from history load — restores the context-added icon without a second API call. */
   initialBoundaryMessageId?: string | null;
   isTemplateNoEdit: boolean;
+  /** Template history is view-only; restoring versions is not supported yet. */
+  isTemplateChat?: boolean;
+  /** The approved/published version for a template — highlighted in the version list. */
+  approvedVersionId?: string | null;
+  templateStatus?: string | null;
   /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
   journeyActiveVersionId?: string | null;
   /** Server-side active_version_label from the journey entity (chat header on resume). */
@@ -645,6 +651,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isReadOnly = false,
   initialBoundaryMessageId,
   isTemplateNoEdit,
+  isTemplateChat = false,
+  approvedVersionId,
+  templateStatus,
   journeyActiveVersionId,
   journeyActiveVersionLabel,
 }) => {
@@ -750,7 +759,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // It survives tab switches within the same page load but resets to null on
   // page refresh — so the user always lands on live context after a reload (by design).
   const setTabActiveVersionId = useTabMetadataStore((s) => s.setActiveVersionId);
+  const setTabActiveVersionSeq = useTabMetadataStore((s) => s.setActiveVersionSeq);
   const setTabIsVersionViewMode = useTabMetadataStore((s) => s.setIsVersionViewMode);
+  const setTabIsVersionHistoryOpen = useTabMetadataStore((s) => s.setIsVersionHistoryOpen);
   const activeVersionId = useTabMetadataStore(
     (s) => (chatSessionId ? (s.tabs[chatSessionId]?.activeVersionId ?? null) : null),
   );
@@ -787,6 +798,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const getJourneyVersions = useGetJourneyVersions();
   const getJourneyVersion = useGetJourneyVersion();
+  const getJourneyById = useGetJourneyById();
+  /** Refreshed live version ID — overrides the stale session-seeded journeyActiveVersionId. */
+  const [refreshedLiveVersionId, setRefreshedLiveVersionId] = useState<string | null>(null);
   /** Version-scoped message list. Non-null while a version is active. Null only on initial session load. */
   const [versionMessages, setVersionMessages] = useState<ChatMessage[] | null>(null);
   const getChatSessionHistory = useGetChatSessionHistory();
@@ -1000,6 +1014,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       setCopyToast({ title, message, variant: 'error' }),
     draftResolutionCallbackRef,
     setShowDraftModal,
+    isTemplateChat,
     setHasLocalChatDirty,
     setActiveVersionLabel,
     activeVersionLabel,
@@ -1037,13 +1052,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setVersionHasDraftMessages,
   ]);
 
+  // Silently pre-fetch versions on mount so the status bar shows "V{n}" without
+  // requiring the user to open the version history panel first.
+  useEffect(() => {
+    if (!journeyId || versions.length > 0) return;
+    getJourneyVersions(journeyId)
+      .then((result) => { setVersions(result.versions ?? []); })
+      .catch(() => { /* non-critical — status bar just won't show version */ });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journeyId]);
+
+  // Sync active version seq to the tab store so the status bar can display "V{n}".
+  useEffect(() => {
+    if (!chatSessionId) return;
+    let seq: number | null = null;
+    if (activeVersionId) {
+      seq = versions.find((v) => v.journey_version_id === activeVersionId)?.version_seq ?? null;
+    } else if (versions.length > 0) {
+      seq = Math.max(...versions.map((v) => v.version_seq));
+    }
+    setTabActiveVersionSeq(chatSessionId, seq);
+  }, [chatSessionId, activeVersionId, versions, setTabActiveVersionSeq]);
+
   const effectiveReadOnly = isReadOnly || isVersionViewMode;
 
   /**
    * Read-only capture: block chat edits when viewing a version (or other RO modes).
-   * In version View mode only, allow the header (clock / close) and the version list
-   * so the user can reopen history or restore — without re-enabling the composer.
-   * Template / collab isReadOnly keeps the original full block, including the header.
+   * The header (clock / close) and version list panel are always allowed — they are
+   * navigation controls, not chat authoring. The version list must be interactive
+   * even before isVersionViewMode is true so the eye button can trigger it.
    */
   const blockReadOnlyInteraction = useCallback(
     (e: React.SyntheticEvent) => {
@@ -1054,17 +1091,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         e.stopPropagation();
         return;
       }
-      if (
-        isVersionViewMode &&
-        (target.closest(".app-chat__header") ||
-          target.closest(".version-list-panel"))
-      ) {
+      if (target.closest(".app-chat__header")) {
+        return;
+      }
+      if (target.closest(".version-list-panel")) {
         return;
       }
       e.preventDefault();
       e.stopPropagation();
     },
-    [effectiveReadOnly, isVersionViewMode],
+    [effectiveReadOnly],
   );
 
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
@@ -1383,6 +1419,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setHasLocalChatDirty(false);
     setVersionHasDraftMessages(false);
   }, [chatSessionId, setJourneyDraftDirty]);
+
+  // Sync version history panel open state to the tab store so AppShell can read it.
+  useEffect(() => {
+    if (chatSessionId) setTabIsVersionHistoryOpen(chatSessionId, showVersionHistory);
+  }, [chatSessionId, showVersionHistory, setTabIsVersionHistoryOpen]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -3237,13 +3278,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         // Always refresh versions so the header can resolve label from the list
         // even when the version panel is closed.
         if (journeyId) {
-          getJourneyVersions(journeyId)
-            .then((result) => {
+          Promise.all([
+            getJourneyVersions(journeyId),
+            getJourneyById(journeyId).catch(() => null),
+          ])
+            .then(([result, journeyEntity]) => {
               const next = result.versions ?? [];
               setVersions(next);
               const match = next.find((v) => v.journey_version_id === detail.versionId);
               if (match) {
                 setActiveVersionLabel(match.label ?? `Version ${match.version_seq}`);
+              }
+              if (journeyEntity?.active_version_id) {
+                setRefreshedLiveVersionId(journeyEntity.active_version_id);
               }
             })
             .catch((err) =>
@@ -3261,6 +3308,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   }, [
     journeyId,
     getJourneyVersions,
+    getJourneyById,
     chatSessionId,
     getChatSessionHistory,
     setActiveVersionId,
@@ -3278,8 +3326,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         if (!journeyId) return;
         setVersionsLoading(true);
         try {
-          const result = await getJourneyVersions(journeyId);
+          const [result, journeyEntity] = await Promise.all([
+            getJourneyVersions(journeyId),
+            getJourneyById(journeyId).catch(() => null),
+          ]);
           setVersions(result.versions ?? []);
+          if (journeyEntity?.active_version_id) setRefreshedLiveVersionId(journeyEntity.active_version_id);
         } catch (err) {
           console.warn("[ChatPanel] Failed to fetch journey versions:", err);
           setVersions([]);
@@ -3301,8 +3353,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!journeyId) return;
       setVersionsLoading(true);
       try {
-        const result = await getJourneyVersions(journeyId);
+        const [result, journeyEntity] = await Promise.all([
+          getJourneyVersions(journeyId),
+          getJourneyById(journeyId).catch(() => null),
+        ]);
         setVersions(result.versions ?? []);
+        if (journeyEntity?.active_version_id) setRefreshedLiveVersionId(journeyEntity.active_version_id);
       } catch (err) {
         console.warn("[ChatPanel] Failed to fetch journey versions:", err);
         setVersions([]);
@@ -3312,7 +3368,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
 
     // Live + unsaved + active version: resolve drafts before opening the list.
-    if (activeVersionId !== null && hasUnsavedChanges) {
+    // Skip for template sessions — reviewers/library users are read-only and have no real unsaved changes.
+    if (activeVersionId !== null && hasUnsavedChanges && !isTemplateChat) {
       draftResolutionCallbackRef.current = openVersionList;
       setShowDraftModal(true);
       return;
@@ -3323,10 +3380,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     showVersionHistory,
     journeyId,
     getJourneyVersions,
+    getJourneyById,
     isVersionViewMode,
     handleExitVersionView,
     activeVersionId,
     hasUnsavedChanges,
+    isTemplateChat,
     draftResolutionCallbackRef,
     setShowDraftModal,
   ]);
@@ -3395,8 +3454,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             versions={versions}
             versionsLoading={versionsLoading}
             activeVersionId={activeVersionId}
+            liveActiveVersionId={refreshedLiveVersionId ?? journeyActiveVersionId ?? null}
             isVersionViewMode={isVersionViewMode}
             restoringVersionId={restoringVersionId}
+            approvedVersionId={approvedVersionId}
+            templateStatus={templateStatus}
+            showRestoreAction={!isTemplateChat}
             onViewVersion={(v) => { void handleViewVersion(v); }}
             onRestoreVersion={(v) => { void handleRestoreVersion(v); }}
           />
