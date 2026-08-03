@@ -19,9 +19,11 @@ function formatVersionDate(dateStr: string): string {
 
   const now = new Date();
   const diffMs = now.getTime() - d.getTime();
+  const diffMins = Math.floor(diffMs / (1000 * 60));
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
   const diffDays = Math.floor(diffHours / 24);
-  if (diffHours < 1) return "Just now";
+  if (diffMins < 1) return "Just now";
+  if (diffMins < 60) return `${diffMins} minute${diffMins !== 1 ? "s" : ""} ago`;
   if (diffHours < 24) return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
@@ -35,9 +37,16 @@ interface VersionListPanelProps {
   versions: JourneyVersionItem[];
   versionsLoading: boolean;
   activeVersionId: string | null;
+  /** The journey's original live active version ID — always shows "Active version" regardless of view mode. */
+  liveActiveVersionId?: string | null;
   /** True when peeking a version (View) — distinct from live active version. */
   isVersionViewMode: boolean;
   restoringVersionId: string | null;
+  /** The approved/published version for a template — shown with an "Active version" badge. */
+  approvedVersionId?: string | null;
+  templateStatus?: string | null;
+  /** Templates expose historical versions for viewing only. */
+  showRestoreAction?: boolean;
   onViewVersion: (v: JourneyVersionItem) => void;
   onRestoreVersion: (v: JourneyVersionItem) => void;
 }
@@ -67,8 +76,12 @@ export default function VersionListPanel({
   versions,
   versionsLoading,
   activeVersionId,
+  liveActiveVersionId,
   isVersionViewMode,
   restoringVersionId,
+  approvedVersionId,
+  templateStatus,
+  showRestoreAction = true,
   onViewVersion,
   onRestoreVersion,
 }: VersionListPanelProps) {
@@ -87,10 +100,16 @@ export default function VersionListPanel({
         </p>
       ) : (
         versions.map((v) => {
+          const isDisabledTemplate = templateStatus === "Disabled";
           const isRestoring = restoringVersionId === v.journey_version_id;
           const isThisVersion = activeVersionId === v.journey_version_id;
-          const isViewingThis = isThisVersion && isVersionViewMode;
-          const isLiveActive = isThisVersion && !isVersionViewMode;
+          const isLiveVersion = v.journey_version_id === (liveActiveVersionId ?? null);
+          const isLiveActive = isLiveVersion || (isThisVersion && !isVersionViewMode);
+          const isViewingThis = isThisVersion && isVersionViewMode && !isLiveVersion;
+          const isApproved = Boolean(approvedVersionId) && approvedVersionId === v.journey_version_id;
+          const isMarkedActive = !isDisabledTemplate && (
+            approvedVersionId ? isApproved : isLiveActive
+          );
           const viewDisabled = isViewActionDisabled(
             activeVersionId,
             v.journey_version_id,
@@ -107,7 +126,7 @@ export default function VersionListPanel({
             <div
               key={v.journey_version_id}
               className={`flex items-center gap-3 rounded-xl bg-bg-elevated border px-3 py-3 transition-colors${
-                isThisVersion ? " border-border-active" : " border-border-default"
+                (isVersionViewMode ? isThisVersion : approvedVersionId ? isApproved : isLiveActive) ? " border-border-active" : " border-border-default"
               }${isRestoring ? " opacity-60" : ""}`}
             >
               {isRestoring ? (
@@ -128,11 +147,11 @@ export default function VersionListPanel({
                   <p className="mt-0.5 text-xs text-text-secondary">Version {v.version_seq}</p>
                 )}
                 <p className="text-xs text-text-tertiary">{formatVersionDate(v.created_at)}</p>
+                {isMarkedActive && (
+                  <p className="mt-0.5 text-xs text-text-secondary">Active version</p>
+                )}
                 {isViewingThis && (
                   <p className="mt-0.5 text-xs text-text-secondary">Currently viewing</p>
-                )}
-                {isLiveActive && (
-                  <p className="mt-0.5 text-xs text-text-secondary">Active version</p>
                 )}
               </div>
 
@@ -158,25 +177,27 @@ export default function VersionListPanel({
                     <LuEye className="h-4 w-4" />
                   </button>
 
-                  <button
-                    type="button"
-                    aria-label={`Restore Version ${v.version_seq}`}
-                    title={
-                      restoreDisabled
-                        ? isLiveActive
-                          ? "Already the active version"
-                          : "Already viewing"
-                        : "Restore"
-                    }
-                    disabled={restoreDisabled}
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!restoreDisabled) onRestoreVersion(v);
-                    }}
-                  >
-                    <LuChevronRight className="h-4 w-4" />
-                  </button>
+                  {showRestoreAction && (
+                    <button
+                      type="button"
+                      aria-label={`Restore Version ${v.version_seq}`}
+                      title={
+                        restoreDisabled
+                          ? isLiveActive
+                            ? "Already the active version"
+                            : "Already viewing"
+                          : "Restore"
+                      }
+                      disabled={restoreDisabled}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-bg-muted hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (!restoreDisabled) onRestoreVersion(v);
+                      }}
+                    >
+                      <LuChevronRight className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
