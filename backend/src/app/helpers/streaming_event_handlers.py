@@ -1465,7 +1465,7 @@ async def handle_step_completed_visualization(
                     logger.debug("Saving visualization: message_id=%s project_id=%s step=%s", message_id, context.get("project_id"), event_data.get("step_id"))
                     # helper returns (saved_flag, uuid_step)
                     # pass the active chat_id from context so the helper can find the correct draft
-                    res = await save_vis(message_id=message_id, project_id=context.get("project_id"), event_data=event_data, chat_id=context.get("chat_id"))
+                    res = await save_vis(message_id=message_id, project_id=context.get("project_id"), event_data=event_data, chat_id=context.get("chat_id"), preferred_language=context.get("preferred_language"))
                     saved_flag = False
                     uuid_step = None
                     if isinstance(res, (list, tuple)) and len(res) >= 2:
@@ -1949,6 +1949,7 @@ async def generate_ask_mode_output(
     ask_mode_context_data: Dict[str, Any] | None = None,
     project_already_exists: bool = False,
     skip_canvas: bool = False,
+    preferred_language: str | None = None,
 ) -> AsyncIterator[tuple[str, str]]:
     """Stream ask-mode output using two parallel LLM calls.
 
@@ -1971,9 +1972,14 @@ async def generate_ask_mode_output(
         yield "project_init", canned
         return
 
+    _lang_instruction = (
+        f" Always respond in {preferred_language}. All output must be written entirely in {preferred_language}."
+        if preferred_language and preferred_language.upper() != "EN"
+        else ""
+    )
     system_prompt = (
         "You are a business intelligence assistant for Accenture's sales and advisory teams. "
-        "You present Accenture capabilities clearly, professionally, and concisely."
+        f"You present Accenture capabilities clearly, professionally, and concisely.{_lang_instruction}"
     )
 
     chat_prompt = f"""Given the user's question and the retrieved information, write a short chat response only.

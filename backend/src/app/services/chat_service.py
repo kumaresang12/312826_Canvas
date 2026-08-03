@@ -2411,6 +2411,7 @@ async def stream_and_log_chat_completion(
                                                     ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                                                     project_already_exists=_chat_session_has_project_id(chat_id, tenant_id),
                                                     skip_canvas=_skip_canvas,
+                                                    preferred_language=preferred_language,
                                                 ):
                                                     if kind == "project_init":
                                                         formatted_chat_response += value
@@ -2672,6 +2673,7 @@ async def stream_and_log_chat_completion(
                             ask_mode_context_data=_stream_state.get("ask_mode_context_data"),
                             project_already_exists=_chat_session_has_project_id(chat_id, tenant_id),
                             skip_canvas=_skip_canvas,
+                            preferred_language=preferred_language,
                         ):
                             if kind == "project_init":
                                 formatted_chat_response += value
