@@ -47,8 +47,6 @@ data:
   DB_HOST: "${DB_HOST}"
   DB_NAME: "${DB_NAME}"
   DB_PORT: "${DB_PORT}"
-  DB_USER: "${DB_USER}"
-  DB_PASSWORD: "${DB_PASSWORD}"
   DB_SSLMODE: "require"
 
   # ==========================================================================
@@ -119,7 +117,7 @@ data:
   # AWS Services - Agent Build & Deployment
   # S3_BUILD_BUCKET: S3 bucket for CodeBuild agent source zips
   # CODEBUILD_PROJECT_NAME: AWS CodeBuild project name for building agent Docker images
-  # Values are substituted from SSM Parameter Store during deployment
+  # Values are derived from ENVIRONMENT_NAME (sourced from SSM: /riai/environment/name)
   # ==========================================================================
   S3_BUILD_BUCKET: "riai-${ENVIRONMENT_NAME}-builder-agent-artifacts"
   CODEBUILD_PROJECT_NAME: "${ENVIRONMENT_NAME}-canvas-agent-builder"
