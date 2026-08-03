@@ -41,7 +41,6 @@ from app.models.project import (
     ProjectListByUserResponse,
     ProjectRoleDropdownResponse,
     ProjectResponse,
-    ProjectTeamMemberDropdownResponse,
     ProjectUpdateRequest,
     ProjectUserDropdownResponse,
 )
@@ -120,17 +119,6 @@ PROJECT_TYPE_DROPDOWN_VALUES = [
     "Opportunity",
     "Delivery",
     "ITSM"
-]
-
-TEAM_MEMBERS_DROPDOWN_VALUES = [
-    {"id": "tm-001", "first_name": "Aarav", "last_name": "Mehta", "role": "Platform Admin"},
-    {"id": "tm-002", "first_name": "Priya", "last_name": "Rao", "role": "Tenant Admin"},
-    {"id": "tm-003", "first_name": "Daniel", "last_name": "Kim", "role": "Project Owner"},
-    {"id": "tm-004", "first_name": "Neha", "last_name": "Patel", "role": "Sub-Journey Owner"},
-    {"id": "tm-005", "first_name": "Marcus", "last_name": "Lee", "role": "Journey Orchestrator"},
-    {"id": "tm-006", "first_name": "Sofia", "last_name": "Garcia", "role": "Step Owner"},
-    {"id": "tm-007", "first_name": "Liam", "last_name": "Nguyen", "role": "Step Executor"},
-    {"id": "tm-008", "first_name": "Anika", "last_name": "Shah", "role": "Reviewer"},
 ]
 
 MODELS_DROPDOWN_VALUES = [
@@ -1526,25 +1514,6 @@ async def get_project_types(credentials: HTTPAuthorizationCredentials | None = D
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to list project types",
         ) from e
-
-
-
-
-@router.get("/team-members", response_model=list[ProjectTeamMemberDropdownResponse])
-async def get_team_members(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
-    try:
-        _tenant_id, _user_id = extract_tenant_and_user(credentials)
-
-        return [ProjectTeamMemberDropdownResponse(**member) for member in TEAM_MEMBERS_DROPDOWN_VALUES]
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Unexpected error in list team members: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to list team members",
-        ) from e
-
 
 @router.get("/models", response_model=list[ProjectModelDropdownResponse])
 async def get_models(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
