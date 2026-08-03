@@ -9,14 +9,16 @@ import httpx
 from collections.abc import AsyncGenerator
 from typing import AsyncIterator
 from uuid import UUID
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import StreamingResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
     TemplateType,
     JourneyTemplateRequest,
-    PromptTemplateSeedResponse,
+    # PromptTemplateSeedResponse,
+    SUPPORTED_PROMPT_LANGUAGES,
+    StaticPromptSeedResponse,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
     JourneyTemplateDraftRequest,
@@ -39,6 +41,7 @@ from app.core.security import (
     extract_tenant_and_user,
     extract_tenant_and_user_from_cookie_or_bearer,
     extract_tenant_user_and_info,
+    require_any_role,
 )
 from app.services.project_authorization_service import (
     ProjectAuthorizationService,
@@ -57,7 +60,9 @@ from app.services.journey_service import (
     get_journey_draft_for_user,
     get_journey_template_for_user,
     get_journey_template_details,
-    seed_prompt_templates_from_json_content,
+    # seed_prompt_templates_from_json_content,
+    seed_static_prompts,
+    get_static_prompts,
     get_journey_draft_context_for_user,
     backfill_pending_step_outputs_for_draft_response,
     create_template_journey_from_ih,
@@ -71,7 +76,12 @@ from app.services.journey_service import (
     has_unsubmitted_template_journey_changes,
 )
 from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids, create_template_approval_worklist_task
-from app.services.chat_service import stream_and_log_chat_completion, update_journey_execution_status, update_journey_step_status
+from app.services.chat_service import (
+    get_version_draft_context,
+    stream_and_log_chat_completion,
+    update_journey_execution_status,
+    update_journey_step_status,
+)
 from app.services.artifact_service import ArtifactService
 from app.helpers.conversation_helpers import get_latest_summary_message
 from app.helpers.journey_helpers import format_flow_changes_plain_english
@@ -92,7 +102,13 @@ from app.helpers.visualization_helpers import (
 from app.db.engine import engine
 from sqlalchemy import desc
 from sqlmodel import Session, select
-from app.db.models import JourneyChatSession, JourneyDraft, JourneyTemplateMetadata
+from app.db.models import (
+    Journey,
+    JourneyChatSession,
+    JourneyDraft,
+    JourneyTemplateMetadata,
+    JourneyVersion,
+)
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -907,11 +923,21 @@ async def api_update_journey_draft(
     """Update the active draft for a journey using IH streaming."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-        chat_id, project_id, current_flow = get_journey_draft_context_for_user(
+        (
+            chat_id,
+            project_id,
+            current_flow,
+            active_version_id,
+        ) = get_journey_draft_context_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
         )
+
+        # PUT /draft follows the journey's server-side active version, matching
+        # the bare GET /draft and GET /history behavior. When no version is
+        # active, all version fields remain null/false as in the existing OC flow.
+        version_seq, _ = get_version_draft_context(active_version_id)
 
         current_json = json.dumps(current_flow, indent=2, sort_keys=True)
         incoming_json = json.dumps(request.flow_json, indent=2, sort_keys=True)
@@ -983,6 +1009,15 @@ async def api_update_journey_draft(
             },
         )
 
+        draft_update_context = {
+            "requested_flow": request.flow_json,
+            "journey_id": str(journey_id),
+        }
+        if active_version_id is not None:
+            # This is server-resolved state, not client input. It ensures PUT
+            # reconciliation uses the same version baseline shown on the canvas.
+            draft_update_context["base_flow"] = current_flow
+
         stream = stream_and_log_chat_completion(
             message=message,
             access_token=credentials.credentials,
@@ -990,8 +1025,10 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
-            draft_update_context={"requested_flow": request.flow_json, "journey_id": str(journey_id)},
+            draft_update_context=draft_update_context,
             model=request.model if request.model is not None else None,
+            version_id=active_version_id,
+            version_seq=version_seq,
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")
@@ -1035,8 +1072,8 @@ async def api_template_duplicate_check(
     """Check whether a similar template already exists in Enterprise Memory.
 
     Returns the EM duplicate-check response including a similarity score.
-    Score >= 0.95 means a near-identical template exists (FE should disable publish).
-    Score < 0.95 means a similar template exists (FE should warn but allow publish).
+    Score >= 0.90 means a near-identical template exists (FE should disable publish).
+    Score < 0.90 means a similar template exists (FE should warn but allow publish).
     EM must be available to complete this check. Configuration or upstream EM
     failures are surfaced as BFF errors, including the available upstream
     reason, rather than being represented as a successful ``available: false``
@@ -1122,6 +1159,9 @@ async def api_save_promptlibrary_template(
         # the source draft first, then obtain the copied workflow id before
         # creating any template/local/worklist/notification rows.
         ih_workflow_id: str | None = None
+        selected_source_version_id: UUID | None = None
+        selected_source_flow_json: dict | None = None
+        selected_source_execution_payload: dict | None = None
         if request.template_type == TemplateType.JOURNEY:
             with Session(engine) as db_session:
                 source_draft = db_session.get(JourneyDraft, request.draft_id)
@@ -1131,18 +1171,101 @@ async def api_save_promptlibrary_template(
                     resource="journey_draft",
                 )
 
-            validated_draft = get_journey_draft_for_user(
+            # Retain the existing ownership check.  Its returned latest draft
+            # is intentionally not used as the template source below.
+            get_journey_draft_for_user(
                 journey_id=str(source_draft.journey_id),
                 tenant_id=tenant_id,
                 user_id=str(user_id),
             )
-            latest_draft_id = str(validated_draft.get("draft_id") or "")
-            if not latest_draft_id:
+
+            # Prefer the explicit version selected in the source journey's
+            # version UI.  Existing callers which only send draft_id naturally
+            # use the draft's version or the source journey's active version.
+            with Session(engine) as db_session:
+                source_journey = db_session.get(Journey, source_draft.journey_id)
+                selected_source_version_id = (
+                    request.source_journey_version_id
+                    or source_draft.version_id
+                    or (source_journey.active_version_id if source_journey else None)
+                )
+                selected_version = None
+                if selected_source_version_id is not None:
+                    selected_version = db_session.exec(
+                        select(JourneyVersion)
+                        .where(
+                            JourneyVersion.journey_version_id
+                            == selected_source_version_id
+                        )
+                        .where(
+                            JourneyVersion.journey_id == source_draft.journey_id
+                        )
+                    ).first()
+                    if selected_version is None:
+                        raise HTTPException(
+                            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=(
+                                "Selected journey version does not belong to "
+                                "the source journey"
+                            ),
+                        )
+
+                if selected_version is not None:
+                    # A creator can publish a template from an active version's
+                    # in-progress edits without committing a new JourneyVersion.
+                    # Resolve only the editable draft attached to the selected
+                    # version (for example V2-draft), never the journey's
+                    # globally latest draft, which may belong to V3 or another
+                    # branch.
+                    selected_version_draft = db_session.exec(
+                        select(JourneyDraft)
+                        .where(
+                            JourneyDraft.journey_id == source_draft.journey_id
+                        )
+                        .where(
+                            JourneyDraft.version_id
+                            == selected_version.journey_version_id
+                        )
+                        .where(JourneyDraft.is_draft == True)  # noqa: E712
+                        .order_by(
+                            desc(JourneyDraft.updated_at),
+                            desc(JourneyDraft.draft_id),
+                        )
+                    ).first()
+
+                    if selected_version_draft is not None:
+                        selected_source_flow_json = (
+                            selected_version_draft.flow_json or {}
+                        )
+                        selected_source_execution_payload = (
+                            selected_version_draft.execution_payload or {}
+                        )
+                        selected_draft_id = str(selected_version_draft.draft_id)
+                    else:
+                        # No edits are pending for this version, so use its
+                        # immutable snapshot and committed draft as before.
+                        selected_source_flow_json = selected_version.snapshot_json or {}
+                        selected_source_execution_payload = (
+                            selected_version.execution_payload or {}
+                        )
+                        selected_draft_id = str(
+                            selected_version.draft_id or source_draft.draft_id
+                        )
+                else:
+                    # Legacy journeys without a version retain the old draft
+                    # behavior. Versioned journeys never use this fallback.
+                    selected_source_flow_json = source_draft.flow_json or {}
+                    selected_source_execution_payload = (
+                        source_draft.execution_payload or {}
+                    )
+                    selected_draft_id = str(source_draft.draft_id)
+
+            if not selected_draft_id:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Latest journey draft has no draft id",
+                    detail="Selected journey version has no draft id",
                 )
-            latest_execution_payload = validated_draft.get("execution_payload") or {}
+            latest_execution_payload = selected_source_execution_payload or {}
             ih_phases = (
                 latest_execution_payload.get("matches")
                 if isinstance(latest_execution_payload, dict)
@@ -1167,9 +1290,9 @@ async def api_save_promptlibrary_template(
             #     )
 
             template = create_journey_template_for_user(
-                # Use the exact draft selected above (updated_at DESC), so the
-                # stored template and IH copy always use the same latest state.
-                draft_id=latest_draft_id,
+                # The selected version snapshot is authoritative. ``draft_id``
+                # only identifies the source journey for validation/provenance.
+                draft_id=selected_draft_id,
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
@@ -1194,6 +1317,9 @@ async def api_save_promptlibrary_template(
                 creator_name=actor_name,
                 approver_id=request.approver_id,
                 approver_name=request.approver_name,
+                source_journey_version_id=selected_source_version_id,
+                source_flow_json=selected_source_flow_json,
+                source_execution_payload=selected_source_execution_payload,
             )
         elif request.template_type == TemplateType.PROMPT:
             template = create_prompt_template_for_user(
@@ -1388,15 +1514,108 @@ async def api_save_promptlibrary_template(
             detail="Failed to save journey template",
         ) from e
 
-@router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
-async def api_seed_prompt_templates(
+# @router.post("/template/seed/prompts", response_model=PromptTemplateSeedResponse)
+# async def api_seed_prompt_templates(
+#     file: UploadFile = File(...),
+#     dry_run: bool | None = Form(default=True),
+#     credentials: HTTPAuthorizationCredentials = Depends(security),
+# ):
+#     """Seed prompt templates from an uploaded JSON file into journey_template."""
+#     try:
+#         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+#         resolved_dry_run = bool(dry_run) if dry_run is not None else True
+
+#         filename = (file.filename or "").strip()
+#         if not filename.lower().endswith(".json"):
+#             raise HTTPException(
+#                 status_code=status.HTTP_400_BAD_REQUEST,
+#                 detail="Uploaded file must be a .json file",
+#             )
+
+#         raw_content = await file.read()
+#         if not raw_content:
+#             raise HTTPException(
+#                 status_code=status.HTTP_400_BAD_REQUEST,
+#                 detail="Uploaded file is empty",
+#             )
+
+#         try:
+#             json_content = raw_content.decode("utf-8")
+#         except UnicodeDecodeError as e:
+#             raise HTTPException(
+#                 status_code=status.HTTP_400_BAD_REQUEST,
+#                 detail="Uploaded JSON file must be UTF-8 encoded",
+#             ) from e
+
+#         result = seed_prompt_templates_from_json_content(
+#             json_content=json_content,
+#             source_name=filename or "uploaded_prompt_templates.json",
+#             dry_run=resolved_dry_run,
+#         )
+
+#         emit_audit_event(
+#             event_type="journey_template.seeded",
+#             resource_type="journey_template",
+#             resource_id="prompt-template-seed",
+#             tenant_id=tenant_id,
+#             user_id=str(user_id),
+#             event_data={
+#                 "fields_audited": {
+#                     "source_path": result.get("source_path"),
+#                     "total": result.get("total"),
+#                     "inserted": result.get("inserted"),
+#                     "skipped": result.get("skipped"),
+#                     "skipped_objects": result.get("skipped_objects"),
+#                     "dry_run": result.get("dry_run"),
+#                 },
+#                 "message": f"{actor_name} seeded prompt templates",
+#             },
+#         )
+
+#         return PromptTemplateSeedResponse.model_validate(result)
+
+#     except HTTPException:
+#         raise
+
+#     except ValueError as e:
+#         logger.warning("Token validation failed: %s", e)
+#         raise HTTPException(
+#             status_code=status.HTTP_401_UNAUTHORIZED,
+#             detail=str(e),
+#         ) from e
+
+#     except NotFoundError as e:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND,
+#             detail=str(e.message),
+#         ) from e
+
+#     except DatabaseError as e:
+#         logger.error("Database error seeding prompt templates: %s", e.details, exc_info=True)
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail=str(e.message),
+#         ) from e
+
+#     except Exception as e:
+#         logger.error("Unexpected error seeding prompt templates: %s", e, exc_info=True)
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail="Failed to seed prompt templates",
+#         ) from e
+
+
+@router.post("/template/static-prompts/seed", response_model=StaticPromptSeedResponse)
+async def api_seed_static_prompts(
     file: UploadFile = File(...),
     dry_run: bool | None = Form(default=True),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Seed prompt templates from an uploaded JSON file into journey_template."""
+    """Bulk seed static multilingual prompt library records from an uploaded JSON file (insert-only, skips existing prompt_key+language)."""
     try:
+        # tenant_id, user_id = require_any_role(credentials, {"admin"})
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
         resolved_dry_run = bool(dry_run) if dry_run is not None else True
 
         filename = (file.filename or "").strip()
@@ -1421,61 +1640,112 @@ async def api_seed_prompt_templates(
                 detail="Uploaded JSON file must be UTF-8 encoded",
             ) from e
 
-        result = seed_prompt_templates_from_json_content(
-            json_content=json_content,
-            source_name=filename or "uploaded_prompt_templates.json",
-            dry_run=resolved_dry_run,
-        )
+        try:
+            records = json.loads(json_content)
+        except json.JSONDecodeError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid JSON: {e}",
+            ) from e
+
+        if not isinstance(records, list):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="JSON file must contain a top-level array of prompt records",
+            )
+
+        result = seed_static_prompts(records=records, dry_run=resolved_dry_run)
 
         emit_audit_event(
-            event_type="journey_template.seeded",
-            resource_type="journey_template",
-            resource_id="prompt-template-seed",
+            event_type="static_prompt_template.seeded",
+            resource_type="static_prompt_template",
+            resource_id="static-prompt-seed",
             tenant_id=tenant_id,
             user_id=str(user_id),
             event_data={
                 "fields_audited": {
-                    "source_path": result.get("source_path"),
+                    "source_file": filename,
                     "total": result.get("total"),
                     "inserted": result.get("inserted"),
                     "skipped": result.get("skipped"),
-                    "skipped_objects": result.get("skipped_objects"),
                     "dry_run": result.get("dry_run"),
                 },
                 "message": f"{actor_name} seeded prompt templates",
             },
         )
 
-        return PromptTemplateSeedResponse.model_validate(result)
+        return StaticPromptSeedResponse.model_validate(result)
 
     except HTTPException:
         raise
+    except DatabaseError as e:
+        logger.error("Database error seeding static prompt templates: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+    except Exception as e:
+        logger.error("Unexpected error seeding static prompt templates: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to seed static prompt templates",
+        ) from e
 
+
+@router.get("/template/static-prompts")
+async def api_get_static_prompts(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    mode: str | None = Query(default=None),
+    role: list[str] | None = Query(default=None),
+    industry: list[str] | None = Query(default=None),
+    buyer_persona_group: list[str] | None = Query(default=None),
+    cxo_level: list[str] | None = Query(default=None),
+    vp_level: list[str] | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=500),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Retrieve paginated, filtered static multilingual prompt library records."""
+    try:
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        resolved_language: str = "en"
+        if accept_language:
+            candidate = accept_language.split(",")[0].strip().split("-")[0].lower()
+            if candidate in SUPPORTED_PROMPT_LANGUAGES:
+                resolved_language = candidate
+
+        result = get_static_prompts(
+            page=page,
+            page_size=page_size,
+            language=resolved_language,
+            mode=mode,
+            role=role,
+            industry=industry,
+            buyer_persona_group=buyer_persona_group,
+            cxo_level=cxo_level,
+            vp_level=vp_level,
+            search=search,
+        )
+        return result
+
+    except HTTPException:
+        raise
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
-
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
     except DatabaseError as e:
-        logger.error("Database error seeding prompt templates: %s", e.details, exc_info=True)
+        logger.error("Database error retrieving static prompt templates: %s", e.details, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e.message),
         ) from e
-
     except Exception as e:
-        logger.error("Unexpected error seeding prompt templates: %s", e, exc_info=True)
+        logger.error("Unexpected error retrieving static prompt templates: %s", e, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to seed prompt templates",
+            detail="Failed to retrieve static prompt templates",
         ) from e
 
 @template_router.post("/draft")
@@ -1589,10 +1859,10 @@ async def api_cancel_template_review(
     template_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Cancel an in-flight review request (PV-07).
+    """Cancel an in-flight creator review request (PV-07).
 
-    Only allowed when a prior approved version exists (approved_journey_version_id is not null).
-    Status reverts to 'published'.
+    Supported transitions are ``pending_removal → published`` and any rejected
+    template's re-submission ``pending_approval → rejected``.
     """
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
@@ -1792,7 +2062,11 @@ async def api_get_template_details(
     try:
         tenant_id, user_id, _ = extract_tenant_user_and_info(credentials)
 
-        from app.db.models import Journey, JourneyTemplate as JourneyTemplateModel
+        from app.db.models import (
+            Journey,
+            JourneyTemplate as JourneyTemplateModel,
+            JourneyVersion,
+        )
         from sqlmodel import Session, select as sql_select
         from app.db.engine import engine
 
@@ -1814,6 +2088,24 @@ async def api_get_template_details(
                 if tmpl is not None and tmpl.source_journey_id is not None
                 else None
             )
+            approved_flow_json = None
+            if tmpl is not None and tmpl.approved_journey_version_id is not None:
+                approved_version = _s.get(
+                    JourneyVersion, tmpl.approved_journey_version_id
+                )
+                if isinstance(getattr(approved_version, "snapshot_json", None), dict):
+                    approved_flow_json = approved_version.snapshot_json
+
+            # A pending review must be rendered from the immutable version that
+            # was submitted for approval, not from the backing journey's latest
+            # editable draft. The latter may already contain unsubmitted edits.
+            pending_flow_json = None
+            if tmpl is not None and tmpl.pending_journey_version_id is not None:
+                pending_version = _s.get(
+                    JourneyVersion, tmpl.pending_journey_version_id
+                )
+                if isinstance(getattr(pending_version, "snapshot_json", None), dict):
+                    pending_flow_json = pending_version.snapshot_json
 
         if not tmpl:
             raise HTTPException(
@@ -1862,6 +2154,12 @@ async def api_get_template_details(
             or "User-created",
             "pending_journey_version_id": str(tmpl.pending_journey_version_id) if tmpl.pending_journey_version_id else None,
             "approved_journey_version_id": str(tmpl.approved_journey_version_id) if tmpl.approved_journey_version_id else None,
+            # Library viewers must render the approved snapshot, not the backing
+            # journey's working draft copied into ``flow_json`` during re-publish.
+            "approved_flow_json": approved_flow_json,
+            # Worklist reviewers render this submitted snapshot while a review
+            # is pending, preserving the exact content they are approving.
+            "pending_flow_json": pending_flow_json,
             "flow_json": tmpl.flow_json or {"steps": []},
             "execution_payload": tmpl.execution_payload or {},
             "has_unsubmitted_journey_changes": has_unsubmitted_changes,

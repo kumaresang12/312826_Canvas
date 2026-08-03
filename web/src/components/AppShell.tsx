@@ -21,7 +21,8 @@ import {
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
-
+import { clearCachedWorkspaces } from "../api/workspacesService";
+import { useAuth } from "../auth/hooks/useAuth";
 import {
   isJourneyEventPayload,
   normalizeToJourneyEventPayload,
@@ -30,9 +31,12 @@ import { CustomMessageProvider } from "../contexts/CustomMessageContext";
 import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
-import { useAuth } from "../auth/hooks/useAuth";
 import { ROUTE_PATHS } from "../router/paths";
-import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { getConfig } from "../config/runtime";
+import {
+  useCanvasSessionStore,
+  clearCanvasTabPersistence,
+} from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -46,6 +50,7 @@ import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { useCanvasStore } from "../stores/useCanvasStore";
+import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
@@ -63,10 +68,13 @@ import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefr
 import { BackgroundGradient } from "./BackgroundGradient";
 import Canvas from "./Canvas";
 import ChatFloatingBubble from "./ChatFloatingBubble";
+import Header from "./Header";
 import { NotificationCenter } from "./NotificationCenter";
 import RightPanel from "./RightPanel";
+import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
+import UserMenu from "./UserMenu";
 import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
 import TemplateRemovalDialog from "./TemplateRemovalDialog";
 
@@ -358,8 +366,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  // user is needed for TemplateStatusBar ownership checks; UserMenu lives in construct-ui shell.
-  const { user } = useAuth();
+  const { logout, user } = useAuth();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -397,6 +404,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const justCreatedChatIdRef = useRef<string | null>(null);
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const inviteResponseToast = useNotificationStore(
     (s) => s.inviteResponseToast,
@@ -730,15 +739,27 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             activeTemplateContext.templateId,
             reason.trim() ? { comment: reason.trim() } : undefined,
           );
+          // Re-fetch template details so approvedJourneyVersionId reflects the newly approved version.
+          const freshDetails = await getJourneyTemplateDetails(activeTemplateContext.templateId).catch(() => null);
+          const newApprovedVersionId = freshDetails?.approved_journey_version_id ?? null;
           setActiveTemplateContext((prev) => {
             if (!prev) return prev;
             const updated: TemplateContext = {
               ...prev,
               templateStatus: "Published",
+              ...(newApprovedVersionId ? { approvedJourneyVersionId: newApprovedVersionId } : {}),
             };
             persistTemplateContextForActiveChat(updated);
             return updated;
           });
+          // Refresh the version list in ChatPanel so the newly approved version appears.
+          if (newApprovedVersionId) {
+            window.dispatchEvent(
+              new CustomEvent("journey-version-saved", {
+                detail: { versionId: newApprovedVersionId },
+              }),
+            );
+          }
           setTemplateActionToast({
             title: `${activeTemplateContext.templateName ?? "Template"} is now live.`,
             variant: "success",
@@ -881,17 +902,30 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     }
     setIsWithdrawing(true);
     cancelTemplateReview(activeTemplateContext?.templateId ?? "")
-      .then(() => {
-        setActiveTemplateContext((prev) =>
-          prev
-            ? {
-                ...prev,
-                templateStatus: "Published",
-              }
-            : prev,
-        );
+      .then((result) => {
+        setActiveTemplateContext((prev) => {
+          if (!prev) return prev;
+          const updated: TemplateContext = {
+            ...prev,
+            templateStatus:
+              result.status === "rejected" ? "Rejected" : "Published",
+            // Withdrawing a re-submission returns the creator to the
+            // editable rejected-template flow.
+            ...(result.status === "rejected"
+              ? { chatSessionType: "template" }
+              : {}),
+          };
+          persistTemplateContextForActiveChat(updated);
+          return updated;
+        });
         setWithdrawDialogTemplate(false);
-        ``;
+        setTemplateActionToast({
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
+          variant: "success",
+        });
         setIsWithdrawing(false);
       })
       .catch((err: unknown) => {
@@ -922,6 +956,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         tags?: string[];
         sourceType?: string;
         chatSessionType?: string;
+        isResubmission?: boolean;
       };
       setActiveTemplateContext((prev) => {
         if (!prev) return prev;
@@ -938,6 +973,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           tags: detail.tags ?? prev.tags,
           sourceType: detail.sourceType ?? prev.sourceType,
           chatSessionType: detail.chatSessionType ?? prev.chatSessionType,
+          isResubmission: detail.isResubmission ?? prev.isResubmission,
         };
         const chatId = detail.chatSessionId ?? currentChatIdRef.current;
         if (chatId)
@@ -1104,6 +1140,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isDraftTab = currentChatIDState === DRAFT_TAB_ID;
 
   const session = activeWorkerData?.session ?? null;
+  const activeVersionSeq = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.activeVersionSeq ?? null) : null),
+  );
+  const tabIsVersionViewMode = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionViewMode ?? false) : false),
+  );
+  const tabIsVersionHistoryOpen = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionHistoryOpen ?? false) : false),
+  );
   const status = activeWorkerData?.status ?? "idle";
   // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
   // for one tick while the active chat is switching to the fallback.
@@ -1607,6 +1652,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus(rawStatus),
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
+          approverComments: detail.approver_comments ?? undefined,
           approvedJourneyVersionId: detail.approved_journey_version_id,
           creatorName: detail.creator_name ?? undefined,
           createdAt: detail.created_at ?? undefined,
@@ -1699,6 +1745,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           templateStatus: mappedStatus(rawStatus),
           creatorId: detail.creator_id ?? null,
           approverId: detail.approver_id ?? null,
+          approverComments: detail.approver_comments ?? undefined,
           approvedJourneyVersionId: detail.approved_journey_version_id,
           creatorName: detail.creator_name ?? undefined,
           createdAt: detail.created_at ?? undefined,
@@ -2198,6 +2245,42 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsAgentCreationTabActive(isAgentCreation);
   };
 
+  const handleUserMenuToggle = (
+    _event: React.MouseEvent,
+    position: { x: number; y: number },
+  ) => {
+    setUserMenuPosition(position);
+    setIsUserMenuOpen((prev) => !prev);
+  };
+
+  const handleCloseUserMenu = () => {
+    setIsUserMenuOpen(false);
+  };
+
+  const handleLogout = () => {
+    setIsUserMenuOpen(false);
+    clearCanvasTabPersistence();
+    clearCachedWorkspaces();
+    logout();
+  };
+
+  const handleSettings = () => {
+    setIsUserMenuOpen(false);
+    console.info("Navigate to settings");
+  };
+
+  const handleAboutReinvention = () => {
+    setIsUserMenuOpen(false);
+    const micrositeUrl = getConfig("VITE_MICROSITE_URL").trim();
+    if (!micrositeUrl) {
+      console.warn(
+        "Missing VITE_MICROSITE_URL configuration for About Reinvention",
+      );
+      return;
+    }
+    window.open(micrositeUrl, "_blank", "noopener,noreferrer");
+  };
+
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -2287,6 +2370,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isTemplateBarVisible =
     !sharedTemplatePreview &&
     !isDraftTab &&
+    !tabIsVersionViewMode &&
+    !tabIsVersionHistoryOpen &&
     activeTemplateContext?.templateId &&
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&
@@ -2334,7 +2419,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
+          <Header isFixed={false} />
           <NotificationCenter />
+          {!isCanvasFullscreen && (
+            <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
+              <Sidebar
+                onUserMenuToggle={handleUserMenuToggle}
+                isUserMenuOpen={isUserMenuOpen}
+              />
+            </div>
+          )}
           {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
           <div
             ref={mainContentRef}
@@ -2414,6 +2508,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   isTemplateOpened={
                     activeTemplateContext?.chatSessionType || ""
                   }
+                  worklistTemplateFlow={
+                    activeTemplateContext?.isWorklistView
+                      ? activeTemplateContext.reviewFlowJson
+                      : null
+                  }
                   sharedTemplatePreview={sharedTemplatePreview}
                   onSharedTemplatePreviewTabActiveChange={
                     setIsSharedTemplatePreviewTabActive
@@ -2440,6 +2539,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   <TemplateStatusBar
                     context={activeTemplateContext}
                     currentUserId={user?.id ?? null}
+                    activeVersionLabel={
+                      activeVersionSeq != null
+                        ? `V${activeVersionSeq}`
+                        : (session?.journeyActiveVersionLabel ?? null)
+                    }
                     onDiscard={
                       activeTemplateContext.isWorklistView !== true &&
                       activeTemplateContext.templateStatus ===
@@ -2534,12 +2638,28 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         : handleEnableTemplate
                     }
                     onWithdrawRemoval={
-                      activeTemplateContext.templateStatus === "Pending Removal"
+                      activeTemplateContext.templateStatus === "Pending Removal" ||
+                      (activeTemplateContext.templateStatus === "Pending Approval" &&
+                        (Boolean(activeTemplateContext.approverComments) ||
+                          Boolean(activeTemplateContext.approvedJourneyVersionId)))
                         ? () => setWithdrawDialogTemplate(true)
                         : undefined
                     }
                     commentsDisabled={false}
-                    onViewComments={() => setCommentsDialogTemplate(true)}
+                    onViewComments={() => {
+                      const templateIdToFetch = activeTemplateContext?.templateId;
+                      if (templateIdToFetch) {
+                        getJourneyTemplateDetails(templateIdToFetch)
+                          .then((details) => {
+                            setCommentsState(details);
+                            setCommentsDialogTemplate(true);
+                          })
+                          .catch((err) => {
+                            console.error("[AppShell] Failed to fetch template details for comments:", err);
+                            setCommentsDialogTemplate(true);
+                          });
+                      }
+                    }}
                   />
                 )}
                 {isSharedTemplatePreviewTabActive && sharedTemplatePreview && (
@@ -2624,6 +2744,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         isTemplateReadOnly:
                           activeTemplateContext?.chatSessionType ===
                             "template-noedit" || false,
+                        isTemplateChat: Boolean(activeTemplateContext?.templateId),
+                        approvedVersionId: activeTemplateContext?.approvedJourneyVersionId ?? undefined,
+                        templateStatus: activeTemplateContext?.templateStatus,
                         journeyActiveVersionId: isDraftTab
                           ? undefined
                           : session?.journeyActiveVersionId,
@@ -2649,6 +2772,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />
         )}
       </CustomMessageProvider>
+      {isUserMenuOpen && (
+        <UserMenu
+          position={userMenuPosition}
+          onClose={handleCloseUserMenu}
+          onLogout={handleLogout}
+          onSettings={handleSettings}
+          onAboutReinvention={handleAboutReinvention}
+        />
+      )}
       <TemplateRemovalDialog
         isOpen={removalDialogOpen}
         templateName={activeTemplateContext?.templateName}

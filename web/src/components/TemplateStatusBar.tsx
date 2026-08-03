@@ -16,6 +16,12 @@ export interface TemplateContext {
   creatorId?: string | null;
   approverId?: string | null;
   approvedJourneyVersionId?: string | null;
+  /** Journey version ID currently submitted for approval (pending review). */
+  pendingJourneyVersionId?: string | null;
+  /** Sequential template version number shown as "V{n}" (mirrors library card badge). */
+  version?: number | null;
+  /** Immutable template snapshot to render in a worklist review tab. */
+  reviewFlowJson?: Record<string, unknown> | null;
   creatorName?: string;
   createdAt?: string;
   templateDescription?: string;
@@ -42,6 +48,9 @@ export interface TemplateContext {
   sourceChatId?: string;
   chatSessionType?: string | null;
   sourceType?: string | null;
+  approverComments?: string;
+  /** True only when a previously rejected template is re-submitted for review. */
+  isResubmission?: boolean;
   /** True when the template is opened from the worklist approval section (always read-only). */
   isWorklistView?: boolean;
 }
@@ -49,6 +58,7 @@ export interface TemplateContext {
 interface TemplateStatusBarProps {
   context: TemplateContext;
   currentUserId?: string | null;
+  activeVersionLabel?: string | null;
   onDiscard?: () => void;
   onWithdrawRemoval?: () => void;
   onViewDetails?: () => void;
@@ -86,6 +96,7 @@ const formatDate = (iso?: string): string => {
 const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
   context,
   currentUserId,
+  activeVersionLabel,
   onDiscard,
   onWithdrawRemoval,
   onViewDetails,
@@ -103,11 +114,10 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
     templateStatus,
     creatorName,
     createdAt,
-    creatorId,
-    approverId,
-    sourceType,
-    approvedJourneyVersionId
-  } = context;
+      creatorId,
+      approverId,
+      sourceType,
+    } = context;
   const chipStyle =
     STATUS_CHIP_STYLES[templateStatus] ?? STATUS_CHIP_STYLES["Disabled"];
   const formattedDate = formatDate(createdAt);
@@ -139,8 +149,10 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
       ));
 
   const withdrawAction =
-    templateStatus === "Pending Approval" && approvedJourneyVersionId == null
-      ? { label: "Discard Template", handler: onDiscard }
+    templateStatus === "Pending Approval"
+      ? context.isResubmission || context.approverComments || context.approvedJourneyVersionId
+        ? { label: "Withdraw Request", handler: onWithdrawRemoval }
+        : { label: "Discard Template", handler: onDiscard }
       : templateStatus === "Pending Removal"
         ? { label: "Withdraw Request", handler: onWithdrawRemoval }
         : templateStatus === "Rejected" && !context.isWorklistView
@@ -209,6 +221,14 @@ const TemplateStatusBar: React.FC<TemplateStatusBarProps> = ({
             <span className="cursor-pointer underline" onClick={onViewDetails}>
               View Details »
             </span>
+          )}
+          {(activeVersionLabel ?? (context.version != null ? `V${context.version}` : null)) && (
+            <>
+              <span className="mx-1">·</span>
+              <span>
+                {activeVersionLabel ?? `V${context.version}`}
+              </span>
+            </>
           )}
         </div>
       </div>

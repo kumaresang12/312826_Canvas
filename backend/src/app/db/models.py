@@ -1281,6 +1281,17 @@ class JourneyTemplate(SQLModel, table=True):
         default=None,
         sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
     )
+    # Immutable source-version provenance for journey templates.  This is
+    # deliberately separate from the template backing journey's own version
+    # pointers (approved_journey_version_id/pending_journey_version_id).
+    source_journey_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            PG_UUID(as_uuid=True),
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
     is_archived: bool = Field(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
@@ -1340,6 +1351,42 @@ class JourneyTemplateMetadata(SQLModel, table=True):
     tag: str = Field(sa_column=Column(String(255), nullable=False, unique=True))
     values: list = Field(
         sa_column=Column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    )
+
+
+class StaticPromptTemplate(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "static_prompt_template"
+
+    __table_args__ = (
+        UniqueConstraint("prompt_key", "language", name="uq_static_prompt_key_language"),
+    )
+
+    prompt_template_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    prompt_key: str = Field(sa_column=Column(Text, nullable=False))
+    template_title: str = Field(sa_column=Column(Text, nullable=False))
+    template_description: Optional[str] = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
+    template_prompt: str = Field(sa_column=Column(Text, nullable=False))
+    mode: str = Field(
+        default="ask",
+        sa_column=Column(String(20), nullable=False, server_default=text("'ask'")),
+    )
+    role: list[str] = Field(sa_column=Column(JSONB, nullable=False), default_factory=list)
+    buyer_persona: list[dict[str, Any]] = Field(
+        sa_column=Column(JSONB, nullable=False), default_factory=list
+    )
+    industry: list[str] = Field(sa_column=Column(JSONB, nullable=False), default_factory=list)
+    language: str = Field(sa_column=Column(String(16), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
     )
 
 
