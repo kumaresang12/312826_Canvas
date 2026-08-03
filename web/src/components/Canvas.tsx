@@ -4587,7 +4587,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           />
                         ) : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
-                        ) : worklistTemplateDocument ? (
+                        ) : worklistTemplateDocument && (!isVersionViewModeForHierarchicalLoad || activeVersionIdForHierarchicalLoad === sessionJourneyActiveVersionId) ? (
                           <HierarchicalJourneyFlowView
                             key={`${activeDocTabId}:worklist-review`}
                             document={worklistTemplateDocument}
@@ -4619,7 +4619,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
-                            key={`${activeDocTabId}:${liveDraftEpoch}`}
+                            key={`${activeDocTabId}:${isVersionViewModeForHierarchicalLoad ? (activeVersionIdForHierarchicalLoad ?? "none") : liveDraftEpoch}`}
                             document={hierarchicalDocument}
                             journeyId={resolvedJourneyId}
                             journeyTiming={activeJourneyTiming}
@@ -4913,6 +4913,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                         }
                                         isTemplateReadOnly={
                                           effectiveIsReadOnly ||
+                                          isVersionViewModeForHierarchicalLoad ||
                                           (isTemplateOpened === "template-noedit" &&
                                             templateStatus !== "Published")
                                         }
