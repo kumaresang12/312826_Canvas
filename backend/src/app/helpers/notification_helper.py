@@ -31,6 +31,24 @@ class SourceProduct:
     CANVAS = "canvas"
 
 
+async def _notify_session_shared(*, tenant_id: str, recipient_user_id: str, sender_user_id: str, chat_id: str, title: str, access_token: str | None = None) -> None:
+    notification = Notification(
+        title="A session was shared with you",
+        description=f'You can now open "{title}".', priority=Priority.MEDIUM,
+        type="session_shared", source_product=SourceProduct.CANVAS,
+        org_id=tenant_id, org_name=tenant_id, recipient_user_id=recipient_user_id,
+        action_url=f"/canvas/playground/{chat_id}", action_label="Open shared session",
+        actor_id=sender_user_id, actor_name=sender_user_id, entity_id=chat_id,
+        entity_type="chat_session", tags=["session", "share"],
+    )
+    await _publish([notification], access_token=access_token)
+
+
+def fire_session_shared(*, tenant_id: str, recipient_user_id: str, sender_user_id: str, chat_id: str, title: str, access_token: str | None = None) -> None:
+    if _is_enabled():
+        _fire(_notify_session_shared(tenant_id=tenant_id, recipient_user_id=recipient_user_id, sender_user_id=sender_user_id, chat_id=chat_id, title=title, access_token=access_token))
+
+
 class KeyDetail:
     def __init__(self, *, label: str, value: str):
         self.label = label
