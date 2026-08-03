@@ -31,7 +31,7 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
                   AND table_name = '{table}'
                   AND column_name = '{column}'
             ) THEN
-                ALTER TABLE {table} ADD COLUMN {column} {definition};
+                ALTER TABLE public.{table} ADD COLUMN {column} {definition};
             END IF;
         END$$;
     """))
@@ -47,7 +47,7 @@ def _drop_column_if_exists(table: str, column: str) -> None:
                   AND table_name = '{table}'
                   AND column_name = '{column}'
             ) THEN
-                ALTER TABLE {table} DROP COLUMN {column};
+                ALTER TABLE public.{table} DROP COLUMN {column};
             END IF;
         END$$;
     """))
