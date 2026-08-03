@@ -1143,9 +1143,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const activeVersionSeq = useTabMetadataStore(
     (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.activeVersionSeq ?? null) : null),
   );
-  const tabActiveVersionId = useTabMetadataStore(
-    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.activeVersionId ?? null) : null),
-  );
   const tabIsVersionViewMode = useTabMetadataStore(
     (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionViewMode ?? false) : false),
   );
@@ -2369,17 +2366,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     appliesActiveTemplateRestrictions &&
     activeTemplateContext?.templateStatus === "Disabled" &&
     (templateVisibility === "private" || templateVisibility === "");
-
-  // The "active" version for a template is the version that represents its current state.
-  // Worklist: the pending review version (falling back to approved). Non-worklist: the approved version.
-  const templateActiveVersionId = activeTemplateContext?.isWorklistView === true
-    ? (activeTemplateContext.pendingJourneyVersionId ?? activeTemplateContext.approvedJourneyVersionId ?? null)
-    : (activeTemplateContext?.approvedJourneyVersionId ?? null);
-
-  // Hide the status bar whenever the user is in version view mode (peeking any version).
-  const isViewingNonActiveVersion =
-    tabIsVersionViewMode &&
-    tabActiveVersionId !== templateActiveVersionId;
 
   const isTemplateBarVisible =
     !sharedTemplatePreview &&
