@@ -27,7 +27,9 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
         DO $$ BEGIN
             IF NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = 'public'
+                  AND table_name = '{table}'
+                  AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;
@@ -41,7 +43,9 @@ def _drop_column_if_exists(table: str, column: str) -> None:
         DO $$ BEGIN
             IF EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = 'public'
+                  AND table_name = '{table}'
+                  AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} DROP COLUMN {column};
             END IF;
