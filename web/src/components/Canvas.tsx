@@ -86,8 +86,8 @@ import type {
 } from "../utils/journeyFlowTypesV3";
 import { migrateToV3 } from "../utils/journeyFlowTypesV3";
 import { findGenericAmsDashboardTab } from "../utils/amsDashboardTab";
-
-import { MarkdownRenderer } from "./chat/MarkdownRenderer";
+// import { MarkdownRenderer } from "./chat/MarkdownRenderer";
+import { AskAiCanvas } from "@construct-ui/components/AskAiCanvas";
 import { AskModeToolbar } from "./AskModeToolbar";
 import { McpVideoRenderer } from "../mcp/components/McpVideoRenderer";
 import type { VideoItem } from "../mcp/components/McpVideoRenderer";
@@ -4457,7 +4457,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                 className="app-canvas__ask-mode-panel-body"
                               >
                                 <div className="app-canvas__ask-mode-panel-content">
-                                  {askModeItems.map((item, i) => {
+                                  {/* {askModeItems.map((item, i) => {
                                     if (item.kind === "markdown")
                                       return (
                                         <MarkdownRenderer
@@ -4480,7 +4480,26 @@ const Canvas: React.FC<CanvasProps> = ({
                                         />
                                       );
                                     return null;
-                                  })}
+                                  })} */}
+                                  <AskAiCanvas
+                                    frames={askModeItems.map((item) =>
+                                      item.kind === "markdown"
+                                        ? { uiKind: "mdRenderer", data: { markdown: item.content } }
+                                        : item.kind === "videos"
+                                          ? { uiKind: "videoRenderer", data: { videos: item.items } }
+                                          : { uiKind: "imageRenderer", data: { images: item.items } }
+                                    )}
+                                    extras={{
+                                      videoRenderer: ({ frame }) => {
+                                        const d = frame.data as { videos?: VideoItem[] };
+                                        return <McpVideoRenderer videos={d?.videos ?? []} />;
+                                      },
+                                      imageRenderer: ({ frame }) => {
+                                        const d = frame.data as { images?: ImageItem[] };
+                                        return <McpImageRenderer images={d?.images ?? []} />;
+                                      },
+                                    }}
+                                  />
                                 </div>
                               </div>
                             )}

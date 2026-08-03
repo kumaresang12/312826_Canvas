@@ -2,6 +2,7 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
+    "rootDir": "..",
     "composite": false,
     "incremental": false,
     "jsx": "react-jsx",
@@ -15,6 +16,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
+      "@construct-ui/*": ["../construct-ui/src/*"],
       "@reinvention-ai/canvas-core": ["./library/index.ts"],
       "@reinvention-ai/canvas-core/styles": ["./library/styles/index.css"]
     }

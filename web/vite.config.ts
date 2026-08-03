@@ -85,6 +85,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
+      '@construct-ui': resolve(__dirname, '../construct-ui/src'),
       '@reinvention-ai/canvas-core': resolve(__dirname, './library/index.ts'),
       '@reinvention-ai/canvas-core/styles': resolve(__dirname, './library/styles/index.css'),
     },
