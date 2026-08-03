@@ -190,6 +190,18 @@ const LANGUAGE_DISPLAY_NAMES: Record<string, string> = {
   ja: "Japanese", pt: "Portuguese", cs: "Czech", hu: "Hungarian", zh: "Chinese",
 };
 
+const PROCEED_IN_LANGUAGE: Record<string, string> = {
+  en: "Please proceed in English - Assist",
+  fr: "Veuillez continuer en français - Assist",
+  de: "Bitte fahren Sie auf Deutsch fort - Assist",
+  it: "Continua in italiano - Assist",
+  ja: "日本語で続けてください - Assist",
+  pt: "Continue em português - Assist",
+  cs: "Pokračujte prosím v češtině - Assist",
+  hu: "Kérem, folytassa magyarul - Assist",
+  zh: "请用中文继续 - Assist",
+};
+
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Agent", label: "Agent", value: "Agent" },
   { id: "Plan", label: "Plan", value: "Plan", disabled: true },
@@ -1562,15 +1574,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         });
         return;
       }
-      if (d.event === "unsupported_language") {
-        const name = typeof d.detected_language_name === "string" && d.detected_language_name
-          ? d.detected_language_name
-          : String(d.detected_language ?? "Unknown").toUpperCase();
-        onAddAssistantMessageOnly?.(
-          `The prompt language "${name}" is not supported by Canvas. Please write your message in one of the supported languages.`,
-        );
-        return;
-      }
+
       if (d.event !== "context_switch_warning") return;
       const warningMessage =
         typeof d.message === "string" && d.message.trim()
@@ -4377,7 +4381,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                         } else {
                           const langCode = languageSwitchWarning.selectedLanguage.toLowerCase();
                           const langName = LANGUAGE_DISPLAY_NAMES[langCode] ?? languageSwitchWarning.selectedLanguage.toUpperCase();
-                          const advisoryMsg = `Please proceed in ${langName} language - Assist`;
+                          const advisoryMsg = PROCEED_IN_LANGUAGE[langCode] ?? `Please proceed in ${langName} language - Assist`;
                           const selTs = Date.now();
                           setLanguageSwitchWarning((w) => w ? { ...w, resolved: true } : null);
                           setContextSelectionHistory((prev) => [
@@ -4395,7 +4399,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                                 ],
                               };
                             });
-                            void postCustomChatMessage(chatSessionId, advisoryMsg);
                           }
                         }
                       }}

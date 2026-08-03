@@ -975,6 +975,7 @@ async def _llm_enhance_reverse_viz(
     journey_id,
     full_payload: dict,
     message_id: uuid.UUID | None = None,
+    preferred_language: str | None = None,
 ) -> None:
     """Build pre-extracted sections, send to LLM for rich markdown, save as the single visualization record."""
     from app.core.llm_client import LLMClient  # local import to avoid circular deps
@@ -1083,6 +1084,9 @@ async def _llm_enhance_reverse_viz(
             len(user_prompt),
         )
 
+        if preferred_language and preferred_language.upper() != "EN":
+            system_prompt += f"\n\nIMPORTANT: Write the entire Markdown report in {preferred_language}. All headings, descriptions, and text must be in {preferred_language}."
+
         markdown = await llm_client.complete(
             messages=[
                 {"role": "system", "content": system_prompt},
@@ -1134,6 +1138,7 @@ async def save_visualization_for_step(
     project_id,
     event_data: dict,
     chat_id: str | None = None,
+    preferred_language: str | None = None,
 ) -> Tuple[bool, UUID | None]:
     """Find matching step in latest JourneyDraft for project_id and persist visualization outputs.
 
@@ -1468,7 +1473,7 @@ async def save_visualization_for_step(
                                 uuid_step,
                                 _full_payload.get("mode"),
                             )
-                            await _llm_enhance_reverse_viz(uuid_step, journey_id_val, _full_payload, message_uuid)
+                            await _llm_enhance_reverse_viz(uuid_step, journey_id_val, _full_payload, message_uuid, preferred_language)
 
                         visualization_saved = True
 

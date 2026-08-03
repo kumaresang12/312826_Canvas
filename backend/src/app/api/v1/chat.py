@@ -181,8 +181,7 @@ async def _language_switch_warning_stream(
 ):
     """Emit a language-switch confirmation card.
 
-    Emits stream_start → system_generated (language_switch_warning) →
-    stream_end → [DONE]. No LLM call is made.
+    Emits system_generated (language_switch_warning) → [DONE]. No LLM call is made.
 
     Frontend should render two buttons:
       - switch: call changeLanguage(detected_language) then re-send original_message
@@ -190,7 +189,6 @@ async def _language_switch_warning_stream(
     """
     selected_name = LANGUAGE_DISPLAY_NAMES.get(selected_language.lower(), selected_language.upper())
     detected_name = LANGUAGE_DISPLAY_NAMES.get(detected_language.lower(), detected_language.upper())
-    yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
     yield "data: " + json.dumps({
         "type": "system_generated",
         "metadata": {
@@ -204,22 +202,15 @@ async def _language_switch_warning_stream(
             ],
         },
     }) + "\n\n"
-    yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
     yield "data: [DONE]\n\n"
 
 
-async def _unsupported_language_stream(*, detected_language: str):
-    """Emit an unsupported-language notification card. No LLM call is made."""
+async def _unsupported_language_stream(*, detected_language: str, warning_message: str | None = None):
+    """Emit an unsupported-language message as a regular content stream."""
     lang_name = LANGUAGE_DISPLAY_NAMES.get(detected_language.lower(), detected_language.upper())
+    msg = warning_message or f'The prompt language "{lang_name}" is not supported by Canvas. Please write your message in one of the supported languages.'
     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
-    yield "data: " + json.dumps({
-        "type": "system_generated",
-        "metadata": {
-            "event": "unsupported_language",
-            "detected_language": detected_language,
-            "detected_language_name": lang_name,
-        },
-    }) + "\n\n"
+    yield "data: " + json.dumps({"type": "content", "content": msg}) + "\n\n"
     yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": 0}) + "\n\n"
     yield "data: [DONE]\n\n"
 
@@ -1242,7 +1233,10 @@ async def stream_chat_handler(
             and rail_decision.detected_language.lower() not in SUPPORTED_LANGUAGES
         ):
             return StreamingResponse(
-                _unsupported_language_stream(detected_language=rail_decision.detected_language),
+                _unsupported_language_stream(
+                    detected_language=rail_decision.detected_language,
+                    warning_message=rail_decision.warning_message,
+                ),
                 media_type="text/event-stream",
             )
 
