@@ -93,7 +93,7 @@ class AgentBuildRequest(BaseModel):
     instructions: str | None = None
     instruction_template: str | None = None
     model: str                                    # UI key e.g. "nova-pro", "claude-3-sonnet"
-    protocol: str = "bedrock"
+    protocol: str = "a2a"
     tools: list[AgentToolInput] = Field(default_factory=list)
     test_query: str = "Hello, what can you help me with?"
     # Optional overrides — if blank, values from app settings are used
