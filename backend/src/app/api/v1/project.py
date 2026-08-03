@@ -11,15 +11,12 @@ Endpoints:
 
 import logging
 import json
-import re
 from datetime import datetime, timezone
-from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile, status, Query
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Response, status, Query
 from pydantic import ValidationError as PydanticValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from minio.error import S3Error
 from psycopg.rows import dict_row
 from starlette.concurrency import run_in_threadpool
 
@@ -39,14 +36,11 @@ from app.db.postgres import get_connection
 from app.models.project import (
     ProjectAgentSelectionPolicyDropdownResponse,
     ProjectClientDropdownResponse,
-    ProjectCreateRequest as ProjectCreateRequestLegacy,
-    ProjectCreateResponse as ProjectCreateResponseLegacy,
     ProjectIndustryDropdownResponse,
     ProjectModelDropdownResponse,
     ProjectListByUserResponse,
     ProjectRoleDropdownResponse,
     ProjectResponse,
-    ProjectTeamMember,
     ProjectTeamMemberDropdownResponse,
     ProjectUpdateRequest,
     ProjectUserDropdownResponse,
@@ -62,7 +56,6 @@ from app.models.project_new import (
 )
 from app.services.keycloak_admin_service import KeycloakAdminError, list_all_keycloak_users
 from app.services.project_service import (
-    create_project as create_project_legacy,
     get_project ,
     get_project_creator_id,
     get_project_notification_data,
@@ -92,14 +85,6 @@ from app.helpers.notification_helper import (
     fire_team_member_added,
     fire_team_member_removed,
 )
-from app.utils.file_validation import (
-    read_upload_file_bytes,
-    resolve_content_type_for_validation,
-    validate_file_content,
-    validate_file_count,
-    validate_file_type_allowed,
-)
-from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
 
@@ -507,24 +492,6 @@ def _emit_team_member_audits(
         )
 
 
-def _parse_team_members_form(team_members: str | None) -> list[dict]:
-    if team_members is None or not team_members.strip():
-        return []
-
-    try:
-        parsed = json.loads(team_members)
-    except json.JSONDecodeError as e:
-        raise ValidationError("team_members must be a valid JSON array") from e
-
-    if not isinstance(parsed, list):
-        raise ValidationError("team_members must be a JSON array")
-
-    if not all(isinstance(item, dict) for item in parsed):
-        raise ValidationError("team_members must contain objects with id, first_name, last_name, and role")
-
-    return parsed
-
-
 def _normalize_optional_text_form(value: str | None) -> str | None:
     if value is None:
         return None
@@ -578,343 +545,6 @@ def _humanize_error_detail(detail: object) -> object:
     if not normalized:
         return "Invalid request payload."
     return normalized[0].upper() + normalized[1:]
-
-
-def _get_minio_client() -> MinioClient:
-    return MinioClient(
-        endpoint=settings.minio_endpoint,
-        access_key=settings.minio_access_key,
-        secret_key=settings.minio_secret_key,
-        secure=settings.minio_secure,
-    )
-
-
-def _build_project_attachment_path(
-    tenant_id: str,
-    project_id: UUID,
-    filename: str,
-) -> str:
-    normalized_filename = filename.replace("\\", "/").split("/")[-1].strip()
-    base_name = Path(normalized_filename).name or "unnamed"
-    stem = Path(base_name).stem or "file"
-    suffix = Path(base_name).suffix
-
-    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-") or "file"
-    safe_suffix = re.sub(r"[^A-Za-z0-9.]", "", suffix)
-    safe_filename = f"{safe_stem}{safe_suffix}" if safe_suffix else safe_stem
-
-    unique_filename = f"{uuid4()}_{safe_filename}"
-    return f"{tenant_id}/{project_id}/attachments/{unique_filename}"
-
-
-async def _upload_documents_to_minio(
-    tenant_id: str,
-    project_id: UUID,
-    uploaded_files: list[UploadFile] | None,
-) -> list[dict]:
-    if not uploaded_files:
-        return []
-
-    try:
-        validate_file_count(len(uploaded_files))
-    except ValueError as e:
-        raise ValidationError(str(e)) from e
-
-    if not settings.minio_bucket_name:
-        raise ValidationError("minio_bucket_name is not configured")
-
-    minio_client = _get_minio_client()
-    uploaded_attachments: list[dict] = []
-
-    for uploaded_file in uploaded_files:
-        content_type = uploaded_file.content_type or "application/octet-stream"
-        file_name = uploaded_file.filename or "unnamed"
-        validation_content_type = resolve_content_type_for_validation(
-            file_name,
-            content_type,
-        )
-
-        try:
-            validate_file_type_allowed(file_name, content_type)
-            file_bytes = await read_upload_file_bytes(uploaded_file)
-        except ValueError as e:
-            raise ValidationError(str(e)) from e
-
-        validate_file_content(file_bytes, validation_content_type)
-
-        object_path = _build_project_attachment_path(tenant_id, project_id, file_name)
-
-        minio_client.upload_stream(
-            bucket_name=settings.minio_bucket_name,
-            object_name=object_path,
-            data=file_bytes,
-            content_type=content_type,
-        )
-
-        uploaded_at = datetime.now(timezone.utc)
-        uploaded_attachments.append(
-            {
-                "file_name": file_name,
-                "name": file_name,
-                "object_path": object_path,
-                "bucket": settings.minio_bucket_name,
-                "size": len(file_bytes),
-                "type": validation_content_type,
-                "uploaded_at": uploaded_at.isoformat(),
-                "last_modified": int(uploaded_at.timestamp() * 1000),
-            }
-        )
-
-    return uploaded_attachments
-
-
-def _create_project_from_request(
-    project_id: UUID,
-    tenant_id: str,
-    user_id: str,
-    request: ProjectCreateRequestLegacy,
-    uploaded_attachments: list[dict] | None = None,
-) -> UUID:
-    payload = request
-    if not payload.project_name:
-        raise ValidationError("project_name is required")
-
-    request_attachments = [attachment.model_dump(by_alias=True) for attachment in payload.attachments]
-    attachments = request_attachments + (uploaded_attachments or [])
-
-    resolved_team_members = []
-    for member in payload.team_members:
-        dumped = member.model_dump(by_alias=True)
-        if dumped.get("id") == "current-user":
-            dumped["id"] = user_id
-        resolved_team_members.append(dumped)
-
-    return create_project_legacy(
-        project_id=project_id,
-        tenant_id=tenant_id,
-        user_id=str(user_id),
-        chat_session_id=payload.chat_session_id,
-        project_name=payload.project_name,
-        client=payload.client,
-        industry=payload.industry,
-        team_members=resolved_team_members,
-        models=payload.models,
-        agent_selection_policy=payload.agent_selection_policy,
-        description=payload.description,
-        attachments=attachments,
-        project_start_date=payload.project_start_date,
-        project_end_date=payload.project_end_date,
-    )
-
-
-@router.post(
-    "/create",
-    response_model=ProjectCreateResponseLegacy,
-)
-async def create(
-    chat_session_id: str | None = Form(None),
-    project_name: str = Form(...),
-    client: str | None = Form(None),
-    industry: str | None = Form(None),
-    team_members: str | None = Form(None),
-    models: str | None = Form(None),
-    agent_selection_policy: str | None = Form(None),
-    description: str | None = Form(None),
-    project_start_date: datetime | None = Form(None),
-    project_end_date: datetime | None = Form(None),
-    files: list[UploadFile] | None = File(None),
-    credentials: HTTPAuthorizationCredentials | None = Depends(security),
-):
-    tenant_id = ""
-    user_id = ""
-    actor_name = ""
-    try:
-        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-
-        normalized_chat_session_id: UUID | None = None
-        if chat_session_id is not None and chat_session_id.strip():
-            try:
-                normalized_chat_session_id = UUID(chat_session_id.strip())
-            except ValueError as e:
-                raise ValidationError("chat_session_id must be a valid UUID") from e
-
-        normalized_files = [f for f in (files or []) if f.filename and f.filename.strip()]
-        normalized_team_members = _parse_team_members_form(team_members)
-        typed_team_members = [ProjectTeamMember.model_validate(member) for member in normalized_team_members]
-        _normalize_and_validate_team_member_roles(tenant_id=tenant_id, team_members=typed_team_members)
-
-        payload = ProjectCreateRequestLegacy(
-            chat_session_id=normalized_chat_session_id,
-            project_name=project_name,
-            client=client,
-            industry=(
-                [item.strip() for item in industry.split(",") if item.strip()]
-                if industry
-                else None
-            ),
-            team_members=typed_team_members,
-            models=(
-                [item.strip() for item in models.split(",") if item.strip()]
-                if models
-                else None
-            ),
-            agent_selection_policy=agent_selection_policy,
-            description=description,
-            attachments=[],
-            project_start_date=project_start_date,
-            project_end_date=project_end_date,
-        )
-
-        project_id = uuid4()
-        uploaded_attachments = await _upload_documents_to_minio(
-            tenant_id=tenant_id,
-            project_id=project_id,
-            uploaded_files=normalized_files,
-        )
-
-        created_project_id = _create_project_from_request(
-            project_id=project_id,
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            request=payload,
-            uploaded_attachments=uploaded_attachments,
-        )
-        
-        emit_audit_event(
-            event_type="project.created",
-            resource_type="project",
-            resource_id=str(created_project_id),
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            project_id=created_project_id,
-            event_data={
-                "message": "Project created.",
-            },
-        )
-        event_helper.fire_project_created(
-            tenant_id=tenant_id,
-            project_id=str(created_project_id),
-            project_name=payload.project_name,
-            actor_id=str(user_id),
-            actor_name=actor_name,
-            owner_user_id=str(user_id),
-            access_token=credentials.credentials if credentials else None,
-        )
-        _emit_project_field_level_audits(
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            project_id=created_project_id,
-            current_fields={
-                "project_name": payload.project_name,
-                "client": payload.client,
-                "industry": payload.industry,
-                "project_description": payload.description,
-                "models": payload.models,
-                "agent_selection_policy": payload.agent_selection_policy,
-                "project_start_date": payload.project_start_date,
-                "project_end_date": payload.project_end_date,
-            },
-        )
-        _emit_team_member_audits(
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            project_id=created_project_id,
-            previous_members=[],
-            current_members=payload.team_members,
-        )
-
-        # ── Notifications (fire-and-forget) ──────────────────────────────
-        if payload.team_members:
-            _curr_idx = _index_team_members(payload.team_members)
-            for _mid in sorted(_curr_idx.keys()):
-                fire_team_member_added(
-                    tenant_id=tenant_id,
-                    project_id=str(created_project_id),
-                    project_name=payload.project_name,
-                    actor_id=str(user_id),
-                    actor_name=actor_name,
-                    added_user_id=_mid,
-                    added_user_name=_curr_idx[_mid]["display_name"],
-                    project_role=_curr_idx[_mid]["role"],
-                    owner_user_id=str(user_id),
-                    access_token=credentials.credentials if credentials else None,
-                )
-                event_helper.fire_team_member_added(
-                    tenant_id=tenant_id,
-                    project_id=str(created_project_id),
-                    project_name=payload.project_name,
-                    actor_id=str(user_id),
-                    actor_name=actor_name,
-                    added_user_id=_mid,
-                    added_user_name=_curr_idx[_mid]["display_name"],
-                    owner_user_id=str(user_id),
-                    access_token=credentials.credentials if credentials else None,
-                )
-        # ─────────────────────────────────────────────────────────────────
-        
-        if payload.chat_session_id:
-            emit_audit_event(
-                event_type="session.linked",
-                resource_type="chat_session",
-                resource_id=str(payload.chat_session_id),
-                tenant_id=tenant_id,
-                user_id=str(user_id),
-                project_id=created_project_id,
-                event_data={
-                    "session_context": "project_linked",
-                    "changed_fields": ["project_id"],
-                    "message": "Chat session linked to project.",
-                },
-            )
-
-        return ProjectCreateResponseLegacy(project_id=created_project_id)
-
-    except ValidationError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=e.message,
-        ) from e
-    except S3Error as e:
-        code = getattr(e, "code", "Unknown")
-        if code in {"SignatureDoesNotMatch", "InvalidAccessKeyId"}:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=(
-                    "Object storage signature validation failed. "
-                    "Check MINIO_ENDPOINT/MINIO_SECURE and MINIO_ACCESS_KEY/MINIO_SECRET_KEY configuration."
-                ),
-            ) from e
-        if code in {"AccessDenied"}:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Object storage access denied. Check bucket policy and credentials.",
-            ) from e
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Object storage upload failed ({code}).",
-        ) from e
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Unexpected error in create project: %s", e, exc_info=True)
-        if tenant_id and user_id:
-            try:
-                event_helper.fire_project_failed(
-                    tenant_id=tenant_id,
-                    project_id="",
-                    project_name=project_name,
-                    actor_id=str(user_id),
-                    actor_name=actor_name,
-                    owner_user_id=str(user_id),
-                    error_message=str(e),
-                    access_token=credentials.credentials if credentials else None,
-                )
-            except Exception:
-                logger.debug("Failed to fire project.failed event for /create endpoint", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create project",
-        ) from e
 
 
 @router.post(
