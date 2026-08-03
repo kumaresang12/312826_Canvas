@@ -146,4 +146,36 @@ describe('TenantWorkspaceMenu', () => {
       ).toHaveTextContent('Takeda Supply Chain');
     });
   });
+
+  it('emits canvas:riai:tenant:scope-changed when a workspace is selected', async () => {
+    const listener = vi.fn();
+    window.addEventListener('canvas:riai:tenant:scope-changed', listener as EventListener);
+
+    render(<TenantWorkspaceMenu />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /select tenant and workspace/i }),
+      ).toHaveTextContent('Master Tenant');
+    });
+
+    // Default selection already emitted once.
+    expect(listener).toHaveBeenCalled();
+    listener.mockClear();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: /takeda supply chain/i }));
+
+    await waitFor(() => {
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    const event = listener.mock.calls[0][0] as CustomEvent;
+    expect(event.detail).toEqual({
+      tenantId: '7f6bf5f3-e5c5-491f-b8e7-1fae03c03fca',
+      scope: 'workspace',
+      label: 'Takeda Supply Chain',
+    });
+
+    window.removeEventListener('canvas:riai:tenant:scope-changed', listener as EventListener);
+  });
 });

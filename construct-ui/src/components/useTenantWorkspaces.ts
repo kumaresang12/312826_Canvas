@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { emitCanvasEvent } from '@riai/canvas-contracts';
 import { getWorkspacesMyUrl } from '../api/getCpApiBaseUrl';
 import {
   fetchWorkspacesOnce,
@@ -7,9 +8,20 @@ import {
 
 export type WorkspaceMenuStatus = 'loading' | 'ready' | 'empty' | 'error';
 
+function emitTenantScopeChanged(item: TenantMenuItem) {
+  emitCanvasEvent('riai:tenant:scope-changed', {
+    tenantId: item.id,
+    scope: item.section,
+    label: item.label,
+  });
+}
+
 /**
  * Loads tenant/workspace options once per session for the header menu.
  * Product data only — UI stays in TenantWorkspaceMenu.
+ *
+ * When selection is applied (default after fetch, or user pick), emits
+ * `riai:tenant:scope-changed` so plugins / remotes can align via useOn().
  */
 export function useTenantWorkspaces(): {
   items: TenantMenuItem[];
@@ -25,6 +37,7 @@ export function useTenantWorkspaces(): {
   const [status, setStatus] = useState<WorkspaceMenuStatus>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const lastEmittedId = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -66,6 +79,16 @@ export function useTenantWorkspaces(): {
       active = false;
     };
   }, []);
+
+  // Broadcast selection for plugins/remotes (Billy: emitCanvasEvent + useOn).
+  useEffect(() => {
+    if (!selectedId) return;
+    const item = items.find((entry) => entry.id === selectedId);
+    if (!item) return;
+    if (lastEmittedId.current === selectedId) return;
+    lastEmittedId.current = selectedId;
+    emitTenantScopeChanged(item);
+  }, [selectedId, items]);
 
   const tenants = items.filter((i) => i.section === 'tenant');
   const workspaces = items.filter((i) => i.section === 'workspace');

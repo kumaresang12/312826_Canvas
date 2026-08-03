@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { clearCachedWorkspaces } from '../api/workspacesService';
 import { useTenantWorkspaces } from './useTenantWorkspaces';
+
+const SCOPE_EVENT = 'canvas:riai:tenant:scope-changed';
 
 describe('useTenantWorkspaces', () => {
   beforeEach(() => {
@@ -42,6 +44,81 @@ describe('useTenantWorkspaces', () => {
     expect(result.current.selectedLabel).toBe('Master Tenant');
     expect(result.current.tenants).toHaveLength(1);
     expect(result.current.workspaces).toHaveLength(1);
+  });
+
+  it('emits riai:tenant:scope-changed when the default selection is applied', async () => {
+    const listener = vi.fn();
+    window.addEventListener(SCOPE_EVENT, listener as EventListener);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          workspaces: [
+            { id: 't1', name: 'Master Tenant', workspace_type: 'tenant' },
+            { id: 'w1', name: 'Supply Chain', workspace_type: 'workspace' },
+          ],
+        }),
+      })),
+    );
+
+    renderHook(() => useTenantWorkspaces());
+
+    await waitFor(() => {
+      expect(listener).toHaveBeenCalled();
+    });
+
+    const event = listener.mock.calls[0][0] as CustomEvent;
+    expect(event.detail).toEqual({
+      tenantId: 't1',
+      scope: 'tenant',
+      label: 'Master Tenant',
+    });
+
+    window.removeEventListener(SCOPE_EVENT, listener as EventListener);
+  });
+
+  it('emits again when the user changes selection', async () => {
+    const listener = vi.fn();
+    window.addEventListener(SCOPE_EVENT, listener as EventListener);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          workspaces: [
+            { id: 't1', name: 'Master Tenant', workspace_type: 'tenant' },
+            { id: 'w1', name: 'Supply Chain', workspace_type: 'workspace' },
+          ],
+        }),
+      })),
+    );
+
+    const { result } = renderHook(() => useTenantWorkspaces());
+
+    await waitFor(() => {
+      expect(result.current.selectedId).toBe('t1');
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.setSelectedId('w1');
+    });
+
+    await waitFor(() => {
+      expect(listener).toHaveBeenCalledTimes(2);
+    });
+
+    const event = listener.mock.calls[1][0] as CustomEvent;
+    expect(event.detail).toEqual({
+      tenantId: 'w1',
+      scope: 'workspace',
+      label: 'Supply Chain',
+    });
+
+    window.removeEventListener(SCOPE_EVENT, listener as EventListener);
   });
 
   it('surfaces a config error when CP API base is missing', async () => {

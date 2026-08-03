@@ -43,7 +43,7 @@ function WorkspaceSection({
 /**
  * Header tenant/workspace menu — product wiring over `@riai/canvas-ui` Dropdown + Button
  * (same composition pattern as Framework dropdown-button examples).
- * Selection is UI-only today (parity with legacy web Header).
+ * Selection emits `riai:tenant:scope-changed` via useTenantWorkspaces (plugins: useOn).
  */
 export const TenantWorkspaceMenu: React.FC = () => {
   const {

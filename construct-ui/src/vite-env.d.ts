@@ -26,5 +26,18 @@ declare module '@riai/canvas-contracts' {
       forceAskAi?: boolean;
       replaceDefaultIfOnlyTab?: boolean;
     };
+    /**
+     * Header tenant/workspace menu selection changed (or default applied after
+     * GET /v1/workspaces/my). Listen with useOn('riai:tenant:scope-changed', …).
+     * Named after the Billy federation-migration contracts example.
+     */
+    'riai:tenant:scope-changed': {
+      /** Selected Control Plane workspace/tenant id. */
+      tenantId: string;
+      /** Menu section the id belongs to. */
+      scope: 'tenant' | 'workspace';
+      /** Display label from /v1/workspaces/my. */
+      label: string;
+    };
   }
 }
