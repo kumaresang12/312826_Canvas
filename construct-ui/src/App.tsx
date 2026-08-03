@@ -14,7 +14,9 @@ import {
   getCurrentAuthenticatedUser,
 } from './api/users';
 import {
+  activateLocalisationLocale,
   applyInitialLocalePreference,
+  reportInitialLocaleFailure,
   syncLocalisationResources,
 } from './api/localisation';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
@@ -38,13 +40,21 @@ function handleAuthenticated() {
         '[i18n] Failed to sync localisation resources:',
         localisationResult.reason,
       );
+      reportInitialLocaleFailure(localisationResult.reason);
     } else {
-      applyInitialLocalePreference(
+      const selectedLocale = applyInitialLocalePreference(
         authMeResult.status === 'fulfilled'
           ? authMeResult.value?.preferred_language
           : null,
         localisationResult.value,
       );
+      void activateLocalisationLocale(
+        selectedLocale,
+        localisationResult.value,
+      ).catch((error) => {
+        console.warn('[i18n] Failed to activate initial locale:', error);
+        reportInitialLocaleFailure(error);
+      });
     }
   });
 }

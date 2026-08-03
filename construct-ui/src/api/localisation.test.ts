@@ -9,6 +9,7 @@ const i18nMock = vi.hoisted(() => ({
 vi.mock('@/i18n/config', () => ({ default: i18nMock }));
 
 import {
+  activateLocalisationLocale,
   applyInitialLocalePreference,
   syncLocalisationResources,
 } from './localisation';
@@ -19,6 +20,13 @@ const manifest = {
   published_by: 'publisher@example.com',
   default_locale: 'en',
   locales: [
+    {
+      code: 'en',
+      label: 'English',
+      is_active: true,
+      is_default: true,
+      url: 'https://minio.example/localisation/en.json',
+    },
     {
       code: 'fr',
       label: 'French',
@@ -43,9 +51,15 @@ describe('syncLocalisationResources', () => {
     i18nMock.changeLanguage.mockReset().mockResolvedValue(undefined);
     delete (
       globalThis as typeof globalThis & {
+        __CANVAS_LOCALISATION_MANIFEST__?: unknown;
         __CANVAS_INITIAL_LOCALE__?: unknown;
       }
     ).__CANVAS_INITIAL_LOCALE__;
+    delete (
+      globalThis as typeof globalThis & {
+        __CANVAS_LOCALISATION_MANIFEST__?: unknown;
+      }
+    ).__CANVAS_LOCALISATION_MANIFEST__;
   });
 
   it('prefers the user language over the manifest default', () => {
@@ -54,6 +68,10 @@ describe('syncLocalisationResources', () => {
       locales: manifest.locales.map((locale) => ({
         ...locale,
         is_default: locale.code === 'pt',
+        url:
+          locale.code === 'pt'
+            ? 'https://minio.example/localisation/pt.json'
+            : locale.url,
       })),
     });
 
@@ -66,43 +84,27 @@ describe('syncLocalisationResources', () => {
       locales: manifest.locales.map((locale) => ({
         ...locale,
         is_default: locale.code === 'pt',
+        url:
+          locale.code === 'pt'
+            ? 'https://minio.example/localisation/pt.json'
+            : locale.url,
       })),
     });
 
     expect(selected).toBe('pt');
   });
 
-  it('loads the manifest and installs available remote locale catalogs', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(manifest), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            module: 'construct',
-            module_name: 'Construct',
-            description: 'Construct translations',
-            keys: [
-              {
-                key: 'construct.common.language.label',
-                feature: 'language',
-                feature_name: 'Language',
-                description: 'Language label',
-                value: 'Langue',
-              },
-            ],
-          }),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        ),
-      );
+  it('falls back to the manifest default when the preference has no URL', () => {
+    expect(applyInitialLocalePreference('pt', manifest)).toBe('en');
+  });
+
+  it('loads only the manifest before a locale is selected', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(manifest), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(syncLocalisationResources()).resolves.toEqual(manifest);
@@ -112,22 +114,63 @@ describe('syncLocalisationResources', () => {
       '/riai/cp-superadmin-backend/v1/localisation/manifest',
       expect.objectContaining({ credentials: 'include' }),
     );
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(i18nMock.addResourceBundle).toHaveBeenCalledWith(
+      'en',
+      'common',
+      {
+        language: {
+          en: 'English',
+          fr: 'French',
+        },
+      },
+      true,
+      true,
+    );
+    expect(i18nMock.changeLanguage).not.toHaveBeenCalled();
+  });
+
+  it('fetches and activates the selected locale URL dynamically', async () => {
+    const frenchManifest = {
+      ...manifest,
+      current_version: 'v-dynamic-fr',
+      default_locale: 'fr',
+      locales: manifest.locales.map((locale) => ({
+        ...locale,
+        is_default: locale.code === 'fr',
+      })),
+    };
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          'construct.common.language.label': 'Langue',
+          'construct.common.welcome': 'Bienvenue',
+          'construct-ui.common.legacyWelcome': 'Bienvenue aussi',
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      activateLocalisationLocale('fr', frenchManifest),
+    ).resolves.toBe('fr');
+
+    expect(fetchMock).toHaveBeenCalledWith(
       'https://minio.example/localisation/fr.json',
       expect.objectContaining({ credentials: 'omit' }),
     );
     expect(i18nMock.addResourceBundle).toHaveBeenCalledWith(
       'fr',
       'common',
-      { language: { label: 'Langue' } },
-      true,
-      true,
-    );
-    expect(i18nMock.addResourceBundle).toHaveBeenCalledWith(
-      'fr',
-      'common',
-      { language: { fr: 'French', pt: 'Portuguese' } },
+      {
+        language: { label: 'Langue' },
+        welcome: 'Bienvenue',
+        legacyWelcome: 'Bienvenue aussi',
+      },
       true,
       true,
     );

@@ -51,11 +51,16 @@ describe('dynamic LocaleProvider', () => {
       }
     ).__CANVAS_LOCALISATION_MANIFEST__ = {
       locales: [
-        { code: 'en', is_active: true, is_default: false },
-        { code: 'de', is_active: true, is_default: true },
-        { code: 'fr', is_active: false, is_default: false },
+        { code: 'en', is_active: true, is_default: false, url: '/en.json' },
+        { code: 'de', is_active: true, is_default: true, url: '/de.json' },
+        { code: 'fr', is_active: false, is_default: false, url: '/fr.json' },
       ],
     };
+    (
+      globalThis as typeof globalThis & {
+        __CANVAS_INITIAL_LOCALE__?: unknown;
+      }
+    ).__CANVAS_INITIAL_LOCALE__ = 'de';
 
     render(
       <LocaleProvider>
@@ -65,10 +70,14 @@ describe('dynamic LocaleProvider', () => {
 
     expect(screen.getByTestId('options')).toHaveTextContent('en,de');
     expect(screen.getByTestId('selected')).toHaveTextContent('de');
-    expect(i18nMock.changeLanguage).toHaveBeenCalledWith('de');
   });
 
   it('updates options when a manifest event arrives after mounting', () => {
+    (
+      globalThis as typeof globalThis & {
+        __CANVAS_INITIAL_LOCALE__?: unknown;
+      }
+    ).__CANVAS_INITIAL_LOCALE__ = 'fr';
     render(
       <LocaleProvider>
         <Consumer />
@@ -80,9 +89,10 @@ describe('dynamic LocaleProvider', () => {
         new CustomEvent('canvas-localisation-manifest-loaded', {
           detail: {
             locales: [
-              { code: 'en', is_active: true, is_default: true },
-              { code: 'ja', is_active: true, is_default: false },
-              { code: 'it', is_active: false, is_default: false },
+              { code: 'en', is_active: true, is_default: true, url: '/en.json' },
+              { code: 'ja', is_active: true, is_default: false, url: '/ja.json' },
+              { code: 'pt', is_active: true, is_default: false, url: null },
+              { code: 'it', is_active: false, is_default: false, url: '/it.json' },
             ],
           },
         }),
@@ -90,10 +100,16 @@ describe('dynamic LocaleProvider', () => {
     });
 
     expect(screen.getByTestId('options')).toHaveTextContent('en,ja');
-    expect(screen.getByTestId('selected')).toHaveTextContent('en');
+    // The current locale changes only after its remote resource has loaded.
+    expect(screen.getByTestId('selected')).toHaveTextContent('fr');
   });
 
   it('emits an event only when the user selects a locale', () => {
+    (
+      globalThis as typeof globalThis & {
+        __CANVAS_INITIAL_LOCALE__?: unknown;
+      }
+    ).__CANVAS_INITIAL_LOCALE__ = 'fr';
     const listener = vi.fn();
     window.addEventListener('canvas-locale-selected', listener);
     render(
@@ -127,6 +143,5 @@ describe('dynamic LocaleProvider', () => {
     });
 
     expect(screen.getByTestId('selected')).toHaveTextContent('en');
-    expect(i18nMock.changeLanguage).toHaveBeenCalledWith('en');
   });
 });

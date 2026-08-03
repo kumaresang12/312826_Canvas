@@ -2,6 +2,8 @@ import i18n from '@/i18n/config';
 import {
   CONSTRUCT_MODULE,
   catalogToResources,
+  flatLocaleToResources,
+  type FlatLocale,
   type LocaleCatalog,
 } from '@/i18n/catalog';
 import {
@@ -15,6 +17,8 @@ const DEFAULT_MANIFEST_URL =
 export const LOCALISATION_MANIFEST_EVENT =
   'canvas-localisation-manifest-loaded';
 export const INITIAL_LOCALE_EVENT = 'canvas-initial-locale-resolved';
+export const INITIAL_LOCALE_FAILED_EVENT = 'canvas-initial-locale-failed';
+const loadedLocaleVersions = new Set<string>();
 
 export type LocalisationManifestLocale = {
   code: string;
@@ -93,7 +97,7 @@ export function applyInitialLocalePreference(
   manifest: LocalisationManifest,
 ): AppLocale {
   const activeLocales = manifest.locales
-    .filter((locale) => locale.is_active)
+    .filter((locale) => locale.is_active && Boolean(locale.url))
     .map((locale) => ({
       ...locale,
       normalizedCode: asSupportedLocale(locale.code),
@@ -117,30 +121,65 @@ export function applyInitialLocalePreference(
     activeLocales[0]?.normalizedCode ??
     DEFAULT_LOCALE;
 
-  (globalThis as LocalisationGlobal).__CANVAS_INITIAL_LOCALE__ = selected;
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent(INITIAL_LOCALE_EVENT, {
-        detail: { locale: selected },
-      }),
-    );
-  }
   return selected;
 }
 
-function installCatalog(locale: AppLocale, catalog: LocaleCatalog): void {
-  const resources = catalogToResources(catalog, 'value');
+export function reportInitialLocaleFailure(error: unknown): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(INITIAL_LOCALE_FAILED_EVENT, { detail: { error } }),
+    );
+  }
+}
+
+function installResources(
+  locale: AppLocale,
+  resources: ReturnType<typeof catalogToResources>,
+): void {
   for (const [namespace, bundle] of Object.entries(resources)) {
     if (!bundle || typeof bundle !== 'object') continue;
     i18n.addResourceBundle(locale, namespace, bundle, true, true);
   }
 }
 
+function isFlatLocale(value: unknown): value is FlatLocale {
+  const entries =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.entries(value as Record<string, unknown>)
+      : [];
+  return (
+    entries.length > 0 &&
+    entries.every(
+      ([key, translation]) =>
+        (key.startsWith(`${CONSTRUCT_MODULE}.`) ||
+          key.startsWith('construct-ui.')) &&
+        typeof translation === 'string',
+    )
+  );
+}
+
+function normalizeFlatLocale(locale: FlatLocale): FlatLocale {
+  return Object.fromEntries(
+    Object.entries(locale).map(([key, value]) => [
+      key.replace(/^construct-ui\./, `${CONSTRUCT_MODULE}.`),
+      value,
+    ]),
+  );
+}
+
 async function loadLocale(
   localeDefinition: LocalisationManifestLocale,
+  manifestVersion: string,
 ): Promise<void> {
   const locale = asSupportedLocale(localeDefinition.code);
-  if (!locale || !localeDefinition.is_active || !localeDefinition.url) return;
+  if (!locale || !localeDefinition.is_active) {
+    throw new Error(`Locale ${localeDefinition.code} is not active or supported`);
+  }
+  if (!localeDefinition.url) {
+    throw new Error(`Locale ${localeDefinition.code} has no translation URL`);
+  }
+  const cacheKey = `${manifestVersion}:${locale}`;
+  if (loadedLocaleVersions.has(cacheKey)) return;
 
   const response = await fetch(localeDefinition.url, {
     method: 'GET',
@@ -155,12 +194,88 @@ async function loadLocale(
 
   const payload: unknown = await response.json();
   const catalogs = extractCatalogs(payload);
-  if (catalogs.length === 0) {
+  if (catalogs.length > 0) {
+    catalogs.forEach((catalog) =>
+      installResources(locale, catalogToResources(catalog, 'value')),
+    );
+  } else if (isFlatLocale(payload)) {
+    installResources(
+      locale,
+      flatLocaleToResources(normalizeFlatLocale(payload)),
+    );
+  } else {
     throw new Error(
-      `Locale ${localeDefinition.code} did not contain a valid catalog`,
+      `Locale ${localeDefinition.code} did not contain a valid translation map`,
     );
   }
-  catalogs.forEach((catalog) => installCatalog(locale, catalog));
+  loadedLocaleVersions.add(cacheKey);
+}
+
+function installManifestLabels(manifest: LocalisationManifest): void {
+  const activeLocales = manifest.locales.filter(
+    (locale) =>
+      locale.is_active &&
+      Boolean(locale.url) &&
+      asSupportedLocale(locale.code),
+  );
+  const labels = {
+    language: Object.fromEntries(
+      activeLocales.map((locale) => [locale.code, locale.label]),
+    ),
+  };
+  for (const displayLocale of activeLocales) {
+    const displayCode = asSupportedLocale(displayLocale.code);
+    if (displayCode) {
+      i18n.addResourceBundle(displayCode, 'common', labels, true, true);
+    }
+  }
+}
+
+export async function activateLocalisationLocale(
+  localeCode: string,
+  manifest = (globalThis as LocalisationGlobal)
+    .__CANVAS_LOCALISATION_MANIFEST__,
+): Promise<AppLocale> {
+  if (!manifest) throw new Error('Localisation manifest has not loaded');
+  const locale = asSupportedLocale(localeCode);
+  const localeDefinition = manifest.locales.find(
+    (item) =>
+      item.is_active && asSupportedLocale(item.code) === locale,
+  );
+  if (!locale || !localeDefinition) {
+    throw new Error(`Locale ${localeCode} is not active or supported`);
+  }
+
+  const fallbackDefinition =
+    manifest.locales.find(
+      (item) => item.is_active && item.is_default && Boolean(item.url),
+    ) ??
+    manifest.locales.find(
+      (item) =>
+        item.is_active &&
+        Boolean(item.url) &&
+        asSupportedLocale(item.code) ===
+          asSupportedLocale(manifest.default_locale),
+    );
+  const definitions = fallbackDefinition &&
+    fallbackDefinition.code !== localeDefinition.code
+    ? [fallbackDefinition, localeDefinition]
+    : [localeDefinition];
+  await Promise.all(
+    definitions.map((item) => loadLocale(item, manifest.current_version)),
+  );
+  installManifestLabels(manifest);
+  await i18n.changeLanguage(locale);
+
+  (globalThis as LocalisationGlobal).__CANVAS_INITIAL_LOCALE__ = locale;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(INITIAL_LOCALE_EVENT, {
+        detail: { locale },
+      }),
+    );
+  }
+  return locale;
 }
 
 export async function syncLocalisationResources(): Promise<LocalisationManifest> {
@@ -181,34 +296,7 @@ export async function syncLocalisationResources(): Promise<LocalisationManifest>
     throw new Error('Localisation manifest response is invalid');
   }
 
-  const results = await Promise.allSettled(payload.locales.map(loadLocale));
-  results.forEach((result, index) => {
-    if (result.status === 'rejected') {
-      console.warn(
-        `[i18n] Failed to load ${payload.locales[index]?.code ?? 'unknown'} locale:`,
-        result.reason,
-      );
-    }
-  });
-
-  const activeLocales = payload.locales.filter(
-    (locale) => locale.is_active && asSupportedLocale(locale.code),
-  );
-  for (const displayLocale of activeLocales) {
-    const displayCode = asSupportedLocale(displayLocale.code);
-    if (!displayCode) continue;
-    i18n.addResourceBundle(
-      displayCode,
-      'common',
-      {
-        language: Object.fromEntries(
-          activeLocales.map((locale) => [locale.code, locale.label]),
-        ),
-      },
-      true,
-      true,
-    );
-  }
+  installManifestLabels(payload);
 
   (globalThis as LocalisationGlobal).__CANVAS_LOCALISATION_MANIFEST__ = payload;
   if (typeof window !== 'undefined') {
@@ -216,8 +304,5 @@ export async function syncLocalisationResources(): Promise<LocalisationManifest>
       new CustomEvent(LOCALISATION_MANIFEST_EVENT, { detail: payload }),
     );
   }
-
-  // Notify react-i18next after replacing bundles for the currently selected locale.
-  await i18n.changeLanguage(i18n.language);
   return payload;
 }

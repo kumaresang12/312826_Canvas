@@ -1,11 +1,15 @@
 import React from 'react';
-import { act, render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const updatePreferredLanguage = vi.hoisted(() => vi.fn());
+const activateLocale = vi.hoisted(() => vi.fn());
 
 vi.mock('../api/users', () => ({
   updateCurrentUserPreferredLanguage: updatePreferredLanguage,
+}));
+vi.mock('../api/localisation', () => ({
+  activateLocalisationLocale: activateLocale,
 }));
 
 import { LocalePreferenceBridge } from './LocalePreferenceBridge';
@@ -13,9 +17,10 @@ import { LocalePreferenceBridge } from './LocalePreferenceBridge';
 describe('LocalePreferenceBridge', () => {
   beforeEach(() => {
     updatePreferredLanguage.mockReset().mockResolvedValue(undefined);
+    activateLocale.mockReset().mockResolvedValue('de');
   });
 
-  it('persists a locale selected from the language dropdown', () => {
+  it('loads and persists a locale selected from the language dropdown', async () => {
     render(<LocalePreferenceBridge />);
 
     act(() => {
@@ -26,6 +31,9 @@ describe('LocalePreferenceBridge', () => {
       );
     });
 
-    expect(updatePreferredLanguage).toHaveBeenCalledWith('de');
+    expect(activateLocale).toHaveBeenCalledWith('de');
+    await waitFor(() => {
+      expect(updatePreferredLanguage).toHaveBeenCalledWith('de');
+    });
   });
 });
