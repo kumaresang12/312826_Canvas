@@ -228,6 +228,12 @@ export default defineConfig(({ mode }) => {
         'react-aria-components',
         '@untitledui/icons',
         'tailwind-merge',
+        // Shared canvas packages must be singletons — if canvas-shell and construct-ui
+        // each resolved their own copy, AuthContext / PluginRegistryContext objects
+        // would differ and useAuth() / usePlugins() would throw "must be inside Provider".
+        '@riai/canvas-contracts',
+        '@riai/canvas-shell',
+        '@riai/canvas-ui',
       ],
     },
     optimizeDeps: {

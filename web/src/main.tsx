@@ -8,6 +8,9 @@ import { AuthProvider } from "./auth/context/AuthProvider";
 import { ProjectsProvider } from "./contexts/ProjectsContext";
 import { ThemeProvider } from "./theme";
 
+// Framework design tokens + Tailwind v4 utilities (must load before app styles so
+// app tokens win on any conflict — CSS cascade: later = higher priority).
+import '@riai/canvas-ui/styles';
 import "./styles/index.scss";
 
 // Dev-only: define triggerJourneyEvent on window immediately so it's never "not defined".

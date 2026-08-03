@@ -1,0 +1,180 @@
+/* ============================================================
+   ChatShell.css — application-level additions for framework Chat
+
+   The framework's Chat/ChatInput component CSS handles all structural
+   layout. This file provides:
+   1. Framework token restoration (legacy tokens.scss cascade fix)
+   2. Legacy Tailwind v3 colour overrides (teal → correct values)
+   3. Application-specific components not in the framework
+   ============================================================ */
+
+/* ── Framework token restoration ─────────────────────────────────────────
+   LegacyApp imports index.scss → tokens.scss which re-defines spacing
+   tokens on :root with rem values that exceed framework px values
+   (e.g. --spacing-xl: 2rem=32px vs framework 16px). Re-define the
+   correct values scoped to .chat-root so all framework component CSS
+   (which uses var(--spacing-*)) resolves with the right values without
+   needing !important overrides on layout properties. */
+.chat-root {
+  --spacing-xs: 4px;
+  --spacing-sm: 6px;
+  --spacing-md: 8px;
+  --spacing-lg: 12px;
+  --spacing-xl: 16px;
+  --spacing-2xl: 20px;
+  --spacing-3xl: 24px;
+}
+
+/* Prevent the chat input container from shrinking when the panel is tight */
+.chat-input-root {
+  flex-shrink: 0;
+}
+
+/* ── Fix: legacy bg-primary=teal overrides Select trigger in ChatInput ────
+   The Select trigger uses bg-primary, ring-1 ring-primary, text-primary.
+   Legacy unlayered Tailwind v3 maps all three to brand-teal.
+   These rules have higher specificity and are not in @layer, so they win. */
+.chat-input__select-wrapper button {
+  background-color: var(--color-bg-tertiary, #f3f4f6) !important;
+  box-shadow: none !important;
+  --tw-ring-color: var(--color-border-primary, #e5e7eb) !important;
+}
+
+.chat-input__select-wrapper button p {
+  color: var(--color-text-primary, #111827) !important;
+}
+
+.chat-input__action-btn {
+  border-radius: var(--radius-full) !important;
+  overflow: hidden;
+  flex-shrink: 0;
+  background-color: var(--color-bg-primary, #ffffff) !important;
+}
+
+.chat-input__action-btn:hover {
+  background-color: var(--color-bg-primary_hover, #f9fafb) !important;
+}
+
+/* ── Fix framework dropdown/select popover background ──────────────────────
+   The popover uses bg-primary which legacy Tailwind v3 resolves to teal.
+   ring-secondary_alt is unique to framework popovers — targeting both classes
+   is safe and won't affect legacy app elements that use bg-primary alone. */
+.bg-primary.ring-secondary_alt {
+  background-color: var(--color-bg-primary, #ffffff) !important;
+}
+
+/* Fix dropdown item label text color */
+.ring-secondary_alt .text-primary {
+  color: var(--color-text-primary, #111827) !important;
+}
+
+/* ── Link cards ──────────────────────────────────────────────────────────── */
+
+.link-card__icon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+/* ── Message list empty state ─────────────────────────────────────────────── */
+
+.chat-message-list__empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-xl);
+  font-size: var(--text-sm);
+  color: var(--color-text-tertiary);
+}
+
+/* ── Staged files (shown before send) ────────────────────────────────────── */
+
+.chat-staged-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  padding-top: var(--spacing-xs);
+}
+
+.chat-staged-file {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-secondary);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  max-width: 200px;
+}
+
+.chat-staged-file__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-staged-file__remove {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+  transition: color 100ms ease-linear;
+}
+
+.chat-staged-file__remove:hover {
+  color: var(--color-text-primary);
+}
+
+/* ── Thinking / streaming loader ─────────────────────────────────────────── */
+
+.chat-thinking-loader {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) 0;
+}
+
+.chat-thinking-loader__dots {
+  display: flex;
+  gap: 4px;
+}
+
+.chat-thinking-loader__dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-fg-brand-primary, #3b82f6);
+  animation: chat-thinking-pulse 1.2s ease-in-out infinite;
+}
+
+.chat-thinking-loader__dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.chat-thinking-loader__dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes chat-thinking-pulse {
+  0%, 80%, 100% { opacity: 0.3; transform: scale(0.9); }
+  40%           { opacity: 1;   transform: scale(1.1); }
+}
+
+.chat-thinking-loader__text {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}

@@ -1,0 +1,86 @@
+/* ============================================================
+   UserMessage — right-aligned bubble for user messages
+   ============================================================ */
+
+.chat-message__bubble {
+  max-width: 85%;
+}
+
+.chat-message__bubble--user {
+  padding: var(--spacing-md) var(--spacing-lg);
+  border: 1px solid var(--color-border-secondary);
+  border-top-right-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
+  background: var(--color-bg-tertiary);
+}
+
+.chat-message__text {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text-primary);
+  margin: 0;
+}
+
+/* ── File upload bubbles ─────────────────────────────────────── */
+
+.chat-message__files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  align-items: flex-end;
+  margin-bottom: var(--spacing-xs);
+}
+
+.chat-message__file-bubble {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-md);
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-tertiary);
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  color: var(--color-text-secondary);
+  max-width: 280px;
+}
+
+.chat-message__file-bubble--uploading {
+  opacity: 0.6;
+}
+
+.chat-message__file-icon {
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+}
+
+.chat-message__file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-message__file-download {
+  flex-shrink: 0;
+  padding: 0 var(--spacing-xs);
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-sm);
+  transition: color 100ms ease-linear;
+}
+
+.chat-message__file-download:hover {
+  color: var(--color-text-primary);
+}
+
+.chat-message__file-uploading {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+}
