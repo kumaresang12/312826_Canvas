@@ -3173,7 +3173,6 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
                 )
                 return
 
-            tmpl.new_journey_id = new_journey_id
             creator_id = tmpl.creator_id
             tenant_id = journey.tenant_id
             template_visibility = str(tmpl.visibility or "").strip().lower()
@@ -3181,8 +3180,6 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
                 template_visibility == "private"
                 and str(tmpl.status or "").strip().lower() == "published"
             )
-            session.add(tmpl)
-            session.commit()
 
         def _attach_initial_template_version(
             version_session: Session,
@@ -3195,6 +3192,10 @@ def _update_template_new_journey_id(template_id: str, new_journey_id: UUID) -> N
                     resource="journey_template",
                 )
 
+            # Keep the backing journey link atomic with the V1 snapshot and
+            # template version pointers. A failed version creation must not
+            # leave a template pointing at a partially initialized journey.
+            template_row.new_journey_id = new_journey_id
             if publish_immediately:
                 template_row.approved_journey_version_id = journey_version.journey_version_id
                 template_row.pending_journey_version_id = None
