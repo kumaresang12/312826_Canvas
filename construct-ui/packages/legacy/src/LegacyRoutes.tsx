@@ -14,6 +14,7 @@ import { ROUTE_PATHS } from '@/router/paths';
 import { routes } from '@/router/routes';
 import type { RouteHandle } from '@/router/types';
 import { LegacyAgentsPage } from './LegacyAgentsPage';
+import { LegacyCreateAgentCapture } from './LegacyCreateAgentCapture';
 
 const shouldBypassLayout = (route: { handle?: RouteHandle }): boolean =>
   route.handle?.bypassLayout === true;
@@ -36,6 +37,22 @@ const studioBleedStyle: React.CSSProperties = {
 
 function withStudioHomeChildren(children: RouteObject[] | undefined): RouteObject[] {
   const next = [...(children ?? [])];
+
+  // Home index: intercept HomePlusMenu "Create Agent" → Studio (no web/ edit).
+  // Wrap the existing element so journey preload from web routes is preserved.
+  const homeIdx = next.findIndex((child) => child.index === true);
+  if (homeIdx >= 0) {
+    const original = next[homeIdx];
+    next[homeIdx] = {
+      ...original,
+      element: (
+        <LegacyCreateAgentCapture testId="legacy-home-page">
+          {original.element}
+        </LegacyCreateAgentCapture>
+      ),
+    };
+  }
+
   const agentsIdx = next.findIndex((child) => child.path === 'agents');
   if (agentsIdx >= 0) {
     next[agentsIdx] = {

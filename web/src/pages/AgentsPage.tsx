@@ -222,6 +222,7 @@ export default function AgentsPage() {
             {filteredAgents.map((agent) => (
               <div
                 key={agent.agent_id}
+                data-agent-id={agent.agent_id}
                 onClick={() => handleCardClick(agent.agent_id)}
                 className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:border-transparent hover:shadow-card hover:[background:linear-gradient(var(--color-bg-default),var(--color-bg-default))_padding-box,linear-gradient(90deg,#46AFB8,#E5B659)_border-box]"
               >
@@ -253,6 +254,7 @@ export default function AgentsPage() {
                         <div className="flex flex-col gap-0.5 p-1.5">
                           <button
                             type="button"
+                            data-agent-id={agent.agent_id}
                             className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
                             onClick={(e) => {
                               e.stopPropagation();

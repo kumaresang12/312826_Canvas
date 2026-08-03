@@ -464,9 +464,6 @@ const HomePage: React.FC = () => {
                           setIsCreatingProject(false);
                         }
                       }}
-                      onCreateAgent={() => {
-                        navigate(ROUTE_PATHS.STRATEGY, { state: { openAgentCreation: true } });
-                      }}
                     />
                   ),
                 },

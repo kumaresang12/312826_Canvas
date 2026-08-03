@@ -10,7 +10,8 @@ export type AgentReadyPanelProps = {
 };
 
 /**
- * Post-warmup / Test screen (web TryAgentScreen entry). Chat wiring can land later.
+ * @deprecated Prefer TryAgentScreen for Test / post-warmup. Kept for reference.
+ * Post-warmup status panel — replaced by live chat TryAgentScreen.
  */
 export const AgentReadyPanel: React.FC<AgentReadyPanelProps> = ({
   agentName,

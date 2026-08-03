@@ -250,6 +250,28 @@ export function useAgentBuildFinish({ form, onAgentId }: UseAgentBuildFinishOpti
     reset();
   }, [reset]);
 
+  /** Hydrate build chrome from GET /v1/agents/{id} (edit existing agent). */
+  const hydrateFromStatus = useCallback(
+    (params: {
+      agentId: string;
+      phase: StudioBuildPhase;
+      deployUrl?: string | null;
+      errorMessage?: string | null;
+    }) => {
+      stopStream();
+      stopWarmup();
+      buildStartedRef.current = false;
+      finishActiveRef.current = false;
+      setActiveAgentId(params.agentId.trim() || null);
+      setDeployUrl(params.deployUrl?.trim() || null);
+      setTimedOut(false);
+      setError(params.errorMessage ?? null);
+      setMessage(params.errorMessage ?? null);
+      setPhase(params.phase);
+    },
+    [stopStream, stopWarmup],
+  );
+
   return {
     phase,
     message,
@@ -265,5 +287,6 @@ export function useAgentBuildFinish({ form, onAgentId }: UseAgentBuildFinishOpti
     checkStatus,
     dismiss,
     reset,
+    hydrateFromStatus,
   };
 }

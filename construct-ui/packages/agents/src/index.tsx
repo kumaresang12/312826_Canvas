@@ -1,14 +1,15 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import type { PluginModule } from '@riai/canvas-contracts';
 
 /**
- * Old `/agents/studio` bookmarks → `/home/agents/studio` under legacy Layout
- * so Create Agent keeps the Reinvention app sidebar (same as the Agents list).
+ * Old `/agents/studio` bookmarks → `/home/agents/studio` under legacy Layout.
+ * Forwards location state (e.g. `{ editAgentId }`) like web edit navigation.
  */
-const RedirectToHomeAgentStudio: React.FC = () => (
-  <Navigate to="/home/agents/studio" replace />
-);
+const RedirectToHomeAgentStudio: React.FC = () => {
+  const location = useLocation();
+  return <Navigate to="/home/agents/studio" replace state={location.state} />;
+};
 
 /**
  * Agents plugin — studio UI lives under legacy `/home` chrome.

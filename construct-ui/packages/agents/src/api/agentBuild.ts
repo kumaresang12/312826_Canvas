@@ -113,8 +113,32 @@ export type AgentStatusResponse = {
   agent_id: string;
   status?: string;
   name?: string;
+  description?: string;
+  icon?: string;
+  model?: string;
+  protocol?: string;
+  instructions?: string;
+  instruction_template?: string;
+  domain?: string;
+  environment?: string;
+  business_goal?: string;
+  target_audience?: string;
+  agent_pattern?: string;
+  agent_users?: {
+    name: string;
+    user_id?: string;
+    permission?: string;
+    email?: string;
+  }[];
+  success_metrics?: string[];
+  tone?: string;
+  style?: string;
   deploy_url?: string;
   build_error?: string;
+  knowledge_files?: AgentKnowledgeFileMetadata[];
+  catalog_config?: Record<string, unknown>;
+  created_at?: string;
+  updated_at?: string;
 };
 
 export type BuildStatusEvent =

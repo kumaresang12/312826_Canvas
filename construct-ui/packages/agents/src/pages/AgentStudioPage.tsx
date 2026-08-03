@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { AgentStudioShell } from '../components/studio/AgentStudioShell';
-import { AgentReadyPanel } from '../components/studio/AgentReadyPanel';
+import { TryAgentScreen } from '../components/studio/TryAgentScreen';
 import { SimpleBuildProgress } from '../components/studio/SimpleBuildProgress';
 import { IdentityStep } from '../components/studio/steps/IdentityStep';
 import { InstructionsStep } from '../components/studio/steps/InstructionsStep';
@@ -13,7 +14,8 @@ import { GuardrailsStep } from '../components/studio/steps/GuardrailsStep';
 import { AgentSettingsStep } from '../components/studio/steps/AgentSettingsStep';
 import { ReviewStep } from '../components/studio/steps/ReviewStep';
 import { createAgent } from '../api/createAgent';
-import { publishAgent, updateAgent } from '../api/agentBuild';
+import { getAgentStatus, publishAgent, updateAgent } from '../api/agentBuild';
+import { mapAgentToStudioForm } from '../api/mapAgentToStudioForm';
 import { mapStudioFormToBuildPayload } from '../api/mapStudioToBuild';
 import { useAgentBuildFinish } from '../hooks/useAgentBuildFinish';
 import {
@@ -31,6 +33,9 @@ import {
   type StudioFormState,
 } from '../types/studio';
 
+type StudioLocationState = {
+  editAgentId?: string;
+};
 function renderStep(
   step: SimpleStep,
   form: StudioFormState,
@@ -75,6 +80,11 @@ function studioIconForApi(form: StudioFormState): string {
  * Framework @riai/canvas-ui components + semantic tokens; no local CSS modules.
  */
 export const AgentStudioPage: React.FC = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const locationState = (location.state as StudioLocationState | null) ?? null;
+  const editAgentId = (locationState?.editAgentId || '').trim();
+
   const [currentStep, setCurrentStep] = useState<SimpleStep>('identity');
   const [completedSteps, setCompletedSteps] = useState<Set<SimpleStep>>(() => new Set());
   const [form, setForm] = useState<StudioFormState>(INITIAL_STUDIO_FORM_STATE);
@@ -85,19 +95,100 @@ export const AgentStudioPage: React.FC = () => {
   const [headerActionError, setHeaderActionError] = useState<string | null>(null);
   const [publishStatus, setPublishStatus] = useState<'idle' | 'publishing' | 'published'>('idle');
   const [showTestScreen, setShowTestScreen] = useState(false);
+  const [hydrateStatus, setHydrateStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [hydrateError, setHydrateError] = useState<string | null>(null);
+  const hydratedAgentIdRef = useRef<string | null>(null);
+  const prevBuildPhaseRef = useRef<string>('idle');
 
   const onAgentId = useCallback((agentId: string) => {
     setForm((prev) => ({ ...prev, agentId }));
   }, []);
 
   const buildFinish = useAgentBuildFinish({ form, onAgentId });
+  const hydrateFromStatusRef = useRef(buildFinish.hydrateFromStatus);
+  hydrateFromStatusRef.current = buildFinish.hydrateFromStatus;
 
-  /** After Save & Finish warmup, open Test screen (web parity). Keep phase ready. */
+  /** Open Test only after a live build/warmup finishes — not when hydrating an existing agent. */
   useEffect(() => {
-    if (buildFinish.phase === 'ready') {
+    const prev = prevBuildPhaseRef.current;
+    prevBuildPhaseRef.current = buildFinish.phase;
+    if (
+      buildFinish.phase === 'ready' &&
+      (prev === 'warming' || prev === 'building')
+    ) {
       setShowTestScreen(true);
     }
   }, [buildFinish.phase]);
+
+  /**
+   * Edit existing agent from Agents list — web parity:
+   * `navigate(path, { state: { editAgentId } })`, then consume + clear state
+   * so the URL stays `/home/agents/studio` (no ?agentId=).
+   */
+  useEffect(() => {
+    if (!editAgentId) return;
+    if (hydratedAgentIdRef.current === editAgentId) {
+      // Already hydrated — clear one-shot state if still present.
+      const leftover = { ...(location.state as Record<string, unknown> | null) };
+      if (leftover && 'editAgentId' in leftover) {
+        delete leftover.editAgentId;
+        navigate(`${location.pathname}${location.search}`, {
+          replace: true,
+          state: leftover,
+        });
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setHydrateStatus('loading');
+    setHydrateError(null);
+    setShowTestScreen(false);
+
+    const clearEditIntent = () => {
+      const nextState = { ...(location.state as Record<string, unknown> | null) };
+      if (!nextState || !('editAgentId' in nextState)) return;
+      delete nextState.editAgentId;
+      navigate(`${location.pathname}${location.search}`, {
+        replace: true,
+        state: nextState,
+      });
+    };
+
+    void getAgentStatus(editAgentId)
+      .then((agent) => {
+        if (cancelled) return;
+        const mapped = mapAgentToStudioForm(agent);
+        setForm(mapped.form);
+        setCompletedSteps(mapped.completedSteps);
+        setGuardrailsSaved(Boolean(mapped.form.agentId));
+        setPublishStatus(mapped.published ? 'published' : 'idle');
+        // Edit from Agents list → land on Review (last step).
+        setCurrentStep('review');
+        prevBuildPhaseRef.current = mapped.buildPhase;
+        hydrateFromStatusRef.current({
+          agentId: mapped.form.agentId,
+          phase: mapped.buildPhase,
+          deployUrl: mapped.deployUrl,
+          errorMessage:
+            mapped.buildPhase === 'failed' ? agent.build_error || 'Build failed' : null,
+        });
+        hydratedAgentIdRef.current = editAgentId;
+        setHydrateStatus('idle');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setHydrateStatus('error');
+        setHydrateError(err instanceof Error ? err.message : 'Failed to load agent');
+      })
+      .finally(() => {
+        if (!cancelled) clearEditIntent();
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [editAgentId, location.key, location.pathname, location.search, navigate]);
 
   const stepOrder = SIMPLE_STEPS;
   const agentTitle = form.agentName.trim() || 'Untitled agent';
@@ -282,12 +373,45 @@ export const AgentStudioPage: React.FC = () => {
 
   const showReadyOverlay =
     showTestScreen && buildFinish.phase === 'ready' && Boolean(agentId);
-  const finishOverlay = buildFinish.showProgress || showReadyOverlay;
+  const finishOverlay = buildFinish.showProgress || showReadyOverlay || hydrateStatus === 'loading';
 
   let overlayOrStep: React.ReactNode;
-  if (showReadyOverlay) {
+  if (hydrateStatus === 'loading') {
     overlayOrStep = (
-      <AgentReadyPanel
+      <div
+        data-testid="studio-hydrate-loading"
+        style={{
+          flex: 1,
+          display: 'grid',
+          placeItems: 'center',
+          color: 'var(--color-text-secondary, #64748b)',
+          fontSize: 14,
+        }}
+      >
+        Loading agent…
+      </div>
+    );
+  } else if (hydrateStatus === 'error') {
+    overlayOrStep = (
+      <div
+        data-testid="studio-hydrate-error"
+        role="alert"
+        style={{
+          flex: 1,
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+          color: 'var(--color-fg-error-primary, #d92d20)',
+          fontSize: 14,
+          textAlign: 'center',
+        }}
+      >
+        {hydrateError || 'Failed to load agent'}
+      </div>
+    );
+  } else if (showReadyOverlay) {
+    overlayOrStep = (
+      <TryAgentScreen
         agentName={form.agentName}
         agentId={agentId}
         deployUrl={buildFinish.deployUrl}

@@ -279,3 +279,27 @@ export const SparkleIcon: IconFc = ({ className }) => (
     />
   </svg>
 );
+
+export const ArrowLeftIcon: IconFc = ({ className }) => (
+  <svg className={className} width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden>
+    <path
+      d="M19 12H5M12 19l-7-7 7-7"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+export const ArrowUpIcon: IconFc = ({ className }) => (
+  <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+    <path
+      d="M12 19V5M5 12l7-7 7 7"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);

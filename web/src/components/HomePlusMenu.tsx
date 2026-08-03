@@ -6,8 +6,10 @@ import {
   LuFolderOpen,
   LuPlus,
 } from "react-icons/lu";
+import { useNavigate } from "react-router-dom";
 
 import { useProjects } from "../contexts/ProjectsContext";
+import { ROUTE_PATHS } from "../router/paths";
 
 export interface HomePlusMenuProps {
   /** Called when user picks "Add files or photos" */
@@ -16,16 +18,14 @@ export interface HomePlusMenuProps {
   onAddToProject?: (projectId: string, projectName: string) => void;
   /** Called when user picks "Start a new project" */
   onStartNewProject?: () => void;
-  /** Called when user picks "Create Agent" */
-  onCreateAgent?: () => void;
 }
 
 const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
   onAddFiles,
   onAddToProject,
   onStartNewProject,
-  onCreateAgent,
 }) => {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -143,12 +143,18 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
             )}
           </div>
 
-          {/* Create Agent */}
+          {/* Create Agent — same as AgentsPage; construct-ui legacy capture → Studio */}
           <button
             type="button"
             className="home-plus-menu__item"
             role="menuitem"
-            onClick={() => handleItemClick(onCreateAgent)}
+            onClick={() =>
+              handleItemClick(() =>
+                navigate(ROUTE_PATHS.STRATEGY, {
+                  state: { openAgentCreation: true },
+                }),
+              )
+            }
           >
             <LuBot className="home-plus-menu__icon" />
             <span>Create Agent</span>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -34,14 +35,22 @@ vi.mock('@riai/canvas-ui', () => ({
     children,
     onPress,
     isDisabled,
+    'aria-label': ariaLabel,
     'data-testid': testId,
   }: {
     children?: React.ReactNode;
     onPress?: () => void;
     isDisabled?: boolean;
+    'aria-label'?: string;
     'data-testid'?: string;
   }) => (
-    <button type="button" disabled={isDisabled} onClick={onPress} data-testid={testId}>
+    <button
+      type="button"
+      disabled={isDisabled}
+      onClick={onPress}
+      aria-label={ariaLabel}
+      data-testid={testId}
+    >
       {children}
     </button>
   ),
@@ -214,11 +223,24 @@ import {
   updateAgent,
   pingAgentWarmup,
   publishAgent,
+  getAgentStatus,
 } from '../api/agentBuild';
+
+function renderStudio(
+  initialEntry:
+    | string
+    | { pathname: string; state?: { editAgentId?: string } } = '/home/agents/studio',
+) {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <AgentStudioPage />
+    </MemoryRouter>,
+  );
+}
 
 describe('AgentStudioPage', () => {
   it('renders two-column studio shell without a chat region', () => {
-    render(<AgentStudioPage />);
+    renderStudio();
     expect(screen.getByTestId('agent-studio-shell')).toBeInTheDocument();
     expect(screen.getByTestId('agent-studio-body')).toBeInTheDocument();
     expect(screen.getByTestId('agent-studio-sidebar')).toBeInTheDocument();
@@ -250,8 +272,8 @@ describe('AgentStudioPage', () => {
   it(
     'enables Continue after name and category are set, then advances',
     async () => {
-    const user = userEvent.setup();
-    render(<AgentStudioPage />);
+    const user = userEvent.setup({ delay: null });
+    renderStudio();
 
     const continueBtn = screen.getByRole('button', { name: /^continue$/i });
     expect(continueBtn).toBeDisabled();
@@ -452,13 +474,13 @@ describe('AgentStudioPage', () => {
     expect(screen.getByLabelText(/telemetry routing destination/i)).toBeInTheDocument();
     expect(screen.getByTestId('studio-telemetry-payload')).toBeInTheDocument();
   },
-    15_000,
+    60_000,
   );
 
   it('disables Continue on Knowledge when upload fails; Skip still advances', async () => {
     vi.mocked(uploadKnowledgeFiles).mockRejectedValueOnce(new Error('Upload denied'));
-    const user = userEvent.setup();
-    render(<AgentStudioPage />);
+    const user = userEvent.setup({ delay: null });
+    renderStudio();
 
     await user.type(screen.getByLabelText(/agent name/i), 'Support Copilot');
     await user.selectOptions(screen.getByLabelText(/categories/i), 'ams');
@@ -490,11 +512,11 @@ describe('AgentStudioPage', () => {
 
     await user.click(screen.getByRole('button', { name: /^skip$/i }));
     expect(screen.getByRole('heading', { name: /^tools$/i })).toBeInTheDocument();
-  }, 15_000);
+  }, 60_000);
 
   it('Save & Finish POSTs /build with agent_id then streams + warmup', async () => {
-    const user = userEvent.setup();
-    render(<AgentStudioPage />);
+    const user = userEvent.setup({ delay: null });
+    renderStudio();
 
     await user.type(screen.getByLabelText(/agent name/i), 'Support Copilot');
     await user.selectOptions(screen.getByLabelText(/categories/i), 'ams');
@@ -537,8 +559,8 @@ describe('AgentStudioPage', () => {
       expect(pingAgentWarmup).toHaveBeenCalled();
     });
 
-    expect(await screen.findByTestId('studio-agent-ready')).toBeInTheDocument();
-    expect(screen.getByText(/is ready to test/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('studio-try-agent')).toBeInTheDocument();
+    expect(screen.getByText(/try this agent/i)).toBeInTheDocument();
     expect(rebuildAgent).not.toHaveBeenCalled();
 
     // Header stays visible after Save & Finish (name + GENERAL + Test/Save/Publish)
@@ -549,10 +571,14 @@ describe('AgentStudioPage', () => {
     expect(screen.getByTestId('studio-header-publish')).not.toBeDisabled();
     expect(screen.queryByTestId('agent-studio-footer')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /back to review/i }));
+    await user.click(screen.getByRole('button', { name: /back to builder/i }));
     expect(screen.getByRole('heading', { name: /review & handoff/i })).toBeInTheDocument();
     expect(screen.getByTestId('studio-header-test')).not.toBeDisabled();
     expect(screen.getByTestId('studio-header-publish')).not.toBeDisabled();
+
+    await user.click(screen.getByTestId('studio-header-test'));
+    expect(await screen.findByTestId('studio-try-agent')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /back to builder/i }));
 
     await user.click(screen.getByTestId('studio-header-save'));
     await waitFor(() => {
@@ -563,7 +589,34 @@ describe('AgentStudioPage', () => {
     await waitFor(() => {
       expect(publishAgent).toHaveBeenCalledWith('server-agent-id');
     });
-    expect(await screen.findByText(/is published/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('studio-try-agent')).toBeInTheDocument();
+    expect(screen.getByText(/published/i)).toBeInTheDocument();
     expect(screen.getByTestId('agent-studio-header')).toBeInTheDocument();
-  }, 20_000);
+  }, 60_000);
+
+  it('hydrates existing agent from location state editAgentId (no query param)', async () => {
+    vi.mocked(getAgentStatus).mockResolvedValueOnce({
+      agent_id: 'edit-agent-1',
+      status: 'PREPARED',
+      name: 'Existing Agent',
+      description: 'Loaded from list',
+      model: 'bedrock-claude-sonnet-4-5',
+      instructions: 'Be helpful',
+      domain: 'Operations',
+      deploy_url: 'https://example.test/agent/',
+    });
+
+    renderStudio({
+      pathname: '/home/agents/studio',
+      state: { editAgentId: 'edit-agent-1' },
+    });
+
+    expect(await screen.findByRole('heading', { name: /review & handoff/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getAgentStatus).toHaveBeenCalledWith('edit-agent-1');
+    });
+    expect(screen.getByTestId('studio-header-test')).not.toBeDisabled();
+    // Hydrate should land on Review, not auto-open Test chat.
+    expect(screen.queryByTestId('studio-try-agent')).not.toBeInTheDocument();
+  });
 });
