@@ -7,7 +7,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/v1/journeys/template/:template_id/discard"
+  url: "{{baseUrl}}/v1/template/:template_id/discard"
   params:
     - name: template_id
       value: ""
@@ -26,7 +26,7 @@ examples:
   - name: 201 Response
     description: Discard a pending_approval template — cancels the review and deletes the template row.
     request:
-      url: "{{baseUrl}}/v1/journeys/template/:template_id/discard"
+      url: "{{baseUrl}}/v1/template/:template_id/discard"
       method: POST
       params:
         - name: template_id

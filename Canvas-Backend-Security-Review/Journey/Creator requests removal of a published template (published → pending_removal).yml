@@ -7,7 +7,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/v1/journeys/template/:template_id/request-removal"
+  url: "{{baseUrl}}/v1/template/:template_id/request-removal"
   params:
     - name: template_id
       value: ""
@@ -32,7 +32,7 @@ examples:
   - name: 201 Response
     description: Creator requests removal of a published template (published → pending_removal).
     request:
-      url: "{{baseUrl}}/v1/journeys/template/:template_id/request-removal"
+      url: "{{baseUrl}}/v1/template/:template_id/request-removal"
       method: POST
       params:
         - name: template_id

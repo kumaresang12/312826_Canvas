@@ -7,70 +7,33 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/v1/journeys/save/template"
+  url: "{{baseUrl}}/v1/template/save"
   body:
     type: json
     data: |-
       {
-        "draft_id": "00000000-0000-0000-0000-000000000000",
-        "template_name": "string",
-        "template_description": "string",
-        "mode": "string",
-        "role": [
-          "string"
-        ],
-        "buyer_persona": [
-          {
-            "group": "string",
-            "cxo_level": [
-              "string"
-            ],
-            "vp_level": [
-              "string"
-            ]
-          }
-        ],
-        "industry": [
-          "string"
-        ],
-        "tags": [
-          "string"
-        ],
-        "ticket_type": [
-          "string"
-        ],
-        "tower": [
-          "string"
-        ],
-        "sub_type": [
-          "string"
-        ],
-        "tech_cluster": [
-          "string"
-        ],
-        "compliance": [
-          "string"
-        ],
-        "environment": [
-          "string"
-        ],
-        "support_tier": [
-          "string"
-        ],
-        "criticality": [
-          "string"
-        ],
-        "geography": [
-          "string"
-        ],
-        "autonomy_gate": [
-          "string"
-        ],
-        "template_type": "string",
-        "visibility": "string",
-        "approver_id": "string",
-        "approver_name": "string",
-        "status": "string"
+        "draft_id": "{{draft_id}}",
+        "template_name": "{{template_name}}",
+        "template_description": "{{template_description}}",
+        "mode": "ask",
+        "role": [],
+        "buyer_persona": [],
+        "industry": [],
+        "tags": [],
+        "ticket_type": [],
+        "tower": [],
+        "sub_type": [],
+        "tech_cluster": [],
+        "compliance": [],
+        "environment": [],
+        "support_tier": [],
+        "criticality": [],
+        "geography": [],
+        "autonomy_gate": [],
+        "template_type": "journey",
+        "visibility": "public",
+        "approver_id": "{{approver_id}}",
+        "approver_name": "{{approver_name}}"
       }
   auth:
     type: bearer
@@ -86,71 +49,34 @@ examples:
   - name: 201 Response
     description: Save a journey or prompt as a template for reuse.
     request:
-      url: "{{baseUrl}}/v1/journeys/save/template"
+      url: "{{baseUrl}}/v1/template/save"
       method: POST
       body:
         type: json
         data: |-
           {
-            "draft_id": "00000000-0000-0000-0000-000000000000",
-            "template_name": "string",
-            "template_description": "string",
-            "mode": "string",
-            "role": [
-              "string"
-            ],
-            "buyer_persona": [
-              {
-                "group": "string",
-                "cxo_level": [
-                  "string"
-                ],
-                "vp_level": [
-                  "string"
-                ]
-              }
-            ],
-            "industry": [
-              "string"
-            ],
-            "tags": [
-              "string"
-            ],
-            "ticket_type": [
-              "string"
-            ],
-            "tower": [
-              "string"
-            ],
-            "sub_type": [
-              "string"
-            ],
-            "tech_cluster": [
-              "string"
-            ],
-            "compliance": [
-              "string"
-            ],
-            "environment": [
-              "string"
-            ],
-            "support_tier": [
-              "string"
-            ],
-            "criticality": [
-              "string"
-            ],
-            "geography": [
-              "string"
-            ],
-            "autonomy_gate": [
-              "string"
-            ],
-            "template_type": "string",
-            "visibility": "string",
-            "approver_id": "string",
-            "approver_name": "string",
-            "status": "string"
+            "draft_id": "{{draft_id}}",
+            "template_name": "{{template_name}}",
+            "template_description": "{{template_description}}",
+            "mode": "ask",
+            "role": [],
+            "buyer_persona": [],
+            "industry": [],
+            "tags": [],
+            "ticket_type": [],
+            "tower": [],
+            "sub_type": [],
+            "tech_cluster": [],
+            "compliance": [],
+            "environment": [],
+            "support_tier": [],
+            "criticality": [],
+            "geography": [],
+            "autonomy_gate": [],
+            "template_type": "journey",
+            "visibility": "public",
+            "approver_id": "{{approver_id}}",
+            "approver_name": "{{approver_name}}"
           }
     response:
       status: 201

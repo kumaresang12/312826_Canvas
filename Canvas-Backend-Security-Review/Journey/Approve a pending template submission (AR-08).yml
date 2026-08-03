@@ -7,7 +7,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/v1/journeys/template/:template_id/approve"
+  url: "{{baseUrl}}/v1/template/:template_id/approve"
   params:
     - name: template_id
       value: ""
@@ -32,7 +32,7 @@ examples:
   - name: 201 Response
     description: Approve a pending template submission (AR-08).
     request:
-      url: "{{baseUrl}}/v1/journeys/template/:template_id/approve"
+      url: "{{baseUrl}}/v1/template/:template_id/approve"
       method: POST
       params:
         - name: template_id

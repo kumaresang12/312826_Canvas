@@ -7,7 +7,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/v1/journeys/template/:template_id/publish-for-review"
+  url: "{{baseUrl}}/v1/template/:template_id/publish-for-review"
   params:
     - name: template_id
       value: ""
@@ -33,7 +33,7 @@ examples:
   - name: 201 Response
     description: Re-publish a template for admin review after a previous approval or rejection (PV-04/PV-05).
     request:
-      url: "{{baseUrl}}/v1/journeys/template/:template_id/publish-for-review"
+      url: "{{baseUrl}}/v1/template/:template_id/publish-for-review"
       method: POST
       params:
         - name: template_id

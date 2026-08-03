@@ -7,7 +7,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/v1/journeys/template/duplicate-check"
+  url: "{{baseUrl}}/v1/template/duplicate-check"
   body:
     type: json
     data: |-
@@ -63,7 +63,7 @@ examples:
   - name: 201 Response
     description: Check whether a similar template already exists in Enterprise Memory.
     request:
-      url: "{{baseUrl}}/v1/journeys/template/duplicate-check"
+      url: "{{baseUrl}}/v1/template/duplicate-check"
       method: POST
       body:
         type: json

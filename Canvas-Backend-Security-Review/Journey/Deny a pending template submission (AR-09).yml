@@ -7,7 +7,7 @@ info:
 
 http:
   method: POST
-  url: "{{baseUrl}}/v1/journeys/template/:template_id/deny"
+  url: "{{baseUrl}}/v1/template/:template_id/deny"
   params:
     - name: template_id
       value: ""
@@ -32,7 +32,7 @@ examples:
   - name: 201 Response
     description: Deny a pending template submission (AR-09).
     request:
-      url: "{{baseUrl}}/v1/journeys/template/:template_id/deny"
+      url: "{{baseUrl}}/v1/template/:template_id/deny"
       method: POST
       params:
         - name: template_id
