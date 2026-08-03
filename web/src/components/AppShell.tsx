@@ -51,6 +51,7 @@ import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { useCanvasStore } from "../stores/useCanvasStore";
+import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
@@ -747,15 +748,27 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             activeTemplateContext.templateId,
             reason.trim() ? { comment: reason.trim() } : undefined,
           );
+          // Re-fetch template details so approvedJourneyVersionId reflects the newly approved version.
+          const freshDetails = await getJourneyTemplateDetails(activeTemplateContext.templateId).catch(() => null);
+          const newApprovedVersionId = freshDetails?.approved_journey_version_id ?? null;
           setActiveTemplateContext((prev) => {
             if (!prev) return prev;
             const updated: TemplateContext = {
               ...prev,
               templateStatus: "Published",
+              ...(newApprovedVersionId ? { approvedJourneyVersionId: newApprovedVersionId } : {}),
             };
             persistTemplateContextForActiveChat(updated);
             return updated;
           });
+          // Refresh the version list in ChatPanel so the newly approved version appears.
+          if (newApprovedVersionId) {
+            window.dispatchEvent(
+              new CustomEvent("journey-version-saved", {
+                detail: { versionId: newApprovedVersionId },
+              }),
+            );
+          }
           setTemplateActionToast({
             title: `${activeTemplateContext.templateName ?? "Template"} is now live.`,
             variant: "success",
@@ -916,7 +929,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         });
         setWithdrawDialogTemplate(false);
         setTemplateActionToast({
-          title: "Your template review request has been withdrawn successfully.",
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
           variant: "success",
         });
         setIsWithdrawing(false);
@@ -1133,6 +1149,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isDraftTab = currentChatIDState === DRAFT_TAB_ID;
 
   const session = activeWorkerData?.session ?? null;
+  const activeVersionSeq = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.activeVersionSeq ?? null) : null),
+  );
+  const tabIsVersionViewMode = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionViewMode ?? false) : false),
+  );
+  const tabIsVersionHistoryOpen = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionHistoryOpen ?? false) : false),
+  );
   const status = activeWorkerData?.status ?? "idle";
   // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
   // for one tick while the active chat is switching to the fallback.
@@ -2495,6 +2520,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isTemplateBarVisible =
     !sharedTemplatePreview &&
     !isDraftTab &&
+    !tabIsVersionViewMode &&
+    !tabIsVersionHistoryOpen &&
     activeTemplateContext?.templateId &&
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&
@@ -2662,6 +2689,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   <TemplateStatusBar
                     context={activeTemplateContext}
                     currentUserId={user?.id ?? null}
+                    activeVersionLabel={
+                      activeVersionSeq != null
+                        ? `V${activeVersionSeq}`
+                        : (session?.journeyActiveVersionLabel ?? null)
+                    }
                     onDiscard={
                       activeTemplateContext.isWorklistView !== true &&
                       activeTemplateContext.templateStatus ===
@@ -2865,6 +2897,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         isTemplateReadOnly:
                           activeTemplateContext?.chatSessionType ===
                             "template-noedit" || false,
+                        isTemplateChat: Boolean(activeTemplateContext?.templateId),
+                        approvedVersionId: activeTemplateContext?.approvedJourneyVersionId ?? undefined,
+                        templateStatus: activeTemplateContext?.templateStatus,
                         journeyActiveVersionId: isDraftTab
                           ? undefined
                           : session?.journeyActiveVersionId,

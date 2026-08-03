@@ -901,7 +901,21 @@ async def stream_chat_handler(
         except Exception:
             logger.debug("Failed to resolve journey context for chat %s", chat_id, exc_info=True)
 
-        version_seq, version_tag = get_version_draft_context(payload.version_id)
+        # The canvas does not include version_id for every ordinary chat turn.
+        # For a journey-backed chat, keep those turns on the journey's active
+        # version rather than persisting an unversioned draft that can become a
+        # newer, competing baseline.  An explicitly requested version still
+        # wins, which preserves version-view behavior.
+        effective_version_id = payload.version_id
+        if effective_version_id is None and _chat_journey_id is not None:
+            active_version_id = get_active_version_id_for_chat(
+                str(chat_id),
+                tenant_id,
+            )
+            if active_version_id:
+                effective_version_id = UUID(active_version_id)
+
+        version_seq, version_tag = get_version_draft_context(effective_version_id)
 
         # Log user message to conversation history
         user_message_id = log_conversation_message(
@@ -915,8 +929,8 @@ async def stream_chat_handler(
             message_type="chat_message",
             model_used=payload.model if payload is not None else None,
             ask_mode=ask_mode,
-            version_id=payload.version_id,
-            is_draft=payload.version_id is not None,
+            version_id=effective_version_id,
+            is_draft=effective_version_id is not None,
             version_tag=version_tag,
         )
 
@@ -928,7 +942,7 @@ async def stream_chat_handler(
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
                 ask_mode=ask_mode,
-                version_id=payload.version_id,
+                version_id=effective_version_id,
                 version_seq=version_seq,
                 chat_id=chat_id,
                 project_id=project_id,

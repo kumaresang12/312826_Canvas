@@ -1735,6 +1735,7 @@ const PromptLibrary: React.FC = () => {
               approvedJourneyVersionId: tempDetails.approved_journey_version_id,
               chatSessionType: tempDetails.type,
               approverComments: asMyTemplate.approverComments,
+              version: prompt.version ?? tempDetails.version ?? tempDetails.em_version_no ?? null,
             }
           : undefined;
         navigate(`${ROUTE_PATHS.PLAYGROUND}/${prompt.chatId}`, {
