@@ -28,6 +28,7 @@ import {
   MdInfo,
   MdOutlineRefresh,
 } from "react-icons/md";
+import { LuShare2 } from "react-icons/lu";
 
 import AppTooltip from "../AppTooltip";
 import type {
@@ -258,6 +259,10 @@ interface HierarchicalJourneyFlowViewProps {
   currTemplateId: string; // from chat session API "template_id" field
   isTemplateOpened: string; // from chat session API "type" field
   onViewComments?: () => void;
+  /** Opens the independent-copy share dialog for this chat session. */
+  onShareSession?: () => void;
+  /** Active chat streaming from the parent shell. */
+  isShareDisabled?: boolean;
 }
 
 const TemplatePreviewContext = createContext(false);
@@ -3341,6 +3346,8 @@ interface HeaderMoreOptionsMenuProps {
   isCollabChat: boolean;
   isRunOrRerunEnabled: boolean;
   onViewComments?: () => void;
+  onShareSession?: () => void;
+  isShareDisabled?: boolean;
 }
 
 const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
@@ -3355,6 +3362,8 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
   isCollabChat,
   isRunOrRerunEnabled,
   onViewComments,
+  onShareSession,
+  isShareDisabled = false,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
@@ -3416,6 +3425,30 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
         left: Math.max(8, position.left),
       }}
     >
+      {onShareSession ? (
+        <AppTooltip
+          content={
+            isShareDisabled
+              ? "Sharing is unavailable while the journey is executing or changes are still streaming."
+              : ""
+          }
+          multiline
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isShareDisabled}
+            onClick={() => {
+              onShareSession();
+              onClose();
+            }}
+          >
+            <LuShare2 />
+            <span>Share</span>
+          </button>
+        </AppTooltip>
+      ) : null}
       {["published", "rejected"].includes(currTemplateStatus?.toLowerCase()) ? (
         <>
           <AppTooltip
@@ -5663,6 +5696,8 @@ const HierarchicalJourneyFlowView: React.FC<
   currTemplateId,
   isTemplateOpened,
   onViewComments,
+  onShareSession,
+  isShareDisabled: isShareDisabledByStream = false,
 }) => {
   const isJourneyReadOnly = _isReadOnly || isTemplatePreview;
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
@@ -7376,6 +7411,8 @@ const HierarchicalJourneyFlowView: React.FC<
           normalizedJourneyStatus === "execution_paused" ||
           normalizedTimingStatus === "execution_started" ||
           normalizedTimingStatus === "execution_paused";
+  const isShareDisabled =
+    isShareDisabledByStream || isJourneyInExecutionMode || isDraftPutInFlight;
 
   const executeStepsById = useCallback(
     async (stepIds: string[]) => {
@@ -8618,6 +8655,12 @@ const HierarchicalJourneyFlowView: React.FC<
                   isCollabChat={isCollabChat}
                   isRunOrRerunEnabled={isRunOrRerunEnabled}
                   onViewComments={onViewComments}
+                  onShareSession={
+                    !isJourneyReadOnly && !isTemplatePreview && chatSessionId
+                      ? onShareSession
+                      : undefined
+                  }
+                  isShareDisabled={isShareDisabled}
                 />
 
                 {/* Run / Re-Run button. Label is step-level (every step in a

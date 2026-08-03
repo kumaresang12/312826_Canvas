@@ -794,6 +794,60 @@ export interface UserItem {
   updated_at?: string;
 }
 
+export interface ShareRecipient {
+  user_id: string;
+  name: string | null;
+  email: string | null;
+}
+
+export interface SessionShareStreamEvent {
+  type: string;
+  metadata?: Record<string, unknown>;
+}
+
+/** Start the recipient-copy pipeline and surface its SSE progress to the caller. */
+export async function shareChatSession(
+  chatId: string,
+  recipientUserIds: string[],
+  onEvent?: (event: SessionShareStreamEvent) => void,
+): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/share/stream`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({ recipient_user_ids: recipientUserIds }),
+    },
+  );
+  if (!response.ok || !response.body) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.detail ?? `HTTP error ${response.status}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    pending += decoder.decode(value, { stream: !done });
+    const records = pending.split("\n\n");
+    pending = records.pop() ?? "";
+    for (const record of records) {
+      const data = record
+        .split("\n")
+        .find((line) => line.startsWith("data: "))
+        ?.slice(6);
+      if (!data) continue;
+      try {
+        onEvent?.(JSON.parse(data) as SessionShareStreamEvent);
+      } catch {
+        // Ignore malformed intermediary SSE records; terminal errors arrive as JSON events.
+      }
+    }
+    if (done) break;
+  }
+}
+
 /**
  * Fetch all users in the tenant.
  * GET /v1/users
