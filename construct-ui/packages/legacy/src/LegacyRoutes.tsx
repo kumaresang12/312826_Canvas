@@ -13,9 +13,57 @@ import Layout from '@/components/Layout';
 import { ROUTE_PATHS } from '@/router/paths';
 import { routes } from '@/router/routes';
 import type { RouteHandle } from '@/router/types';
+import { LegacyAgentsPage } from './LegacyAgentsPage';
 
 const shouldBypassLayout = (route: { handle?: RouteHandle }): boolean =>
   route.handle?.bypassLayout === true;
+
+/** Agent Studio under /home so it keeps the Reinvention app sidebar (same as Agents list). */
+const AgentStudioPage = React.lazy(() =>
+  import('../../agents/src/pages/AgentStudioPage').then((m) => ({ default: m.AgentStudioPage })),
+);
+
+/** Cancel legacy Layout content padding so Studio chrome is full-bleed (no web/ Layout edit). */
+const studioBleedStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  minHeight: 0,
+  height: 'calc(100% + 2 * var(--spacing-xl, 1.25rem))',
+  width: 'calc(100% + 64px)',
+  margin: 'calc(-1 * var(--spacing-xl, 1.25rem)) -32px',
+  overflow: 'hidden',
+};
+
+function withStudioHomeChildren(children: RouteObject[] | undefined): RouteObject[] {
+  const next = [...(children ?? [])];
+  const agentsIdx = next.findIndex((child) => child.path === 'agents');
+  if (agentsIdx >= 0) {
+    next[agentsIdx] = {
+      ...next[agentsIdx],
+      element: (
+        <Suspense fallback={null}>
+          <LegacyAgentsPage />
+        </Suspense>
+      ),
+    };
+  }
+
+  const hasStudio = next.some((child) => child.path === 'agents/studio');
+  if (!hasStudio) {
+    next.push({
+      path: 'agents/studio',
+      element: (
+        <Suspense fallback={null}>
+          <div data-testid="legacy-agent-studio-bleed" style={studioBleedStyle}>
+            <AgentStudioPage />
+          </div>
+        </Suspense>
+      ),
+    });
+  }
+
+  return next;
+}
 
 export const LegacyRoutes: React.FC = () => {
   const routesWithLayout = routes
@@ -34,6 +82,12 @@ export const LegacyRoutes: React.FC = () => {
     }) as RouteObject[];
 
   const homeRoute = routes.find((route) => route.path === ROUTE_PATHS.HOME);
+  const homeRouteWithStudio: RouteObject | undefined = homeRoute
+    ? {
+        ...(homeRoute as RouteObject),
+        children: withStudioHomeChildren((homeRoute as RouteObject).children),
+      }
+    : undefined;
   const routesWithoutLayout = routes.filter(
     (route) => route.path !== '*' && shouldBypassLayout(route),
   );
@@ -49,7 +103,7 @@ export const LegacyRoutes: React.FC = () => {
       ),
       children: routesWithLayout,
     },
-    ...(homeRoute ? [homeRoute] : []),
+    ...(homeRouteWithStudio ? [homeRouteWithStudio] : []),
     ...routesWithoutLayout,
     ...(catchAllRoute ? [catchAllRoute] : []),
   ]);

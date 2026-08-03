@@ -1,0 +1,7 @@
+{
+  "id": "agents",
+  "name": "Agents",
+  "version": "0.0.1",
+  "description": "RIAI agent studio and create flows under construct-ui shell chrome.",
+  "author": "Reinvention AI"
+}

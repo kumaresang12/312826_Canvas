@@ -1,0 +1,7 @@
+{
+  "name": "@riai/construct-agents",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Construct-ui agents plugin — Agent Studio and related routes under shell chrome."
+}

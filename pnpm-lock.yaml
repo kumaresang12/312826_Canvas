@@ -127,6 +127,8 @@ importers:
         specifier: ^3.2.6
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.19.15)(jiti@2.7.0)(jsdom@25.0.1)(lightningcss@1.32.0)(sass@1.98.0)(tsx@4.22.4)
 
+  construct-ui/packages/agents: {}
+
   construct-ui/packages/legacy: {}
 
   vscode-fork:
