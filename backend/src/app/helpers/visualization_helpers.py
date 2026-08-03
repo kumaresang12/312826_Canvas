@@ -3,7 +3,7 @@ import logging
 import uuid
 import copy
 import re
-from typing import Tuple
+from typing import Any, Tuple
 from uuid import UUID
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlparse, urlunparse
@@ -74,6 +74,168 @@ async def fetch_presigned_url_content(presigned_url: str, timeout_seconds: int =
         logger.warning("Failed to fetch presigned result_url: %s", exc)
 
     return None
+
+
+_NON_REVERSE_JSON_TO_MARKDOWN_SYSTEM_PROMPT = """You are a technical documentation formatter.
+You will receive a JSON payload and must return clean markdown only.
+
+Rules:
+- Output only markdown. No JSON code fences unless required for small snippets.
+- Preserve facts exactly from input JSON; do not invent fields.
+- Prefer this structure when data is present:
+  1) # Title
+  2) ## Summary
+  3) ## API Overview (counts and key details)
+  4) ## Data Models
+  5) ## Backend Plan
+  6) ## Frontend Plan
+  7) ## Architecture Overview
+  8) ## Signals (contract_ready, counts, done_functionalities)
+- Use tables for compact key/value content and bullets for lists.
+- If a section is missing in input, omit it.
+"""
+
+
+def _strip_markdown_code_fences(markdown: str) -> str:
+    """Remove surrounding markdown code fences if the model wraps output."""
+    if not isinstance(markdown, str):
+        return ""
+
+    text = markdown.strip()
+    if not text.startswith("```"):
+        return text
+
+    lines = text.splitlines()
+    if len(lines) >= 2 and lines[0].startswith("```") and lines[-1].strip() == "```":
+        return "\n".join(lines[1:-1]).strip()
+
+    return text
+
+
+async def _format_non_reverse_payload_markdown_with_llm(payload: dict[str, Any]) -> str | None:
+    """Use the configured LLM to convert a generic JSON payload into readable markdown."""
+    if not isinstance(payload, dict) or not payload:
+        return None
+
+    try:
+        from app.core.llm_client import LLMClient  # local import to avoid circular deps
+
+        llm_client = LLMClient()
+        user_prompt = json.dumps(payload, ensure_ascii=False, indent=2)
+        markdown = await llm_client.complete(
+            messages=[
+                {"role": "system", "content": _NON_REVERSE_JSON_TO_MARKDOWN_SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ]
+        )
+        if isinstance(markdown, str) and markdown.strip():
+            return _strip_markdown_code_fences(markdown)
+    except Exception as exc:
+        logger.warning("LLM formatting failed for non-reverse payload: %s", exc)
+
+    return None
+
+
+async def _select_non_reverse_markdown_from_payload(payload: dict[str, Any]) -> str:
+    """Pick markdown for non-reverse step outputs.
+
+    For the non-reverse presigned payload contract, prefer the explicit `specs`
+    field because IH now guarantees it already contains rendered markdown.
+    Fall back to known markdown/html wrapper keys only if `specs` is absent.
+    If no markdown-like field exists, use LLM to format the full JSON payload.
+    """
+    if not isinstance(payload, dict):
+        logger.debug("Non-reverse markdown selector: payload is not a dict; returning empty string")
+        return ""
+
+    payload_keys = list(payload.keys())
+    logger.info(
+        "Non-reverse markdown selector start | keys=%s key_count=%s has_openapi_doc=%s has_data_models=%s has_backend_plan=%s has_frontend_plan=%s",
+        payload_keys[:12],
+        len(payload_keys),
+        "openapi_doc" in payload,
+        "data_models" in payload,
+        "backend_plan" in payload,
+        "frontend_plan" in payload,
+    )
+
+    specs_output = payload.get("specs")
+    if isinstance(specs_output, str) and specs_output.strip():
+        logger.info(
+            "Non-reverse markdown selector: using specs field directly (chars=%s), skipping LLM",
+            len(specs_output),
+        )
+        return specs_output
+
+    md_output = payload.get("md_content")
+    if isinstance(md_output, str) and md_output.strip():
+        logger.info(
+            "Non-reverse markdown selector: using md_content field directly (chars=%s), skipping LLM",
+            len(md_output),
+        )
+        return md_output
+
+    html_output = payload.get("html_content")
+    if isinstance(html_output, str) and html_output.strip():
+        logger.info(
+            "Non-reverse markdown selector: using html_content field as markdown fallback (chars=%s), skipping LLM",
+            len(html_output),
+        )
+        return html_output
+
+    wrapped = payload.get("visualization_output")
+    if isinstance(wrapped, str) and wrapped.strip():
+        logger.info(
+            "Non-reverse markdown selector: using visualization_output wrapper (chars=%s), skipping LLM",
+            len(wrapped),
+        )
+        return wrapped
+
+    logger.info(
+        "Non-reverse markdown selector: no direct markdown fields found; invoking LLM formatter"
+    )
+    llm_markdown = await _format_non_reverse_payload_markdown_with_llm(payload)
+    if isinstance(llm_markdown, str) and llm_markdown.strip():
+        logger.info(
+            "Non-reverse markdown selector: LLM formatter returned markdown (chars=%s)",
+            len(llm_markdown),
+        )
+        return llm_markdown
+
+    logger.warning(
+        "Non-reverse markdown selector: LLM returned empty/none; falling back to pretty JSON"
+    )
+    return json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+async def _resolve_result_url_wrapped_markdown(md_output: Any) -> str | None:
+    """Resolve markdown wrappers like {"result_url":"..."} into fetched content.
+
+    IH/build tools may return md_content as a JSON string whose real content is
+    available via a presigned result_url. This helper dereferences that URL and
+    returns a renderable markdown/string payload.
+    """
+    if not isinstance(md_output, str) or not md_output.strip():
+        return None
+
+    try:
+        parsed_md = json.loads(md_output)
+    except Exception:
+        return None
+
+    if not isinstance(parsed_md, dict):
+        return None
+
+    result_url = parsed_md.get("result_url")
+    if not isinstance(result_url, str) or not result_url.strip():
+        return None
+
+    fetched_payload = await fetch_presigned_url_content(result_url.strip())
+    if not isinstance(fetched_payload, dict):
+        logger.warning("md_content.result_url fetch failed or returned non-object payload")
+        return None
+
+    return await _select_non_reverse_markdown_from_payload(fetched_payload)
 
 
 def _normalize_reverse_payload_to_legacy_shape(payload: dict) -> dict:
@@ -244,6 +406,30 @@ _APP_URL_DATA_FIELDS = (
 )
 
 
+def _has_github_repo_markers(payload: dict) -> bool:
+    """Return True when payload has non-empty github repo url and branch markers."""
+    return (
+        isinstance(payload.get("github_repo_url"), str)
+        and bool(payload.get("github_repo_url").strip())
+        and isinstance(payload.get("github_branch"), str)
+        and bool(payload.get("github_branch").strip())
+    )
+
+
+def _ensure_github_enabled_flag(payload: dict) -> dict:
+    """Set github_enabled=True when GitHub markers exist but explicit flags are missing."""
+    if not isinstance(payload, dict):
+        return payload
+
+    if (
+        payload.get("gitlab_enabled") is not True
+        and payload.get("github_enabled") is not True
+        and _has_github_repo_markers(payload)
+    ):
+        payload["github_enabled"] = True
+    return payload
+
+
 def _extract_github_project_id_from_url(repo_url: str | None) -> str:
     if not isinstance(repo_url, str):
         return ""
@@ -275,10 +461,19 @@ def extract_source_code_visualization(parsed: dict) -> dict | None:
     """
     if not isinstance(parsed, dict):
         return None
-    if parsed.get("gitlab_enabled") is not True and parsed.get("github_enabled") is not True:
+
+    has_github_repo_markers = _has_github_repo_markers(parsed)
+
+    if (
+        parsed.get("gitlab_enabled") is not True
+        and parsed.get("github_enabled") is not True
+        and not has_github_repo_markers
+    ):
         return None
 
     raw_output = copy.deepcopy(parsed)
+    raw_output = _ensure_github_enabled_flag(raw_output)
+
     if raw_output.get("gitlab_enabled") is True:
         gitlab_project_id = raw_output.get("gitlab_project_id")
         if gitlab_project_id in (None, ""):
@@ -1371,6 +1566,7 @@ async def save_visualization_for_step(
 
                     if isinstance(_parsed_step_output, dict):
                         _parsed_step_output = _normalize_reverse_payload_to_legacy_shape(_parsed_step_output)
+                        _parsed_step_output = _ensure_github_enabled_flag(_parsed_step_output)
 
                     logger.debug(
                         "Step output parsing completed | step_uuid=%s parsed=%s parsed_type=%s",
@@ -1553,6 +1749,15 @@ async def save_visualization_for_step(
                                 prefer_markdown = True
 
                             if prefer_markdown and md_output:
+                                resolved_md = await _resolve_result_url_wrapped_markdown(md_output)
+                                if isinstance(resolved_md, str) and resolved_md.strip():
+                                    logger.info(
+                                        "Resolved md_content result_url payload for step_uuid=%s (chars=%d)",
+                                        uuid_step,
+                                        len(resolved_md),
+                                    )
+                                    md_output = resolved_md
+
                                 markdown_raw_output = build_type_specific_raw_output(
                                     event_data=event_data,
                                     visualization_type="markdown",
