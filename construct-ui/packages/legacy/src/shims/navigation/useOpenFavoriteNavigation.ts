@@ -126,7 +126,8 @@ export function useOpenFavoriteNavigation() {
       }
 
       if (item.entity_type === 'marketplace') {
-        navigate('/home/marketplace');
+        // Must match Marketplace remote basePath / sidebarHref in VITE_CANVAS_PLUGINS.
+        navigate('/marketplace');
       }
     },
     [navigate, createChatSession, getProject, pathname],

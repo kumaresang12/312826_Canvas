@@ -19,6 +19,7 @@ import { ProjectsProvider } from '@/contexts/ProjectsContext';
 import { ThemeProvider } from '@/theme';
 
 import { LegacyRoutes } from './LegacyRoutes';
+import { ThemeModeBridge } from '../../../src/theme/ThemeModeBridge';
 
 import '@/monaco-env';
 
@@ -29,6 +30,7 @@ const hideLegacyChrome = import.meta.env.VITE_NEW_SIDEBAR !== 'false';
 export const LegacyApp: React.FC = () => (
   <LegacyChromeProvider value={{ hideLegacyChrome }}>
     <ThemeProvider initialTenant="default" initialMode="light">
+      <ThemeModeBridge />
       <AuthProvider>
         <ProjectsProvider>
           <LegacyRoutes />

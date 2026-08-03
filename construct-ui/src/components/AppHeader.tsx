@@ -9,11 +9,12 @@ import {
 } from '@riai/canvas-ui';
 import { HeaderBrand, useBranding } from '@riai/canvas-shell';
 import { useNotificationStore } from '@/stores/notificationStore';
+import { TenantWorkspaceMenu } from './TenantWorkspaceMenu';
 
 /**
- * RIAI product header — same shell chrome as `@riai/canvas-shell` Header, but with
- * the notification bell wired to the legacy NotificationCenter store (framework
- * default bell is intentionally inert / disabled).
+ * RIAI product header — shell HeaderBar slots with product actions:
+ * Support (branding), TenantWorkspaceMenu (CP workspaces), theme, notifications.
+ * Uses @riai/canvas-ui primitives; no Framework fork required.
  */
 export const AppHeader: React.FC = () => {
   const { mode, setMode } = useTheme();
@@ -57,6 +58,7 @@ export const AppHeader: React.FC = () => {
                 <span>{supportLabel}</span>
               </Link>
             ))}
+          <TenantWorkspaceMenu />
           <ThemeToggleButton
             mode={mode}
             onToggle={() => setMode(mode === 'dark' ? 'light' : 'dark')}

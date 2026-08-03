@@ -30,6 +30,7 @@ import {
 } from '../sidebar/ensureDefaultSidebarCollapsed';
 import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand';
 import { getRoleByEmail } from '@/utils/userRoles';
+import { clearCachedWorkspaces } from '../api/workspacesService';
 
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
@@ -57,6 +58,12 @@ export const AppSidebar: React.FC = () => {
   // Collapse the main rail to its icon rail while a route's sub-sidebar is active
   // (e.g. UMP's UmpSubSidebar) — matches the shell's default Sidebar behavior.
   const forceCollapsed = !!useSubSidebar();
+
+  const handleSignOut = useCallback(() => {
+    // Match legacy web logout: drop workspace cache before ending the session.
+    clearCachedWorkspaces();
+    void logout();
+  }, [logout]);
 
   const handleChatClick = useCallback(
     (id: string, title: string | null) => {
@@ -127,7 +134,11 @@ export const AppSidebar: React.FC = () => {
             />
           </span>
           <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
-          <SidebarNavItem to="/home/marketplace" label="Marketplace" icon="marketplace" />
+          {/* Marketplace MFE: keep this rail slot (between Dashboards and Projects) for
+              product order. Plugin is in VITE_CANVAS_PLUGINS with appearInSidebar:false
+              so FederatedRemoteNavItems does not also render it. Shell RemoteRouteLoader
+              loads the remote when navigating to basePath /marketplace. */}
+          <SidebarNavItem to="/marketplace" label="Marketplace" icon="marketplace" />
           <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
@@ -140,7 +151,7 @@ export const AppSidebar: React.FC = () => {
         </>
       }
       user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}
-      onSignOut={() => void logout()}
+      onSignOut={handleSignOut}
       onAccountMenuClick={() => navigate('/profile')}
       storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
       forceCollapsed={forceCollapsed}

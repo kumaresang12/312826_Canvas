@@ -20,8 +20,13 @@ import { PlaygroundSessionPathSync } from '../packages/legacy/src/shims/navigati
 import { PlaygroundSessionStateSync } from '../packages/legacy/src/shims/navigation/PlaygroundSessionStateSync';
 import { DraftChatIntentSync } from '../packages/legacy/src/shims/navigation/DraftChatIntentSync';
 import { ShellChatTitleSync } from './components/ShellChatTitleSync';
+import { alignThemeModeStorage } from './theme/alignThemeModeStorage';
 
 registerPlugins(pluginRegistry);
+
+// Pair shell (`app-mode`) + legacy (`app-theme-mode`) before either ThemeProvider
+// reads localStorage — avoids hybrid chrome/content after sidebar migration.
+alignThemeModeStorage();
 
 function handleAuthenticated() {
   void createOrUpdateCurrentUser().catch((err) =>

@@ -10,6 +10,7 @@ import {
   getDraftMountEpoch,
   subscribeDraftMountEpoch,
 } from '../../legacy/src/shims/navigation/draftChatIntent';
+import { ThemeModeBridge } from '../../../src/theme/ThemeModeBridge';
 import './canvas-shell.css';
 
 /**
@@ -98,6 +99,7 @@ const JourneyPageHost: React.FC = () => {
 export const CanvasPage: React.FC = () => (
   <LegacyChromeProvider value={{ hideLegacyChrome: true }}>
     <ThemeProvider initialTenant="default" initialMode="light">
+      <ThemeModeBridge />
       <AuthProvider>
         <ProjectsProvider>
           <div data-canvas-shell-host="" style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>

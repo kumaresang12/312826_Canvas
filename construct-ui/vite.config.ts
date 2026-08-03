@@ -326,6 +326,10 @@ export default defineConfig(({ mode }) => {
         // Proxy Control Plane remote — same-origin so @module-federation/runtime can import it.
         // VITE_CP_REMOTE_URL should point to http://localhost:3000/__cp_remote/remoteEntry.js
         '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_remote/, '') }),
+        // Proxy Marketplace remote — same-origin (mirrors __em_remote / __cp_remote).
+        // Local Marketplace preview: http://localhost:5001 — entryPoint should use
+        // http://localhost:3000/__mp_remote/remoteEntry.js in VITE_CANVAS_PLUGINS.
+        '/__mp_remote/': silenced({ target: 'http://localhost:5001', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__mp_remote/, '') }),
         // Proxy Control Plane API — avoids collision with canvas's /v1 proxy (which goes to uat01).
         // CP app should set VITE_API_BASE_URL=/__cp_api when running inside canvas.
         '/__cp_api/': silenced({ target: 'http://localhost:8010', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_api/, '') }),

@@ -16,9 +16,11 @@ data:
       VITE_CANVAS_API_URL: "${ENVIRONMENT_URL}/riai/canvas-backend",
       // EM: federated remote (dashboard/gallery). CP: appearInSidebar for FederatedRemoteNavItems
       // (basePath /control-plane matches controlplane-superadmin plugin.tsx).
+      // Marketplace (neump): appearInSidebar:false — AppSidebar keeps a single nav item between
+      // Dashboards and Projects (order). Remote still loads via basePath /marketplace (RemoteRouteLoader).
       // sidebarIcon: use a canvas-ui IconName (e.g. admin) — emoji works but won't tint like SVG nav icons.
       // Old web sidebar used sliders.svg; canvas-ui has no 'sliders' name yet, so 'admin' (shield) is the closest.
-      VITE_CANVAS_PLUGINS: '[{"id":"enterprise-memory-admin","entryPoint":"${ENVIRONMENT_URL}/riai/canvas-em-web/remoteEntry.js","name":"Enterprise Memory Admin","version":"0.1.0","metadata":{"author":"EM Team","description":"Enterprise Memory Admin dashboard"}},{"id":"controlplane-superadmin","name":"Control Plane","version":"1.0.0","entryPoint":"${ENVIRONMENT_URL}/riai/cp-superadmin-web/remoteEntry.js","appearInSidebar":true,"sidebarLabel":"Control Plane","sidebarIcon":"admin","sidebarHref":"/control-plane","basePath":"/control-plane","metadata":{"author":"CP Team","description":"Control Plane Superadmin"}}]',
+      VITE_CANVAS_PLUGINS: '[{"id":"enterprise-memory-admin","entryPoint":"${ENVIRONMENT_URL}/riai/canvas-em-web/remoteEntry.js","name":"Enterprise Memory Admin","version":"0.1.0","metadata":{"author":"EM Team","description":"Enterprise Memory Admin dashboard"}},{"id":"controlplane-superadmin","name":"Control Plane","version":"1.0.0","entryPoint":"${ENVIRONMENT_URL}/riai/cp-superadmin-web/remoteEntry.js","appearInSidebar":true,"sidebarLabel":"Control Plane","sidebarIcon":"admin","sidebarHref":"/control-plane","basePath":"/control-plane","metadata":{"author":"CP Team","description":"Control Plane Superadmin"}},{"id":"neump","name":"Marketplace","version":"1.0.0","entryPoint":"${ENVIRONMENT_URL}/riai/marketplace-ui/remoteEntry.js","appearInSidebar":false,"sidebarLabel":"Marketplace","sidebarIcon":"marketplace","sidebarHref":"/marketplace","basePath":"/marketplace","metadata":{"author":"Marketplace Team","description":"RIAI marketplace"}}]',
     };
     window.__RIAI_CONFIG__ = {
       VITE_ENVIRONMENT_URL: "${ENVIRONMENT_URL}",

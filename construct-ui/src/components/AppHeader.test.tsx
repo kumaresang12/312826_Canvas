@@ -56,6 +56,14 @@ vi.mock('@riai/canvas-ui', () => ({
   useTheme: () => ({ mode: 'light' as const, setMode: vi.fn() }),
 }));
 
+vi.mock('./TenantWorkspaceMenu', () => ({
+  TenantWorkspaceMenu: () => (
+    <button type="button" aria-label="Select tenant and workspace">
+      Select workspace
+    </button>
+  ),
+}));
+
 import { AppHeader } from './AppHeader';
 
 describe('AppHeader', () => {
@@ -77,5 +85,19 @@ describe('AppHeader', () => {
 
     fireEvent.click(bell);
     expect(togglePanel).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders the tenant/workspace menu trigger alongside support and theme', () => {
+    render(
+      <MemoryRouter>
+        <AppHeader />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('button', { name: /select tenant and workspace/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /support/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /theme/i })).toBeInTheDocument();
   });
 });
