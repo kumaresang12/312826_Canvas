@@ -1,0 +1,56 @@
+info:
+  name: Proxy the IH journey execution status for a Canvas journey.
+  type: http
+  seq: 23
+  tags:
+    - Journey
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/journeys/:journey_id/ih-status"
+  params:
+    - name: journey_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Proxy the IH journey execution status for a Canvas journey.
+    request:
+      url: "{{baseUrl}}/v1/journeys/:journey_id/ih-status"
+      method: GET
+      params:
+        - name: journey_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "journey_id": "string",
+            "status": "string",
+            "current_step": "string",
+            "steps_completed": 0,
+            "steps_failed": 0,
+            "steps_skipped": 0,
+            "total_steps": 0,
+            "awaiting_selection": false,
+            "awaiting_approval_for": "string"
+          }
+
+docs: Proxy the IH journey execution status for a Canvas journey.

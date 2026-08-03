@@ -1,0 +1,72 @@
+info:
+  name: Generate presigned preview URL
+  type: http
+  seq: 3
+  tags:
+    - Help_Support
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/help/assets/preview-url"
+  params:
+    - name: object_key
+      value: ""
+      type: query
+      description: Object key in help bucket
+    - name: expiration_hours
+      value: ""
+      type: query
+      description: Requested URL validity in hours (1 to configured max)
+      disabled: true
+    - name: inline
+      value: ""
+      type: query
+      description: Serve as inline preview when true
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Generate presigned preview URL
+    request:
+      url: "{{baseUrl}}/v1/help/assets/preview-url"
+      method: GET
+      params:
+        - name: object_key
+          value: ""
+          type: query
+          description: Object key in help bucket
+        - name: expiration_hours
+          value: ""
+          type: query
+          description: Requested URL validity in hours (1 to configured max)
+          disabled: true
+        - name: inline
+          value: ""
+          type: query
+          description: Serve as inline preview when true
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "status": "success",
+            "url": "string",
+            "expires_in_hours": 0
+          }
+
+docs: Generate a long-lived presigned URL for preview/download.

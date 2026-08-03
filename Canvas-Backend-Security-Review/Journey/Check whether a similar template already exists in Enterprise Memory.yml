@@ -1,0 +1,131 @@
+info:
+  name: Check whether a similar template already exists in Enterprise Memory.
+  type: http
+  seq: 8
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/template/duplicate-check"
+  body:
+    type: json
+    data: |-
+      {
+        "template": {
+          "template_name": "string",
+          "template_description": "string",
+          "tags": {
+            "ticket_type": [
+              "string"
+            ],
+            "tower": [
+              "string"
+            ],
+            "sub_type": [
+              "string"
+            ],
+            "tech_cluster": [
+              "string"
+            ],
+            "compliance": [
+              "string"
+            ],
+            "environment": [
+              "string"
+            ],
+            "support_tier": [
+              "string"
+            ],
+            "criticality": [
+              "string"
+            ],
+            "geography": [
+              "string"
+            ],
+            "autonomy_gate": [
+              "string"
+            ]
+          }
+        }
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Check whether a similar template already exists in Enterprise Memory.
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/duplicate-check"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "template": {
+              "template_name": "string",
+              "template_description": "string",
+              "tags": {
+                "ticket_type": [
+                  "string"
+                ],
+                "tower": [
+                  "string"
+                ],
+                "sub_type": [
+                  "string"
+                ],
+                "tech_cluster": [
+                  "string"
+                ],
+                "compliance": [
+                  "string"
+                ],
+                "environment": [
+                  "string"
+                ],
+                "support_tier": [
+                  "string"
+                ],
+                "criticality": [
+                  "string"
+                ],
+                "geography": [
+                  "string"
+                ],
+                "autonomy_gate": [
+                  "string"
+                ]
+              }
+            }
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Check whether a similar template already exists in Enterprise Memory.
+
+  Returns the EM duplicate-check response including a similarity score.
+  Score >= 0.95 means a near-identical template exists (FE should disable publish).
+  Score < 0.95 means a similar template exists (FE should warn but allow publish).
+  EM must be available to complete this check. Configuration or upstream EM
+  failures are surfaced as BFF errors, including the available upstream
+  reason, rather than being represented as a successful ``available: false``
+  response.

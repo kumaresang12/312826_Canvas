@@ -1,0 +1,110 @@
+info:
+  name: Create
+  type: http
+  seq: 9
+  tags:
+    - Project
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/projects/create"
+  body:
+    type: multipart-form
+    data:
+      - name: chat_session_id
+        type: text
+        value: string
+      - name: project_name
+        type: text
+        value: string
+      - name: client
+        type: text
+        value: string
+      - name: industry
+        type: text
+        value: string
+      - name: team_members
+        type: text
+        value: string
+      - name: models
+        type: text
+        value: string
+      - name: agent_selection_policy
+        type: text
+        value: string
+      - name: description
+        type: text
+        value: string
+      - name: project_start_date
+        type: text
+        value: 2026-01-01T00:00:00Z
+      - name: project_end_date
+        type: text
+        value: 2026-01-01T00:00:00Z
+      - name: files
+        type: text
+        value: <binary>
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Create
+    request:
+      url: "{{baseUrl}}/v1/projects/create"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: chat_session_id
+            type: text
+            value: string
+          - name: project_name
+            type: text
+            value: string
+          - name: client
+            type: text
+            value: string
+          - name: industry
+            type: text
+            value: string
+          - name: team_members
+            type: text
+            value: string
+          - name: models
+            type: text
+            value: string
+          - name: agent_selection_policy
+            type: text
+            value: string
+          - name: description
+            type: text
+            value: string
+          - name: project_start_date
+            type: text
+            value: 2026-01-01T00:00:00Z
+          - name: project_end_date
+            type: text
+            value: 2026-01-01T00:00:00Z
+          - name: files
+            type: text
+            value: <binary>
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "project_id": "00000000-0000-0000-0000-000000000000"
+          }

@@ -1,0 +1,76 @@
+info:
+  name: Create a JourneyVersion from a draft snapshot.
+  type: http
+  seq: 26
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/:journey_id/versions"
+  params:
+    - name: journey_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "draft_id": "00000000-0000-0000-0000-000000000000"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Create a JourneyVersion from a draft snapshot.
+    request:
+      url: "{{baseUrl}}/v1/journeys/:journey_id/versions"
+      method: POST
+      params:
+        - name: journey_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "draft_id": "00000000-0000-0000-0000-000000000000"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "journey_version_id": "00000000-0000-0000-0000-000000000000",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "draft_id": "00000000-0000-0000-0000-000000000000",
+            "version_number": 0,
+            "execution_payload": {
+              "key": {
+                "key": "value"
+              }
+            },
+            "snapshot_json": {
+              "key": {
+                "key": "value"
+              }
+            },
+            "parent_version_id": "00000000-0000-0000-0000-000000000000",
+            "created_by": "string",
+            "created_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: Create a JourneyVersion from a draft snapshot.

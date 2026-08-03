@@ -1,0 +1,37 @@
+info:
+  name: Return all archived (soft-deleted) chat sessions for the authenticated user.
+  type: http
+  seq: 3
+  tags:
+    - Chat_Session
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/chat-sessions/archived"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return all archived (soft-deleted) chat sessions for the authenticated user.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions/archived"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Return all archived (soft-deleted) chat sessions for the authenticated user.

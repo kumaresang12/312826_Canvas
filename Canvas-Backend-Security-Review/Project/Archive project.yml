@@ -1,0 +1,22 @@
+info:
+  name: Archive project
+  type: http
+  seq: 22
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/v1/projects/:project_id"
+  headers:
+    - name: Cookie
+      value: "{{cookie}}"
+  params:
+    - name: project_id
+      value: 894f4ee6-afa5-43a0-a419-d62f9f6bf4c3
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

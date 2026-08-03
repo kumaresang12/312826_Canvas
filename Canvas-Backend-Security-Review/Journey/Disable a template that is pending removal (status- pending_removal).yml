@@ -1,0 +1,65 @@
+info:
+  name: "Disable a template that is pending removal (status: pending_removal)."
+  type: http
+  seq: 15
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/template/:template_id/disable"
+  params:
+    - name: template_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "reason": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: "Disable a template that is pending removal (status: pending_removal)."
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/:template_id/disable"
+      method: POST
+      params:
+        - name: template_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "reason": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Disable a template that is pending removal (status: pending_removal).
+
+  Sets status = 'disabled', stores the mandatory reason as approver_comments,
+  and notifies the creator. Creator must have previously requested removal
+  before this endpoint is callable.

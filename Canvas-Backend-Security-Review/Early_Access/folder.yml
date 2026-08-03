@@ -1,0 +1,7 @@
+info:
+  name: Early_Access
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

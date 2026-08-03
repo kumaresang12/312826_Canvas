@@ -1,0 +1,86 @@
+info:
+  name: Invite one or more users as collaborators for a step visualization.
+  type: http
+  seq: 5
+  tags:
+    - Visualization
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/visualization/:step_id/collab/invite"
+  params:
+    - name: step_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "invitees": [
+          {
+            "user_id": "string",
+            "collab_role": "viewer"
+          }
+        ]
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Invite one or more users as collaborators for a step visualization.
+    request:
+      url: "{{baseUrl}}/v1/visualization/:step_id/collab/invite"
+      method: POST
+      params:
+        - name: step_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "invitees": [
+              {
+                "user_id": "string",
+                "collab_role": "viewer"
+              }
+            ]
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "step_id": "00000000-0000-0000-0000-000000000000",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "invitees": [
+              {
+                "collab_id": "00000000-0000-0000-0000-000000000000",
+                "user_id": "string",
+                "collab_role": "string",
+                "collab_status": "string",
+                "detail": "string"
+              }
+            ]
+          }
+
+docs: |-
+  Invite one or more users as collaborators for a step visualization.
+
+  The authenticated user is recorded as invited_by.
+  Each invitee is added to journey_collaborator with collab_status='invited'.
+  Already-invited users are reported without error.

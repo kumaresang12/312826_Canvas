@@ -1,0 +1,66 @@
+info:
+  name: Re-publish a template for admin review after a previous approval or rejection (PV-04/PV-05).
+  type: http
+  seq: 17
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/template/:template_id/publish-for-review"
+  params:
+    - name: template_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "approver_id": "string",
+        "approver_name": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Re-publish a template for admin review after a previous approval or rejection (PV-04/PV-05).
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/:template_id/publish-for-review"
+      method: POST
+      params:
+        - name: template_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "approver_id": "string",
+            "approver_name": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Re-publish a template for admin review after a previous approval or rejection (PV-04/PV-05).
+
+  Allowed when: visibility=public, status is 'published' or 'rejected',
+  no review already in flight (pending_journey_version_id is null).

@@ -1,0 +1,61 @@
+info:
+  name: Check whether the authenticated user can edit visualization content for the step.
+  type: http
+  seq: 4
+  tags:
+    - Visualization
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/visualization/:step_id/can-edit"
+  params:
+    - name: step_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Check whether the authenticated user can edit visualization content for the step.
+    request:
+      url: "{{baseUrl}}/v1/visualization/:step_id/can-edit"
+      method: GET
+      params:
+        - name: step_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "step_id": "00000000-0000-0000-0000-000000000000",
+            "can_edit": true,
+            "edit_mode": "string",
+            "can_manage": true,
+            "collab_id": "00000000-0000-0000-0000-000000000000",
+            "reason": "string",
+            "collaborators": [
+              {
+                "collab_id": "00000000-0000-0000-0000-000000000000",
+                "user_id": "string",
+                "user_name": "string",
+                "collab_status": "string"
+              }
+            ]
+          }
+
+docs: Check whether the authenticated user can edit visualization content for the step.

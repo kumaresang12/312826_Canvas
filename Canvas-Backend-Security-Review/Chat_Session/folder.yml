@@ -1,0 +1,7 @@
+info:
+  name: Chat_Session
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

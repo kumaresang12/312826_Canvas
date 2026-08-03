@@ -1,0 +1,61 @@
+info:
+  name: Endpoint for users to request early access.
+  type: http
+  seq: 2
+  tags:
+    - Early_Access
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/early-access/request"
+  params:
+    - name: http_request
+      value: ""
+      type: query
+  body:
+    type: json
+    data: |-
+      {
+        "email": "string",
+        "business_and_regions": "string",
+        "markets_and_industry_details": "string",
+        "location": "string"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Endpoint for users to request early access.
+    request:
+      url: "{{baseUrl}}/v1/early-access/request"
+      method: POST
+      params:
+        - name: http_request
+          value: ""
+          type: query
+      body:
+        type: json
+        data: |-
+          {
+            "email": "string",
+            "business_and_regions": "string",
+            "markets_and_industry_details": "string",
+            "location": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Endpoint for users to request early access.

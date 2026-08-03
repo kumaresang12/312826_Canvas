@@ -1,0 +1,117 @@
+info:
+  name: Create one worklist entry per assignee and return the created tasks.
+  type: http
+  seq: 4
+  tags:
+    - Worklist
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/worklist/tasks"
+  body:
+    type: json
+    data: |-
+      {
+        "project_id": "00000000-0000-0000-0000-000000000000",
+        "project_name": "string",
+        "journey_id": "00000000-0000-0000-0000-000000000000",
+        "phase": {
+          "phase_id": "string",
+          "phase_name": "string"
+        },
+        "step_id": "string",
+        "chat_id": "00000000-0000-0000-0000-000000000000",
+        "step_name": "string",
+        "assignees": [
+          {
+            "task_id": "00000000-0000-0000-0000-000000000000",
+            "user_id": "string",
+            "task_type": "string",
+            "status": "active",
+            "due_date": "2026-01-01T00:00:00Z",
+            "message": "string",
+            "completed": true,
+            "completed_at": "2026-01-01T00:00:00Z"
+          }
+        ]
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Create one worklist entry per assignee and return the created tasks.
+    request:
+      url: "{{baseUrl}}/v1/worklist/tasks"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "project_name": "string",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "phase": {
+              "phase_id": "string",
+              "phase_name": "string"
+            },
+            "step_id": "string",
+            "chat_id": "00000000-0000-0000-0000-000000000000",
+            "step_name": "string",
+            "assignees": [
+              {
+                "task_id": "00000000-0000-0000-0000-000000000000",
+                "user_id": "string",
+                "task_type": "string",
+                "status": "active",
+                "due_date": "2026-01-01T00:00:00Z",
+                "message": "string",
+                "completed": true,
+                "completed_at": "2026-01-01T00:00:00Z"
+              }
+            ]
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "task_id": "00000000-0000-0000-0000-000000000000",
+              "user_id": "string",
+              "project_id": "00000000-0000-0000-0000-000000000000",
+              "journey_id": "00000000-0000-0000-0000-000000000000",
+              "step_id": "string",
+              "chat_id": "00000000-0000-0000-0000-000000000000",
+              "project_name": "string",
+              "client_name": "string",
+              "phase": {
+                "phase_id": "string",
+                "phase_name": "string"
+              },
+              "step_name": "string",
+              "task_type": "string",
+              "task_status": "string",
+              "task_category": "string",
+              "template_id": "00000000-0000-0000-0000-000000000000",
+              "due_date": "2026-01-01T00:00:00Z",
+              "message": "string",
+              "completed": true,
+              "assigned_at": "2026-01-01T00:00:00Z",
+              "completed_at": "2026-01-01T00:00:00Z"
+            }
+          ]
+
+docs: Create one worklist entry per assignee and return the created tasks.

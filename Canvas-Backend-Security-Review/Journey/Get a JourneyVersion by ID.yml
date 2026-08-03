@@ -1,0 +1,70 @@
+info:
+  name: Get a JourneyVersion by ID.
+  type: http
+  seq: 27
+  tags:
+    - Journey
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/journeys/:journey_id/versions/:version_id"
+  params:
+    - name: journey_id
+      value: ""
+      type: path
+    - name: version_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get a JourneyVersion by ID.
+    request:
+      url: "{{baseUrl}}/v1/journeys/:journey_id/versions/:version_id"
+      method: GET
+      params:
+        - name: journey_id
+          value: ""
+          type: path
+        - name: version_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "journey_version_id": "00000000-0000-0000-0000-000000000000",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "draft_id": "00000000-0000-0000-0000-000000000000",
+            "version_number": 0,
+            "execution_payload": {
+              "key": {
+                "key": "value"
+              }
+            },
+            "snapshot_json": {
+              "key": {
+                "key": "value"
+              }
+            },
+            "parent_version_id": "00000000-0000-0000-0000-000000000000",
+            "created_by": "string",
+            "created_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: Get a JourneyVersion by ID.

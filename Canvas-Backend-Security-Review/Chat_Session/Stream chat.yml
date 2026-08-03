@@ -1,0 +1,84 @@
+info:
+  name: Stream chat
+  type: http
+  seq: 13
+  tags:
+    - Chat_Session
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/chat-sessions/:chat_id/stream"
+  headers:
+    - name: Cookie
+      value: "{{cookie}}"
+  params:
+    - name: chat_id
+      value: 6c4a6990-60a6-4a97-bfaa-c69f5f5d50f2
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "message": "Create a 2 step react to angular journey",
+        "share_project_context": false,
+        "model": "auto",
+        "ask_mode": false
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Stream chat completions from Integration Hub.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions/:chat_id/stream"
+      method: POST
+      params:
+        - name: chat_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "message": "string",
+            "share_project_context": false,
+            "model": "string",
+            "ask_mode": false
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Stream chat completions from Integration Hub.
+
+  Accepts a message and streams back the AI response as server-sent events.
+  The message is logged to conversation history as type "chatMessage", then
+  sent to Integration Hub along with formatted conversation context.
+
+  On first message in a project-scoped chat: project context is logged separately
+  and included with the user message to IH with a separating marker.
+
+  The assistant's response is streamed back to the client and logged with
+  its type determined by the event types received (chatMessage or workflowJson).
+
+  Each streamed event contains only 'type' and optional 'content' fields.
+
+  Args:
+      chat_id: UUID of the chat session
+      payload: ChatStreamRequest with message field
+      credentials: Authorization bearer token
+
+  Returns:
+      StreamingResponse with SSE events

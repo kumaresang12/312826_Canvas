@@ -1,0 +1,65 @@
+info:
+  name: Deny a pending template submission (AR-09).
+  type: http
+  seq: 13
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/template/:template_id/deny"
+  params:
+    - name: template_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "comment": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Deny a pending template submission (AR-09).
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/:template_id/deny"
+      method: POST
+      params:
+        - name: template_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "comment": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Deny a pending template submission (AR-09).
+
+  Clears pending_journey_version_id, sets status = 'rejected', stores the
+  admin's comment, and notifies the creator.
+  Only the assigned approver can call this.

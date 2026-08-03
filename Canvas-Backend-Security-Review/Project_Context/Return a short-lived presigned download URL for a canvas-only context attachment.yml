@@ -1,0 +1,59 @@
+info:
+  name: Return a short-lived presigned download URL for a canvas-only context attachment.
+  type: http
+  seq: 9
+  tags:
+    - Project_Context
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/projects/:project_id/context/:context_id/attachment-url"
+  params:
+    - name: project_id
+      value: ""
+      type: path
+    - name: context_id
+      value: ""
+      type: path
+    - name: object_path
+      value: ""
+      type: query
+      description: MinIO object_path of the canvas attachment
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return a short-lived presigned download URL for a canvas-only context attachment.
+    request:
+      url: "{{baseUrl}}/v1/projects/:project_id/context/:context_id/attachment-url"
+      method: GET
+      params:
+        - name: project_id
+          value: ""
+          type: path
+        - name: context_id
+          value: ""
+          type: path
+        - name: object_path
+          value: ""
+          type: query
+          description: MinIO object_path of the canvas attachment
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Return a short-lived presigned download URL for a canvas-only context attachment.

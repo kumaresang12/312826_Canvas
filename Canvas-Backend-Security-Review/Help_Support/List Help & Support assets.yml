@@ -1,0 +1,65 @@
+info:
+  name: List Help & Support assets
+  type: http
+  seq: 1
+  tags:
+    - Help_Support
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/help/assets"
+  params:
+    - name: folder
+      value: ""
+      type: query
+      description: Optional folder prefix filter
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: List Help & Support assets
+    request:
+      url: "{{baseUrl}}/v1/help/assets"
+      method: GET
+      params:
+        - name: folder
+          value: ""
+          type: query
+          description: Optional folder prefix filter
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "status": "success",
+            "folder": "string",
+            "assets": {
+              "key": [
+                {
+                  "key": "string",
+                  "name": "string",
+                  "size": 0,
+                  "size_mb": 0,
+                  "modified": "string",
+                  "content_type": "application/octet-stream"
+                }
+              ]
+            }
+          }
+
+docs: List help assets from S3/MinIO grouped by top-level folder.

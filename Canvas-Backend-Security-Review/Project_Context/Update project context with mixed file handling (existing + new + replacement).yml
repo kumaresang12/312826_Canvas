@@ -1,0 +1,96 @@
+info:
+  name: Update project context with mixed file handling (existing + new + replacement).
+  type: http
+  seq: 3
+  tags:
+    - Project_Context
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/v1/projects/context/edit/:context_id"
+  headers:
+    - name: x_api_key
+      value: ""
+      disabled: true
+  params:
+    - name: context_id
+      value: ""
+      type: path
+  body:
+    type: multipart-form
+    data:
+      - name: project_id
+        type: text
+        value: string
+      - name: context_title
+        type: text
+        value: string
+      - name: context_description
+        type: text
+        value: string
+      - name: document_list
+        type: text
+        value: string
+      - name: files
+        type: text
+        value: <binary>
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Update project context with mixed file handling (existing + new + replacement).
+    request:
+      url: "{{baseUrl}}/v1/projects/context/edit/:context_id"
+      method: PUT
+      headers:
+        - name: x_api_key
+          value: ""
+          disabled: true
+      params:
+        - name: context_id
+          value: ""
+          type: path
+      body:
+        type: multipart-form
+        data:
+          - name: project_id
+            type: text
+            value: string
+          - name: context_title
+            type: text
+            value: string
+          - name: context_description
+            type: text
+            value: string
+          - name: document_list
+            type: text
+            value: string
+          - name: files
+            type: text
+            value: <binary>
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "message": "string",
+            "ingestion_id": "string",
+            "document_ids": [
+              "string"
+            ]
+          }
+
+docs: Update project context with mixed file handling (existing + new + replacement).

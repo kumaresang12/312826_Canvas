@@ -1,0 +1,69 @@
+info:
+  name: Invoke a tool by name
+  type: http
+  seq: 3
+  tags:
+    - Tools
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/tools/invoke"
+  params:
+    - name: background_tasks
+      value: ""
+      type: query
+    - name: tool_name
+      value: ""
+      type: query
+    - name: chat_id
+      value: ""
+      type: query
+    - name: project_id
+      value: ""
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Invoke a tool by name
+    request:
+      url: "{{baseUrl}}/v1/tools/invoke"
+      method: POST
+      params:
+        - name: background_tasks
+          value: ""
+          type: query
+        - name: tool_name
+          value: ""
+          type: query
+        - name: chat_id
+          value: ""
+          type: query
+        - name: project_id
+          value: ""
+          type: query
+          disabled: true
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Generalized tool invocation endpoint — fire and forget.
+
+  Validates the request synchronously then dispatches tool execution as a
+  background task, returning 200 immediately so the client is not blocked.

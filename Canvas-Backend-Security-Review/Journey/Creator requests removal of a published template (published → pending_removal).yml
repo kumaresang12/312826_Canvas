@@ -1,0 +1,64 @@
+info:
+  name: Creator requests removal of a published template (published → pending_removal).
+  type: http
+  seq: 18
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/template/:template_id/request-removal"
+  params:
+    - name: template_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "comment": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Creator requests removal of a published template (published → pending_removal).
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/:template_id/request-removal"
+      method: POST
+      params:
+        - name: template_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "comment": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Creator requests removal of a published template (published → pending_removal).
+
+  Only the template creator can call this.
+  Optional body: ``{ "comment": "..." }`` — stored as creator_comments.

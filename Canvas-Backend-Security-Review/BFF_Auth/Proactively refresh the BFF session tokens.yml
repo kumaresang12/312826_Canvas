@@ -1,0 +1,58 @@
+info:
+  name: Proactively refresh the BFF session tokens.
+  type: http
+  seq: 6
+  tags:
+    - BFF_Auth
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/auth/refresh"
+  headers:
+    - name: canvas_bff_session
+      value: "{{apiKey}}"
+  auth:
+    type: apikey
+    key: canvas_bff_session
+    value: "{{apiKey}}"
+    placement: header
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Proactively refresh the BFF session tokens.
+    request:
+      url: "{{baseUrl}}/v1/auth/refresh"
+      method: POST
+      headers:
+        - name: canvas_bff_session
+          value: "{{apiKey}}"
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "authenticated": true,
+            "user": {
+              "key": "value"
+            },
+            "access_token_expires_at": "string",
+            "refresh_token_expires_at": "string"
+          }
+
+docs: |-
+  Proactively refresh the BFF session tokens.
+
+  Called by the frontend's idle-session manager shortly before the refresh
+  token expires, but only when the user is still active.  Returns updated
+  expiry timestamps so the client can reschedule its idle timer.

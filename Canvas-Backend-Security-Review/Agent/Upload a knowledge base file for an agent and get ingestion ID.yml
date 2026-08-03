@@ -1,0 +1,53 @@
+info:
+  name: Upload a knowledge base file for an agent and get ingestion ID
+  type: http
+  seq: 7
+  tags:
+    - Agent
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/agents/upload-knowledge-file"
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: text
+        value: <binary>
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Upload a knowledge base file for an agent and get ingestion ID
+    request:
+      url: "{{baseUrl}}/v1/agents/upload-knowledge-file"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: file
+            type: text
+            value: <binary>
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Upload a knowledge file for an agent without needing a chat context.
+
+  Returns the ingestion_id and file metadata for use in agent configuration.
+  The file is uploaded to MinIO and Enterprise Memory for processing.

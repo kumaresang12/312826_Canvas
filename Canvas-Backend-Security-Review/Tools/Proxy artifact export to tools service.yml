@@ -1,0 +1,56 @@
+info:
+  name: Proxy artifact export to tools service
+  type: http
+  seq: 1
+  tags:
+    - Tools
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/tools/artifact-export"
+  params:
+    - name: artifact_id
+      value: ""
+      type: query
+    - name: tenant_id
+      value: ""
+      type: query
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Proxy artifact export to tools service
+    request:
+      url: "{{baseUrl}}/v1/tools/artifact-export"
+      method: POST
+      params:
+        - name: artifact_id
+          value: ""
+          type: query
+        - name: tenant_id
+          value: ""
+          type: query
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Proxy artifact export to the tools service, injecting a tools-audience Bearer token.
+
+  The browser cannot call the tools service directly (no Bearer token).
+  This endpoint accepts the BFF session cookie or Bearer token, exchanges it
+  for a tools-audience token, and forwards the request.

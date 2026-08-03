@@ -1,0 +1,68 @@
+info:
+  name: Stream a preview response using the agent's instructions and selected model
+  type: http
+  seq: 5
+  tags:
+    - Agent
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/agents/preview"
+  body:
+    type: json
+    data: |-
+      {
+        "message": "string",
+        "model": "string",
+        "instructions": "string",
+        "history": [
+          {
+            "role": "string",
+            "content": "string"
+          }
+        ]
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Stream a preview response using the agent's instructions and selected model
+    request:
+      url: "{{baseUrl}}/v1/agents/preview"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "message": "string",
+            "model": "string",
+            "instructions": "string",
+            "history": [
+              {
+                "role": "string",
+                "content": "string"
+              }
+            ]
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  SSE streaming endpoint for the agent preview pane.
+  Uses the instructions from the request as the system prompt and maps the
+  UI model key (e.g. "nova-pro") to the LiteLLM proxy model name.

@@ -1,0 +1,77 @@
+info:
+  name: Update the active draft for a journey using IH streaming.
+  type: http
+  seq: 22
+  tags:
+    - Journey
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/v1/journeys/:journey_id/draft"
+  params:
+    - name: journey_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "flow_json": {
+          "key": {
+            "key": "value"
+          }
+        },
+        "flow_metadata": {
+          "key": {
+            "key": "value"
+          }
+        },
+        "model": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Update the active draft for a journey using IH streaming.
+    request:
+      url: "{{baseUrl}}/v1/journeys/:journey_id/draft"
+      method: PUT
+      params:
+        - name: journey_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "flow_json": {
+              "key": {
+                "key": "value"
+              }
+            },
+            "flow_metadata": {
+              "key": {
+                "key": "value"
+              }
+            },
+            "model": "string"
+          }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Update the active draft for a journey using IH streaming.

@@ -1,0 +1,45 @@
+info:
+  name: Restore a previously archived project and its related chat sessions.
+  type: http
+  seq: 21
+  tags:
+    - Project
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/projects/:project_id/restore"
+  params:
+    - name: project_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Restore a previously archived project and its related chat sessions.
+    request:
+      url: "{{baseUrl}}/v1/projects/:project_id/restore"
+      method: POST
+      params:
+        - name: project_id
+          value: ""
+          type: path
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Restore a previously archived project and its related chat sessions.

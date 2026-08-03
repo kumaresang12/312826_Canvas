@@ -1,0 +1,67 @@
+info:
+  name: Execute a published Bedrock agent and return the full response
+  type: http
+  seq: 13
+  tags:
+    - Agent
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/agents/:agent_id/execute"
+  params:
+    - name: agent_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "message": "string",
+        "session_id": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Execute a published Bedrock agent and return the full response
+    request:
+      url: "{{baseUrl}}/v1/agents/:agent_id/execute"
+      method: POST
+      params:
+        - name: agent_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "message": "string",
+            "session_id": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "agent_id": "string",
+            "status": "string",
+            "output": "string",
+            "execution_time": 0,
+            "error": "string",
+            "tool_calls": "string"
+          }
+
+docs: Invoke a published AWS Bedrock agent synchronously.

@@ -1,0 +1,37 @@
+info:
+  name: Get Enterprise Memory configuration defaults for agent creation
+  type: http
+  seq: 4
+  tags:
+    - Agent
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/agents/em-config"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get Enterprise Memory configuration defaults for agent creation
+    request:
+      url: "{{baseUrl}}/v1/agents/em-config"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Return EM config defaults (base_url, tenant_id, etc.) for building agents with knowledge files.

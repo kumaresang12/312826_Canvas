@@ -1,0 +1,192 @@
+info:
+  name: Return projects for the authenticated user split into 'created_by_me' and 'assigned_to_me'.
+  type: http
+  seq: 1
+  tags:
+    - Project
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/projects/"
+  headers:
+    - name: Cookie
+      value: canvas_bff_session=fetxtkLLOSHHDaQttmibKXxrPFGAnOg6n--RSTrfvK_RVcTjNaoTYmjmYGTKNh85
+      disabled: true
+  params:
+    - name: project_type
+      value: ""
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: eyJhbGciOiJSUzI1NiIsInR5cCIgOiAiSldUIiwia2lkIiA6ICJGWi1QYU1mTlZTbkRNYlhQSEdSNFpnQ2JpaF9CTElXdzVjTHc0Wkp4YUVjIn0.eyJleHAiOjE3ODUxNDYxNTYsImlhdCI6MTc4NTE0NDM1NiwiYXV0aF90aW1lIjoxNzg1MTQ0MzU1LCJqdGkiOiJvbnJ0YWM6MmI5ODQzZGUtOWRjNS0yMjcyLWFmNDYtMDJkODcwMzFmNTU4IiwiaXNzIjoiaHR0cHM6Ly9kZW1vMDEucmlhaS1sZS5hY2NlbnR1cmUuY29tL2tleWNsb2FrL3JlYWxtcy9yaWFpLXNlYyIsImF1ZCI6ImNhbnZhcy1iYWNrZW5kLWNvcmUiLCJzdWIiOiI5ODEzOTUxMy01MDM2LTRlNDctYjk1NC04OTBjN2ZlOGYwZDkiLCJ0eXAiOiJCZWFyZXIiLCJhenAiOiJjYW52YXMtd2ViLWNvcmUiLCJzaWQiOiJ6VHFlMGNYNjlRdlFkNHZHRFRiOUlrTEkiLCJhY3IiOiIxIiwiYWxsb3dlZC1vcmlnaW5zIjpbImh0dHBzOi8vZGVtbzAxLnJpYWktbGUuYWNjZW50dXJlLmNvbS9yaWFpL2NhbnZhcyIsImh0dHA6Ly9sb2NhbGhvc3Q6MzAwMCIsImh0dHBzOi8vZGVtbzAxLnJpYWktbGUuYWNjZW50dXJlLmNvbSJdLCJyZXNvdXJjZV9hY2Nlc3MiOnsiY2FudmFzLWJhY2tlbmQtY29yZSI6eyJyb2xlcyI6WyJtYW5hZ2VyIl19LCJjYW52YXMtd2ViLWNvcmUiOnsicm9sZXMiOlsibWFuYWdlciJdfX0sInNjb3BlIjoib3BlbmlkIGVtYWlsIHByb2ZpbGUiLCJlbWFpbF92ZXJpZmllZCI6ZmFsc2UsImpvYlRpdGxlIjoiUmVndWxhciBDb250cmFjdG9yIiwibmFtZSI6IkFsaXNoYSBTaGFpa2giLCJncm91cHMiOlsiMzEyODI2LVJJQUktY2FudmFzLU4tcHJvamVjdF9vd25lciIsIjMxMjgyNi1SSUFJLWVudGVycHJpc2VfbWVtb3J5LU4tZW1fYWRtaW4iLCIzMTI4MjYtUklBSS1lbnRlcnByaXNlX21lbW9yeS1OLWVtX2V4ZWN1dG9yIiwiMzEyODI2LVJJQUktaW50ZWdyYXRpb25faHViLU4taWhfYWRtaW4iLCIzMTI4MjYtUklBSS1pbnRlZ3JhdGlvbl9odWItTi1paF9leGVjdXRvciIsIjMxMjgyNi1SSUFJLW1hcmtldHBsYWNlLU4tYWRtaW4iLCIzMTI4MjYtUklBSS1tYXJrZXRwbGFjZS1OLXVzZXIiLCIzMTI4MjYtUklBSS10b29scy1OLXRvb2xzX2FkbWluIl0sInByZWZlcnJlZF91c2VybmFtZSI6ImFsaXNoYS5hLnNoYWlraEBhY2NlbnR1cmUuY29tIiwiZ2l2ZW5fbmFtZSI6IkFsaXNoYSIsInJlZ2lvbiI6InVzLWVhc3QtMSIsImZhbWlseV9uYW1lIjoiU2hhaWtoIiwiZW1haWwiOiJhbGlzaGEuYS5zaGFpa2hAYWNjZW50dXJlLmNvbSJ9.Qi09RwfbdMBr9ljH14S6PLBXr1LKSfrK1mMvh82biQDIjz1pmfKsnXhAxNYY-g0cdPbwECLUAWpuUTPF0owDIH-kYv3d4KS3IKCh57SIN3QbnaYSMDx3-tEq3FCHQ_VnxBf65aDgvbENXtOe6vVSM7YB4_cXs012Zo7fXkkLBIc-zjm2zKkwPD6GfWtvrC3VKK1H5lzUvLjr9RTjMEQnrBG88f9Qwb9LrPv_WL-adoamdH8fWPqQZWzr5Nfqi2Nw4soHP13Q-an-Eo49KWnU2wvQpXyxQ9eADPAqVUDQrp9eJd4sh9bpF1FHjBFMwEjY6fj3zm1bIFU7gavNAJFoUw
+
+runtime:
+  variables:
+    - name: baseUrl
+      value: https://demo01.riai-le.accenture.com/riai/canvas-backend
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return projects for the authenticated user split into 'created_by_me' and 'assigned_to_me'.
+    request:
+      url: "{{baseUrl}}/v1/projects"
+      method: GET
+      params:
+        - name: project_type
+          value: ""
+          type: query
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "created_by_me": [
+              {
+                "project_id": "00000000-0000-0000-0000-000000000000",
+                "tenant_id": "string",
+                "chat_sessions": [
+                  {
+                    "chat_id": "00000000-0000-0000-0000-000000000000",
+                    "title": "string",
+                    "last_accessed": "2026-01-01T00:00:00Z"
+                  }
+                ],
+                "journey_id": "00000000-0000-0000-0000-000000000000",
+                "project_name": "string",
+                "client": "string",
+                "industry": [
+                  "string"
+                ],
+                "team_members": [
+                  {
+                    "id": "string",
+                    "first_name": "string",
+                    "last_name": "string",
+                    "role": "string",
+                    "email": "string"
+                  }
+                ],
+                "models": [
+                  "string"
+                ],
+                "agent_selection_policy": "string",
+                "description": "string",
+                "attachments": [
+                  {
+                    "filename": "string",
+                    "size": 0,
+                    "uploaded_at": "2026-01-01T00:00:00Z",
+                    "last_modified": 0
+                  }
+                ],
+                "classification": "string",
+                "context": [
+                  {
+                    "context_id": "00000000-0000-0000-0000-000000000000",
+                    "project_id": "00000000-0000-0000-0000-000000000000",
+                    "context_title": "string",
+                    "context_description": "string",
+                    "status": "string",
+                    "attachments": [
+                      {
+                        "key": "value"
+                      }
+                    ],
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "updated_at": "2026-01-01T00:00:00Z",
+                    "chat_session_id": "00000000-0000-0000-0000-000000000000"
+                  }
+                ],
+                "project_start_date": "2026-01-01T00:00:00Z",
+                "project_end_date": "2026-01-01T00:00:00Z",
+                "status": "string",
+                "project_type": "string",
+                "current_version": 1,
+                "created_at": "2026-01-01T00:00:00Z",
+                "updated_at": "2026-01-01T00:00:00Z",
+                "deleted_at": "2026-01-01T00:00:00Z"
+              }
+            ],
+            "assigned_to_me": [
+              {
+                "project_id": "00000000-0000-0000-0000-000000000000",
+                "tenant_id": "string",
+                "chat_sessions": [
+                  {
+                    "chat_id": "00000000-0000-0000-0000-000000000000",
+                    "title": "string",
+                    "last_accessed": "2026-01-01T00:00:00Z"
+                  }
+                ],
+                "journey_id": "00000000-0000-0000-0000-000000000000",
+                "project_name": "string",
+                "client": "string",
+                "industry": [
+                  "string"
+                ],
+                "team_members": [
+                  {
+                    "id": "string",
+                    "first_name": "string",
+                    "last_name": "string",
+                    "role": "string",
+                    "email": "string"
+                  }
+                ],
+                "models": [
+                  "string"
+                ],
+                "agent_selection_policy": "string",
+                "description": "string",
+                "attachments": [
+                  {
+                    "filename": "string",
+                    "size": 0,
+                    "uploaded_at": "2026-01-01T00:00:00Z",
+                    "last_modified": 0
+                  }
+                ],
+                "classification": "string",
+                "context": [
+                  {
+                    "context_id": "00000000-0000-0000-0000-000000000000",
+                    "project_id": "00000000-0000-0000-0000-000000000000",
+                    "context_title": "string",
+                    "context_description": "string",
+                    "status": "string",
+                    "attachments": [
+                      {
+                        "key": "value"
+                      }
+                    ],
+                    "created_at": "2026-01-01T00:00:00Z",
+                    "updated_at": "2026-01-01T00:00:00Z",
+                    "chat_session_id": "00000000-0000-0000-0000-000000000000"
+                  }
+                ],
+                "project_start_date": "2026-01-01T00:00:00Z",
+                "project_end_date": "2026-01-01T00:00:00Z",
+                "status": "string",
+                "project_type": "string",
+                "current_version": 1,
+                "created_at": "2026-01-01T00:00:00Z",
+                "updated_at": "2026-01-01T00:00:00Z",
+                "deleted_at": "2026-01-01T00:00:00Z"
+              }
+            ]
+          }
+
+docs: Return projects for the authenticated user split into 'created_by_me' and 'assigned_to_me'.

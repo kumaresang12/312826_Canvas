@@ -1,0 +1,50 @@
+info:
+  name: Get asset thumbnail URL
+  type: http
+  seq: 5
+  tags:
+    - Help_Support
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/help/assets/thumbnail"
+  params:
+    - name: object_key
+      value: ""
+      type: query
+      description: Asset object key in help bucket
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get asset thumbnail URL
+    request:
+      url: "{{baseUrl}}/v1/help/assets/thumbnail"
+      method: GET
+      params:
+        - name: object_key
+          value: ""
+          type: query
+          description: Asset object key in help bucket
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "thumbnail_url": "string"
+          }
+
+docs: Return thumbnail URL for an asset key when available.

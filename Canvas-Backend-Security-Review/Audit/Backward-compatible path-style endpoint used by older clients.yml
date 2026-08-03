@@ -1,0 +1,159 @@
+info:
+  name: Backward-compatible path-style endpoint used by older clients.
+  type: http
+  seq: 2
+  tags:
+    - Audit
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/audit/events/:project_id"
+  params:
+    - name: project_id
+      value: ""
+      type: path
+    - name: event_type
+      value: ""
+      type: query
+      disabled: true
+    - name: resource_type
+      value: ""
+      type: query
+      disabled: true
+    - name: resource_id
+      value: ""
+      type: query
+      disabled: true
+    - name: user_id
+      value: ""
+      type: query
+      disabled: true
+    - name: journey_id
+      value: ""
+      type: query
+      disabled: true
+    - name: step_id
+      value: ""
+      type: query
+      disabled: true
+    - name: start_date
+      value: ""
+      type: query
+      disabled: true
+    - name: end_date
+      value: ""
+      type: query
+      disabled: true
+    - name: limit
+      value: ""
+      type: query
+      disabled: true
+    - name: offset
+      value: ""
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Backward-compatible path-style endpoint used by older clients.
+    request:
+      url: "{{baseUrl}}/v1/audit/events/:project_id"
+      method: GET
+      params:
+        - name: project_id
+          value: ""
+          type: path
+        - name: event_type
+          value: ""
+          type: query
+          disabled: true
+        - name: resource_type
+          value: ""
+          type: query
+          disabled: true
+        - name: resource_id
+          value: ""
+          type: query
+          disabled: true
+        - name: user_id
+          value: ""
+          type: query
+          disabled: true
+        - name: journey_id
+          value: ""
+          type: query
+          disabled: true
+        - name: step_id
+          value: ""
+          type: query
+          disabled: true
+        - name: start_date
+          value: ""
+          type: query
+          disabled: true
+        - name: end_date
+          value: ""
+          type: query
+          disabled: true
+        - name: limit
+          value: ""
+          type: query
+          disabled: true
+        - name: offset
+          value: ""
+          type: query
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "total": 0,
+            "limit": 0,
+            "offset": 0,
+            "events": [
+              {
+                "id": "00000000-0000-0000-0000-000000000000",
+                "event_type": "string",
+                "event_version": "string",
+                "tenant_id": "string",
+                "user_id": "string",
+                "username": "string",
+                "resource_type": "string",
+                "resource_id": "string",
+                "project_id": "00000000-0000-0000-0000-000000000000",
+                "journey_id": "00000000-0000-0000-0000-000000000000",
+                "step_id": "00000000-0000-0000-0000-000000000000",
+                "event_data": {
+                  "key": {
+                    "key": "value"
+                  }
+                },
+                "occurred_at": "2026-01-01T00:00:00Z",
+                "recorded_at": "2026-01-01T00:00:00Z",
+                "classification": "string",
+                "trace_id": "string",
+                "request_id": "string"
+              }
+            ]
+          }
+
+docs: |-
+  Backward-compatible path-style endpoint used by older clients.
+
+  Supports GET /v1/audit/events/{project_id} and delegates to the canonical
+  query-style endpoint implementation.

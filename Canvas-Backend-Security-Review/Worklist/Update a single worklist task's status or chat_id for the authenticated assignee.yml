@@ -1,0 +1,64 @@
+info:
+  name: Update a single worklist task's status or chat_id for the authenticated assignee.
+  type: http
+  seq: 6
+  tags:
+    - Worklist
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/v1/worklist/tasks/:task_id"
+  params:
+    - name: task_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "task_status": "string",
+        "chat_id": "00000000-0000-0000-0000-000000000000"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Update a single worklist task's status or chat_id for the authenticated assignee.
+    request:
+      url: "{{baseUrl}}/v1/worklist/tasks/:task_id"
+      method: PATCH
+      params:
+        - name: task_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "task_status": "string",
+            "chat_id": "00000000-0000-0000-0000-000000000000"
+          }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "task_id": "00000000-0000-0000-0000-000000000000",
+            "status": "string",
+            "completed_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: Update a single worklist task's status or chat_id for the authenticated assignee.

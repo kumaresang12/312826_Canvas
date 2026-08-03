@@ -1,0 +1,52 @@
+info:
+  name: Return full template details including chat session type for the calling user (AR-12).
+  type: http
+  seq: 14
+  tags:
+    - Journey
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/journeys/template/:template_id/details"
+  params:
+    - name: template_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return full template details including chat session type for the calling user (AR-12).
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/:template_id/details"
+      method: GET
+      params:
+        - name: template_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Return full template details including chat session type for the calling user (AR-12).
+
+  Response includes all fields needed to render the template view screen:
+  template metadata, status, flow_json, approver info, and chat session type.

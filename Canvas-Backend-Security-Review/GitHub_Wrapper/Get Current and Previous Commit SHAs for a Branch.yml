@@ -1,0 +1,98 @@
+info:
+  name: Get Current and Previous Commit SHAs for a Branch
+  type: http
+  seq: 1
+  tags:
+    - GitHub_Wrapper
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/repos/:owner/:repo/branches/commit-shas"
+  params:
+    - name: owner
+      value: ""
+      type: path
+      description: GitHub repository owner (user or organisation name)
+    - name: repo
+      value: ""
+      type: path
+      description: GitHub repository name
+    - name: branch
+      value: ""
+      type: query
+      description: Git branch name
+    - name: step_id
+      value: ""
+      type: query
+      description: Optional step UUID to resolve a step-scoped PAT from visualization raw_output
+      disabled: true
+    - name: journey_id
+      value: ""
+      type: query
+      description: Optional journey UUID to resolve project-scoped PAT from external_config
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get Current and Previous Commit SHAs for a Branch
+    request:
+      url: "{{baseUrl}}/v1/repos/:owner/:repo/branches/commit-shas"
+      method: GET
+      params:
+        - name: owner
+          value: ""
+          type: path
+          description: GitHub repository owner (user or organisation name)
+        - name: repo
+          value: ""
+          type: path
+          description: GitHub repository name
+        - name: branch
+          value: ""
+          type: query
+          description: Git branch name
+        - name: step_id
+          value: ""
+          type: query
+          description: Optional step UUID to resolve a step-scoped PAT from visualization raw_output
+          disabled: true
+        - name: journey_id
+          value: ""
+          type: query
+          description: Optional journey UUID to resolve project-scoped PAT from external_config
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "branch": "string",
+            "current_commit_sha": "string",
+            "previous_commit_sha": "string"
+          }
+
+docs: |-
+  Return the current (HEAD) and previous commit SHAs for a given branch.
+
+  Provide the branch name via the ``branch`` query parameter. The response contains:
+
+  - **current_commit_sha** — the latest commit on the branch (HEAD)
+  - **previous_commit_sha** — the commit immediately before HEAD (the parent);
+    ``null`` when the branch has only a single root commit
+
+  Internally calls:
+  ``GET https://api.github.com/repos/{owner}/{repo}/commits?sha={branch}&per_page=2``

@@ -1,0 +1,95 @@
+info:
+  name: List files in a folder
+  type: http
+  seq: 3
+  tags:
+    - Files
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/files/tree"
+  params:
+    - name: source
+      value: ""
+      type: query
+      description: "Data source: minio, gitlab, or github"
+    - name: folder_path
+      value: ""
+      type: query
+      description: Folder path (required for source=minio)
+      disabled: true
+    - name: repo_id
+      value: ""
+      type: query
+      description: Repo ID or namespace/project (required for source=gitlab or source=github)
+      disabled: true
+    - name: ref
+      value: ""
+      type: query
+      description: Git ref/branch/tag (required for source=gitlab or source=github)
+      disabled: true
+    - name: step_id
+      value: ""
+      type: query
+      description: Step UUID to resolve PAT token from stored visualization
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: List files in a folder
+    request:
+      url: "{{baseUrl}}/v1/files/tree"
+      method: GET
+      params:
+        - name: source
+          value: ""
+          type: query
+          description: "Data source: minio, gitlab, or github"
+        - name: folder_path
+          value: ""
+          type: query
+          description: Folder path (required for source=minio)
+          disabled: true
+        - name: repo_id
+          value: ""
+          type: query
+          description: Repo ID or namespace/project (required for source=gitlab or source=github)
+          disabled: true
+        - name: ref
+          value: ""
+          type: query
+          description: Git ref/branch/tag (required for source=gitlab or source=github)
+          disabled: true
+        - name: step_id
+          value: ""
+          type: query
+          description: Step UUID to resolve PAT token from stored visualization
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "name": "string",
+              "path": "string",
+              "type": "string",
+              "language": "string"
+            }
+          ]
+
+docs: Return folder entities from MinIO, GitLab, or GitHub in tree response format.

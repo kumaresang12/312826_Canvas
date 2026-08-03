@@ -1,0 +1,44 @@
+info:
+  name: Get Team Members
+  type: http
+  seq: 15
+  tags:
+    - Project
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/projects/team-members"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get Team Members
+    request:
+      url: "{{baseUrl}}/v1/projects/team-members"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "id": "string",
+              "first_name": "string",
+              "last_name": "string",
+              "role": "string",
+              "email": "string"
+            }
+          ]

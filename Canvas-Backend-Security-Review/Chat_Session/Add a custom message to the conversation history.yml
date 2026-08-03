@@ -1,0 +1,75 @@
+info:
+  name: Add a custom message to the conversation history.
+  type: http
+  seq: 10
+  tags:
+    - Chat_Session
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/chat-sessions/:chat_id/custom"
+  params:
+    - name: chat_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "message": "string",
+        "share_project_context": false,
+        "model": "string",
+        "ask_mode": false
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Add a custom message to the conversation history.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions/:chat_id/custom"
+      method: POST
+      params:
+        - name: chat_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "message": "string",
+            "share_project_context": false,
+            "model": "string",
+            "ask_mode": false
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Add a custom message to the conversation history.
+
+  This endpoint allows adding a custom message (e.g., from a tool or system event)
+  to the conversation history of a chat session. The message is logged with role "System"
+  and type "custom_message". User and tenant are validated from the access token.
+
+  Args:
+      chat_id: UUID of the chat session (from URL path)
+      payload: ChatStreamRequest with message field
+      credentials: Authorization bearer token
+  Returns:
+      201 Created if the message was successfully logged

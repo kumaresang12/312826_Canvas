@@ -1,0 +1,95 @@
+info:
+  name: Return the activity log for a project grouped by category.
+  type: http
+  seq: 20
+  tags:
+    - Project
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/projects/:project_id/audit-events"
+  params:
+    - name: project_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return the activity log for a project grouped by category.
+    request:
+      url: "{{baseUrl}}/v1/projects/:project_id/audit-events"
+      method: GET
+      params:
+        - name: project_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "project_id": "string",
+            "audit_events": {
+              "general": [
+                {
+                  "message": "string",
+                  "timestamp": "2026-01-01T00:00:00Z",
+                  "username": "string"
+                }
+              ],
+              "context": [
+                {
+                  "message": "string",
+                  "timestamp": "2026-01-01T00:00:00Z",
+                  "username": "string"
+                }
+              ],
+              "policies": [
+                {
+                  "message": "string",
+                  "timestamp": "2026-01-01T00:00:00Z",
+                  "username": "string"
+                }
+              ],
+              "team_members": [
+                {
+                  "message": "string",
+                  "timestamp": "2026-01-01T00:00:00Z",
+                  "username": "string"
+                }
+              ],
+              "chat_sessions": [
+                {
+                  "message": "string",
+                  "timestamp": "2026-01-01T00:00:00Z",
+                  "username": "string"
+                }
+              ]
+            },
+            "users": [
+              {
+                "username": "string",
+                "active": true
+              }
+            ]
+          }
+
+docs: |-
+  Return the activity log for a project grouped by category.
+
+  Categories: general, context, policies, team-members
+  Entries are ordered most-recent first within each category.

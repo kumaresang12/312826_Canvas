@@ -1,0 +1,54 @@
+info:
+  name: Get all project context entities in the system.
+  type: http
+  seq: 2
+  tags:
+    - Project_Context
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/projects/context/all"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get all project context entities in the system.
+    request:
+      url: "{{baseUrl}}/v1/projects/context/all"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "context_id": "00000000-0000-0000-0000-000000000000",
+              "project_id": "00000000-0000-0000-0000-000000000000",
+              "context_title": "string",
+              "context_description": "string",
+              "status": "string",
+              "attachments": [
+                {
+                  "key": "value"
+                }
+              ],
+              "created_at": "2026-01-01T00:00:00Z",
+              "updated_at": "2026-01-01T00:00:00Z",
+              "chat_session_id": "00000000-0000-0000-0000-000000000000"
+            }
+          ]
+
+docs: Get all project context entities in the system.

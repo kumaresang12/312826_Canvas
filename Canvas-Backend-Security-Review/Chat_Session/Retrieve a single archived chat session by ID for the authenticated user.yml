@@ -1,0 +1,82 @@
+info:
+  name: Retrieve a single archived chat session by ID for the authenticated user.
+  type: http
+  seq: 4
+  tags:
+    - Chat_Session
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/chat-sessions/archived/:chat_id"
+  params:
+    - name: chat_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Retrieve a single archived chat session by ID for the authenticated user.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions/archived/:chat_id"
+      method: GET
+      params:
+        - name: chat_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "chat_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "tenant_id": "string",
+            "user_id": "string",
+            "title": "string",
+            "status": "string",
+            "type": "standard-chat",
+            "created_from": "string",
+            "memory_id": "00000000-0000-0000-0000-000000000000",
+            "journey_ids": [
+              "00000000-0000-0000-0000-000000000000"
+            ],
+            "journey_status": "string",
+            "journey_step_statuses": [
+              {
+                "key": {
+                  "key": "value"
+                }
+              }
+            ],
+            "journey_source_type": "string",
+            "journey_repo_config": {
+              "key": "value"
+            },
+            "collaboration": [
+              {
+                "collab_id": "00000000-0000-0000-0000-000000000000",
+                "step_id": "00000000-0000-0000-0000-000000000000",
+                "collab_status": "string",
+                "collab_role": "string"
+              }
+            ],
+            "template_id": "string",
+            "created_at": "2026-01-01T00:00:00Z",
+            "last_activity_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: Retrieve a single archived chat session by ID for the authenticated user.

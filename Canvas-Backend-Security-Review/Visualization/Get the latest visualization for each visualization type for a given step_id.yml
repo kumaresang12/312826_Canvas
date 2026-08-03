@@ -1,0 +1,98 @@
+info:
+  name: Get the latest visualization for each visualization type for a given step_id.
+  type: http
+  seq: 1
+  tags:
+    - Visualization
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/journeys/:journey_id/visualization/:step_id"
+  params:
+    - name: journey_id
+      value: ""
+      type: path
+    - name: step_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get the latest visualization for each visualization type for a given step_id.
+    request:
+      url: "{{baseUrl}}/v1/journeys/:journey_id/visualization/:step_id"
+      method: GET
+      params:
+        - name: journey_id
+          value: ""
+          type: path
+        - name: step_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "visualizations": [
+              {
+                "visualization_id": "00000000-0000-0000-0000-000000000000",
+                "message_id": "00000000-0000-0000-0000-000000000000",
+                "journey_id": "00000000-0000-0000-0000-000000000000",
+                "step_id": "00000000-0000-0000-0000-000000000000",
+                "doc_id": "string",
+                "visualization_type": "string",
+                "version": 0,
+                "edited_by": "00000000-0000-0000-0000-000000000000",
+                "data": {
+                  "key": "value"
+                },
+                "raw_output": {
+                  "key": "value"
+                },
+                "created_at": "2026-01-01T00:00:00Z",
+                "ih_response": {
+                  "key": "value"
+                }
+              }
+            ]
+          }
+
+docs: |-
+  Get the latest visualization for each visualization type for a given step_id.
+  Returns a list containing at most one newest row per detected type.
+
+  Authorization:
+    1. Journey owner (user who owns the JourneyChatSession) always has access.
+    2. Otherwise the requester must be a JourneyCollaborator for this step with
+       collab_status = 'accepted'.
+
+  Args:
+      journey_id: UUID of the journey — used directly for authorization, no context resolution.
+      step_id: The step UUID to fetch visualizations for
+      request: Request carrying the BFF session cookie
+      credentials: Optional bearer token fallback for non-BFF callers
+      service: Visualization service instance
+      db: DB session
+
+  Returns:
+      VisualizationListResponse containing the newest visualization per type
+
+  Raises:
+      HTTPException 401: Invalid or expired token
+      HTTPException 403: Requester is not the owner and has no accepted collaborator invite
+      HTTPException 404: Visualizations not found for the given step_id

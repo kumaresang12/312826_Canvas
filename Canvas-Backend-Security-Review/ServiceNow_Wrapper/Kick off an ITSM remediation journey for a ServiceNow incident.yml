@@ -1,0 +1,53 @@
+info:
+  name: Kick off an ITSM remediation journey for a ServiceNow incident
+  type: http
+  seq: 5
+  tags:
+    - ServiceNow_Wrapper
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/servicenow/incidents/:incident_id/remediate"
+  params:
+    - name: incident_id
+      value: ""
+      type: path
+      description: ServiceNow incident number, e.g. INC0000051.
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Kick off an ITSM remediation journey for a ServiceNow incident
+    request:
+      url: "{{baseUrl}}/v1/servicenow/incidents/:incident_id/remediate"
+      method: POST
+      params:
+        - name: incident_id
+          value: ""
+          type: path
+          description: ServiceNow incident number, e.g. INC0000051.
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: string
+
+docs: |-
+  Start an ITSM remediation journey for the incident.
+
+  Launches the IH stream as a background task and returns the chat_id
+  immediately.  The frontend connects to
+  ``GET /chats/{chat_id}/remediate/stream`` to receive live SSE events
+  and can reconnect after a page refresh without losing any events.

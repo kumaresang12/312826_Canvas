@@ -1,0 +1,56 @@
+info:
+  name: Soft-delete a chat session by ID for the authenticated user.
+  type: http
+  seq: 7
+  tags:
+    - Chat_Session
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/v1/chat-sessions/:chat_id"
+  params:
+    - name: chat_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Soft-delete a chat session by ID for the authenticated user.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions/:chat_id"
+      method: DELETE
+      params:
+        - name: chat_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Soft-delete a chat session by ID for the authenticated user.
+
+  Marks the chat session and its associated conversation messages as deleted
+  without physically removing any records from the database.
+
+  Args:
+      chat_id: UUID of the chat session to delete (from URL path)
+      credentials: Authorization bearer token
+
+  Returns:
+      204 No Content on success

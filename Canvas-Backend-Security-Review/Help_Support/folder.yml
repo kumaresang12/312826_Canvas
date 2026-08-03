@@ -1,0 +1,7 @@
+info:
+  name: Help_Support
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

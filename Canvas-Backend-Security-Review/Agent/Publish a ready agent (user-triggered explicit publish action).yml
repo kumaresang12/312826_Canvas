@@ -1,0 +1,93 @@
+info:
+  name: Publish a ready agent (user-triggered explicit publish action)
+  type: http
+  seq: 14
+  tags:
+    - Agent
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/agents/:agent_id/publish"
+  params:
+    - name: agent_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Publish a ready agent (user-triggered explicit publish action)
+    request:
+      url: "{{baseUrl}}/v1/agents/:agent_id/publish"
+      method: POST
+      params:
+        - name: agent_id
+          value: ""
+          type: path
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "agent_id": "00000000-0000-0000-0000-000000000000",
+            "tenant_id": "string",
+            "user_id": "string",
+            "name": "string",
+            "icon": "string",
+            "description": "string",
+            "instructions": "string",
+            "instruction_template": "string",
+            "protocol": "string",
+            "model": "string",
+            "knowledge_files": [
+              {
+                "filename": "string",
+                "content_type": "string",
+                "size_bytes": 0,
+                "minio_bucket_name": "string",
+                "minio_object_path": "string",
+                "ingestion_id": "string"
+              }
+            ],
+            "tools": [
+              {
+                "tool_id": "string",
+                "tool_name": "string"
+              }
+            ],
+            "build_id": "string",
+            "deploy_url": "string",
+            "runtime_config": {
+              "key": "value"
+            },
+            "source_config": {
+              "key": "value"
+            },
+            "test_result": {
+              "key": "value"
+            },
+            "build_error": "string",
+            "catalog_config": {
+              "key": "value"
+            },
+            "status": "string",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: |-
+  Flip a 'ready' agent to 'published'. Lightweight — no AWS calls.
+  The agent must already be in 'ready' status (Build→Prepare→Alias done).

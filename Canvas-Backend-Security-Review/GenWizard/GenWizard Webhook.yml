@@ -1,0 +1,82 @@
+info:
+  name: GenWizard Webhook
+  type: http
+  seq: 1
+  tags:
+    - GenWizard
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/genwizard/webhook"
+  body:
+    type: json
+    data: |-
+      {
+        "message": {
+          "key": "value"
+        },
+        "data": {
+          "id": "string",
+          "output": "string"
+        },
+        "conversation_id": "string",
+        "step_id": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: GenWizard Webhook
+    request:
+      url: "{{baseUrl}}/v1/genwizard/webhook"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "message": {
+              "key": "value"
+            },
+            "data": {
+              "id": "string",
+              "output": "string"
+            },
+            "conversation_id": "string",
+            "step_id": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": {
+              "key": "value"
+            }
+          }
+
+docs: |-
+  Receive and process incoming GenWizard webhook events.
+
+  NOTE: TEMPORARY TESTING STATE
+  This endpoint is currently configured for initial testing and payload inspection
+  at the deployed instance. Full webhook processing is disabled. See TODO comment
+  below for how to re-enable production behavior.
+
+  Args:
+      payload: Arbitrary JSON payload sent by GenWizard.
+
+  Returns:
+      Acknowledgement of successful receipt.

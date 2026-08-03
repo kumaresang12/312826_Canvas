@@ -1,0 +1,67 @@
+info:
+  name: Owner revokes a collaborator's access to a step visualization.
+  type: http
+  seq: 6
+  tags:
+    - Visualization
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/v1/visualization/:step_id/collab/:collab_id"
+  params:
+    - name: step_id
+      value: ""
+      type: path
+    - name: collab_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Owner revokes a collaborator's access to a step visualization.
+    request:
+      url: "{{baseUrl}}/v1/visualization/:step_id/collab/:collab_id"
+      method: DELETE
+      params:
+        - name: step_id
+          value: ""
+          type: path
+        - name: collab_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "collab_id": "00000000-0000-0000-0000-000000000000",
+            "step_id": "00000000-0000-0000-0000-000000000000",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "user_id": "string",
+            "collab_status": "string",
+            "chat_sessions_removed": 0,
+            "message": "string"
+          }
+
+docs: |-
+  Owner revokes a collaborator's access to a step visualization.
+
+  Sets collab_status='revoked', soft-deletes the collaborator's collab-chat
+  session and its messages, and sends them an in-app notification.
+  Any edits the collaborator made to the content are preserved.
+  Idempotent: revoking an already-revoked collaborator returns 200.

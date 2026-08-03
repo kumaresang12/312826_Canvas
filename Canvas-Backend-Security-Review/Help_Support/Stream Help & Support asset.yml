@@ -1,0 +1,64 @@
+info:
+  name: Stream Help & Support asset
+  type: http
+  seq: 4
+  tags:
+    - Help_Support
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/help/assets/stream"
+  params:
+    - name: object_key
+      value: ""
+      type: query
+      description: Object key in help bucket
+    - name: token
+      value: ""
+      type: query
+      description: Bearer token (for <video> elements that cannot send headers)
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Stream Help & Support asset
+    request:
+      url: "{{baseUrl}}/v1/help/assets/stream"
+      method: GET
+      params:
+        - name: object_key
+          value: ""
+          type: query
+          description: Object key in help bucket
+        - name: token
+          value: ""
+          type: query
+          description: Bearer token (for <video> elements that cannot send headers)
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Stream asset content from S3/MinIO with optional range request support.
+
+  Auth can be supplied as a standard Authorization: Bearer header **or** as
+  the ``?token=`` query parameter.  The query-param form exists specifically
+  so HTML ``<video>`` elements (which cannot send custom headers) can load
+  video through the same-origin backend, avoiding cross-origin CSP issues
+  with direct MinIO presigned URLs.

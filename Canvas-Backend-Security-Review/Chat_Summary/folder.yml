@@ -1,0 +1,7 @@
+info:
+  name: Chat_Summary
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

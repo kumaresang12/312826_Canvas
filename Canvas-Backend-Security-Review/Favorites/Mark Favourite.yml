@@ -1,0 +1,88 @@
+info:
+  name: Mark Favourite
+  type: http
+  seq: 2
+  tags:
+    - Favorites
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/favorites"
+  headers:
+    - name: Cookie
+      value: "{{cookie}}"
+  body:
+    type: json
+    data: |-
+      {
+        "entity_type": "project",
+        "project_id": "894f4ee6-afa5-43a0-a419-d62f9f6bf4c3",
+      //   "chat_session_id": "string",
+      //   "agent_id": "string",
+      //   "tool_id": "string",
+        "flag": true
+      }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Mark or unmark an entity (project, chat session, agent, tool) as a favourite.
+    request:
+      url: "{{baseUrl}}/v1/favorites"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "entity_type": "project",
+            "project_id": "string",
+            "chat_session_id": "string",
+            "agent_id": "string",
+            "tool_id": "string",
+            "flag": true
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "id": "00000000-0000-0000-0000-000000000000",
+            "entity_type": "string",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "chat_session_id": "00000000-0000-0000-0000-000000000000",
+            "agent_id": "00000000-0000-0000-0000-000000000000",
+            "tool_id": "00000000-0000-0000-0000-000000000000",
+            "user_id": "string",
+            "is_favorite": true,
+            "entity_created_at": "2026-01-01T00:00:00Z",
+            "entity_updated_at": "2026-01-01T00:00:00Z",
+            "favorite_created_at": "2026-01-01T00:00:00Z",
+            "title": "string",
+            "description": "string",
+            "client_name": "string",
+            "project_name": "string",
+            "agent_name": "",
+            "tool_name": "",
+            "rating": "",
+            "price": ""
+          }
+
+docs: |-
+  Mark or unmark an entity (project, chat session, agent, tool) as a favourite.
+
+  - **entity_type**: ``"project"``, ``"chat_session"``, ``"agent"``, or ``"tool"``
+  - **project_id**: required when entity_type is ``"project"``
+  - **chat_session_id**: required when entity_type is ``"chat_session"``
+  - **agent_id**: required when entity_type is ``"agent"``
+  - **tool_id**: required when entity_type is ``"tool"``
+  - **flag**: ``true`` → add favourite, ``false`` → remove favourite

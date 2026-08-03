@@ -1,0 +1,89 @@
+info:
+  name: Persist a new append-only markdown snapshot for a step visualization.
+  type: http
+  seq: 3
+  tags:
+    - Visualization
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/v1/visualization/:step_id"
+  params:
+    - name: step_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "content": "string",
+        "version": 0,
+        "doc_state": "string",
+        "doc_id": "string",
+        "journey_id": "00000000-0000-0000-0000-000000000000",
+        "message_id": "00000000-0000-0000-0000-000000000000",
+        "final_submit": false
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Persist a new append-only markdown snapshot for a step visualization.
+    request:
+      url: "{{baseUrl}}/v1/visualization/:step_id"
+      method: PUT
+      params:
+        - name: step_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "content": "string",
+            "version": 0,
+            "doc_state": "string",
+            "doc_id": "string",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "message_id": "00000000-0000-0000-0000-000000000000",
+            "final_submit": false
+          }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "visualization_id": "00000000-0000-0000-0000-000000000000",
+            "message_id": "00000000-0000-0000-0000-000000000000",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "step_id": "00000000-0000-0000-0000-000000000000",
+            "doc_id": "string",
+            "visualization_type": "string",
+            "version": 0,
+            "edited_by": "00000000-0000-0000-0000-000000000000",
+            "data": {
+              "key": "value"
+            },
+            "raw_output": {
+              "key": "value"
+            },
+            "created_at": "2026-01-01T00:00:00Z",
+            "ih_response": {
+              "key": "value"
+            }
+          }
+
+docs: Persist a new append-only markdown snapshot for a step visualization.

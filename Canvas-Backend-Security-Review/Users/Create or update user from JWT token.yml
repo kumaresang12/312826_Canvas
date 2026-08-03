@@ -1,0 +1,65 @@
+info:
+  name: Create or update user from JWT token
+  type: http
+  seq: 2
+  tags:
+    - Users
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/users"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Create or update user from JWT token
+    request:
+      url: "{{baseUrl}}/v1/users"
+      method: POST
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "user_id": "string",
+            "tenant_id": "string",
+            "name": "string",
+            "email": "string",
+            "preferred_username": "string",
+            "given_name": "string",
+            "family_name": "string",
+            "roles": [],
+            "email_verified": false,
+            "region": "string",
+            "display_name": "string",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: |-
+  Create or update a user from JWT token payload.
+
+  This endpoint accepts a JWT token and extracts user information to either
+  create a new user record or update an existing one.
+
+  Args:
+      credentials: Authorization header credentials
+      
+  Returns:
+      UserResponse: Created or updated user data
+      
+  Raises:
+      HTTPException: If token is invalid or user creation fails

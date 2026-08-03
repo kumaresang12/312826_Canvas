@@ -1,0 +1,59 @@
+info:
+  name: Execute a specific step within a journey.
+  type: http
+  seq: 3
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/execute/step"
+  body:
+    type: json
+    data: |-
+      {
+        "chat_id": "00000000-0000-0000-0000-000000000000",
+        "journey_id": "00000000-0000-0000-0000-000000000000",
+        "steps": [
+          "string"
+        ],
+        "model": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Execute a specific step within a journey.
+    request:
+      url: "{{baseUrl}}/v1/journeys/execute/step"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "chat_id": "00000000-0000-0000-0000-000000000000",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "steps": [
+              "string"
+            ],
+            "model": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: string
+
+docs: Execute a specific step within a journey.

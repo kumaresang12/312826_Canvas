@@ -1,0 +1,56 @@
+info:
+  name: Auth Me
+  type: http
+  seq: 5
+  tags:
+    - BFF_Auth
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/auth/me"
+  headers:
+    - name: Cookie
+      value: "{{apiKey}}"
+  auth:
+    type: apikey
+    key: canvas_bff_session
+    value: "{{apiKey}}"
+    placement: header
+
+runtime:
+  variables:
+    - name: apiKey
+      value: canvas_bff_session=fetxtkLLOSHHDaQttmibKXxrPFGAnOg6n--RSTrfvK_RVcTjNaoTYmjmYGTKNh85
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Auth Me
+    request:
+      url: "{{baseUrl}}/v1/auth/me"
+      method: GET
+      headers:
+        - name: canvas_bff_session
+          value: "{{apiKey}}"
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "authenticated": true,
+            "user": {
+              "key": "value"
+            },
+            "access_token_expires_at": "string",
+            "refresh_token_expires_at": "string"
+          }

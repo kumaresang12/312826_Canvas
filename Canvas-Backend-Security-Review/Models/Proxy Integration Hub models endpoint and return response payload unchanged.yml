@@ -1,0 +1,37 @@
+info:
+  name: Proxy Integration Hub models endpoint and return response payload unchanged.
+  type: http
+  seq: 1
+  tags:
+    - Models
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/ih-models"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Proxy Integration Hub models endpoint and return response payload unchanged.
+    request:
+      url: "{{baseUrl}}/v1/ih-models"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Proxy Integration Hub models endpoint and return response payload unchanged.

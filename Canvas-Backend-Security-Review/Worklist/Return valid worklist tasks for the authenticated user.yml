@@ -1,0 +1,146 @@
+info:
+  name: Return valid worklist tasks for the authenticated user.
+  type: http
+  seq: 3
+  tags:
+    - Worklist
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/worklist/tasks"
+  params:
+    - name: q
+      value: ""
+      type: query
+      disabled: true
+    - name: project_ids
+      value: ""
+      type: query
+      disabled: true
+    - name: clients
+      value: ""
+      type: query
+      disabled: true
+    - name: task_types
+      value: ""
+      type: query
+      disabled: true
+    - name: status_filter
+      value: ""
+      type: query
+      disabled: true
+    - name: sort_by
+      value: ""
+      type: query
+      disabled: true
+    - name: sort_order
+      value: ""
+      type: query
+      disabled: true
+    - name: limit
+      value: ""
+      type: query
+      disabled: true
+    - name: offset
+      value: ""
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return valid worklist tasks for the authenticated user.
+    request:
+      url: "{{baseUrl}}/v1/worklist/tasks"
+      method: GET
+      params:
+        - name: q
+          value: ""
+          type: query
+          disabled: true
+        - name: project_ids
+          value: ""
+          type: query
+          disabled: true
+        - name: clients
+          value: ""
+          type: query
+          disabled: true
+        - name: task_types
+          value: ""
+          type: query
+          disabled: true
+        - name: status_filter
+          value: ""
+          type: query
+          disabled: true
+        - name: sort_by
+          value: ""
+          type: query
+          disabled: true
+        - name: sort_order
+          value: ""
+          type: query
+          disabled: true
+        - name: limit
+          value: ""
+          type: query
+          disabled: true
+        - name: offset
+          value: ""
+          type: query
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "tasks": [
+              {
+                "task_id": "00000000-0000-0000-0000-000000000000",
+                "user_id": "string",
+                "project_id": "00000000-0000-0000-0000-000000000000",
+                "journey_id": "00000000-0000-0000-0000-000000000000",
+                "step_id": "string",
+                "chat_id": "00000000-0000-0000-0000-000000000000",
+                "project_name": "string",
+                "client_name": "string",
+                "phase": {
+                  "phase_id": "string",
+                  "phase_name": "string"
+                },
+                "step_name": "string",
+                "task_type": "string",
+                "task_status": "string",
+                "task_category": "string",
+                "template_id": "00000000-0000-0000-0000-000000000000",
+                "due_date": "2026-01-01T00:00:00Z",
+                "message": "string",
+                "completed": true,
+                "assigned_at": "2026-01-01T00:00:00Z",
+                "completed_at": "2026-01-01T00:00:00Z"
+              }
+            ],
+            "total": 0,
+            "total_tasks": 0,
+            "total_completed_task": 0,
+            "total_pending_task": 0,
+            "limit": 0,
+            "offset": 0,
+            "has_more": true
+          }
+
+docs: Return valid worklist tasks for the authenticated user.

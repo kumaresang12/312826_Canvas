@@ -1,0 +1,165 @@
+info:
+  name: Save a journey or prompt as a template for reuse.
+  type: http
+  seq: 4
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/save/template"
+  body:
+    type: json
+    data: |-
+      {
+        "draft_id": "00000000-0000-0000-0000-000000000000",
+        "template_name": "string",
+        "template_description": "string",
+        "mode": "string",
+        "role": [
+          "string"
+        ],
+        "buyer_persona": [
+          {
+            "group": "string",
+            "cxo_level": [
+              "string"
+            ],
+            "vp_level": [
+              "string"
+            ]
+          }
+        ],
+        "industry": [
+          "string"
+        ],
+        "tags": [
+          "string"
+        ],
+        "ticket_type": [
+          "string"
+        ],
+        "tower": [
+          "string"
+        ],
+        "sub_type": [
+          "string"
+        ],
+        "tech_cluster": [
+          "string"
+        ],
+        "compliance": [
+          "string"
+        ],
+        "environment": [
+          "string"
+        ],
+        "support_tier": [
+          "string"
+        ],
+        "criticality": [
+          "string"
+        ],
+        "geography": [
+          "string"
+        ],
+        "autonomy_gate": [
+          "string"
+        ],
+        "template_type": "string",
+        "visibility": "string",
+        "approver_id": "string",
+        "approver_name": "string",
+        "status": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Save a journey or prompt as a template for reuse.
+    request:
+      url: "{{baseUrl}}/v1/journeys/save/template"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "draft_id": "00000000-0000-0000-0000-000000000000",
+            "template_name": "string",
+            "template_description": "string",
+            "mode": "string",
+            "role": [
+              "string"
+            ],
+            "buyer_persona": [
+              {
+                "group": "string",
+                "cxo_level": [
+                  "string"
+                ],
+                "vp_level": [
+                  "string"
+                ]
+              }
+            ],
+            "industry": [
+              "string"
+            ],
+            "tags": [
+              "string"
+            ],
+            "ticket_type": [
+              "string"
+            ],
+            "tower": [
+              "string"
+            ],
+            "sub_type": [
+              "string"
+            ],
+            "tech_cluster": [
+              "string"
+            ],
+            "compliance": [
+              "string"
+            ],
+            "environment": [
+              "string"
+            ],
+            "support_tier": [
+              "string"
+            ],
+            "criticality": [
+              "string"
+            ],
+            "geography": [
+              "string"
+            ],
+            "autonomy_gate": [
+              "string"
+            ],
+            "template_type": "string",
+            "visibility": "string",
+            "approver_id": "string",
+            "approver_name": "string",
+            "status": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Save a journey or prompt as a template for reuse.

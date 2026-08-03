@@ -1,0 +1,60 @@
+info:
+  name: Generate cumulative chat summary
+  type: http
+  seq: 1
+  tags:
+    - Chat_Summary
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/chat-sessions/:chat_session_id/summary"
+  params:
+    - name: chat_session_id
+      value: ""
+      type: path
+    - name: offset
+      value: ""
+      type: query
+      description: If provided, only messages created after this timestamp are included in the summary.
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Generate cumulative chat summary
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions/:chat_session_id/summary"
+      method: GET
+      params:
+        - name: chat_session_id
+          value: ""
+          type: path
+        - name: offset
+          value: ""
+          type: query
+          description: If provided, only messages created after this timestamp are included in the summary.
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": {
+              "key": "value"
+            }
+          }
+
+docs: Invoke the cumulative summary tool for the requested chat session.

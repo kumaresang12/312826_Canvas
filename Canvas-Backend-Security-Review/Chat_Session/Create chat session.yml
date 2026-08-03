@@ -1,0 +1,92 @@
+info:
+  name: Create chat session
+  type: http
+  seq: 2
+  tags:
+    - Chat_Session
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/chat-sessions"
+  headers:
+    - name: Cookie
+      value: "{{cookie}}"
+  body:
+    type: json
+    data: "{}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Create a new chat session for a user.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "journey_ids": [
+              "00000000-0000-0000-0000-000000000000"
+            ],
+            "created_from": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "chat_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "tenant_id": "string",
+            "user_id": "string",
+            "title": "string",
+            "status": "string",
+            "type": "standard-chat",
+            "created_from": "string",
+            "memory_id": "00000000-0000-0000-0000-000000000000",
+            "journey_ids": [
+              "00000000-0000-0000-0000-000000000000"
+            ],
+            "journey_status": "string",
+            "journey_step_statuses": [
+              {
+                "key": {
+                  "key": "value"
+                }
+              }
+            ],
+            "journey_source_type": "string",
+            "journey_repo_config": {
+              "key": "value"
+            },
+            "collaboration": [
+              {
+                "collab_id": "00000000-0000-0000-0000-000000000000",
+                "step_id": "00000000-0000-0000-0000-000000000000",
+                "collab_status": "string",
+                "collab_role": "string"
+              }
+            ],
+            "template_id": "string",
+            "created_at": "2026-01-01T00:00:00Z",
+            "last_activity_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: |-
+  Create a new chat session for a user.
+
+  Creates a new chat session for the authenticated user.
+  Accepts an optional payload with project_id and journey_ids.
+  When journey_ids are provided, the new session is linked to those journeys.

@@ -1,0 +1,79 @@
+info:
+  name: Generate a presigned URL for artifact upload
+  type: http
+  seq: 1
+  tags:
+    - Artifacts
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/artifact/presigned-url"
+  params:
+    - name: chat_id
+      value: ""
+      type: query
+      description: Chat ID (UUID)
+      disabled: true
+    - name: project_id
+      value: ""
+      type: query
+      description: Optional project ID (UUID)
+      disabled: true
+    - name: bucket_name
+      value: ""
+      type: query
+      description: Bucket name for the artifact
+      disabled: true
+    - name: document_path
+      value: ""
+      type: query
+      description: Document path for the artifact
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Generate a presigned URL for artifact upload
+    request:
+      url: "{{baseUrl}}/v1/artifact/presigned-url"
+      method: GET
+      params:
+        - name: chat_id
+          value: ""
+          type: query
+          description: Chat ID (UUID)
+          disabled: true
+        - name: project_id
+          value: ""
+          type: query
+          description: Optional project ID (UUID)
+          disabled: true
+        - name: bucket_name
+          value: ""
+          type: query
+          description: Bucket name for the artifact
+          disabled: true
+        - name: document_path
+          value: ""
+          type: query
+          description: Document path for the artifact
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Generate a presigned URL for direct artifact upload to MinIO.

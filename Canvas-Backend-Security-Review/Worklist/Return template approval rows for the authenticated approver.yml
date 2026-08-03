@@ -1,0 +1,131 @@
+info:
+  name: Return template approval rows for the authenticated approver.
+  type: http
+  seq: 5
+  tags:
+    - Worklist
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/worklist/tasks/template-approvals"
+  params:
+    - name: q
+      value: ""
+      type: query
+      disabled: true
+    - name: source_types
+      value: ""
+      type: query
+      disabled: true
+    - name: types
+      value: ""
+      type: query
+      disabled: true
+    - name: statuses
+      value: ""
+      type: query
+      disabled: true
+    - name: sort_by
+      value: ""
+      type: query
+      disabled: true
+    - name: sort_order
+      value: ""
+      type: query
+      disabled: true
+    - name: limit
+      value: ""
+      type: query
+      disabled: true
+    - name: offset
+      value: ""
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return template approval rows for the authenticated approver.
+    request:
+      url: "{{baseUrl}}/v1/worklist/tasks/template-approvals"
+      method: GET
+      params:
+        - name: q
+          value: ""
+          type: query
+          disabled: true
+        - name: source_types
+          value: ""
+          type: query
+          disabled: true
+        - name: types
+          value: ""
+          type: query
+          disabled: true
+        - name: statuses
+          value: ""
+          type: query
+          disabled: true
+        - name: sort_by
+          value: ""
+          type: query
+          disabled: true
+        - name: sort_order
+          value: ""
+          type: query
+          disabled: true
+        - name: limit
+          value: ""
+          type: query
+          disabled: true
+        - name: offset
+          value: ""
+          type: query
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "tasks": [
+              {
+                "task_id": "00000000-0000-0000-0000-000000000000",
+                "template_id": "00000000-0000-0000-0000-000000000000",
+                "template_name": "string",
+                "source_type": "string",
+                "type": "string",
+                "creator_id": "string",
+                "created_by": "string",
+                "created_on": "2026-01-01T00:00:00Z",
+                "status": "string",
+                "approver_comments": "string",
+                "creator_comments": "string",
+                "task_type": "string"
+              }
+            ],
+            "total": 0,
+            "limit": 0,
+            "offset": 0,
+            "has_more": true
+          }
+
+docs: |-
+  Return template approval rows for the authenticated approver.
+
+  Data mapping:
+  - template_name, created_by, created_on, status from journey_template
+  - source_type from journey
+  - type and task_type from worklist_task

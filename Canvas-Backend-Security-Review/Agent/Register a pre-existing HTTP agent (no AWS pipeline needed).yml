@@ -1,0 +1,171 @@
+info:
+  name: Register a pre-existing HTTP agent (no AWS pipeline needed)
+  type: http
+  seq: 6
+  tags:
+    - Agent
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/agents/register-http"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "string",
+        "description": "string",
+        "icon": "string",
+        "instructions": "string",
+        "instruction_template": "string",
+        "http_config": {
+          "url": "string",
+          "http_method": "POST",
+          "auth": {
+            "type": "none",
+            "token": "string",
+            "api_key": "string",
+            "header_name": "x-api-key",
+            "token_url": "string",
+            "client_id": "string",
+            "client_secret": "string",
+            "scopes": [
+              "string"
+            ],
+            "region": "string",
+            "service": "execute-api",
+            "gcp_scopes": [
+              "string"
+            ]
+          },
+          "headers": {
+            "key": "string"
+          },
+          "timeout": 60,
+          "message_field": "message",
+          "response_field": "response",
+          "payload_template": {
+            "key": "value"
+          },
+          "input_schema": {
+            "key": "value"
+          }
+        }
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Register a pre-existing HTTP agent (no AWS pipeline needed)
+    request:
+      url: "{{baseUrl}}/v1/agents/register-http"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "name": "string",
+            "description": "string",
+            "icon": "string",
+            "instructions": "string",
+            "instruction_template": "string",
+            "http_config": {
+              "url": "string",
+              "http_method": "POST",
+              "auth": {
+                "type": "none",
+                "token": "string",
+                "api_key": "string",
+                "header_name": "x-api-key",
+                "token_url": "string",
+                "client_id": "string",
+                "client_secret": "string",
+                "scopes": [
+                  "string"
+                ],
+                "region": "string",
+                "service": "execute-api",
+                "gcp_scopes": [
+                  "string"
+                ]
+              },
+              "headers": {
+                "key": "string"
+              },
+              "timeout": 60,
+              "message_field": "message",
+              "response_field": "response",
+              "payload_template": {
+                "key": "value"
+              },
+              "input_schema": {
+                "key": "value"
+              }
+            }
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "agent_id": "00000000-0000-0000-0000-000000000000",
+            "tenant_id": "string",
+            "user_id": "string",
+            "name": "string",
+            "icon": "string",
+            "description": "string",
+            "instructions": "string",
+            "instruction_template": "string",
+            "protocol": "string",
+            "model": "string",
+            "knowledge_files": [
+              {
+                "filename": "string",
+                "content_type": "string",
+                "size_bytes": 0,
+                "minio_bucket_name": "string",
+                "minio_object_path": "string",
+                "ingestion_id": "string"
+              }
+            ],
+            "tools": [
+              {
+                "tool_id": "string",
+                "tool_name": "string"
+              }
+            ],
+            "build_id": "string",
+            "deploy_url": "string",
+            "runtime_config": {
+              "key": "value"
+            },
+            "source_config": {
+              "key": "value"
+            },
+            "test_result": {
+              "key": "value"
+            },
+            "build_error": "string",
+            "catalog_config": {
+              "key": "value"
+            },
+            "status": "string",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: |-
+  Register an HTTP agent by storing its URL + auth config.
+  The agent is immediately PREPARED — no build pipeline runs.

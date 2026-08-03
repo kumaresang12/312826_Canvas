@@ -1,0 +1,49 @@
+info:
+  name: Return unique project names, client names, and task types for the authenticated user's tasks.
+  type: http
+  seq: 2
+  tags:
+    - Worklist
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/worklist/filters"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return unique project names, client names, and task types for the authenticated user's tasks.
+    request:
+      url: "{{baseUrl}}/v1/worklist/filters"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "project_names": [
+              "string"
+            ],
+            "client_names": [
+              "string"
+            ],
+            "task_types": [
+              "string"
+            ],
+            "total": 0
+          }
+
+docs: Return unique project names, client names, and task types for the authenticated user's tasks.

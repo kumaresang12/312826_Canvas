@@ -1,0 +1,52 @@
+info:
+  name: Cancel an in-flight review request (PV-07).
+  type: http
+  seq: 12
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/template/:template_id/cancel-review"
+  params:
+    - name: template_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Cancel an in-flight review request (PV-07).
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/:template_id/cancel-review"
+      method: POST
+      params:
+        - name: template_id
+          value: ""
+          type: path
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Cancel an in-flight review request (PV-07).
+
+  Only allowed when a prior approved version exists (approved_journey_version_id is not null).
+  Status reverts to 'published'.

@@ -1,0 +1,67 @@
+info:
+  name: Collaborator voluntarily leaves a step visualization.
+  type: http
+  seq: 8
+  tags:
+    - Visualization
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/visualization/:step_id/collab/:collab_id/leave"
+  params:
+    - name: step_id
+      value: ""
+      type: path
+    - name: collab_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Collaborator voluntarily leaves a step visualization.
+    request:
+      url: "{{baseUrl}}/v1/visualization/:step_id/collab/:collab_id/leave"
+      method: POST
+      params:
+        - name: step_id
+          value: ""
+          type: path
+        - name: collab_id
+          value: ""
+          type: path
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "collab_id": "00000000-0000-0000-0000-000000000000",
+            "step_id": "00000000-0000-0000-0000-000000000000",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "user_id": "string",
+            "collab_status": "string",
+            "chat_sessions_removed": 0,
+            "message": "string"
+          }
+
+docs: |-
+  Collaborator voluntarily leaves a step visualization.
+
+  Sets collab_status='left', soft-deletes the leaver's collab-chat session
+  and its messages, and sends the journey owner an in-app notification.
+  Any edits the collaborator made to the content are preserved.
+  Idempotent: calling leave when already left returns 200.

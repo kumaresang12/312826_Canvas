@@ -1,0 +1,58 @@
+info:
+  name: Remove the chat-history boundary context from project context.
+  type: http
+  seq: 5
+  tags:
+    - Project_Context
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/v1/projects/:project_id/context/from-chat/:chat_id"
+  params:
+    - name: project_id
+      value: ""
+      type: path
+    - name: chat_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Remove the chat-history boundary context from project context.
+    request:
+      url: "{{baseUrl}}/v1/projects/:project_id/context/from-chat/:chat_id"
+      method: DELETE
+      params:
+        - name: project_id
+          value: ""
+          type: path
+        - name: chat_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "success": true,
+            "context_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "chat_id": "00000000-0000-0000-0000-000000000000",
+            "removed_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: Remove the chat-history boundary context from project context.

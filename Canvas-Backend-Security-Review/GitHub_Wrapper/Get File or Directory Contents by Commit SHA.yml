@@ -1,0 +1,131 @@
+info:
+  name: Get File or Directory Contents by Commit SHA
+  type: http
+  seq: 3
+  tags:
+    - GitHub_Wrapper
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/repos/:owner/:repo/contents/:path:path"
+  params:
+    - name: owner
+      value: ""
+      type: path
+      description: GitHub repository owner (user or organisation name)
+    - name: repo
+      value: ""
+      type: path
+      description: GitHub repository name
+    - name: path
+      value: ""
+      type: path
+      description: Path to the file or directory within the repository (supports nested paths)
+    - name: ref
+      value: ""
+      type: query
+      description: |-
+        Git reference to resolve the contents at. Accepts:
+        - **commitSha** — the SHA of the commit whose tree should be used
+        - **parentCommitSha** — the SHA of the parent commit to retrieve the pre-change state of a file or directory
+        - A branch name or tag name
+    - name: step_id
+      value: ""
+      type: query
+      description: Optional step UUID to resolve a step-scoped PAT from visualization raw_output
+      disabled: true
+    - name: journey_id
+      value: ""
+      type: query
+      description: Optional journey UUID to resolve project-scoped PAT from external_config
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get File or Directory Contents by Commit SHA
+    request:
+      url: "{{baseUrl}}/v1/repos/:owner/:repo/contents/:path:path"
+      method: GET
+      params:
+        - name: owner
+          value: ""
+          type: path
+          description: GitHub repository owner (user or organisation name)
+        - name: repo
+          value: ""
+          type: path
+          description: GitHub repository name
+        - name: path
+          value: ""
+          type: path
+          description: Path to the file or directory within the repository (supports nested paths)
+        - name: ref
+          value: ""
+          type: query
+          description: |-
+            Git reference to resolve the contents at. Accepts:
+            - **commitSha** — the SHA of the commit whose tree should be used
+            - **parentCommitSha** — the SHA of the parent commit to retrieve the pre-change state of a file or directory
+            - A branch name or tag name
+        - name: step_id
+          value: ""
+          type: query
+          description: Optional step UUID to resolve a step-scoped PAT from visualization raw_output
+          disabled: true
+        - name: journey_id
+          value: ""
+          type: query
+          description: Optional journey UUID to resolve project-scoped PAT from external_config
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "type": "string",
+            "encoding": "string",
+            "size": 0,
+            "name": "string",
+            "path": "string",
+            "content": "string",
+            "sha": "string",
+            "url": "string",
+            "git_url": "string",
+            "html_url": "string",
+            "download_url": "string",
+            "links": {
+              "self_url": "string",
+              "git": "string",
+              "html": "string"
+            }
+          }
+
+docs: |-
+  Retrieve the contents of a file or directory at a specific git reference.
+
+  The ``ref`` query parameter accepts **any** valid git reference:
+
+  * **Commit SHA** — retrieve the exact file tree at a specific commit.
+  * **Parent commit SHA** — retrieve the file tree as it existed *before* a
+    commit was applied (i.e. the parent's snapshot).
+  * Branch or tag name — the latest commit on that branch/tag is used.
+
+  Internally calls:
+  ``GET https://api.github.com/repos/{owner}/{repo}/contents/{path}?ref={ref}``
+
+  Returns a single ``ContentItem`` for a file, or an array of ``ContentItem``
+  objects when ``path`` resolves to a directory.

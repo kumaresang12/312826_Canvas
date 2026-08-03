@@ -1,0 +1,48 @@
+info:
+  name: Discard a pending_approval template — cancels the review and deletes the template row.
+  type: http
+  seq: 16
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/template/:template_id/discard"
+  params:
+    - name: template_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Discard a pending_approval template — cancels the review and deletes the template row.
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/:template_id/discard"
+      method: POST
+      params:
+        - name: template_id
+          value: ""
+          type: path
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Discard a pending_approval template — cancels the review and deletes the template row.
+
+  Only the template creator can call this. Only allowed when status == 'pending_approval'.

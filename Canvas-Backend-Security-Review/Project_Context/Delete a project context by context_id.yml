@@ -1,0 +1,51 @@
+info:
+  name: Delete a project context by context_id.
+  type: http
+  seq: 7
+  tags:
+    - Project_Context
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/v1/projects/:project_id/context/:context_id"
+  params:
+    - name: project_id
+      value: ""
+      type: path
+    - name: context_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Delete a project context by context_id.
+    request:
+      url: "{{baseUrl}}/v1/projects/:project_id/context/:context_id"
+      method: DELETE
+      params:
+        - name: project_id
+          value: ""
+          type: path
+        - name: context_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Delete a project context by context_id.

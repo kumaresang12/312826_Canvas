@@ -1,0 +1,57 @@
+info:
+  name: Subscribe to the live SSE event stream for a remediation
+  type: http
+  seq: 1
+  tags:
+    - ServiceNow_Wrapper
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/servicenow/chats/:chat_id/remediate/stream"
+  params:
+    - name: chat_id
+      value: ""
+      type: path
+      description: Chat session UUID returned by the remediate POST.
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Subscribe to the live SSE event stream for a remediation
+    request:
+      url: "{{baseUrl}}/v1/servicenow/chats/:chat_id/remediate/stream"
+      method: GET
+      params:
+        - name: chat_id
+          value: ""
+          type: path
+          description: Chat session UUID returned by the remediate POST.
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: string
+
+docs: |-
+  SSE endpoint for real-time remediation events.
+
+  * **Replay on reconnect** — all events buffered since the stream started
+    are replayed immediately so a page refresh never loses history.
+  * **Multiple concurrent clients** — any number of browser tabs can
+    subscribe to the same ``chat_id`` simultaneously.
+  * **Heartbeat** — a ``{"type": "heartbeat"}`` event is sent every 25 s
+    to keep proxies from closing idle connections.
+  * **Auto-close** — the generator exits once the background task marks the
+    stream as done and all buffered events have been delivered.

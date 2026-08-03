@@ -1,0 +1,94 @@
+info:
+  name: Create multiple project contexts with file uploads to Enterprise Memory.
+  type: http
+  seq: 1
+  tags:
+    - Project_Context
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/projects/context"
+  headers:
+    - name: ""
+      value: ""
+  body:
+    type: multipart-form
+    data:
+      - name: project_id
+        type: text
+        value: b9049d4a-1af5-48a8-8e93-a45bd1380bd0
+      - name: contexts
+        type: text
+        value: '[{"name":"context2","desc":"context2","files":"1"}]'
+      - name: files
+        type: file
+        value:
+          - C:\Users\alisha.a.shaikh\Downloads\User Guide 5.pdf
+        contentType: application/pdf
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+runtime:
+  variables:
+    - name: token
+      value: eyJhbGciOiJSUzI1NiIsInR5cCIgOiAiSldUIiwia2lkIiA6ICJGWi1QYU1mTlZTbkRNYlhQSEdSNFpnQ2JpaF9CTElXdzVjTHc0Wkp4YUVjIn0.eyJleHAiOjE3ODUxNDYxNTYsImlhdCI6MTc4NTE0NDM1NiwiYXV0aF90aW1lIjoxNzg1MTQ0MzU1LCJqdGkiOiJvbnJ0YWM6MmI5ODQzZGUtOWRjNS0yMjcyLWFmNDYtMDJkODcwMzFmNTU4IiwiaXNzIjoiaHR0cHM6Ly9kZW1vMDEucmlhaS1sZS5hY2NlbnR1cmUuY29tL2tleWNsb2FrL3JlYWxtcy9yaWFpLXNlYyIsImF1ZCI6ImNhbnZhcy1iYWNrZW5kLWNvcmUiLCJzdWIiOiI5ODEzOTUxMy01MDM2LTRlNDctYjk1NC04OTBjN2ZlOGYwZDkiLCJ0eXAiOiJCZWFyZXIiLCJhenAiOiJjYW52YXMtd2ViLWNvcmUiLCJzaWQiOiJ6VHFlMGNYNjlRdlFkNHZHRFRiOUlrTEkiLCJhY3IiOiIxIiwiYWxsb3dlZC1vcmlnaW5zIjpbImh0dHBzOi8vZGVtbzAxLnJpYWktbGUuYWNjZW50dXJlLmNvbS9yaWFpL2NhbnZhcyIsImh0dHA6Ly9sb2NhbGhvc3Q6MzAwMCIsImh0dHBzOi8vZGVtbzAxLnJpYWktbGUuYWNjZW50dXJlLmNvbSJdLCJyZXNvdXJjZV9hY2Nlc3MiOnsiY2FudmFzLWJhY2tlbmQtY29yZSI6eyJyb2xlcyI6WyJtYW5hZ2VyIl19LCJjYW52YXMtd2ViLWNvcmUiOnsicm9sZXMiOlsibWFuYWdlciJdfX0sInNjb3BlIjoib3BlbmlkIGVtYWlsIHByb2ZpbGUiLCJlbWFpbF92ZXJpZmllZCI6ZmFsc2UsImpvYlRpdGxlIjoiUmVndWxhciBDb250cmFjdG9yIiwibmFtZSI6IkFsaXNoYSBTaGFpa2giLCJncm91cHMiOlsiMzEyODI2LVJJQUktY2FudmFzLU4tcHJvamVjdF9vd25lciIsIjMxMjgyNi1SSUFJLWVudGVycHJpc2VfbWVtb3J5LU4tZW1fYWRtaW4iLCIzMTI4MjYtUklBSS1lbnRlcnByaXNlX21lbW9yeS1OLWVtX2V4ZWN1dG9yIiwiMzEyODI2LVJJQUktaW50ZWdyYXRpb25faHViLU4taWhfYWRtaW4iLCIzMTI4MjYtUklBSS1pbnRlZ3JhdGlvbl9odWItTi1paF9leGVjdXRvciIsIjMxMjgyNi1SSUFJLW1hcmtldHBsYWNlLU4tYWRtaW4iLCIzMTI4MjYtUklBSS1tYXJrZXRwbGFjZS1OLXVzZXIiLCIzMTI4MjYtUklBSS10b29scy1OLXRvb2xzX2FkbWluIl0sInByZWZlcnJlZF91c2VybmFtZSI6ImFsaXNoYS5hLnNoYWlraEBhY2NlbnR1cmUuY29tIiwiZ2l2ZW5fbmFtZSI6IkFsaXNoYSIsInJlZ2lvbiI6InVzLWVhc3QtMSIsImZhbWlseV9uYW1lIjoiU2hhaWtoIiwiZW1haWwiOiJhbGlzaGEuYS5zaGFpa2hAYWNjZW50dXJlLmNvbSJ9.Qi09RwfbdMBr9ljH14S6PLBXr1LKSfrK1mMvh82biQDIjz1pmfKsnXhAxNYY-g0cdPbwECLUAWpuUTPF0owDIH-kYv3d4KS3IKCh57SIN3QbnaYSMDx3-tEq3FCHQ_VnxBf65aDgvbENXtOe6vVSM7YB4_cXs012Zo7fXkkLBIc-zjm2zKkwPD6GfWtvrC3VKK1H5lzUvLjr9RTjMEQnrBG88f9Qwb9LrPv_WL-adoamdH8fWPqQZWzr5Nfqi2Nw4soHP13Q-an-Eo49KWnU2wvQpXyxQ9eADPAqVUDQrp9eJd4sh9bpF1FHjBFMwEjY6fj3zm1bIFU7gavNAJFoUw
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Create multiple project contexts with file uploads to Enterprise Memory.
+    request:
+      url: "{{baseUrl}}/v1/projects/context"
+      method: POST
+      body:
+        type: multipart-form
+        data:
+          - name: project_id
+            type: text
+            value: string
+          - name: contexts
+            type: text
+            value: string
+          - name: files
+            type: text
+            value: <binary>
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "ingestion_id": "string",
+            "message": "string"
+          }
+
+docs: |-
+  Create multiple project contexts with file uploads to Enterprise Memory.
+
+  Expected payload (multipart/form-data):
+  - projectId: "<uuid>"
+  - contexts: JSON array with objects containing:
+    {
+      "name": "Context Name",
+      "desc": "Optional description",
+      "files": "comma-separated file indices (0,1,2 or just 0)"
+    }
+  - files: Multiple file uploads (indexed in order of upload)
+
+  Example:
+  contexts: [
+    {"name": "Context 1", "desc": "Desc 1", "files": "0,1"},
+    {"name": "Context 2", "desc": "Desc 2", "files": "2,3,4"}
+  ]
+  files: [file1, file2, file3, file4, file5]

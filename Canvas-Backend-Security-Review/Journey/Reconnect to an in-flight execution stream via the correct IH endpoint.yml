@@ -1,0 +1,57 @@
+info:
+  name: Reconnect to an in-flight execution stream via the correct IH endpoint.
+  type: http
+  seq: 24
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/:journey_id/stream/reconnect"
+  params:
+    - name: journey_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "source": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Reconnect to an in-flight execution stream via the correct IH endpoint.
+    request:
+      url: "{{baseUrl}}/v1/journeys/:journey_id/stream/reconnect"
+      method: POST
+      params:
+        - name: journey_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "source": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Reconnect to an in-flight execution stream via the correct IH endpoint.

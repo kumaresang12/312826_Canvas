@@ -1,0 +1,81 @@
+info:
+  name: Retrieve conversation history for an archived chat session.
+  type: http
+  seq: 5
+  tags:
+    - Chat_Session
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/chat-sessions/archived/:chat_id/history"
+  params:
+    - name: chat_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Retrieve conversation history for an archived chat session.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions/archived/:chat_id/history"
+      method: GET
+      params:
+        - name: chat_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "messages": [
+              {
+                "message_id": "00000000-0000-0000-0000-000000000000",
+                "chat_id": "00000000-0000-0000-0000-000000000000",
+                "project_id": "00000000-0000-0000-0000-000000000000",
+                "tenant_id": "string",
+                "user_id": "string",
+                "role": "string",
+                "content": "string",
+                "type": "string",
+                "source": "string",
+                "system_event": {
+                  "key": "value"
+                },
+                "model_used": "string",
+                "token_count": 0,
+                "minio_bucket_name": "string",
+                "document_path": "string",
+                "mcp_ui": "string",
+                "time_taken_ms": 0,
+                "created_at": "2026-01-01T00:00:00Z",
+                "chain_of_thought": [
+                  {
+                    "key": "string"
+                  }
+                ],
+                "ask_mode": false
+              }
+            ],
+            "boundary_message_id": "string"
+          }
+
+docs: |-
+  Retrieve conversation history for an archived chat session.
+
+  Verifies the session is archived and belongs to the authenticated user,
+  then returns all non-deleted messages ordered by creation time.

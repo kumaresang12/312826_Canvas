@@ -1,0 +1,142 @@
+info:
+  name: Get paginated journey templates.
+  type: http
+  seq: 5
+  tags:
+    - Journey
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/journeys/template"
+  params:
+    - name: page
+      value: ""
+      type: query
+      description: 1-based page number
+      disabled: true
+    - name: page_size
+      value: ""
+      type: query
+      description: Number of templates per page
+      disabled: true
+    - name: template_type
+      value: ""
+      type: query
+      description: Optional template type filter
+      disabled: true
+    - name: role
+      value: ""
+      type: query
+      description: Filter templates containing all provided roles
+      disabled: true
+    - name: industry
+      value: ""
+      type: query
+      description: Filter templates containing all provided industries
+      disabled: true
+    - name: buyer_persona_group
+      value: ""
+      type: query
+      description: "Buyer persona group filter. Provide repeated params for OR semantics (example: ?buyer_persona_group=Song&buyer_persona_group=Talent)."
+      disabled: true
+    - name: cxo_level
+      value: ""
+      type: query
+      description: Buyer persona CxO level filter. Provide repeated params for OR semantics.
+      disabled: true
+    - name: vp_level
+      value: ""
+      type: query
+      description: Buyer persona VP level filter. Provide repeated params for OR semantics.
+      disabled: true
+    - name: description
+      value: ""
+      type: query
+      description: "Case-insensitive substring search on template_prompt. Example: ?description=prog matches programme"
+      disabled: true
+    - name: my_templates
+      value: ""
+      type: query
+      description: When true, return only non-archived templates created by the authenticated user.
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get paginated journey templates.
+    request:
+      url: "{{baseUrl}}/v1/journeys/template"
+      method: GET
+      params:
+        - name: page
+          value: ""
+          type: query
+          description: 1-based page number
+          disabled: true
+        - name: page_size
+          value: ""
+          type: query
+          description: Number of templates per page
+          disabled: true
+        - name: template_type
+          value: ""
+          type: query
+          description: Optional template type filter
+          disabled: true
+        - name: role
+          value: ""
+          type: query
+          description: Filter templates containing all provided roles
+          disabled: true
+        - name: industry
+          value: ""
+          type: query
+          description: Filter templates containing all provided industries
+          disabled: true
+        - name: buyer_persona_group
+          value: ""
+          type: query
+          description: "Buyer persona group filter. Provide repeated params for OR semantics (example: ?buyer_persona_group=Song&buyer_persona_group=Talent)."
+          disabled: true
+        - name: cxo_level
+          value: ""
+          type: query
+          description: Buyer persona CxO level filter. Provide repeated params for OR semantics.
+          disabled: true
+        - name: vp_level
+          value: ""
+          type: query
+          description: Buyer persona VP level filter. Provide repeated params for OR semantics.
+          disabled: true
+        - name: description
+          value: ""
+          type: query
+          description: "Case-insensitive substring search on template_prompt. Example: ?description=prog matches programme"
+          disabled: true
+        - name: my_templates
+          value: ""
+          type: query
+          description: When true, return only non-archived templates created by the authenticated user.
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: Get paginated journey templates.

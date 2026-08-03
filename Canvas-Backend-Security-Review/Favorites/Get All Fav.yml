@@ -1,0 +1,74 @@
+info:
+  name: Get All Fav
+  type: http
+  seq: 1
+  tags:
+    - Favorites
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/favorites"
+  headers:
+    - name: Cookie
+      value: "{{cookie}}"
+  params:
+    - name: entity_type
+      value: ""
+      type: query
+      disabled: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return the authenticated user's favourites.
+    request:
+      url: "{{baseUrl}}/v1/favorites"
+      method: GET
+      params:
+        - name: entity_type
+          value: ""
+          type: query
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "id": "00000000-0000-0000-0000-000000000000",
+              "entity_type": "string",
+              "project_id": "00000000-0000-0000-0000-000000000000",
+              "chat_session_id": "00000000-0000-0000-0000-000000000000",
+              "agent_id": "00000000-0000-0000-0000-000000000000",
+              "tool_id": "00000000-0000-0000-0000-000000000000",
+              "user_id": "string",
+              "is_favorite": true,
+              "entity_created_at": "2026-01-01T00:00:00Z",
+              "entity_updated_at": "2026-01-01T00:00:00Z",
+              "favorite_created_at": "2026-01-01T00:00:00Z",
+              "title": "string",
+              "description": "string",
+              "client_name": "string",
+              "project_name": "string",
+              "agent_name": "",
+              "tool_name": "",
+              "rating": "",
+              "price": ""
+            }
+          ]
+
+docs: |-
+  Return the authenticated user's favourites.
+
+  - Omit ``entity_type`` to get **all** favourites (projects, chat sessions, agents, tools).
+  - Pass ``entity_type=project``, ``entity_type=chat_session``, ``entity_type=agent``, or ``entity_type=tool`` to filter.

@@ -1,0 +1,73 @@
+info:
+  name: Stream a chat response from a published Bedrock agent (SSE)
+  type: http
+  seq: 12
+  tags:
+    - Agent
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/agents/:agent_id/chat"
+  params:
+    - name: agent_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "message": "string",
+        "session_id": "string",
+        "a2a_context_id": "string",
+        "history": [
+          {
+            "role": "string",
+            "content": "string"
+          }
+        ]
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Stream a chat response from a published Bedrock agent (SSE)
+    request:
+      url: "{{baseUrl}}/v1/agents/:agent_id/chat"
+      method: POST
+      params:
+        - name: agent_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "message": "string",
+            "session_id": "string",
+            "a2a_context_id": "string",
+            "history": [
+              {
+                "role": "string",
+                "content": "string"
+              }
+            ]
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: SSE streaming chat endpoint for a published Bedrock agent.

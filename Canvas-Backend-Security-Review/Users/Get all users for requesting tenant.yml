@@ -1,0 +1,64 @@
+info:
+  name: Get all users for requesting tenant
+  type: http
+  seq: 1
+  tags:
+    - Users
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/users"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get all users for requesting tenant
+    request:
+      url: "{{baseUrl}}/v1/users"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "user_id": "string",
+              "tenant_id": "string",
+              "name": "string",
+              "email": "string",
+              "preferred_username": "string",
+              "given_name": "string",
+              "family_name": "string",
+              "roles": [],
+              "email_verified": false,
+              "region": "string",
+              "display_name": "string",
+              "created_at": "2026-01-01T00:00:00Z",
+              "updated_at": "2026-01-01T00:00:00Z"
+            }
+          ]
+
+docs: |-
+  Get all users for the requesting tenant.
+
+  Args:
+      credentials: Authorization header credentials
+      
+  Returns:
+      list[UserResponse]: Users for the tenant
+      
+  Raises:
+      HTTPException: If not authorized or retrieval fails

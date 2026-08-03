@@ -1,0 +1,66 @@
+info:
+  name: Approve a pending template submission (AR-08).
+  type: http
+  seq: 11
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/template/:template_id/approve"
+  params:
+    - name: template_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "comment": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Approve a pending template submission (AR-08).
+    request:
+      url: "{{baseUrl}}/v1/journeys/template/:template_id/approve"
+      method: POST
+      params:
+        - name: template_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "comment": "string"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Approve a pending template submission (AR-08).
+
+  Promotes pending_journey_version_id → approved_journey_version_id,
+  sets status = 'published', closes the worklist task, and notifies the creator.
+  Optional body: ``{ "comment": "..." }`` — stored as approver_comments.
+  Only the assigned approver can call this.

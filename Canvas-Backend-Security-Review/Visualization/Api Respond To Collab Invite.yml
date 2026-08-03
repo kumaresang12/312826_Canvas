@@ -1,0 +1,70 @@
+info:
+  name: Api Respond To Collab Invite
+  type: http
+  seq: 7
+  tags:
+    - Visualization
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/visualization/:step_id/collab/:collab_id/invite/response"
+  params:
+    - name: step_id
+      value: ""
+      type: path
+    - name: collab_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "response": "accept"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Api Respond To Collab Invite
+    request:
+      url: "{{baseUrl}}/v1/visualization/:step_id/collab/:collab_id/invite/response"
+      method: POST
+      params:
+        - name: step_id
+          value: ""
+          type: path
+        - name: collab_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "response": "accept"
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "collab_id": "00000000-0000-0000-0000-000000000000",
+            "step_id": "00000000-0000-0000-0000-000000000000",
+            "journey_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "user_id": "string",
+            "collab_status": "string",
+            "message": "string"
+          }

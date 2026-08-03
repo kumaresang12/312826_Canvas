@@ -1,0 +1,84 @@
+info:
+  name: List incidents shaped for the AMS dashboard
+  type: http
+  seq: 7
+  tags:
+    - ServiceNow_Wrapper
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/servicenow/tickets/dashboard/list"
+  params:
+    - name: query
+      value: ""
+      type: query
+      disabled: true
+    - name: assignee
+      value: ""
+      type: query
+      description: "'me', username, or sys_id."
+      disabled: true
+    - name: active_only
+      value: ""
+      type: query
+      disabled: true
+    - name: limit
+      value: ""
+      type: query
+      disabled: true
+    - name: offset
+      value: ""
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: List incidents shaped for the AMS dashboard
+    request:
+      url: "{{baseUrl}}/v1/servicenow/tickets/dashboard/list"
+      method: GET
+      params:
+        - name: query
+          value: ""
+          type: query
+          disabled: true
+        - name: assignee
+          value: ""
+          type: query
+          description: "'me', username, or sys_id."
+          disabled: true
+        - name: active_only
+          value: ""
+          type: query
+          disabled: true
+        - name: limit
+          value: ""
+          type: query
+          disabled: true
+        - name: offset
+          value: ""
+          type: query
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: Dashboard-shaped incident rows, joined with the latest Canvas journey per incident.

@@ -1,0 +1,92 @@
+info:
+  name: Get file content
+  type: http
+  seq: 2
+  tags:
+    - Files
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/files/content"
+  params:
+    - name: source
+      value: ""
+      type: query
+      description: "Data source: minio, gitlab, or github"
+    - name: file_path
+      value: ""
+      type: query
+      description: File path (required for all sources)
+    - name: repo_id
+      value: ""
+      type: query
+      description: Repo ID or namespace/project (required for source=gitlab or source=github)
+      disabled: true
+    - name: ref
+      value: ""
+      type: query
+      description: Git ref/branch/tag (required for source=gitlab or source=github)
+      disabled: true
+    - name: step_id
+      value: ""
+      type: query
+      description: Step UUID to resolve PAT token from stored visualization
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get file content
+    request:
+      url: "{{baseUrl}}/v1/files/content"
+      method: GET
+      params:
+        - name: source
+          value: ""
+          type: query
+          description: "Data source: minio, gitlab, or github"
+        - name: file_path
+          value: ""
+          type: query
+          description: File path (required for all sources)
+        - name: repo_id
+          value: ""
+          type: query
+          description: Repo ID or namespace/project (required for source=gitlab or source=github)
+          disabled: true
+        - name: ref
+          value: ""
+          type: query
+          description: Git ref/branch/tag (required for source=gitlab or source=github)
+          disabled: true
+        - name: step_id
+          value: ""
+          type: query
+          description: Step UUID to resolve PAT token from stored visualization
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "file_name": "string",
+            "file_path": "string",
+            "encoding": "string",
+            "content": "string",
+            "language": "string"
+          }
+
+docs: Return file content and metadata from MinIO, GitLab, or GitHub.

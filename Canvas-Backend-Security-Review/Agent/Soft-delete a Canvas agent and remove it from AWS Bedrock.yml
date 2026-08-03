@@ -1,0 +1,48 @@
+info:
+  name: Soft-delete a Canvas agent and remove it from AWS Bedrock
+  type: http
+  seq: 8
+  tags:
+    - Agent
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/v1/agents/:agent_id"
+  params:
+    - name: agent_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Soft-delete a Canvas agent and remove it from AWS Bedrock
+    request:
+      url: "{{baseUrl}}/v1/agents/:agent_id"
+      method: DELETE
+      params:
+        - name: agent_id
+          value: ""
+          type: path
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Marks the agent as deleted in Canvas DB and removes the Bedrock agent
+  (aliases first, then the agent itself) from AWS.
+  The DB soft-delete always happens; AWS cleanup is best-effort.

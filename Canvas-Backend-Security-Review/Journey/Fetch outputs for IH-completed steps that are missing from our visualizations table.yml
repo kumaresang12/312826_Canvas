@@ -1,0 +1,59 @@
+info:
+  name: Fetch outputs for IH-completed steps that are missing from our visualizations table.
+  type: http
+  seq: 20
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/:journey_id/backfill-completed-steps"
+  params:
+    - name: journey_id
+      value: ""
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Fetch outputs for IH-completed steps that are missing from our visualizations table.
+    request:
+      url: "{{baseUrl}}/v1/journeys/:journey_id/backfill-completed-steps"
+      method: POST
+      params:
+        - name: journey_id
+          value: ""
+          type: path
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "backfilled_steps": [
+              "string"
+            ],
+            "remaining_steps": [
+              "string"
+            ],
+            "ih_status": "string"
+          }
+
+docs: |-
+  Fetch outputs for IH-completed steps that are missing from our visualizations table.
+
+  For each step that IH reports as completed but has no visualization stored,
+  this endpoint calls the IH step-output API and persists the result.
+  Returns which steps were backfilled and which still need to be executed.

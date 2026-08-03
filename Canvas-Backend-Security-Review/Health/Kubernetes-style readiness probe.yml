@@ -1,0 +1,42 @@
+info:
+  name: Kubernetes-style readiness probe.
+  type: http
+  seq: 3
+  tags:
+    - Health
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/health/ready"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Kubernetes-style readiness probe.
+    request:
+      url: "{{baseUrl}}/v1/health/ready"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Kubernetes-style readiness probe.
+
+  Returns:
+      Readiness status (ready if all critical dependencies are up)
+
+  Raises:
+      HTTPException: If service is not ready

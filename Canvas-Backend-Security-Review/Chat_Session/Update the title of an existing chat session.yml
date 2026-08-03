@@ -1,0 +1,103 @@
+info:
+  name: Update the title of an existing chat session.
+  type: http
+  seq: 6
+  tags:
+    - Chat_Session
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/v1/chat-sessions/rename/:chat_id"
+  params:
+    - name: chat_id
+      value: ""
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "title": "string"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Update the title of an existing chat session.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions/rename/:chat_id"
+      method: PUT
+      params:
+        - name: chat_id
+          value: ""
+          type: path
+      body:
+        type: json
+        data: |-
+          {
+            "title": "string"
+          }
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "chat_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "tenant_id": "string",
+            "user_id": "string",
+            "title": "string",
+            "status": "string",
+            "type": "standard-chat",
+            "created_from": "string",
+            "memory_id": "00000000-0000-0000-0000-000000000000",
+            "journey_ids": [
+              "00000000-0000-0000-0000-000000000000"
+            ],
+            "journey_status": "string",
+            "journey_step_statuses": [
+              {
+                "key": {
+                  "key": "value"
+                }
+              }
+            ],
+            "journey_source_type": "string",
+            "journey_repo_config": {
+              "key": "value"
+            },
+            "collaboration": [
+              {
+                "collab_id": "00000000-0000-0000-0000-000000000000",
+                "step_id": "00000000-0000-0000-0000-000000000000",
+                "collab_status": "string",
+                "collab_role": "string"
+              }
+            ],
+            "template_id": "string",
+            "created_at": "2026-01-01T00:00:00Z",
+            "last_activity_at": "2026-01-01T00:00:00Z"
+          }
+
+docs: |-
+  Update the title of an existing chat session.
+
+  Updates the title of an existing chat session. The user must be authenticated and
+  authorized to modify the chat session. The new title is provided in the request body.
+
+  Args:
+      chat_id: UUID of the chat session to update (from URL path)
+      payload: ChatSessionTitleUpdateRequest with the new title
+      credentials: Authorization bearer token

@@ -1,0 +1,104 @@
+info:
+  name: Get all projects
+  type: http
+  seq: 5
+  tags:
+    - Project
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/projects/all"
+  headers:
+    - name: Cookie
+      value: "{{cookie}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return all projects that belong to the authenticated tenant.
+    request:
+      url: "{{baseUrl}}/v1/projects/all"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "project_id": "00000000-0000-0000-0000-000000000000",
+              "tenant_id": "string",
+              "chat_sessions": [
+                {
+                  "chat_id": "00000000-0000-0000-0000-000000000000",
+                  "title": "string",
+                  "last_accessed": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "journey_id": "00000000-0000-0000-0000-000000000000",
+              "project_name": "string",
+              "client": "string",
+              "industry": [
+                "string"
+              ],
+              "team_members": [
+                {
+                  "id": "string",
+                  "first_name": "string",
+                  "last_name": "string",
+                  "role": "string",
+                  "email": "string"
+                }
+              ],
+              "models": [
+                "string"
+              ],
+              "agent_selection_policy": "string",
+              "description": "string",
+              "attachments": [
+                {
+                  "filename": "string",
+                  "size": 0,
+                  "uploaded_at": "2026-01-01T00:00:00Z",
+                  "last_modified": 0
+                }
+              ],
+              "classification": "string",
+              "context": [
+                {
+                  "context_id": "00000000-0000-0000-0000-000000000000",
+                  "project_id": "00000000-0000-0000-0000-000000000000",
+                  "context_title": "string",
+                  "context_description": "string",
+                  "status": "string",
+                  "attachments": [
+                    {
+                      "key": "value"
+                    }
+                  ],
+                  "created_at": "2026-01-01T00:00:00Z",
+                  "updated_at": "2026-01-01T00:00:00Z",
+                  "chat_session_id": "00000000-0000-0000-0000-000000000000"
+                }
+              ],
+              "project_start_date": "2026-01-01T00:00:00Z",
+              "project_end_date": "2026-01-01T00:00:00Z",
+              "status": "string",
+              "project_type": "string",
+              "current_version": 1,
+              "created_at": "2026-01-01T00:00:00Z",
+              "updated_at": "2026-01-01T00:00:00Z",
+              "deleted_at": "2026-01-01T00:00:00Z"
+            }
+          ]
+
+docs: Return all projects that belong to the authenticated tenant.

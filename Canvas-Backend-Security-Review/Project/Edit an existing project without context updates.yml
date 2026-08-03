@@ -1,0 +1,123 @@
+info:
+  name: Edit an existing project without context updates.
+  type: http
+  seq: 10
+  tags:
+    - Project
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/v1/projects/edit/:project_id"
+  params:
+    - name: project_id
+      value: ""
+      type: path
+  body:
+    type: multipart-form
+    data:
+      - name: project_name
+        type: text
+        value: string
+      - name: project_type
+        type: text
+        value: string
+      - name: project_description
+        type: text
+        value: string
+      - name: client
+        type: text
+        value: string
+      - name: industry
+        type: text
+        value: string
+      - name: project_start_date
+        type: text
+        value: string
+      - name: project_end_date
+        type: text
+        value: string
+      - name: team_members
+        type: text
+        value: string
+      - name: models
+        type: text
+        value: string
+      - name: agent_selection_policy
+        type: text
+        value: string
+      - name: itsm_config
+        type: text
+        value: string
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Edit an existing project without context updates.
+    request:
+      url: "{{baseUrl}}/v1/projects/edit/:project_id"
+      method: PUT
+      params:
+        - name: project_id
+          value: ""
+          type: path
+      body:
+        type: multipart-form
+        data:
+          - name: project_name
+            type: text
+            value: string
+          - name: project_type
+            type: text
+            value: string
+          - name: project_description
+            type: text
+            value: string
+          - name: client
+            type: text
+            value: string
+          - name: industry
+            type: text
+            value: string
+          - name: project_start_date
+            type: text
+            value: string
+          - name: project_end_date
+            type: text
+            value: string
+          - name: team_members
+            type: text
+            value: string
+          - name: models
+            type: text
+            value: string
+          - name: agent_selection_policy
+            type: text
+            value: string
+          - name: itsm_config
+            type: text
+            value: string
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "project_id": "00000000-0000-0000-0000-000000000000"
+          }
+
+docs: |-
+  Edit an existing project without context updates.
+
+  PUT /v1/projects/edit/{project_id}

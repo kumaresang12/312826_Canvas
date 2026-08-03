@@ -1,0 +1,6 @@
+name: Environment 1
+variables:
+  - name: baseUrl
+    value: https://demo01.riai-le.accenture.com/riai/canvas-backend
+  - name: cookie
+    value: canvas_bff_session=rdjpgnV4oJYP7GEAJ-cSg8vsJjXEbthtl6_r2lApwuxQgnRCffA8snKkTidhIwv7

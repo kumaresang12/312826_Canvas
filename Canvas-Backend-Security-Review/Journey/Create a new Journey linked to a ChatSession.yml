@@ -1,0 +1,62 @@
+info:
+  name: Create a new Journey linked to a ChatSession.
+  type: http
+  seq: 1
+  tags:
+    - Journey
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/journeys/"
+  body:
+    type: json
+    data: |-
+      {
+        "chat_id": "string",
+        "flow_json": {
+          "key": "value"
+        }
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Create a new Journey linked to a ChatSession.
+    request:
+      url: "{{baseUrl}}/v1/journeys/"
+      method: POST
+      body:
+        type: json
+        data: |-
+          {
+            "chat_id": "string",
+            "flow_json": {
+              "key": "value"
+            }
+          }
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "key": "value"
+          }
+
+docs: |-
+  Create a new Journey linked to a ChatSession.
+
+  Requires both chat_id (UUID) and flow_json in the request body.
+  Returns the created Journey entity.

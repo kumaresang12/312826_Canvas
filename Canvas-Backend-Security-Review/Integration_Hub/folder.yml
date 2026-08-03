@@ -1,0 +1,7 @@
+info:
+  name: Integration_Hub
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

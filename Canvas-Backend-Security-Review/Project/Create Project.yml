@@ -1,0 +1,159 @@
+info:
+  name: Create Project
+  type: http
+  seq: 2
+  tags:
+    - Project
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/projects"
+  headers:
+    - name: x_api_key
+      value: ""
+      disabled: true
+    - name: Cookie
+      value: "{{cookie}}"
+  body:
+    type: multipart-form
+    data:
+      - name: project_name
+        type: text
+        value: Irminsol 123
+      - name: project_type
+        type: text
+        value: Delivery
+      - name: project_description
+        type: text
+        value: string
+        disabled: true
+      - name: client
+        type: text
+        value: string
+        disabled: true
+      - name: industry
+        type: text
+        value: string
+        disabled: true
+      - name: project_start_date
+        type: text
+        value: 2026-01-01T00:00:00Z
+        disabled: true
+      - name: project_end_date
+        type: text
+        value: 2026-01-01T00:00:00Z
+        disabled: true
+      - name: team_members
+        type: text
+        value: string
+        disabled: true
+      - name: models
+        type: text
+        value: string
+        disabled: true
+      - name: agent_selection_policy
+        type: text
+        value: string
+        disabled: true
+      - name: chat_session_id
+        type: text
+        value: string
+        disabled: true
+      - name: itsm_config
+        type: text
+        value: string
+        disabled: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Create a new project with team members.
+    request:
+      url: "{{baseUrl}}/v1/projects"
+      method: POST
+      headers:
+        - name: x_api_key
+          value: ""
+          disabled: true
+      body:
+        type: multipart-form
+        data:
+          - name: project_name
+            type: text
+            value: string
+          - name: project_type
+            type: text
+            value: string
+          - name: project_description
+            type: text
+            value: string
+          - name: client
+            type: text
+            value: string
+          - name: industry
+            type: text
+            value: string
+          - name: project_start_date
+            type: text
+            value: 2026-01-01T00:00:00Z
+          - name: project_end_date
+            type: text
+            value: 2026-01-01T00:00:00Z
+          - name: team_members
+            type: text
+            value: string
+          - name: models
+            type: text
+            value: string
+          - name: agent_selection_policy
+            type: text
+            value: string
+          - name: chat_session_id
+            type: text
+            value: string
+          - name: itsm_config
+            type: text
+            value: string
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "em_project_id": "string",
+            "chat_sessions": [
+              {
+                "chat_id": "00000000-0000-0000-0000-000000000000",
+                "title": "string",
+                "last_accessed": "2026-01-01T00:00:00Z"
+              }
+            ]
+          }
+
+docs: |-
+  Create a new project with team members.
+
+  POST /v1/projects/
+
+  Args:
+      project_name: Name of the project
+      project_type: Type of the project
+      project_description: Description of the project
+      client: Client name
+      industry: Comma-separated industries or JSON array string
+      project_start_date: Start date
+      project_end_date: End date
+      team_members: JSON array string with team member objects
+      models: Comma-separated models or JSON array string
+      agent_selection_policy: Selection policy for agents
+      credentials: Authorization token

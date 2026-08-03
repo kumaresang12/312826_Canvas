@@ -1,0 +1,55 @@
+info:
+  name: Return the current session's access token (bearer token).
+  type: http
+  seq: 7
+  tags:
+    - BFF_Auth
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/auth/token"
+  headers:
+    - name: Cookie
+      value: "{{apiKey}}"
+  auth:
+    type: apikey
+    key: canvas_bff_session
+    value: "{{apiKey}}"
+    placement: header
+
+runtime:
+  variables:
+    - name: apiKey
+      value: canvas_bff_session=xFTLOby7w9-lgM-88t9KaofmYAQcvoMkX8TsBG5Z3J37GAYc7ykUSnrwqgAwLUpI
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return the current session's access token (bearer token).
+    request:
+      url: "{{baseUrl}}/v1/auth/token"
+      method: GET
+      headers:
+        - name: canvas_bff_session
+          value: "{{apiKey}}"
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: string
+
+docs: |-
+  Return the current session's access token (bearer token).
+
+  Intended for developer / API-testing workflows where callers hold a valid
+  session cookie and need the raw JWT to call downstream services directly.
+  Automatically refreshes the access token when it is close to expiry.

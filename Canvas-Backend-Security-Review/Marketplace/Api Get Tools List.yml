@@ -1,0 +1,35 @@
+info:
+  name: Api Get Tools List
+  type: http
+  seq: 2
+  tags:
+    - Marketplace
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/marketplace/get-tools-list"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Api Get Tools List
+    request:
+      url: "{{baseUrl}}/v1/marketplace/get-tools-list"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"

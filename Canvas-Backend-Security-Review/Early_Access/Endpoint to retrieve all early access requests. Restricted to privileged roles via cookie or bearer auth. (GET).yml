@@ -1,0 +1,47 @@
+info:
+  name: Endpoint to retrieve all early access requests. Restricted to privileged roles via cookie or bearer auth. (GET)
+  type: http
+  seq: 3
+  tags:
+    - Early_Access
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/early-access/requests"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Endpoint to retrieve all early access requests. Restricted to privileged roles via cookie or bearer auth.
+    request:
+      url: "{{baseUrl}}/v1/early-access/requests"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "request_id": "00000000-0000-0000-0000-000000000000",
+              "email": "string",
+              "business_and_regions": "string",
+              "markets_and_industry_details": "string",
+              "location": "string",
+              "created_at": "2026-01-01T00:00:00Z"
+            }
+          ]
+
+docs: Endpoint to retrieve all early access requests. Restricted to privileged roles via cookie or bearer auth.

@@ -1,0 +1,46 @@
+info:
+  name: Get Models
+  type: http
+  seq: 13
+  tags:
+    - Project
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/projects/models"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Get Models
+    request:
+      url: "{{baseUrl}}/v1/projects/models"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          [
+            {
+              "id": 0,
+              "key": "string",
+              "value": "string",
+              "provider": "string",
+              "description": "string",
+              "max_tokens": 0,
+              "is_active": true
+            }
+          ]

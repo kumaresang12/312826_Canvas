@@ -1,0 +1,89 @@
+info:
+  name: Add chat history up to a message boundary into project context via the EM pipeline.
+  type: http
+  seq: 6
+  tags:
+    - Project_Context
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/projects/:project_id/context/from-chat/:chat_id/:message_id"
+  params:
+    - name: project_id
+      value: ""
+      type: path
+    - name: chat_id
+      value: ""
+      type: path
+    - name: message_id
+      value: ""
+      type: path
+  body:
+    type: multipart-form
+    data:
+      - name: context_title
+        type: text
+        value: string
+      - name: context_description
+        type: text
+        value: string
+      - name: file
+        type: text
+        value: <binary>
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Add chat history up to a message boundary into project context via the EM pipeline.
+    request:
+      url: "{{baseUrl}}/v1/projects/:project_id/context/from-chat/:chat_id/:message_id"
+      method: POST
+      params:
+        - name: project_id
+          value: ""
+          type: path
+        - name: chat_id
+          value: ""
+          type: path
+        - name: message_id
+          value: ""
+          type: path
+      body:
+        type: multipart-form
+        data:
+          - name: context_title
+            type: text
+            value: string
+          - name: context_description
+            type: text
+            value: string
+          - name: file
+            type: text
+            value: <binary>
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: |-
+          {
+            "context_id": "00000000-0000-0000-0000-000000000000",
+            "project_id": "00000000-0000-0000-0000-000000000000",
+            "chat_id": "00000000-0000-0000-0000-000000000000",
+            "boundary_message_id": "00000000-0000-0000-0000-000000000000",
+            "messages_included": 0,
+            "is_active": true
+          }
+
+docs: Add chat history up to a message boundary into project context via the EM pipeline.

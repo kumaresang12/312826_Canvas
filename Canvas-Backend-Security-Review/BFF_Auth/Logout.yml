@@ -1,0 +1,43 @@
+info:
+  name: Logout
+  type: http
+  seq: 4
+  tags:
+    - BFF_Auth
+
+http:
+  method: GET
+  url: "{{baseUrl}}/logout"
+  params:
+    - name: return_to
+      value: ""
+      type: query
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Logout
+    request:
+      url: "{{baseUrl}}/logout"
+      method: GET
+      params:
+        - name: return_to
+          value: ""
+          type: query
+          disabled: true
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: string

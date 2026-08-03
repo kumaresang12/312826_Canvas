@@ -1,0 +1,37 @@
+info:
+  name: Return chat sessions for the authenticated tenant and user.
+  type: http
+  seq: 1
+  tags:
+    - Chat_Session
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/chat-sessions"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 200 Response
+    description: Return chat sessions for the authenticated tenant and user.
+    request:
+      url: "{{baseUrl}}/v1/chat-sessions"
+      method: GET
+    response:
+      status: 200
+      statusText: OK
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: Return chat sessions for the authenticated tenant and user.
