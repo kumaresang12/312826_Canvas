@@ -60,7 +60,7 @@ settings:
   maxRedirects: 5
 
 examples:
-  - name: 201 Response
+  - name: 200 Response
     description: Check whether a similar template already exists in Enterprise Memory.
     request:
       url: "{{baseUrl}}/v1/template/duplicate-check"
@@ -107,8 +107,8 @@ examples:
             }
           }
     response:
-      status: 201
-      statusText: Created
+      status: 200
+      statusText: OK
       headers:
         - name: Content-Type
           value: application/json

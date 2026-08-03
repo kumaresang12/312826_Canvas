@@ -29,7 +29,7 @@ settings:
   maxRedirects: 5
 
 examples:
-  - name: 201 Response
+  - name: 200 Response
     description: Creator requests removal of a published template (published → pending_removal).
     request:
       url: "{{baseUrl}}/v1/template/:template_id/request-removal"
@@ -45,8 +45,8 @@ examples:
             "comment": "string"
           }
     response:
-      status: 201
-      statusText: Created
+      status: 200
+      statusText: OK
       headers:
         - name: Content-Type
           value: application/json

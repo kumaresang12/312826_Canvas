@@ -30,7 +30,7 @@ settings:
   maxRedirects: 5
 
 examples:
-  - name: 201 Response
+  - name: 200 Response
     description: Re-publish a template for admin review after a previous approval or rejection (PV-04/PV-05).
     request:
       url: "{{baseUrl}}/v1/template/:template_id/publish-for-review"
@@ -47,8 +47,8 @@ examples:
             "approver_name": "string"
           }
     response:
-      status: 201
-      statusText: Created
+      status: 200
+      statusText: OK
       headers:
         - name: Content-Type
           value: application/json

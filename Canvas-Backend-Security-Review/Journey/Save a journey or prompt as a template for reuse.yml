@@ -46,7 +46,7 @@ settings:
   maxRedirects: 5
 
 examples:
-  - name: 201 Response
+  - name: 200 Response
     description: Save a journey or prompt as a template for reuse.
     request:
       url: "{{baseUrl}}/v1/template/save"
@@ -79,8 +79,8 @@ examples:
             "approver_name": "{{approver_name}}"
           }
     response:
-      status: 201
-      statusText: Created
+      status: 200
+      statusText: OK
       headers:
         - name: Content-Type
           value: application/json

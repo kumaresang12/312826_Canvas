@@ -23,7 +23,7 @@ settings:
   maxRedirects: 5
 
 examples:
-  - name: 201 Response
+  - name: 204 Response
     description: Discard a pending_approval template — cancels the review and deletes the template row.
     request:
       url: "{{baseUrl}}/v1/template/:template_id/discard"
@@ -33,14 +33,8 @@ examples:
           value: ""
           type: path
     response:
-      status: 201
-      statusText: Created
-      headers:
-        - name: Content-Type
-          value: application/json
-      body:
-        type: json
-        data: "null"
+      status: 204
+      statusText: No Content
 
 docs: |-
   Discard a pending_approval template — cancels the review and deletes the template row.
