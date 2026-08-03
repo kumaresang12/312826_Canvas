@@ -73,8 +73,6 @@ export const AppLayout: React.FC = () => {
           : { display: 'contents' }
       }
     >
-      {/* TEMP(testing): notifications disabled — AppNotificationHost returns null;
-          keep the call so re-enable is one change in AppNotificationHost.tsx. */}
       <AppNotificationHost />
 
       {/* Same chrome as shell Layout / legacy AppShell: header + sidebar beside main. */}
