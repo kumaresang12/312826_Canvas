@@ -212,6 +212,7 @@ export default defineConfig(({ mode }) => {
         // `@reinvention-ai/canvas-core` must come BEFORE `@` so it isn't shadowed.
         '@reinvention-ai/canvas-core/styles': resolve(repoRoot, 'web/library/styles/index.css'),
         '@reinvention-ai/canvas-core': resolve(repoRoot, 'web/library/index.ts'),
+        '@construct-ui': resolve(__dirname, 'src'),
         '@': resolve(repoRoot, 'web/src'),
       },
       // Framework + legacy source live in sibling folders that each have their own

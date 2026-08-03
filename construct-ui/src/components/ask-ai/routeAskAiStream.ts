@@ -1,7 +1,4 @@
-import {
-  ASK_AI_MEDIA_KINDS,
-  ASK_AI_WRAPPER_KINDS,
-} from './askAiKinds';
+import { ASK_AI_MEDIA_KINDS, ASK_AI_WRAPPER_KINDS } from "./askAiKinds";
 
 /**
  * Ask AI stream surface router.
@@ -13,7 +10,7 @@ import {
  * Order: SSE type → placement (non–Ask AI) → uiKind (Ask AI wrappers + media).
  */
 
-export type AskAiSurface = 'chat' | 'canvas' | 'not-ask-ai';
+export type AskAiSurface = "chat" | "canvas" | "not-ask-ai";
 
 export type AskAiStreamInput = {
   type?: string;
@@ -34,24 +31,30 @@ export function routeAskAiSurface(message: AskAiStreamInput): AskAiSurface {
   const type = message.type;
 
   // Ask-mode prose / links always land in chat.
-  if (type === 'content' || type === 'link') return 'chat';
-  if (type && type !== 'mcp-ui') return 'not-ask-ai';
+  if (
+    type === "content" ||
+    type === "link" ||
+    type === "button" ||
+    type === "inputForm"
+  )
+    return "chat";
+  if (type && type !== "mcp-ui") return "not-ask-ai";
 
   // Explicit journey / AMS placements are not Ask AI's concern.
-  if (message.placement === 'canvas' || message.placement === 'chat') {
-    return 'not-ask-ai';
+  if (message.placement === "canvas" || message.placement === "chat") {
+    return "not-ask-ai";
   }
 
   const raw = message.content?.trim();
-  if (!raw) return 'not-ask-ai';
+  if (!raw) return "not-ask-ai";
 
   try {
     const parsed = JSON.parse(raw) as { uiKind?: string };
     const kind = parsed.uiKind;
-    if (kind && ASK_AI_CANVAS_UI_KINDS.has(kind)) return 'canvas';
-    return 'not-ask-ai';
+    if (kind && ASK_AI_CANVAS_UI_KINDS.has(kind)) return "canvas";
+    return "not-ask-ai";
   } catch {
-    return 'not-ask-ai';
+    return "not-ask-ai";
   }
 }
 
