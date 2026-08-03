@@ -622,6 +622,7 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     state["journey_run_started_emitted"] = True
 
     content = event_data.get("message")
+    label_params: Dict[str, Any] = {}
     if context.get("itsm_mode"):
         incident_id = context.get("incident_id", "")
         total_steps = event_data.get("total_steps")
@@ -631,14 +632,20 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
             f"Resolving{ticket_part}{steps_part} to analyze the issue, "
             "apply the fix, and close the ticket."
         )
+        content_label = "journey_run.itsm_resolving_ticket"
+        label_params = {"ticket_part": ticket_part, "steps_part": steps_part}
     else:
         display_content = (
             f"{content}.\n\nPlease switch to the Deliverables tab to review the output of each step. \n\n"
         )
-    stream_content_event = {
+        content_label = "journey_run.switch_to_deliverables"
+    stream_content_event: Dict[str, Any] = {
         "type": "content",
         "content": display_content,
+        "label": content_label,
     }
+    if label_params:
+        stream_content_event["label_params"] = label_params
     _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
 
