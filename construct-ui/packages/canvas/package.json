@@ -1,0 +1,7 @@
+{
+  "name": "@riai/canvas-playground",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "RIAI Canvas/Playground plugin — mounts the legacy Chat+Canvas workspace at /playground with correct sizing inside the new shell (strangler-fig extraction from the legacy catch-all)."
+}

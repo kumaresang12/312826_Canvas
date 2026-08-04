@@ -38,7 +38,7 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
   {
     id: 'ams-dashboard',
     title: 'AMS Incident management',
-    route: '/home/ams-incidents',
+    route: '/home/dashboard/ams-incidents',
     openEvent: 'open-ams-dashboard',
     group: 'recent',
     thumbnailKind: 'ams',
@@ -46,7 +46,7 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
   {
     id: 'worklist',
     title: 'Worklist',
-    route: '/home/worklist',
+    route: '/home/dashboard/worklist',
     openEvent: 'open-worklist',
     group: 'recent',
     thumbnailKind: 'worklist',
@@ -54,7 +54,7 @@ const DASHBOARD_GALLERY_ITEMS: DashboardGalleryItem[] = [
   {
     id: 'user-dashboard',
     title: 'User Dashboard',
-    route: '/playground',
+    route: '/home/dashboard/user-dashboard',
     openEvent: 'open-legacy-dashboard',
     group: 'recent',
     thumbnailKind: 'marketplace',
@@ -104,7 +104,7 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
         }),
       );
     } else {
-      navigate(item.route);
+      navigate(item.route, { state: { tabLabel: item.title } });
     }
   };
 

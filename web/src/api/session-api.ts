@@ -5870,6 +5870,8 @@ export interface JourneyTemplateDetailsResponse {
   has_unsubmitted_journey_changes?: boolean;
   chat_session_type?: string | null;
   created_at?: string | null;
+  version?: number | null;
+  em_version_no?: number | null;
 }
 
 export interface PromptLibraryBuyerPersona {
@@ -6239,6 +6241,8 @@ export function useCreateSession() {
 
 export interface SaveJourneyTemplateRequest {
   draft_id: string;
+  /** Immutable source journey version selected by the creator. */
+  source_journey_version_id?: string | null;
   template_name: string;
   template_description: string;
   tags: string[];
