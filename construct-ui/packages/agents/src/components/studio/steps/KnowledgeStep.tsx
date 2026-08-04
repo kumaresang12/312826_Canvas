@@ -9,6 +9,7 @@ import { KnowledgeUploadZone } from '../KnowledgeUploadZone';
 import { KnowledgeLinksPanel } from '../KnowledgeLinksPanel';
 import { KnowledgeConnectorsPanel } from '../KnowledgeConnectorsPanel';
 import { StudioSelectField } from '../StudioSelectField';
+import { fieldLabelStyle } from '../studioFieldStyles';
 import { StepShell } from './StepShell';
 
 export type KnowledgeStepProps = {
@@ -40,7 +41,7 @@ export const KnowledgeStep: React.FC<KnowledgeStepProps> = ({ state, onStateChan
     <StepShell title="Knowledge" subtitle="Upload the documents the agent should learn from.">
       <div style={fieldStack}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <span className="ui-text-field__label">Add knowledge from:</span>
+          <span style={fieldLabelStyle}>Add knowledge from:</span>
           <div
             role="tablist"
             aria-label="Add knowledge from"

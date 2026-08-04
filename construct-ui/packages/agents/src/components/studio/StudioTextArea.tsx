@@ -1,5 +1,10 @@
 import React from 'react';
-import { TextField } from '@riai/canvas-ui';
+import {
+  fieldHintStyle,
+  fieldLabelStyle,
+  fieldRootStyle,
+  fieldTextAreaStyle,
+} from './studioFieldStyles';
 
 export type StudioTextAreaProps = {
   id?: string;
@@ -14,10 +19,7 @@ export type StudioTextAreaProps = {
   isRequired?: boolean;
 };
 
-/** Multiline field using framework TextField classnames (`ui-text-field*`).
- * Published @riai/canvas-ui TextField is single-line only; importing TextField
- * loads `text-field.css` so these classes resolve.
- */
+/** Multiline field styled with design tokens (canvas-ui Input is single-line). */
 export const StudioTextArea: React.FC<StudioTextAreaProps> = ({
   id,
   label,
@@ -31,11 +33,8 @@ export const StudioTextArea: React.FC<StudioTextAreaProps> = ({
 }) => {
   const fieldId = id ?? `studio-textarea-${label.replace(/\s+/g, '-').toLowerCase()}`;
 
-  // Keep TextField in the module graph so ui-text-field* CSS is registered.
-  void TextField;
-
   return (
-    <div className="ui-text-field" style={{ width: '100%', minWidth: 0 }}>
+    <div style={fieldRootStyle}>
       <div
         style={{
           display: 'flex',
@@ -44,7 +43,7 @@ export const StudioTextArea: React.FC<StudioTextAreaProps> = ({
           gap: 12,
         }}
       >
-        <label htmlFor={fieldId} className="ui-text-field__label">
+        <label htmlFor={fieldId} style={fieldLabelStyle}>
           {label}
           {isRequired ? (
             <span aria-hidden style={{ color: 'var(--color-fg-error-primary, #d92d20)' }}>
@@ -54,28 +53,29 @@ export const StudioTextArea: React.FC<StudioTextAreaProps> = ({
           ) : null}
         </label>
         {showCount && maxLength != null ? (
-          <span className="ui-text-field__hint" style={{ margin: 0 }}>
+          <span style={{ ...fieldHintStyle, margin: 0 }}>
             {value.length}/{maxLength}
           </span>
         ) : null}
       </div>
       <textarea
         id={fieldId}
-        className="ui-text-field__input ui-text-field__input--md"
-        style={{
-          height: 'auto',
-          minHeight: rows * 24,
-          paddingTop: 10,
-          paddingBottom: 10,
-          lineHeight: 1.5,
-          resize: 'vertical',
-        }}
+        style={{ ...fieldTextAreaStyle, minHeight: rows * 24 }}
         rows={rows}
         maxLength={maxLength}
         placeholder={placeholder}
         value={value}
         required={isRequired}
         onChange={(e) => onChange(e.target.value)}
+        onFocus={(e) => {
+          e.currentTarget.style.borderColor = 'var(--color-border-brand-solid, #46afb8)';
+          e.currentTarget.style.boxShadow =
+            '0 0 0 4px var(--color-bg-brand-primary, rgba(70, 175, 184, 0.15))';
+        }}
+        onBlur={(e) => {
+          e.currentTarget.style.borderColor = '';
+          e.currentTarget.style.boxShadow = '';
+        }}
       />
     </div>
   );

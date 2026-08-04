@@ -5,7 +5,7 @@ import { ModelStep } from './ModelStep';
 import { INITIAL_STUDIO_FORM_STATE, type StudioFormState } from '../../../types/studio';
 
 vi.mock('@riai/canvas-ui', () => ({
-  TextField: ({
+  Input: ({
     label,
     value,
     onChange,

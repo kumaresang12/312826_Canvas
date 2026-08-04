@@ -120,17 +120,17 @@ export const SimpleBuildProgress: React.FC<SimpleBuildProgressProps> = ({
       {(isFailed || timedOut) && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
           {timedOut && onCheckStatus ? (
-            <Button type="button" variant="primary" size="sm" onPress={onCheckStatus}>
+            <Button type="button" color="primary" size="sm" onPress={onCheckStatus}>
               Check Status
             </Button>
           ) : null}
           {isFailed && onRetry ? (
-            <Button type="button" variant="primary" size="sm" onPress={onRetry}>
+            <Button type="button" color="primary" size="sm" onPress={onRetry}>
               Retry Build
             </Button>
           ) : null}
           {onDismiss ? (
-            <Button type="button" variant="secondary" size="sm" onPress={onDismiss}>
+            <Button type="button" color="secondary" size="sm" onPress={onDismiss}>
               Dismiss
             </Button>
           ) : null}

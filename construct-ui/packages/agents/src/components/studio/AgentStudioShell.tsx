@@ -124,9 +124,9 @@ export const AgentStudioShell: React.FC<AgentStudioShellProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <Button
             type="button"
-            variant="secondary"
+            color="secondary"
             size="sm"
-            leadingIcon={PlayIcon}
+            iconLeading={PlayIcon}
             data-testid="studio-header-test"
             isDisabled={!canTest}
             onPress={onTest}
@@ -135,9 +135,9 @@ export const AgentStudioShell: React.FC<AgentStudioShellProps> = ({
           </Button>
           <Button
             type="button"
-            variant="secondary"
+            color="secondary"
             size="sm"
-            leadingIcon={SaveIcon}
+            iconLeading={SaveIcon}
             data-testid="studio-header-save"
             isDisabled={!canHeaderSave}
             onPress={onHeaderSave}
@@ -146,17 +146,12 @@ export const AgentStudioShell: React.FC<AgentStudioShellProps> = ({
           </Button>
           <Button
             type="button"
-            variant="primary"
+            color="primary"
             size="sm"
-            leadingIcon={RocketIcon}
+            iconLeading={RocketIcon}
             data-testid="studio-header-publish"
             isDisabled={!canPublish}
             onPress={onPublish}
-            style={{
-              background: 'var(--color-fg-brand-primary, #46afb8)',
-              borderColor: 'var(--color-fg-brand-primary, #46afb8)',
-              color: '#ffffff',
-            }}
           >
             Publish
           </Button>
@@ -247,17 +242,17 @@ export const AgentStudioShell: React.FC<AgentStudioShellProps> = ({
                 zIndex: 1,
               }}
             >
-              <Button type="button" variant="ghost" isDisabled={isFirst} onPress={onPrevious}>
+              <Button type="button" color="tertiary" isDisabled={isFirst} onPress={onPrevious}>
                 Previous
               </Button>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
-                <Button type="button" variant="secondary" isDisabled={!canSaveDraft} onPress={onSaveDraft}>
+                <Button type="button" color="secondary" isDisabled={!canSaveDraft} onPress={onSaveDraft}>
                   Save draft
                 </Button>
                 {showSaveAgent ? (
                   <Button
                     type="button"
-                    variant="secondary"
+                    color="secondary"
                     data-testid="studio-save-agent"
                     isDisabled={!canSaveAgent || isSavingAgent}
                     onPress={onSaveAgent}
@@ -268,7 +263,7 @@ export const AgentStudioShell: React.FC<AgentStudioShellProps> = ({
                 {showSkip ? (
                   <Button
                     type="button"
-                    variant="secondary"
+                    color="secondary"
                     data-testid="studio-skip-step"
                     onPress={onSkip}
                   >
@@ -277,13 +272,9 @@ export const AgentStudioShell: React.FC<AgentStudioShellProps> = ({
                 ) : null}
                 <Button
                   type="button"
-                  variant="primary"
+                  color="primary"
                   isDisabled={!canContinue}
                   onPress={onContinue}
-                  style={{
-                    background: 'var(--gradient-linear-01)',
-                    borderColor: 'transparent',
-                  }}
                 >
                   {currentStep === 'review' ? 'Save & Finish' : 'Continue'}
                 </Button>

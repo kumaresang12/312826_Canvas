@@ -5,6 +5,32 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@riai/canvas-ui', () => ({
+  Input: ({
+    label,
+    value,
+    onChange,
+    placeholder,
+    hint,
+    'aria-label': ariaLabel,
+  }: {
+    label?: string;
+    value?: string;
+    onChange?: (v: string) => void;
+    placeholder?: string;
+    hint?: string;
+    'aria-label'?: string;
+  }) => (
+    <label>
+      {label}
+      <input
+        aria-label={ariaLabel ?? label}
+        placeholder={placeholder}
+        value={value ?? ''}
+        onChange={(e) => onChange?.(e.target.value)}
+      />
+      {hint ? <span>{hint}</span> : null}
+    </label>
+  ),
   TextField: ({
     label,
     value,

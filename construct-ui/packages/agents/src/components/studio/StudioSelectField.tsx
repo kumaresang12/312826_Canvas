@@ -1,5 +1,11 @@
 import React, { useId } from 'react';
 import { ChevronDownIcon } from './StudioIcons';
+import {
+  fieldHintStyle,
+  fieldInputStyle,
+  fieldLabelStyle,
+  fieldRootStyle,
+} from './studioFieldStyles';
 
 export type StudioSelectOption = {
   value: string;
@@ -18,11 +24,8 @@ export type StudioSelectFieldProps = {
 };
 
 /**
- * Native select chrome matching framework TextField (`ui-text-field*`) + brand focus ring.
- *
- * Framework source exports `Select` / `SelectItem`, but the published CodeArtifact
- * `@riai/canvas-ui` build used by construct-ui does not yet. This control mirrors the
- * Lovable Categories dropdown (native list + teal focus border).
+ * Native select chrome matching design-token inputs + brand focus ring.
+ * Prefer canvas-ui `Select` when the published package API is adopted end-to-end.
  */
 export const StudioSelectField: React.FC<StudioSelectFieldProps> = ({
   label,
@@ -38,9 +41,9 @@ export const StudioSelectField: React.FC<StudioSelectFieldProps> = ({
   const selectId = autoId;
 
   return (
-    <div className="ui-text-field" style={{ width: '100%', minWidth: 0 }}>
+    <div style={fieldRootStyle}>
       {label ? (
-        <label htmlFor={selectId} className="ui-text-field__label">
+        <label htmlFor={selectId} style={fieldLabelStyle}>
           {label}
           {isRequired ? (
             <span aria-hidden style={{ color: 'var(--color-fg-error-primary, #d92d20)' }}>
@@ -50,25 +53,26 @@ export const StudioSelectField: React.FC<StudioSelectFieldProps> = ({
           ) : null}
         </label>
       ) : null}
-      <div className="ui-text-field__input-wrapper">
+      <div style={{ position: 'relative', width: '100%' }}>
         <select
           id={selectId}
           aria-label={ariaLabel ?? label}
-          className="ui-text-field__input ui-text-field__input--md"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           style={{
+            ...fieldInputStyle,
             appearance: 'none',
             WebkitAppearance: 'none',
             paddingRight: 36,
             cursor: 'pointer',
             color: value
-              ? 'var(--color-text-primary)'
-              : 'var(--color-text-placeholder, var(--color-text-tertiary))',
+              ? 'var(--color-text-primary, #101828)'
+              : 'var(--color-text-placeholder, var(--color-text-tertiary, #667085))',
           }}
           onFocus={(e) => {
             e.currentTarget.style.borderColor = 'var(--color-border-brand-solid, #46afb8)';
-            e.currentTarget.style.boxShadow = '0 0 0 4px var(--color-bg-brand-primary, rgba(70, 175, 184, 0.15))';
+            e.currentTarget.style.boxShadow =
+              '0 0 0 4px var(--color-bg-brand-primary, rgba(70, 175, 184, 0.15))';
           }}
           onBlur={(e) => {
             e.currentTarget.style.borderColor = '';
@@ -84,13 +88,20 @@ export const StudioSelectField: React.FC<StudioSelectFieldProps> = ({
         </select>
         <span
           aria-hidden
-          className="ui-text-field__icon"
-          style={{ left: 'auto', right: 12, color: 'var(--color-fg-tertiary)' }}
+          style={{
+            position: 'absolute',
+            right: 12,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            pointerEvents: 'none',
+            color: 'var(--color-fg-tertiary, #98a2b3)',
+            display: 'inline-flex',
+          }}
         >
           <ChevronDownIcon />
         </span>
       </div>
-      {hint ? <span className="ui-text-field__hint">{hint}</span> : null}
+      {hint ? <span style={fieldHintStyle}>{hint}</span> : null}
     </div>
   );
 };

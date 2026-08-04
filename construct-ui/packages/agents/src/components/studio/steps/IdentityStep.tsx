@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, TextField } from '@riai/canvas-ui';
+import { Button, Input } from '@riai/canvas-ui';
 import {
   fetchTenantUsers,
   tenantUserDisplayName,
@@ -25,6 +25,7 @@ import { StudioTextArea } from '../StudioTextArea';
 import { StudioIconPicker } from '../StudioIconPicker';
 import { StudioUserPicker } from '../StudioUserPicker';
 import { CloseIcon, PlusIcon } from '../StudioIcons';
+import { fieldLabelStyle } from '../studioFieldStyles';
 import { StepShell } from './StepShell';
 
 export type IdentityStepProps = {
@@ -39,13 +40,6 @@ const fieldStack = {
   flexDirection: 'column',
   gap: '1.25rem',
   width: '100%',
-} as const;
-
-const addLinkStyle = {
-  color: 'var(--color-fg-brand-primary, var(--color-text-brand-primary, #46afb8))',
-  fontWeight: 500,
-  fontSize: 14,
-  gap: 6,
 } as const;
 
 const errorTextStyle = {
@@ -163,24 +157,16 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
     >
       <div style={fieldStack}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ width: '100%', minWidth: 0 }}>
-            <label htmlFor="studio-agent-name" className="ui-text-field__label">
-              Agent name
-              <span aria-hidden style={{ color: 'var(--color-fg-error-primary, #d92d20)' }}>
-                {' '}
-                *
-              </span>
-            </label>
-            <TextField
-              id="studio-agent-name"
-              aria-label="Agent name"
-              placeholder="e.g. Tier-1 Support Copilot"
-              value={state.agentName}
-              onChange={(value) => patch({ agentName: value.slice(0, AGENT_NAME_MAX_LENGTH) })}
-              isRequired
-              hint={`${state.agentName.length}/${AGENT_NAME_MAX_LENGTH}`}
-            />
-          </div>
+          <Input
+            id="studio-agent-name"
+            label="Agent name"
+            aria-label="Agent name"
+            placeholder="e.g. Tier-1 Support Copilot"
+            value={state.agentName}
+            onChange={(value) => patch({ agentName: value.slice(0, AGENT_NAME_MAX_LENGTH) })}
+            isRequired
+            hint={`${state.agentName.length}/${AGENT_NAME_MAX_LENGTH}`}
+          />
           {nameDuplicate ? (
             <p role="alert" style={errorTextStyle}>
               {AGENT_NAME_DUPLICATE_MESSAGE}
@@ -203,7 +189,7 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
           }
         />
         {state.category === 'other' ? (
-          <TextField
+          <Input
             label="Custom category"
             aria-label="Custom category"
             placeholder="Enter category name"
@@ -233,7 +219,7 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
         />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <span className="ui-text-field__label">Users</span>
+          <span style={fieldLabelStyle}>Users</span>
           {usersLoadError ? (
             <p role="alert" style={errorTextStyle}>
               {usersLoadError}
@@ -266,7 +252,7 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
                       onSelect={(picked) => selectTenantUser(index, picked)}
                     />
                   ) : (
-                    <TextField
+                    <Input
                       aria-label={index === 0 ? 'User name' : `User ${index + 1} name`}
                       placeholder="e.g. Maya Chen"
                       value={user.name}
@@ -282,15 +268,10 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
                   {showRemove ? (
                     <Button
                       type="button"
-                      variant="tertiary"
+                      color="tertiary"
                       size="sm"
                       aria-label={`Remove user ${index + 1}`}
                       onPress={() => removeUser(index)}
-                      style={{
-                        minWidth: 36,
-                        padding: 8,
-                        color: 'var(--color-text-tertiary, #94a3b8)',
-                      }}
                     >
                       <CloseIcon />
                     </Button>
@@ -307,11 +288,10 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
           <div>
             <Button
               type="button"
-              variant="link"
+              color="link-color"
               size="sm"
-              leadingIcon={PlusIcon}
+              iconLeading={PlusIcon}
               onPress={addUser}
-              style={addLinkStyle}
             >
               Add user
             </Button>
@@ -339,7 +319,7 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
           showCount
         />
 
-        <TextField
+        <Input
           label="Target audience"
           placeholder="e.g. Tier-1 support agents handling billing tickets"
           value={state.targetAudience}
@@ -347,7 +327,7 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
         />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <span className="ui-text-field__label">Success metrics</span>
+          <span style={fieldLabelStyle}>Success metrics</span>
           {state.successMetrics.map((metric, index) => (
             <div
               key={`studio-metric-${index}`}
@@ -358,7 +338,7 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
                 alignItems: 'end',
               }}
             >
-              <TextField
+              <Input
                 aria-label={index === 0 ? 'Success metric' : `Success metric ${index + 1}`}
                 placeholder="e.g. Time-to-resolution -40%"
                 value={metric}
@@ -367,15 +347,10 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
               {state.successMetrics.length > 1 ? (
                 <Button
                   type="button"
-                  variant="tertiary"
+                  color="tertiary"
                   size="sm"
                   aria-label={`Remove metric ${index + 1}`}
                   onPress={() => removeMetric(index)}
-                  style={{
-                    minWidth: 36,
-                    padding: 8,
-                    color: 'var(--color-text-tertiary, #94a3b8)',
-                  }}
                 >
                   <CloseIcon />
                 </Button>
@@ -385,16 +360,11 @@ export const IdentityStep: React.FC<IdentityStepProps> = ({
           <div>
             <Button
               type="button"
-              variant="link"
+              color="link-color"
               size="sm"
-              leadingIcon={PlusIcon}
+              iconLeading={PlusIcon}
               onPress={addMetric}
               isDisabled={!canAddMetric}
-              style={{
-                ...addLinkStyle,
-                opacity: canAddMetric ? 1 : 0.45,
-                cursor: canAddMetric ? 'pointer' : 'not-allowed',
-              }}
             >
               Add metric
             </Button>

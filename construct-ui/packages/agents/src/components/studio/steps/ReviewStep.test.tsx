@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@riai/canvas-ui', () => ({
+  Input: () => null,
   TextField: () => null,
   Button: ({
     children,

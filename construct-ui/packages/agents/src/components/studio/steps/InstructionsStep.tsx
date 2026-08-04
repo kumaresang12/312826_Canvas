@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, TextField } from '@riai/canvas-ui';
+import { Button, Input } from '@riai/canvas-ui';
 import { fetchPromptHealth } from '../../../api/promptHealth';
 import type { PromptHealthAssessment, StudioFormState } from '../../../types/studio';
 import {
@@ -85,14 +85,9 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <Button
               type="button"
-              variant="link"
+              color="link-color"
               aria-expanded={showTemplates}
               onPress={() => setShowTemplates((open) => !open)}
-              style={{
-                color: 'var(--color-fg-brand-primary, #46afb8)',
-                fontWeight: 500,
-                fontSize: 14,
-              }}
             >
               Use template
             </Button>
@@ -200,7 +195,7 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
           }
         />
 
-        <TextField
+        <Input
           label="Trigger Conditions"
           aria-label="Trigger Conditions"
           placeholder="eg: Open P1 incidents > 3"

@@ -291,9 +291,9 @@ export const TryAgentScreen: React.FC<TryAgentScreenProps> = ({
       <div style={{ padding: '12px 20px 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Button
           type="button"
-          variant="tertiary"
+          color="tertiary"
           size="sm"
-          leadingIcon={ArrowLeftIcon}
+          iconLeading={ArrowLeftIcon}
           onPress={onBack}
         >
           Back to builder
@@ -475,9 +475,9 @@ export const TryAgentScreen: React.FC<TryAgentScreenProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <Button
                     type="button"
-                    variant="primary"
+                    color="primary"
                     size="sm"
-                    leadingIcon={ArrowUpIcon}
+                    iconLeading={ArrowUpIcon}
                     isDisabled={!canSend}
                     onPress={sendMessage}
                     aria-label="Send"

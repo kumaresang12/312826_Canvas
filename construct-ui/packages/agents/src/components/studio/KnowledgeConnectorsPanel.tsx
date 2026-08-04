@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, TextField } from '@riai/canvas-ui';
+import { Button, Input } from '@riai/canvas-ui';
 import type { StudioKnowledgeConnectorState } from '../../types/studio';
 import {
   KNOWLEDGE_CONNECTORS_BY_CATEGORY,
@@ -56,7 +56,7 @@ export const KnowledgeConnectorsPanel: React.FC<KnowledgeConnectorsPanelProps> =
         onChange={(connector) => patch({ connector })}
       />
 
-      <TextField
+      <Input
         label="Custom API endpoint (optional)"
         aria-label="Custom API endpoint (optional)"
         placeholder="https://api.example.com/v1/search"
@@ -67,7 +67,7 @@ export const KnowledgeConnectorsPanel: React.FC<KnowledgeConnectorsPanelProps> =
       <div>
         <Button
           type="button"
-          variant="primary"
+          color="primary"
           onPress={() => undefined}
           style={{
             background: 'var(--color-fg-brand-primary, #46afb8)',
