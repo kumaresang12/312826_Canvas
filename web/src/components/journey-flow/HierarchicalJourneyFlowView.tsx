@@ -77,6 +77,7 @@ import {
   useGetJourneyDraft,
   useListUsers,
   useUpdateJourneyDraft,
+  postHitlResponse,
   saveJourneyTemplate,
   fetchJourneyTemplates,
   DuplicateJourneyTemplateError,
@@ -7685,19 +7686,86 @@ const HierarchicalJourneyFlowView: React.FC<
   );
 
   const handleHitlDecision = useCallback(
-    async (_decision: string) => {
-      setPendingHitl(null);
+    async (decision: string) => {
+      if (!pendingHitl) return;
+      try {
+        await postHitlResponse({
+          request_id: pendingHitl.request_id,
+          workflow_id: pendingHitl.workflow_id ?? undefined,
+          step_id: pendingHitl.step_id ?? undefined,
+          tool_name: pendingHitl.tool_name ?? undefined,
+          scenario: pendingHitl.scenario || undefined,
+          decision,
+          usecase: "ams",
+        });
+      } catch (err) {
+        console.error(
+          "[HierarchicalJourneyFlowView] HITL response failed",
+          err,
+        );
+        onShowNotificationToast?.({
+          title: "Action failed",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Failed to send your decision.",
+          variant: "error",
+        });
+      } finally {
+        setPendingHitl(null);
+      }
     },
-    [setPendingHitl],
+    [onShowNotificationToast, pendingHitl, setPendingHitl],
   );
 
   const handlePauseExecution = useCallback(async () => {
-    // pause signaling removed — HITL endpoint decommissioned
-  }, []);
+    if (!journeyId || !isExecutingRun || isExecutionPaused || isPausePending)
+      return;
+    setIsPausePending(true);
+    try {
+      await postHitlResponse({
+        workflow_id: journeyId,
+        signal: "pause",
+      });
+    } catch (err) {
+      // Signal failed — roll back pending state so the button is usable again.
+      setIsPausePending(false);
+      console.error("[HierarchicalJourneyFlowView] Pause signal failed", err);
+      onShowNotificationToast?.({
+        title: "Pause failed",
+        message:
+          err instanceof Error ? err.message : "Failed to send pause signal.",
+        variant: "error",
+      });
+    }
+  }, [
+    journeyId,
+    isExecutingRun,
+    isExecutionPaused,
+    isPausePending,
+    onShowNotificationToast,
+  ]);
 
   const handleResumeExecution = useCallback(async () => {
-    // resume signaling removed — HITL endpoint decommissioned
-  }, []);
+    if (!journeyId || !isExecutionPaused || isResumePending) return;
+    setIsResumePending(true);
+    try {
+      await postHitlResponse({
+        workflow_id: journeyId,
+        signal: "resume",
+      });
+    } catch (err) {
+      // Signal failed — roll back pending state so the button is usable again.
+      setIsResumePending(false);
+      console.error("[HierarchicalJourneyFlowView] Resume signal failed", err);
+      onShowNotificationToast?.({
+        title: "Resume failed",
+        message:
+          err instanceof Error ? err.message : "Failed to send resume signal.",
+        variant: "error",
+      });
+    }
+  }, [journeyId, isExecutionPaused, isResumePending, onShowNotificationToast]);
 
   const handleRunSelectedSteps = useCallback(async () => {
     if (isJourneyReadOnly) return;
