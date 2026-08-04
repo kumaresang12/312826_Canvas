@@ -21,12 +21,12 @@ import {
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
-
 import {
   isJourneyEventPayload,
   normalizeToJourneyEventPayload,
 } from "../constants/journeyEvents";
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
+import { useLegacyChromeContext } from "../contexts/LegacyChromeContext";
 import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
@@ -46,6 +46,7 @@ import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { useCanvasStore } from "../stores/useCanvasStore";
+import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
@@ -360,6 +361,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const navigate = useNavigate();
   // user is needed for TemplateStatusBar ownership checks; UserMenu lives in construct-ui shell.
   const { user } = useAuth();
+  // When construct-ui owns chrome, NotificationCenter mounts at AppLayout — avoid a second
+  // instance (duplicate portals / realtime) inside playground AppShell.
+  const { hideLegacyChrome } = useLegacyChromeContext();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -730,15 +734,27 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             activeTemplateContext.templateId,
             reason.trim() ? { comment: reason.trim() } : undefined,
           );
+          // Re-fetch template details so approvedJourneyVersionId reflects the newly approved version.
+          const freshDetails = await getJourneyTemplateDetails(activeTemplateContext.templateId).catch(() => null);
+          const newApprovedVersionId = freshDetails?.approved_journey_version_id ?? null;
           setActiveTemplateContext((prev) => {
             if (!prev) return prev;
             const updated: TemplateContext = {
               ...prev,
               templateStatus: "Published",
+              ...(newApprovedVersionId ? { approvedJourneyVersionId: newApprovedVersionId } : {}),
             };
             persistTemplateContextForActiveChat(updated);
             return updated;
           });
+          // Refresh the version list in ChatPanel so the newly approved version appears.
+          if (newApprovedVersionId) {
+            window.dispatchEvent(
+              new CustomEvent("journey-version-saved", {
+                detail: { versionId: newApprovedVersionId },
+              }),
+            );
+          }
           setTemplateActionToast({
             title: `${activeTemplateContext.templateName ?? "Template"} is now live.`,
             variant: "success",
@@ -899,7 +915,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         });
         setWithdrawDialogTemplate(false);
         setTemplateActionToast({
-          title: "Your template review request has been withdrawn successfully.",
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
           variant: "success",
         });
         setIsWithdrawing(false);
@@ -1116,6 +1135,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isDraftTab = currentChatIDState === DRAFT_TAB_ID;
 
   const session = activeWorkerData?.session ?? null;
+  const activeVersionSeq = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.activeVersionSeq ?? null) : null),
+  );
+  const tabIsVersionViewMode = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionViewMode ?? false) : false),
+  );
+  const tabIsVersionHistoryOpen = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionHistoryOpen ?? false) : false),
+  );
   const status = activeWorkerData?.status ?? "idle";
   // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
   // for one tick while the active chat is switching to the fallback.
@@ -2301,6 +2329,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isTemplateBarVisible =
     !sharedTemplatePreview &&
     !isDraftTab &&
+    !tabIsVersionViewMode &&
+    !tabIsVersionHistoryOpen &&
     activeTemplateContext?.templateId &&
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&
@@ -2348,12 +2378,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
-          <NotificationCenter />
+          {!hideLegacyChrome && <NotificationCenter />}
           {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
           <div
             ref={mainContentRef}
             className="app-shell__main"
-            style={isExpanded ? { display: "none" } : undefined}
+            style={isExpanded && !hideLegacyChrome ? { display: "none" } : undefined}
           >
             <div
               style={{
@@ -2459,6 +2489,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   <TemplateStatusBar
                     context={activeTemplateContext}
                     currentUserId={user?.id ?? null}
+                    activeVersionLabel={
+                      activeVersionSeq != null
+                        ? `V${activeVersionSeq}`
+                        : (session?.journeyActiveVersionLabel ?? null)
+                    }
                     onDiscard={
                       activeTemplateContext.isWorklistView !== true &&
                       activeTemplateContext.templateStatus ===
@@ -2659,6 +2694,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         isTemplateReadOnly:
                           activeTemplateContext?.chatSessionType ===
                             "template-noedit" || false,
+                        isTemplateChat: Boolean(activeTemplateContext?.templateId),
+                        approvedVersionId: activeTemplateContext?.approvedJourneyVersionId ?? undefined,
+                        templateStatus: activeTemplateContext?.templateStatus,
                         journeyActiveVersionId: isDraftTab
                           ? undefined
                           : session?.journeyActiveVersionId,
@@ -2672,13 +2710,16 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
               )}
             </div>
           </div>
-          {/* Slot for expanded notification view (NotificationCenter portals into here). */}
-          <div
-            id="notification-expanded-root"
-            className="app-shell__notification-expanded"
-            style={!isExpanded ? { display: "none" } : undefined}
-            aria-hidden={!isExpanded}
-          />
+          {/* Slot for expanded notification view (NotificationCenter portals into here).
+              Skipped when construct-ui AppLayout owns the shell-level expanded root. */}
+          {!hideLegacyChrome && (
+            <div
+              id="notification-expanded-root"
+              className="app-shell__notification-expanded"
+              style={!isExpanded ? { display: "none" } : undefined}
+              aria-hidden={!isExpanded}
+            />
+          )}
         </div>
         {isChatPanelCollapsed && !isCanvasFullscreen && isJourneyTabActive && (
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />

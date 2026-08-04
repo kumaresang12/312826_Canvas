@@ -80,6 +80,40 @@ function legacyNavigationShim() {
   };
 }
 
+/**
+ * `@riai/canvas-ui` publishes `img()`/`getAssetUrl()` with BASE_URL baked to `"/"`.
+ * Under `/riai/canvas-web/` that breaks header logos and theme icons. Redirect the
+ * package's assets entry to a host shim that reads construct-ui's Vite BASE_URL.
+ */
+function canvasUiAssetsShim() {
+  const shim = resolve(__dirname, 'src/assets/publicAssets.ts');
+  return {
+    name: 'canvas-ui-assets-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      const normSource = source.replace(/\\/g, '/');
+      if (
+        normSource.includes('@riai/canvas-ui') &&
+        /\/assets\/index(\.js)?$/.test(normSource)
+      ) {
+        return shim;
+      }
+      if (!importer) return null;
+      const normImporter = importer.replace(/\\/g, '/');
+      if (!normImporter.includes('/node_modules/@riai/canvas-ui/')) return null;
+      // Relative imports from LogoImage / ThemeToggleButton / etc.
+      if (
+        normSource === '../../assets/index.js' ||
+        normSource === '../../assets/index' ||
+        /\/assets\/index(\.js)?$/.test(normSource)
+      ) {
+        return shim;
+      }
+      return null;
+    },
+  };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Module Federation (MF v1) — temporary bridge for Enterprise Memory
 //
@@ -228,6 +262,7 @@ export default defineConfig(({ mode }) => {
       federationPlugin,
       legacyAuthShim(),
       legacyNavigationShim(),
+      canvasUiAssetsShim(),
       cpRemotePlugin(),
       react(),
       bundleBuckets(),
@@ -291,6 +326,10 @@ export default defineConfig(({ mode }) => {
         // Proxy Control Plane remote — same-origin so @module-federation/runtime can import it.
         // VITE_CP_REMOTE_URL should point to http://localhost:3000/__cp_remote/remoteEntry.js
         '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_remote/, '') }),
+        // Proxy Marketplace remote — same-origin (mirrors __em_remote / __cp_remote).
+        // Local Marketplace preview: http://localhost:5001 — entryPoint should use
+        // http://localhost:3000/__mp_remote/remoteEntry.js in VITE_CANVAS_PLUGINS.
+        '/__mp_remote/': silenced({ target: 'http://localhost:5001', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__mp_remote/, '') }),
         // Proxy Control Plane API — avoids collision with canvas's /v1 proxy (which goes to uat01).
         // CP app should set VITE_API_BASE_URL=/__cp_api when running inside canvas.
         '/__cp_api/': silenced({ target: 'http://localhost:8010', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_api/, '') }),

@@ -8,6 +8,10 @@ import {
   clearDraftChatIntent,
   markDraftChatIntent,
 } from '../../packages/legacy/src/shims/navigation/draftChatIntent';
+import { useCanvasSessionStore } from '@/stores/canvasSessionStore';
+import { useStrategyFlowStore } from '@/stores/strategyFlowStore';
+import { useEntitySyncStore } from '@/stores/useEntitySyncStore';
+import { useChatSyncStore } from '../shared/stores/chatSyncStore';
 
 export { isMarkedAmsChatId, markAmsChatId } from '../../packages/legacy/src/shims/navigation/amsPlaygroundChat';
 export {
@@ -27,6 +31,24 @@ function clearPersistedActiveChatTab(): void {
   }
 }
 
+/**
+ * Detach the shared on-screen journey when opening another chat so tab 1's
+ * canvas does not stay visible on tab 2. Per-tab caches are left alone so
+ * AppShell can restore a chat that already has its own journey.
+ */
+function clearSharedJourneySurface(): void {
+  try {
+    useStrategyFlowStore.getState().setDocument(null);
+  } catch {
+    // ignore
+  }
+  try {
+    useCanvasSessionStore.getState().setJourneyId(null);
+  } catch {
+    // ignore
+  }
+}
+
 /** Minimal chat fields needed to open playground / AMS from the sidebar. */
 export type OpenableChat = {
   chat_id: string;
@@ -38,13 +60,39 @@ export type OpenableChat = {
 
 export type NavigateLike = NavigateFunction;
 
-function normalizedTitle(chat: Pick<OpenableChat, 'title'> | { title?: string | null }): string | undefined {
-  const trimmed = typeof chat.title === 'string' ? chat.title.trim() : '';
-  return trimmed.length > 0 ? trimmed : undefined;
+/** Shell pathToLabel turns a UUID path segment into "6348f073 F26f 4d94 …". */
+function looksLikePathDerivedUuidLabel(label: string): boolean {
+  return /^[0-9a-f]{8}\s+[0-9a-f]{4}\b/i.test(label.trim());
 }
 
-function tabLabel(chat: Pick<OpenableChat, 'title'> | { title?: string | null }, fallback: string): string {
-  return normalizedTitle(chat) ?? fallback;
+function normalizedTitle(chat: Pick<OpenableChat, 'title'> | { title?: string | null }): string | undefined {
+  const trimmed = typeof chat.title === 'string' ? chat.title.trim() : '';
+  if (!trimmed || trimmed === 'Untitled' || trimmed === 'New chat') return undefined;
+  if (looksLikePathDerivedUuidLabel(trimmed)) return undefined;
+  return trimmed;
+}
+
+function resolveOpenTitle(chat: OpenableChat): string | undefined {
+  const fromChat = normalizedTitle(chat);
+  if (fromChat) return fromChat;
+  try {
+    const fromSync = useChatSyncStore.getState().titleByChatId[chat.chat_id]?.trim();
+    if (fromSync) return fromSync;
+  } catch {
+    // ignore
+  }
+  return undefined;
+}
+
+function tabLabel(chat: OpenableChat, fallback: string): string {
+  return resolveOpenTitle(chat) ?? fallback;
+}
+
+/** Keep shell tabs in sync when opening with a known title (existing tabs ignore state.tabLabel). */
+function rememberTitleForTab(chatId: string, title: string | undefined): void {
+  if (!title) return;
+  if (useChatSyncStore.getState().titleByChatId[chatId] === title) return;
+  useChatSyncStore.getState().setTitle(chatId, title);
 }
 
 /** API/list sometimes use "collab chat"; canvas checks for "collab-chat". */
@@ -75,8 +123,10 @@ export function openRegularChat(
   if (!chatId) return;
 
   clearDraftChatIntent();
-  const title = normalizedTitle(chat);
+  clearSharedJourneySurface();
+  const title = resolveOpenTitle(chat);
   const label = tabLabel(chat, 'Untitled');
+  rememberTitleForTab(chatId, title);
 
   noteUserOpenedPlaygroundChat(chatId);
   // Switch Canvas off the AMS doc tab before URL/session update races with
@@ -122,19 +172,92 @@ export const DRAFT_CHAT_NAV_STATE = {
 export function prepareDraftChatNav(): void {
   markDraftChatIntent();
   clearPersistedActiveChatTab();
+  // Same effect as AppShell handleStartNewChatTab — clear prior journey ids so
+  // the draft tab does not briefly show the previous open chat's canvas.
+  try {
+    useCanvasSessionStore.getState().clearSession();
+  } catch {
+    // store may be unavailable in unit tests
+  }
 }
 
 /**
- * Open a draft chat tab (tab-bar "+" / Recent "Start new chat").
- * Does NOT call createChat — session is created on first message (web parity).
- * Sidebar "New chat" NavLink should call prepareDraftChatNav() on click too.
+ * Open a draft chat tab (tab-bar "+" / Recent "Start new chat" / project ⋯
+ * "Create New Chat"). Does NOT call createChat — session is created on first
+ * message (web parity). Sidebar "New chat" NavLink should call
+ * prepareDraftChatNav() on click too.
  *
- * No pathname arg: draft has no target session id, so AMS leave-sync
- * (`syncCanvasDocTabWhenLeavingAms`) cannot run here the way openRegularChat does.
+ * PlaygroundTabNavigateProvider forces PUSH when leaving `/playground/:chatId`
+ * with draft intent active, so useTabManager opens a new shell tab instead of
+ * overriding the open chat (REPLACE + downgrade guard).
+ *
+ * When already on playground, also emit `new-draft-chat-tab` with projectId
+ * (same as web `openNewDraftTabInPlayground`).
  */
-export function openDraftChat(navigate: NavigateLike): void {
+export function openDraftChat(
+  navigate: NavigateLike,
+  opts?: { projectId?: string; isOnPlayground?: boolean },
+): void {
   prepareDraftChatNav();
-  navigate('/playground', { state: { ...DRAFT_CHAT_NAV_STATE } });
+  const projectId = opts?.projectId?.trim();
+  const projectState = projectId ? { projectId, project_id: projectId } : {};
+
+  if (opts?.isOnPlayground) {
+    window.dispatchEvent(
+      new CustomEvent('new-draft-chat-tab', {
+        detail: projectId ? { projectId, project_id: projectId } : {},
+      }),
+    );
+    navigate('/playground', {
+      replace: true,
+      state: {
+        ...DRAFT_CHAT_NAV_STATE,
+        ...projectState,
+      },
+    });
+    return;
+  }
+
+  navigate('/playground', {
+    state: {
+      ...DRAFT_CHAT_NAV_STATE,
+      ...projectState,
+    },
+  });
+}
+
+/**
+ * Sidebar "Create Project" — web parity: create a session, then open playground
+ * with the project configuration panel (`openProjectConfiguration`).
+ */
+export async function openSidebarCreateProject(
+  navigate: NavigateLike,
+  createChat: () => Promise<{ chatId: string }>,
+): Promise<void> {
+  clearDraftChatIntent();
+  const { chatId } = await createChat();
+  if (!chatId) {
+    throw new Error('Chat session id missing in create response');
+  }
+
+  noteUserOpenedPlaygroundChat(chatId);
+  navigate('/playground', {
+    replace: true,
+    state: {
+      tabLabel: 'Untitled',
+      sessionId: chatId,
+      chatInitiator: 'journey-page',
+      openProjectConfiguration: true,
+      projectConfigMode: 'save',
+      // Web parity with web/src/components/Sidebar.tsx create-project flow:
+      // seeds the first user turn so JourneyPage opens the project config panel
+      // with an initial message (not a blank draft).
+      initialMessage: 'Hello',
+      projectCreationTriggeredBy: 'sidebar_create_project',
+      openAmsRemediateChat: false,
+      amsChatSessionId: undefined,
+    },
+  });
 }
 
 /**
@@ -180,8 +303,9 @@ export function openServiceNowChat(navigate: NavigateLike, chat: OpenableChat): 
   if (!chatId) return;
 
   clearDraftChatIntent();
-  const title = normalizedTitle(chat);
+  const title = resolveOpenTitle(chat);
   const label = tabLabel(chat, 'Untitled');
+  rememberTitleForTab(chatId, title);
 
   markAmsChatId(chatId);
   noteUserOpenedPlaygroundChat(chatId);
@@ -195,4 +319,100 @@ export function openServiceNowChat(navigate: NavigateLike, chat: OpenableChat): 
       sessionId: chatId,
     },
   });
+}
+
+/**
+ * Open an archived project in read-only detail view (web parity:
+ * `/home/archive/:projectId` + `isReadOnly: true`).
+ */
+export function openArchivedProject(navigate: NavigateLike, projectId: string): void {
+  if (!projectId) return;
+  navigate(`/home/archive/${projectId}`, {
+    state: {
+      isReadOnly: true,
+      projectId,
+      project_id: projectId,
+    },
+  });
+}
+
+/**
+ * After Restore: if playground is showing that project as read-only, clear the flag.
+ */
+export function clearPlaygroundReadOnlyAfterRestore(
+  navigate: NavigateLike,
+  pathname: string,
+  locationState: unknown,
+  restoredProjectId: string,
+): void {
+  if (!restoredProjectId) return;
+  const onPlayground =
+    pathname === '/playground' || pathname.startsWith('/playground/');
+  if (!onPlayground) return;
+
+  const state =
+    locationState && typeof locationState === 'object'
+      ? (locationState as {
+          projectId?: string;
+          project_id?: string;
+          isReadOnly?: boolean;
+        })
+      : null;
+  const currentProjectId = state?.projectId ?? state?.project_id;
+  if (!state?.isReadOnly || currentProjectId !== restoredProjectId) return;
+
+  navigate(pathname, {
+    replace: true,
+    state: {
+      ...state,
+      isReadOnly: false,
+    },
+  });
+}
+
+/**
+ * After sidebar Restore: web marks entity sync (`kind: 'updated'`) so
+ * ProjectDetailPage leaves `/home/archive/:id` → `/home/projects`, and clears
+ * playground isReadOnly when that project is open.
+ */
+export function afterSidebarProjectRestored(
+  navigate: NavigateLike,
+  pathname: string,
+  locationState: unknown,
+  restoredProjectId: string,
+  projectName?: string,
+): void {
+  if (!restoredProjectId) return;
+
+  try {
+    useEntitySyncStore.getState().markProjectUpdated({
+      projectId: restoredProjectId,
+      project_name: projectName?.trim() || 'Untitled',
+      kind: 'updated',
+    });
+  } catch {
+    // store may be unavailable in unit tests
+  }
+
+  clearPlaygroundReadOnlyAfterRestore(
+    navigate,
+    pathname,
+    locationState,
+    restoredProjectId,
+  );
+
+  // If still on the archived detail route, leave it (API 404s once restored).
+  if (
+    pathname === `/home/archive/${restoredProjectId}` ||
+    pathname.startsWith(`/home/archive/${restoredProjectId}/`)
+  ) {
+    navigate('/home/projects', {
+      state: {
+        restoreToast: {
+          title: `${projectName?.trim() || 'Untitled'} project restored successfully.`,
+          variant: 'success',
+        },
+      },
+    });
+  }
 }

@@ -19,12 +19,22 @@ import { AppLayout } from './components/AppLayout';
 import { CanvasAuthBridge } from './components/CanvasAuthBridge';
 import { createOrUpdateCurrentUser } from './api/users';
 import { RiaiSidebarAdapter } from './sidebar/RiaiSidebarAdapter';
+import { getApiBaseUrl } from './api/getApiBaseUrl';
+import { getAssetUrl } from './assets/publicAssets';
 import { useChatSyncStore } from './shared/stores/chatSyncStore';
 import FloatingVideoPreview from '../../web/src/components/FloatingVideoPreview';
 import { PlaygroundTabNavigateProvider } from '../packages/legacy/src/shims/navigation/PlaygroundTabNavigateProvider';
+import { PlaygroundSessionPathSync } from '../packages/legacy/src/shims/navigation/PlaygroundSessionPathSync';
+import { PlaygroundSessionStateSync } from '../packages/legacy/src/shims/navigation/PlaygroundSessionStateSync';
 import { DraftChatIntentSync } from '../packages/legacy/src/shims/navigation/DraftChatIntentSync';
+import { ShellChatTitleSync } from './components/ShellChatTitleSync';
+import { alignThemeModeStorage } from './theme/alignThemeModeStorage';
 
 registerPlugins(pluginRegistry);
+
+// Pair shell (`app-mode`) + legacy (`app-theme-mode`) before either ThemeProvider
+// reads localStorage — avoids hybrid chrome/content after sidebar migration.
+alignThemeModeStorage();
 
 function handleAuthenticated() {
   void createOrUpdateCurrentUser().catch((err) =>
@@ -32,22 +42,20 @@ function handleAuthenticated() {
   );
 }
 
-// In dev + offline mode: '' → requests go through the Vite proxy (/v1 → VITE_API_PROXY_TARGET).
-// In dev + bff-cookie mode: use VITE_CANVAS_API_URL so sidebar calls go to the same origin
-// as the auth call. The BFF session cookie is scoped to that origin, not to localhost — so
-// proxying the sidebar calls would strip the cookie and get 401s.
-// In prod: VITE_API_BASE_URL is the same-origin BFF (no CORS needed).
-const devBase =
-  import.meta.env.VITE_CANVAS_AUTH === 'bff-cookie'
-    ? (import.meta.env.VITE_CANVAS_API_URL ?? '')
-    : '';
-const apiBaseUrl = import.meta.env.DEV ? devBase : (import.meta.env.VITE_API_BASE_URL ?? '');
+// Resolve BFF base from runtime config.js (__CANVAS_CONFIG__) in prod, or Vite env in local
+// dev. Empty base → relative /v1/* (Vite proxy locally). Never use bare import.meta.env in
+// prod — those keys are empty in the built image and produce /v1/... 404s on canvas-web.
+const sidebarBaseUrl =
+  import.meta.env.DEV && import.meta.env.VITE_CANVAS_AUTH !== 'bff-cookie'
+    ? ''
+    : getApiBaseUrl();
 
 // Sidebar keeps a custom adapter — it carries product-specific tab-sync callbacks
 // (onChatRenamed/onChatDeleted). Projects needs no custom adapter: the framework's
-// default PlatformProjectAdapter honours VITE_CANVAS_API_URL, so projects() just works.
+// default PlatformProjectAdapter, so projects() just works.
 const sidebarAdapter = new RiaiSidebarAdapter({
-  baseUrl: apiBaseUrl,
+  baseUrl: sidebarBaseUrl,
+  // Wire sidebar mutations to chatSyncStore for tab sync
   onChatRenamed: (chatId, title) => useChatSyncStore.getState().setTitle(chatId, title),
   onChatDeleted: (chatId) => useChatSyncStore.getState().markDeleted(chatId),
 });
@@ -82,6 +90,17 @@ const AUTH_CONFIG = {
   onAuthenticated: handleAuthenticated,
 } as const;
 
+// Explicit logo URLs with host BASE_URL — belt-and-suspenders with canvasUiAssetsShim
+// (published @riai/canvas-ui bakes BASE_URL to "/" which 404s under /riai/canvas-web/).
+const BRANDING_CONFIG = {
+  appName: 'Reinvention AI',
+  support: { href: '/home/support' },
+  logo: {
+    lightSrc: getAssetUrl('images/re-ai-full-logo.svg'),
+    darkSrc: getAssetUrl('images/re-ai-full-logo-dark.svg'),
+  },
+} as const;
+
 const showDevPanel = import.meta.env.DEV && import.meta.env.VITE_CANVAS_DEVPANEL !== 'false';
 
 // Vite sets BASE_URL from the `base` config option (driven by VITE_BASE_PATH env var).
@@ -98,7 +117,7 @@ export function App() {
           guarded routes go to loginPath ('/', the landing) with ?returnTo=. The shell still
           owns auth (BffCookieAdapter); the landing's button calls login(). */}
       <CanvasProvider
-        branding={{ appName: 'Reinvention AI', support: { href: '/home/support' } }}
+        branding={BRANDING_CONFIG}
         splash={<></>}
         auth={AUTH_CONFIG}
         capabilities={CAPABILITIES}
@@ -109,7 +128,10 @@ export function App() {
           {/* Rewrites JourneyPage / legacy bare `/playground` + sessionId navigations
               so shell tabs and Canvas stay on the correct chat (esp. ServiceNow). */}
           <PlaygroundTabNavigateProvider>
+            <PlaygroundSessionPathSync />
+            <PlaygroundSessionStateSync />
             <DraftChatIntentSync />
+            <ShellChatTitleSync />
             {/* The legacy plugin's catch-all `*` route currently owns the whole space
                 (bypassLayout — it brings its own chrome). As pages become real plugins,
                 their specific paths win over `*` and start rendering inside this shell. */}

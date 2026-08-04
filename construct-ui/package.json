@@ -20,8 +20,8 @@
     "@module-federation/runtime": "^2.5.1",
     "@riai/canvas-contracts": "0.6.0-alpha.2",
     "@riai/canvas-federation": "0.1.0",
-    "@riai/canvas-shell": "0.6.0-alpha.2",
-    "@riai/canvas-ui": "0.6.0-alpha.2",
+    "@riai/canvas-shell": "0.6.0",
+    "@riai/canvas-ui": "0.6.0",
     "@untitledui/icons": "^0.0.22",
     "react": "^18.3.1",
     "react-aria-components": "^1.19.0",
@@ -43,7 +43,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.1",
-    "@vitest/coverage-v8": "^2.1.0",
+    "@vitest/coverage-v8": "^3.2.6",
     "jsdom": "^25.0.1",
     "postcss": "^8.4.47",
     "sass": "^1.97.2",
@@ -53,7 +53,7 @@
     "tsx": "^4.19.0",
     "typescript": "^5.5.3",
     "vite": "^6.0.0",
-    "vitest": "^2.1.0"
+    "vitest": "^3.2.6"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

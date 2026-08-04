@@ -13,6 +13,14 @@ const WorklistPage = React.lazy(() =>
 const UserDashboardPage = React.lazy(() =>
   import('./UserDashboardPage').then((m) => ({ default: m.UserDashboardPage })),
 );
+const EnterpriseMemoryPage = React.lazy(() =>
+  import('./EnterpriseMemoryPage').then((m) => ({ default: m.EnterpriseMemoryPage })),
+);
+const EnterpriseMemoryRedirect = React.lazy(() =>
+  import('./EnterpriseMemoryRedirect').then((m) => ({
+    default: m.EnterpriseMemoryRedirect,
+  })),
+);
 
 // All dashboard routes share /home/dashboard prefix so AppLayout renders the
 // tab bar for the whole context. Clicking a tile in DashboardGallery navigates
@@ -44,6 +52,19 @@ const dashboardPlugin: PluginModule = {
       {
         path: '/home/dashboard/user-dashboard',
         component: UserDashboardPage,
+        contentChrome: 'tabular',
+        layout: 'standard',
+      },
+      {
+        path: '/home/dashboard/enterprise-memory-admin',
+        component: EnterpriseMemoryPage,
+        contentChrome: 'tabular',
+        layout: 'standard',
+      },
+      // Legacy / deep-link path — land in the dashboard tab workspace.
+      {
+        path: '/home/enterprise-memory-admin',
+        component: EnterpriseMemoryRedirect,
         contentChrome: 'tabular',
         layout: 'standard',
       },

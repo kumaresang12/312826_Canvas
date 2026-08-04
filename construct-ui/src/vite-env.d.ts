@@ -3,8 +3,6 @@
 // @riai/canvas-ui/styles is a compiled CSS entry (no type declarations). Vite resolves it
 // at build/dev; this declaration lets `tsc` accept the side-effect import.
 declare module '@riai/canvas-ui/styles';
-// @riai/canvas-shell/styles — bundled-plugin CSS extracted by the shell build.
-declare module '@riai/canvas-shell/styles';
 
 /**
  * RIAI product events on the framework CanvasEventMap (see 312826_Framework
@@ -27,6 +25,19 @@ declare module '@riai/canvas-contracts' {
       forceNew?: boolean;
       forceAskAi?: boolean;
       replaceDefaultIfOnlyTab?: boolean;
+    };
+    /**
+     * Header tenant/workspace menu selection changed (or default applied after
+     * GET /v1/workspaces/my). Listen with useOn('riai:tenant:scope-changed', …).
+     * Named after the Billy federation-migration contracts example.
+     */
+    'riai:tenant:scope-changed': {
+      /** Selected Control Plane workspace/tenant id. */
+      tenantId: string;
+      /** Menu section the id belongs to. */
+      scope: 'tenant' | 'workspace';
+      /** Display label from /v1/workspaces/my. */
+      label: string;
     };
   }
 }
