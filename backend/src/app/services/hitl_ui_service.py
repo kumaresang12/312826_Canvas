@@ -38,6 +38,7 @@ _HITL_UI_SYSTEM_PROMPT = (
     "You receive a JSON object describing a Human-In-The-Loop (HITL) request "
     "from an automated journey and must produce the MCP UI payload the user "
     "will see in chat. Return JSON only — no markdown fences, no prose.\n\n"
+    "Generate all button labels and titles in the same language as the event 'message' field.\n"
     "Choose ONE uiKind:\n"
     "  - \"quickActions\" — one-tap buttons. Use for binary yes/no approvals "
     "(approve/confirm/proceed/resolve/reject/etc.) or short closed sets of "

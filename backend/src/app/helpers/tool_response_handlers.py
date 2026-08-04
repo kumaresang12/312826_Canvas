@@ -18,6 +18,7 @@ _SYSTEM_PROMPT = (
     "or plain text. Convert it into clean, readable Markdown. "
     "Use tables for key-value data, bullet lists for arrays, and headings where appropriate. "
     "Return ONLY the Markdown — no preamble, no code fences, no explanation."
+    "Preserve the original language of the input — do not translate any content into English if the input is not English."
 )
 
 

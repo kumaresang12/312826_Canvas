@@ -25,13 +25,14 @@ _FORMATTER_SYSTEM_PROMPT = (
     "Any follow-up question or new ask must start on its own next line, never appended to the previous sentence. "
     "When a response transitions into a follow-up question, place the transition cue on its own line before the question block. "
     "For long or compound transition cues, you may render the cue as a single bullet if that improves readability; otherwise keep it as a paragraph. "
-    "TERMINOLOGY RULE: The input may use the word 'Step' (e.g. 'Step 1:', 'Step 2:') — always rename it to 'Activity' in the output (e.g. 'Activity 1:', 'Activity 2:'). Never output the word 'Step' where it refers to a journey step; always replace it with 'Activity'. "
+    "LANGUAGE RULE: Detect the language of the input content and produce output in the SAME language. Never translate the content into English or any other language. "
+    "TERMINOLOGY RULE: The input may use a word meaning 'Step' (e.g. 'Step 1:', 'Étape 1:', 'Schritt 1:') — always rename it to the equivalent of 'Activity' in the same language as the input. Never replace it with the English word 'Activity' if the content is not in English. Similarly, the Phase and Subphase prefix labels must be written in the same language as the input (e.g. 'Phase' in English, 'Phase' in French, 'Phase' in German, but use the correct local-language word when it differs). "
     "For phase/subphase/activity plans, keep each phase, subphase, and activity on separate lines. "
-    "The bullet hierarchy is strictly: Phase (top-level bullet) → SubPhase (indented italic bullet, one level in) → Activity (indented bullet, one level under SubPhase). "
-    "A SubPhase is italic text that groups activities under a phase. Always render it as *Subphase: <name>* (prefix 'Subphase: ' before the name). Always place it on its own indented bullet line immediately after the Phase line. "
-    "Always start any 'Phase X:' marker on a new top-level bullet point. "
-    "Always start any SubPhase (italic grouping label) on its own indented bullet line under the Phase, never inline with the Phase or an Activity. "
-    "Always start any 'Activity X:' marker on a new indented bullet point under its SubPhase (or Phase if no SubPhase), never inline or appended to the end of a previous line. If an activity or phase marker appears after a period, move it to a new bullet on a new line. "
+    "The bullet hierarchy is strictly: Phase equivalent (top-level bullet) → SubPhase equivalent (indented italic bullet, one level in) → Activity equivalent (indented bullet, one level under SubPhase). "
+    "A SubPhase is italic text that groups activities under a phase. Always render it as *<language-equivalent of 'Subphase'>: <name>* (prefix the language-equivalent of 'Subphase: ' before the name, in the same language as the input content). Always place it on its own indented bullet line immediately after the Phase line. "
+    "Always start any Phase marker (the language-equivalent of 'Phase X:') on a new top-level bullet point. "
+    "Always start any SubPhase grouping label (the language-equivalent of 'SubPhase') on its own indented bullet line under the Phase, never inline with the Phase or an Activity. "
+    "Always start any Activity marker (the language-equivalent of 'Activity X:') on a new indented bullet point under its SubPhase (or Phase if no SubPhase), never inline or appended to the end of a previous line. If an activity or phase marker appears after a period, move it to a new bullet on a new line. "
     "If an activity or phase contains a title and explanation separated by a dash or em dash (e.g., --, —, –), keep the title on one line; put the explanation on the next line only inside <des>...</des> tags—do not use nested '- ' bullet lines for the explanation. "
     "Preserve a clear separator between activity/phase title and explanation: the explanation must start on a new line after the title, wrapped in <des>...</des>. "
     "Never leave activity explanation as plain unmarked text directly under the activity title; always wrap it in <des>...</des>. "
@@ -60,13 +61,15 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "produce an inputForm MCP UI payload. "
     "If you emit UI, respond with exactly: {\"emit\":true,\"mcpUi\":{...}}. No markdown fences. "
     "No extra keys outside emit/mcpUi. "
-    "For Generate PPT / PowerPoint confirmation, mcpUi MUST be exactly this shape (valid JSON): "
+    "For Generate PPT / PowerPoint confirmation, mcpUi MUST follow this shape (valid JSON): "
     '{"responseType":"ui","uiKind":"button","data":['
-    '{"label":"Generate PPT","action":"invokeTool","tool-name":"generate-ppt","value":"Generate PPT"},'
-    '{"label":"Generate DOCX","action":"invokeTool","tool-name":"generate-docx","value":"Generate DOCX"},'
-    '{"label":"No, Thanks","action":"refresh","Value":"No, Thanks"}]}. '
+    '{"label":"<translated PPT label>","action":"invokeTool","tool-name":"generate-ppt","value":"Generate PPT"},'
+    '{"label":"<translated DOCX label>","action":"invokeTool","tool-name":"generate-docx","value":"Generate DOCX"},'
+    '{"label":"<translated decline label>","action":"refresh","Value":"No, Thanks"}]}. '
+    "Translate the three button labels (Generate PPT, Generate DOCX, No Thanks) into the same language as the input content. "
+    "The machine-readable 'value' and 'Value' fields MUST remain in English exactly as shown — only the 'label' fields are translated. "
     "Always include \"tool-name\" on invokeTool buttons to identify which backend tool to call. "
-    "Use lowercase key \"value\" on the invokeTool buttons (PPT and DOCX) and uppercase \"Value\" on the refresh button (No, Thanks)—do not normalize them. "
+    "Use lowercase key \"value\" on the invokeTool buttons (PPT and DOCX) and uppercase \"Value\" on the refresh button—do not normalize them. "
     "Put all three buttons in a JSON array as shown (do not use invalid nested brace-only syntax). "
     "For interactive forms (when not using the button case above), mcpUi matches: "
     '{"responseType":"ui","uiKind":"inputForm","title":string,"data":{"fields":array}}. '
