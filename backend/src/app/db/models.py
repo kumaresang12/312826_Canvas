@@ -1281,6 +1281,17 @@ class JourneyTemplate(SQLModel, table=True):
         default=None,
         sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
     )
+    # Immutable source-version provenance for journey templates.  This is
+    # deliberately separate from the template backing journey's own version
+    # pointers (approved_journey_version_id/pending_journey_version_id).
+    source_journey_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            PG_UUID(as_uuid=True),
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
+    )
     is_archived: bool = Field(
         default=False,
         sa_column=Column(Boolean, nullable=False, server_default=text("false")),
