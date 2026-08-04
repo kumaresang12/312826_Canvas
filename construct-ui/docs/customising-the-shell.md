@@ -82,4 +82,81 @@ VITE_CANVAS_FLAGS={"new-thing":true}
 - **`VITE_CANVAS_DISABLED_PLUGINS`** — CSV of plugin ids to skip.
 
 With `bff-cookie`, the browser holds no tokens — it sends a session cookie and the BFF
-injects the bearer server-side. Plugins just call relative URLs.
+injects the bearer server-side. Plugins just call relative URLs. This is a **same-origin
+model**: it works when the frontend is deployed to the same origin as the BFF (dev01,
+staging, prod). For local dev against a remote BFF, use `offline` mode instead — or run
+the BFF locally on `http://localhost:8000` (the proxy default).
+
+## 5. Sidebar configuration
+
+The shell owns the sidebar. `construct-ui` wires it up with a RIAI-specific data adapter and
+a custom nav component.
+
+### Wiring the adapter (`src/App.tsx`)
+
+Pass a `RiaiSidebarAdapter` instance to `<CanvasProvider>` via the `sidebar` prop:
+
+```tsx
+import { RiaiSidebarAdapter } from './sidebar/RiaiSidebarAdapter';
+
+<CanvasProvider
+  // ... existing auth + branding config
+  sidebar={{
+    adapter: new RiaiSidebarAdapter(apiClient),
+    sections: {
+      archived: true,   // opt in; off by default in the framework
+    },
+  }}
+>
+```
+
+`RiaiSidebarAdapter` (`construct-ui/src/sidebar/RiaiSidebarAdapter.ts`) implements the
+framework's `SidebarDataAdapter` interface from `@riai/canvas-contracts`. It maps RIAI BFF
+endpoints (`/conversations`, `/projects`, `/favorites`) to the `ChatEntry` / `ProjectEntry` /
+`FavoriteEntry` types the shell expects. Keeping this in `construct-ui` (not the framework)
+is deliberate — the endpoint paths and response shapes are RIAI-specific.
+
+### Custom nav sidebar (`src/components/AppSidebar.tsx`)
+
+RIAI uses `AppSidebar.tsx` to override the shell's default sidebar component. The shell's
+built-in nav section populates from the plugin registry, but RIAI's top-level nav links
+(New Chat, Dashboard, Marketplace, Projects, Agents, Favorites) are product decisions, not
+plugin registrations — they must be present regardless of which plugins are loaded.
+
+`AppSidebar.tsx` is passed to the shell via the layout prop:
+
+```tsx
+<AppRoutes layout={AppLayout} />
+// AppLayout renders <AppSidebar /> in the sidebar slot
+```
+
+The adapter-backed data sections (recent chats, projects, favorites) are still driven by the
+headless hooks from `@riai/canvas-shell/sidebar`; `AppSidebar` composes those sections around
+the hardcoded RIAI nav links.
+
+### Chat selectors (`src/sidebar/selectors.ts`)
+
+Three selectors partition the flat `allChats` array returned by the adapter into the groups
+the sidebar renders:
+
+- `selectRiaiRecentChats` — standard RIAI conversations (default `created_from`)
+- `selectServiceNowChats` — chats where `created_from === 'servicenow_remediate'`
+- `selectCollabChats` — chats where `type === 'collab-chat'`
+
+These selectors live in `construct-ui`, not the framework, because `created_from` and the
+ServiceNow source value are RIAI backend concepts. The framework's `ChatEntry` type carries
+the raw fields; the product decides what to do with them.
+
+### Rollback toggle
+
+The new sidebar is on by default. To revert to the legacy `web/` chrome (e.g. during QA
+rollback), set:
+
+```env
+VITE_NEW_SIDEBAR=false
+```
+
+Any other value (or omitting the variable entirely) keeps the new sidebar active. This is
+wired in `construct-ui/packages/legacy/src/LegacyApp.tsx` via the `hideLegacyChrome` prop —
+setting `VITE_NEW_SIDEBAR=false` restores the legacy sidebar without a redeploy. The toggle
+will be removed once QA signs off and `web/src/components/Sidebar.tsx` is deleted.

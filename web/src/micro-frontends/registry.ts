@@ -55,7 +55,7 @@ export const MICRO_FRONTEND_APPS: MicroFrontendAppConfig[] = [
     packagePath: '../../312826_canvas-enterprise-memory/web',
     tabTitle: 'Enterprise Memory Admin',
     openEvent: 'open-enterprise-memory-admin',
-    route: '/home/enterprise-memory-admin',
+    route: '/home/dashboard/enterprise-memory-admin',
     dev: {
       proxyPath: '/__em_remote',
       remoteEntryPath: '/remoteEntry.js',

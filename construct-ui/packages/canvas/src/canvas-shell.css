@@ -1,0 +1,99 @@
+/**
+ * Canvas-in-shell sizing and chrome corrections.
+ *
+ * All rules scoped to [data-canvas-shell-host] so they only apply when Canvas
+ * runs as a plugin route inside the new shell — not when it runs standalone.
+ *
+ * Problems fixed:
+ *
+ * 1. GRAY STRIP AT TOP
+ *    app-shell uses a 2-row CSS grid: header-row (var(--size-header-height)) + content-row.
+ *    hideLegacyChrome suppresses the Header element but the grid row still occupies its
+ *    height. Collapsing it to 0 removes the strip.
+ *
+ * 2. WIDTH OVERFLOW
+ *    .app-shell { max-width: calc(var(--os-vw, 1vw) * 100) } defaults to 100vw
+ *    (full viewport). Inside the shell's sidebar layout, 100% is the right value.
+ *
+ * 3. DOUBLE CARD
+ *    The shell's tabular chrome already provides a card frame (border + border-radius)
+ *    via [data-canvas-content-frame]. app-shell__main adds another card on top.
+ *    Strip app-shell__main's card styling so only the shell card is visible.
+ *
+ * 4. CANVAS INTERNAL TAB BAR
+ *    The shell's tab bar (AppTabBar) now owns tab navigation for /playground.
+ *    Canvas's own app-canvas__topbar is hidden to avoid duplication.
+ *
+ * 5. HEIGHT
+ *    JourneyPage uses min-h-screen-dynamic (min-height: 100vh) on its root div.
+ *    Inside the shell the parent is already height-constrained, so cancel the
+ *    min-height so the canvas fills the card rather than overflowing it.
+ */
+
+/* ── Container ──────────────────────────────────────────────────────────────── */
+[data-canvas-shell-host] {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Cancel JourneyPage's min-h-screen-dynamic on its immediate child div */
+[data-canvas-shell-host] > * {
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+/* ── Fix 1 & 2: app-shell grid + width ─────────────────────────────────────── */
+[data-canvas-shell-host] .app-shell {
+  max-width: 100%;
+  /* Collapse empty header row and empty sidebar column */
+  grid-template-rows: 0 minmax(0, 1fr);
+  grid-template-columns: 0 1fr;
+  height: 100%;
+}
+
+[data-canvas-shell-host] .app-shell .app-shell__main,
+[data-canvas-shell-host] .app-shell .app-shell__notification-expanded {
+  grid-column: 2;
+  grid-row: 2;
+  /* 100vh fills the viewport; parent overflow:hidden clips it to the card bounds */
+  height: calc(100vh - 130px) !important;
+  overflow: hidden;
+}
+
+/* ── Fix 3: strip app-shell__main's duplicate card ─────────────────────────── */
+[data-canvas-shell-host] .app-shell .app-shell__main {
+  border: none;
+  border-radius: 0;
+  margin-right: 0;
+  margin-bottom: 0;
+}
+
+/* canvas-wrapper fills main; canvas fills wrapper */
+[data-canvas-shell-host] .app-canvas-wrapper {
+  height: 100%;
+  min-height: 0;
+}
+
+/* app-canvas inherits the flat container — no card of its own either */
+[data-canvas-shell-host] .app-shell .app-shell__main .app-canvas {
+  height: 100%;
+  min-height: 0;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+/* ── Fix 4: hide Canvas's internal tab bar ──────────────────────────────────── */
+/* Shell's AppTabBar owns this role for /playground. Canvas's own topbar is hidden. */
+[data-canvas-shell-host] .app-canvas__topbar {
+  display: none !important;
+}
+
+/* app-canvas__content should now fill the full card */
+[data-canvas-shell-host] .app-canvas__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}

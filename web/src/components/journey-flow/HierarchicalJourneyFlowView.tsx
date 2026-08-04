@@ -58,6 +58,7 @@ import {
 } from "../../stores/stepProgressStore";
 import { useHitlStore } from "../../stores/useHitlStore";
 import { useCanvasSessionStore } from "../../stores/canvasSessionStore";
+import { useTabMetadataStore } from "../../stores/useTabMetadataStore";
 import { useDraftStreamStore } from "../../stores/useDraftStreamStore";
 import type { DraftStreamHandlers } from "../../stores/useDraftStreamStore";
 import { useStrategyFlowStore } from "../../stores/strategyFlowStore";
@@ -5661,6 +5662,9 @@ const HierarchicalJourneyFlowView: React.FC<
   const isJourneyReadOnly = _isReadOnly || isTemplatePreview;
   const storeJourneyId = useCanvasSessionStore((s) => s.journeyId);
   const draftId = useCanvasSessionStore((s) => s.draftId);
+  const activeSourceJourneyVersionId = useTabMetadataStore((s) =>
+    chatSessionId ? (s.tabs[chatSessionId]?.activeVersionId ?? null) : null,
+  );
   const rawJourneyId = journeyIdProp ?? storeJourneyId;
   const journeyId: string | undefined =
     typeof rawJourneyId === "string" && rawJourneyId.trim().length > 0
@@ -6186,6 +6190,9 @@ const HierarchicalJourneyFlowView: React.FC<
 
     const payload: SaveJourneyTemplateRequest = {
       draft_id: publishDraftId,
+      ...(activeSourceJourneyVersionId && {
+        source_journey_version_id: activeSourceJourneyVersionId,
+      }),
       template_name: templateName,
       template_description: templateDescription,
       tags: publishTemplateForm.tags,
@@ -6275,6 +6282,7 @@ const HierarchicalJourneyFlowView: React.FC<
     }
   }, [
     draftId,
+    activeSourceJourneyVersionId,
     currentDocument,
     getJourneyDraft,
     isDraftPutInFlight,
@@ -6472,13 +6480,10 @@ const HierarchicalJourneyFlowView: React.FC<
 
       setHasReceivedSystemStreamResponse(true);
 
-      // Check for Plan Approved event in stream.
-      // llm-system-event detail = { ...sseMessage.metadata, chatSessionId }
-      // so eventStatus and status are spread flat directly on detail.
-      if (
-        detail.eventStatus === "Plan Approved" &&
-        detail.status === "completed"
-      ) {
+      // Plan Approved is emitted only after the backend has processed the
+      // approval. IH does not reliably include the companion `status` field
+      // in every live event, so the event status itself is the UI signal.
+      if (detail.eventStatus === "Plan Approved") {
         setIsPlanApprovedInSession(true);
       }
 
@@ -7015,7 +7020,28 @@ const HierarchicalJourneyFlowView: React.FC<
           const hasIdChanges = nextStepIds.some(
             (id) => id && !prevStepIds.has(id),
           );
-          if (!hasIdChanges) {
+          // Also detect title changes: same IDs but renamed steps (e.g. version
+          // history where "Code optimisation" becomes "Documentation" on the same UUID).
+          const prevTitleById = new Map(
+            (previous?.phases ?? []).flatMap((p) =>
+              (p.subPhases ?? []).flatMap((sp) =>
+                (sp.steps ?? [])
+                  .filter((s) => s.id)
+                  .map((s) => [s.id, s.title] as const),
+              ),
+            ),
+          );
+          const hasTitleChanges = (next?.phases ?? []).some((p) =>
+            (p.subPhases ?? []).some((sp) =>
+              (sp.steps ?? []).some(
+                (s) =>
+                  s.id &&
+                  prevTitleById.has(s.id) &&
+                  prevTitleById.get(s.id) !== s.title,
+              ),
+            ),
+          );
+          if (!hasIdChanges && !hasTitleChanges) {
             return previous;
           }
         }
@@ -8538,12 +8564,16 @@ const HierarchicalJourneyFlowView: React.FC<
                     content={
                       isCollabChat
                         ? tTooltip("journey?.notAvailableInCollabChat")
-                        : tTooltip("journey?.save")
+                        : currTemplateId
+                          ? tTooltip("journey?.changesAutoSaved", {
+                              defaultValue: "Your changes are auto-saved",
+                            })
+                          : tTooltip("journey?.save")
                     }
                   >
                     <button
-                      className={`p-2.5 transition-colors ${isCollabChat ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
-                      disabled={isCollabChat}
+                      className={`p-2.5 transition-colors ${isCollabChat || currTemplateId ? "opacity-40 cursor-not-allowed" : "hover:bg-[var(--color-bg-subtle)] hover:font-bold"}`}
+                      disabled={isCollabChat || Boolean(currTemplateId)}
                       onClick={() => onSaveJourney?.()}
                     >
                       <img

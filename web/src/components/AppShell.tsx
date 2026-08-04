@@ -22,22 +22,18 @@ import {
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
-import { clearCachedWorkspaces } from "../api/workspacesService";
 import { useAuth } from "../auth/hooks/useAuth";
 import {
   isJourneyEventPayload,
   normalizeToJourneyEventPayload,
 } from "../constants/journeyEvents";
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
+import { useLegacyChromeContext } from "../contexts/LegacyChromeContext";
 import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from "../router/paths";
-import { getConfig } from "../config/runtime";
-import {
-  useCanvasSessionStore,
-  clearCanvasTabPersistence,
-} from "../stores/canvasSessionStore";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -51,6 +47,7 @@ import { useChatSessionRuntimeStore } from "../stores/useChatSessionRuntimeStore
 import { useDraftStreamStore } from "../stores/useDraftStreamStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
 import { useCanvasStore } from "../stores/useCanvasStore";
+import { useTabMetadataStore } from "../stores/useTabMetadataStore";
 import { useFlowKindStore } from "../stores/useFlowKindStore";
 import { useTabContentStore } from "../stores/useTabContentStore";
 import { useTabUiStore } from "../stores/useTabUiStore";
@@ -74,7 +71,6 @@ import RightPanel from "./RightPanel";
 import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
-import UserMenu from "./UserMenu";
 import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
 import TemplateRemovalDialog from "./TemplateRemovalDialog";
 
@@ -370,7 +366,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const location = useLocation();
   const { t } = useTranslation("canvas");
   const navigate = useNavigate();
-  const { logout, user } = useAuth();
+  // user is needed for TemplateStatusBar ownership checks; UserMenu lives in construct-ui shell.
+  const { user } = useAuth();
+  // When construct-ui owns chrome, NotificationCenter mounts at AppLayout — avoid a second
+  // instance (duplicate portals / realtime) inside playground AppShell.
+  const { hideLegacyChrome } = useLegacyChromeContext();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -415,8 +415,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const justCreatedChatIdRef = useRef<string | null>(null);
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const inviteResponseToast = useNotificationStore(
     (s) => s.inviteResponseToast,
@@ -750,15 +748,27 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             activeTemplateContext.templateId,
             reason.trim() ? { comment: reason.trim() } : undefined,
           );
+          // Re-fetch template details so approvedJourneyVersionId reflects the newly approved version.
+          const freshDetails = await getJourneyTemplateDetails(activeTemplateContext.templateId).catch(() => null);
+          const newApprovedVersionId = freshDetails?.approved_journey_version_id ?? null;
           setActiveTemplateContext((prev) => {
             if (!prev) return prev;
             const updated: TemplateContext = {
               ...prev,
               templateStatus: "Published",
+              ...(newApprovedVersionId ? { approvedJourneyVersionId: newApprovedVersionId } : {}),
             };
             persistTemplateContextForActiveChat(updated);
             return updated;
           });
+          // Refresh the version list in ChatPanel so the newly approved version appears.
+          if (newApprovedVersionId) {
+            window.dispatchEvent(
+              new CustomEvent("journey-version-saved", {
+                detail: { versionId: newApprovedVersionId },
+              }),
+            );
+          }
           setTemplateActionToast({
             title: `${activeTemplateContext.templateName ?? "Template"} is now live.`,
             variant: "success",
@@ -919,7 +929,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         });
         setWithdrawDialogTemplate(false);
         setTemplateActionToast({
-          title: "Your template review request has been withdrawn successfully.",
+          title:
+            result.status === "published"
+              ? "Your template removal request has been withdrawn successfully."
+              : "Your template review request has been withdrawn successfully.",
           variant: "success",
         });
         setIsWithdrawing(false);
@@ -1136,6 +1149,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isDraftTab = currentChatIDState === DRAFT_TAB_ID;
 
   const session = activeWorkerData?.session ?? null;
+  const activeVersionSeq = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.activeVersionSeq ?? null) : null),
+  );
+  const tabIsVersionViewMode = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionViewMode ?? false) : false),
+  );
+  const tabIsVersionHistoryOpen = useTabMetadataStore(
+    (s) => (currentChatIDState ? (s.tabs[currentChatIDState]?.isVersionHistoryOpen ?? false) : false),
+  );
   const status = activeWorkerData?.status ?? "idle";
   // Suppress a deleted/closed chat's error so the canvas ErrorState doesn't flash
   // for one tick while the active chat is switching to the fallback.
@@ -2256,42 +2278,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsAgentCreationTabActive(isAgentCreation);
   };
 
-  const handleUserMenuToggle = (
-    _event: React.MouseEvent,
-    position: { x: number; y: number },
-  ) => {
-    setUserMenuPosition(position);
-    setIsUserMenuOpen((prev) => !prev);
-  };
-
-  const handleCloseUserMenu = () => {
-    setIsUserMenuOpen(false);
-  };
-
-  const handleLogout = () => {
-    setIsUserMenuOpen(false);
-    clearCanvasTabPersistence();
-    clearCachedWorkspaces();
-    logout();
-  };
-
-  const handleSettings = () => {
-    setIsUserMenuOpen(false);
-    console.info("Navigate to settings");
-  };
-
-  const handleAboutReinvention = () => {
-    setIsUserMenuOpen(false);
-    const micrositeUrl = getConfig("VITE_MICROSITE_URL").trim();
-    if (!micrositeUrl) {
-      console.warn(
-        "Missing VITE_MICROSITE_URL configuration for About Reinvention",
-      );
-      return;
-    }
-    window.open(micrositeUrl, "_blank", "noopener,noreferrer");
-  };
-
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -2381,6 +2367,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isTemplateBarVisible =
     !sharedTemplatePreview &&
     !isDraftTab &&
+    !tabIsVersionViewMode &&
+    !tabIsVersionHistoryOpen &&
     activeTemplateContext?.templateId &&
     (activeTemplateContext?.chatSessionType === "template-noedit" ||
       activeTemplateContext?.isWorklistView === true) &&
@@ -2428,21 +2416,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
-          <Header isFixed={false} />
-          <NotificationCenter />
-          {!isCanvasFullscreen && (
-            <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
-              <Sidebar
-                onUserMenuToggle={handleUserMenuToggle}
-                isUserMenuOpen={isUserMenuOpen}
-              />
-            </div>
-          )}
+          {!hideLegacyChrome && <NotificationCenter />}
           {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
           <div
             ref={mainContentRef}
             className="app-shell__main"
-            style={isExpanded ? { display: "none" } : undefined}
+            style={isExpanded && !hideLegacyChrome ? { display: "none" } : undefined}
           >
             <div
               style={{
@@ -2548,6 +2527,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                   <TemplateStatusBar
                     context={activeTemplateContext}
                     currentUserId={user?.id ?? null}
+                    activeVersionLabel={
+                      activeVersionSeq != null
+                        ? `V${activeVersionSeq}`
+                        : (session?.journeyActiveVersionLabel ?? null)
+                    }
                     onDiscard={
                       activeTemplateContext.isWorklistView !== true &&
                       activeTemplateContext.templateStatus ===
@@ -2749,6 +2733,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                         isTemplateReadOnly:
                           activeTemplateContext?.chatSessionType ===
                             "template-noedit" || false,
+                        isTemplateChat: Boolean(activeTemplateContext?.templateId),
+                        approvedVersionId: activeTemplateContext?.approvedJourneyVersionId ?? undefined,
+                        templateStatus: activeTemplateContext?.templateStatus,
                         journeyActiveVersionId: isDraftTab
                           ? undefined
                           : session?.journeyActiveVersionId,
@@ -2762,27 +2749,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
               )}
             </div>
           </div>
-          {/* Slot for expanded notification view (NotificationCenter portals into here). */}
-          <div
-            id="notification-expanded-root"
-            className="app-shell__notification-expanded"
-            style={!isExpanded ? { display: "none" } : undefined}
-            aria-hidden={!isExpanded}
-          />
+          {/* Slot for expanded notification view (NotificationCenter portals into here).
+              Skipped when construct-ui AppLayout owns the shell-level expanded root. */}
+          {!hideLegacyChrome && (
+            <div
+              id="notification-expanded-root"
+              className="app-shell__notification-expanded"
+              style={!isExpanded ? { display: "none" } : undefined}
+              aria-hidden={!isExpanded}
+            />
+          )}
         </div>
         {isChatPanelCollapsed && !isCanvasFullscreen && isJourneyTabActive && (
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />
         )}
       </CustomMessageProvider>
-      {isUserMenuOpen && (
-        <UserMenu
-          position={userMenuPosition}
-          onClose={handleCloseUserMenu}
-          onLogout={handleLogout}
-          onSettings={handleSettings}
-          onAboutReinvention={handleAboutReinvention}
-        />
-      )}
       <TemplateRemovalDialog
         isOpen={removalDialogOpen}
         templateName={activeTemplateContext?.templateName}

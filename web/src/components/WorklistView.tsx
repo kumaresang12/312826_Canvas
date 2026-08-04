@@ -651,6 +651,8 @@ export default function WorklistView() {
         sourceChatId: chatIdFromTemplate ?? undefined,
         chatSessionType: details.chat_session_type ?? "template-noedit",
         approvedJourneyVersionId: details.approved_journey_version_id,
+        pendingJourneyVersionId: details.pending_journey_version_id ?? null,
+        version: details.version ?? details.em_version_no ?? null,
         // Review the exact version submitted for approval. Once no review is
         // pending, fall back to the last approved snapshot.
         reviewFlowJson:

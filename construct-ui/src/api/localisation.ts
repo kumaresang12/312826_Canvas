@@ -1,308 +1,127 @@
-import i18n from '@/i18n/config';
-import {
-  CONSTRUCT_MODULE,
-  catalogToResources,
-  flatLocaleToResources,
-  type FlatLocale,
-  type LocaleCatalog,
-} from '@/i18n/catalog';
-import {
-  DEFAULT_LOCALE,
-  SUPPORTED_LOCALES,
-  type AppLocale,
-} from '@/i18n/types';
-
-const DEFAULT_MANIFEST_URL =
-  '/riai/cp-superadmin-backend/v1/localisation/manifest';
-export const LOCALISATION_MANIFEST_EVENT =
-  'canvas-localisation-manifest-loaded';
-export const INITIAL_LOCALE_EVENT = 'canvas-initial-locale-resolved';
-export const INITIAL_LOCALE_FAILED_EVENT = 'canvas-initial-locale-failed';
-const loadedLocaleVersions = new Set<string>();
-
-export type LocalisationManifestLocale = {
+export interface LocaleEntry {
   code: string;
   label: string;
   is_active: boolean;
   is_default: boolean;
   url: string | null;
-};
+}
 
-export type LocalisationManifest = {
+export interface LocalisationManifest {
   current_version: string;
   published_at: string;
-  published_by: string;
   default_locale: string;
-  locales: LocalisationManifestLocale[];
-};
-
-type LocalisationGlobal = typeof globalThis & {
-  __CANVAS_LOCALISATION_MANIFEST__?: LocalisationManifest;
-  __CANVAS_INITIAL_LOCALE__?: AppLocale;
-};
-
-function getManifestUrl(): string {
-  const config = (
-    globalThis as {
-      __CANVAS_CONFIG__?: Record<string, string>;
-    }
-  ).__CANVAS_CONFIG__;
-  return (
-    config?.VITE_LOCALISATION_MANIFEST_URL ??
-    import.meta.env.VITE_LOCALISATION_MANIFEST_URL ??
-    DEFAULT_MANIFEST_URL
-  );
+  locales: LocaleEntry[];
 }
 
-function isManifest(value: unknown): value is LocalisationManifest {
-  if (!value || typeof value !== 'object') return false;
-  const candidate = value as Partial<LocalisationManifest>;
-  return (
-    typeof candidate.current_version === 'string' &&
-    typeof candidate.default_locale === 'string' &&
-    Array.isArray(candidate.locales)
-  );
+// Mirrors the LanguageOption shape from @riai/canvas-shell (introduced in the next
+// framework release). Once that version is installed, import LanguageOption from there
+// and remove this local definition.
+export interface LanguageOption {
+  code: string;
+  label: string;
+  flag?: string;
+  source?:
+    | { type: 'bundled' }
+    | { type: 'loader'; load: () => Promise<Record<string, Record<string, unknown>>> };
 }
 
-function isCatalog(value: unknown): value is LocaleCatalog {
-  if (!value || typeof value !== 'object') return false;
-  const candidate = value as Partial<LocaleCatalog>;
-  return (
-    typeof candidate.module === 'string' &&
-    Array.isArray(candidate.keys)
-  );
-}
+const MANIFEST_PATH = '/riai/cp-superadmin-backend/v1/localisation/manifest';
 
-function extractCatalogs(value: unknown): LocaleCatalog[] {
-  const isConstructCatalog = (catalog: LocaleCatalog) =>
-    catalog.module === CONSTRUCT_MODULE || catalog.module === 'construct-ui';
-  if (isCatalog(value)) return isConstructCatalog(value) ? [value] : [];
-  if (Array.isArray(value)) return value.filter(isCatalog).filter(isConstructCatalog);
-  if (value && typeof value === 'object') {
-    const modules = (value as { modules?: unknown }).modules;
-    if (Array.isArray(modules)) {
-      return modules.filter(isCatalog).filter(isConstructCatalog);
-    }
-  }
-  return [];
-}
-
-function asSupportedLocale(code: string): AppLocale | null {
-  const normalized = code.trim().split(/[-_]/)[0]?.toLowerCase() as AppLocale;
-  return SUPPORTED_LOCALES.includes(normalized) ? normalized : null;
-}
-
-export function applyInitialLocalePreference(
-  preferredLanguage: string | null | undefined,
-  manifest: LocalisationManifest,
-): AppLocale {
-  const activeLocales = manifest.locales
-    .filter((locale) => locale.is_active && Boolean(locale.url))
-    .map((locale) => ({
-      ...locale,
-      normalizedCode: asSupportedLocale(locale.code),
-    }))
-    .filter(
-      (locale): locale is typeof locale & { normalizedCode: AppLocale } =>
-        locale.normalizedCode !== null,
-    );
-
-  const preferred = preferredLanguage
-    ? asSupportedLocale(preferredLanguage)
-    : null;
-  const selected =
-    activeLocales.find(({ normalizedCode }) => normalizedCode === preferred)
-      ?.normalizedCode ??
-    activeLocales.find(({ is_default }) => is_default)?.normalizedCode ??
-    activeLocales.find(
-      ({ normalizedCode }) =>
-        normalizedCode === asSupportedLocale(manifest.default_locale),
-    )?.normalizedCode ??
-    activeLocales[0]?.normalizedCode ??
-    DEFAULT_LOCALE;
-
-  return selected;
-}
-
-export function reportInitialLocaleFailure(error: unknown): void {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent(INITIAL_LOCALE_FAILED_EVENT, { detail: { error } }),
-    );
+function resolveManifestUrl(): string {
+  // In prod: VITE_CANVAS_API_URL is unset or same-origin — use a relative path.
+  // In dev with bff-cookie: VITE_CANVAS_API_URL is e.g. https://dev01.riai-le.accenture.com/riai/canvas-backend.
+  // new URL(absolutePath, base) keeps only the origin of `base` when the path starts with '/'.
+  const apiUrl = (import.meta.env as Record<string, string | undefined>).VITE_CANVAS_API_URL;
+  if (!apiUrl) return MANIFEST_PATH;
+  try {
+    return new URL(MANIFEST_PATH, apiUrl).href;
+  } catch {
+    return MANIFEST_PATH;
   }
 }
 
-function installResources(
-  locale: AppLocale,
-  resources: ReturnType<typeof catalogToResources>,
-): void {
-  for (const [namespace, bundle] of Object.entries(resources)) {
-    if (!bundle || typeof bundle !== 'object') continue;
-    i18n.addResourceBundle(locale, namespace, bundle, true, true);
-  }
+export async function fetchLocalisationManifest(): Promise<LocalisationManifest> {
+  const res = await fetch(resolveManifestUrl());
+  if (!res.ok) throw new Error(`Localisation manifest fetch failed: ${res.status}`);
+  return res.json() as Promise<LocalisationManifest>;
 }
 
-function isFlatLocale(value: unknown): value is FlatLocale {
-  const entries =
-    value && typeof value === 'object' && !Array.isArray(value)
-      ? Object.entries(value as Record<string, unknown>)
-      : [];
-  return (
-    entries.length > 0 &&
-    entries.every(
-      ([key, translation]) =>
-        (key.startsWith(`${CONSTRUCT_MODULE}.`) ||
-          key.startsWith('construct-ui.')) &&
-        typeof translation === 'string',
-    )
-  );
+export async function fetchAndTransformLocale(
+  url: string,
+): Promise<Record<string, Record<string, unknown>>> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Locale file fetch failed (${url}): ${res.status}`);
+  const raw = (await res.json()) as Record<string, string>;
+  return transformLocaleResponse(raw);
 }
 
-function normalizeFlatLocale(locale: FlatLocale): FlatLocale {
-  return Object.fromEntries(
-    Object.entries(locale).map(([key, value]) => [
-      key.replace(/^construct-ui\./, `${CONSTRUCT_MODULE}.`),
-      value,
-    ]),
-  );
+/**
+ * Converts the flat dot-notation API format into a namespace map for i18next.
+ *
+ * Input:  { "construct.common.footer.copyright": "© 2026 Accenture" }
+ * Output: { construct: { common: { footer: { copyright: "© 2026 Accenture" } } } }
+ */
+export function transformLocaleResponse(
+  raw: Record<string, string>,
+): Record<string, Record<string, unknown>> {
+  const namespaces: Record<string, Record<string, unknown>> = {};
+
+  for (const [flatKey, value] of Object.entries(raw)) {
+    const dotIndex = flatKey.indexOf('.');
+    if (dotIndex === -1) continue;
+
+    const namespace = flatKey.slice(0, dotIndex);
+    const restPath = flatKey.slice(dotIndex + 1).split('.');
+
+    if (!namespaces[namespace]) namespaces[namespace] = {};
+    setNested(namespaces[namespace], restPath, value);
+  }
+
+  return namespaces;
 }
 
-async function loadLocale(
-  localeDefinition: LocalisationManifestLocale,
-  manifestVersion: string,
-): Promise<void> {
-  const locale = asSupportedLocale(localeDefinition.code);
-  if (!locale || !localeDefinition.is_active) {
-    throw new Error(`Locale ${localeDefinition.code} is not active or supported`);
+function setNested(obj: Record<string, unknown>, path: string[], value: string): void {
+  const [head, ...rest] = path;
+  if (rest.length === 0) {
+    obj[head] = value;
+    return;
   }
-  if (!localeDefinition.url) {
-    throw new Error(`Locale ${localeDefinition.code} has no translation URL`);
+  if (typeof obj[head] !== 'object' || obj[head] === null) {
+    obj[head] = {};
   }
-  const cacheKey = `${manifestVersion}:${locale}`;
-  if (loadedLocaleVersions.has(cacheKey)) return;
-
-  const response = await fetch(localeDefinition.url, {
-    method: 'GET',
-    credentials: 'omit',
-    headers: { Accept: 'application/json' },
-  });
-  if (!response.ok) {
-    throw new Error(
-      `GET locale ${localeDefinition.code} failed: ${response.status}`,
-    );
-  }
-
-  const payload: unknown = await response.json();
-  const catalogs = extractCatalogs(payload);
-  if (catalogs.length > 0) {
-    catalogs.forEach((catalog) =>
-      installResources(locale, catalogToResources(catalog, 'value')),
-    );
-  } else if (isFlatLocale(payload)) {
-    installResources(
-      locale,
-      flatLocaleToResources(normalizeFlatLocale(payload)),
-    );
-  } else {
-    throw new Error(
-      `Locale ${localeDefinition.code} did not contain a valid translation map`,
-    );
-  }
-  loadedLocaleVersions.add(cacheKey);
+  setNested(obj[head] as Record<string, unknown>, rest, value);
 }
 
-function installManifestLabels(manifest: LocalisationManifest): void {
-  const activeLocales = manifest.locales.filter(
-    (locale) =>
-      locale.is_active &&
-      Boolean(locale.url) &&
-      asSupportedLocale(locale.code),
-  );
-  const labels = {
-    language: Object.fromEntries(
-      activeLocales.map((locale) => [locale.code, locale.label]),
-    ),
-  };
-  for (const displayLocale of activeLocales) {
-    const displayCode = asSupportedLocale(displayLocale.code);
-    if (displayCode) {
-      i18n.addResourceBundle(displayCode, 'common', labels, true, true);
-    }
-  }
-}
-
-export async function activateLocalisationLocale(
-  localeCode: string,
-  manifest = (globalThis as LocalisationGlobal)
-    .__CANVAS_LOCALISATION_MANIFEST__,
-): Promise<AppLocale> {
-  if (!manifest) throw new Error('Localisation manifest has not loaded');
-  const locale = asSupportedLocale(localeCode);
-  const localeDefinition = manifest.locales.find(
-    (item) =>
-      item.is_active && asSupportedLocale(item.code) === locale,
-  );
-  if (!locale || !localeDefinition) {
-    throw new Error(`Locale ${localeCode} is not active or supported`);
-  }
-
-  const fallbackDefinition =
-    manifest.locales.find(
-      (item) => item.is_active && item.is_default && Boolean(item.url),
-    ) ??
-    manifest.locales.find(
-      (item) =>
-        item.is_active &&
-        Boolean(item.url) &&
-        asSupportedLocale(item.code) ===
-          asSupportedLocale(manifest.default_locale),
-    );
-  const definitions = fallbackDefinition &&
-    fallbackDefinition.code !== localeDefinition.code
-    ? [fallbackDefinition, localeDefinition]
-    : [localeDefinition];
-  await Promise.all(
-    definitions.map((item) => loadLocale(item, manifest.current_version)),
-  );
-  installManifestLabels(manifest);
-  await i18n.changeLanguage(locale);
-
-  (globalThis as LocalisationGlobal).__CANVAS_INITIAL_LOCALE__ = locale;
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent(INITIAL_LOCALE_EVENT, {
-        detail: { locale },
-      }),
-    );
-  }
-  return locale;
-}
-
-export async function syncLocalisationResources(): Promise<LocalisationManifest> {
-  const response = await fetch(getManifestUrl(), {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
-      Accept: 'application/json',
-      'X-Skip-Sso-Redirect': '1',
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`GET localisation manifest failed: ${response.status}`);
-  }
-
-  const payload: unknown = await response.json();
-  if (!isManifest(payload)) {
-    throw new Error('Localisation manifest response is invalid');
-  }
-
-  installManifestLabels(payload);
-
-  (globalThis as LocalisationGlobal).__CANVAS_LOCALISATION_MANIFEST__ = payload;
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(
-      new CustomEvent(LOCALISATION_MANIFEST_EVENT, { detail: payload }),
-    );
-  }
-  return payload;
+/**
+ * Maps a manifest response to the LanguageOption array for CanvasProvider.
+ *
+ * - Any active locale with a published URL gets a loader — including the default locale
+ *   (English). The caller is responsible for eagerly invoking the default locale's loader
+ *   on initial mount so that API translations are merged as overrides on top of the
+ *   bundled code translations.
+ * - The default locale with url: null (no API translation published yet) falls back to
+ *   the bundled code translations only.
+ * - Non-default locales with url: null (not yet published) are excluded entirely.
+ */
+export function buildLanguageOptions(manifest: LocalisationManifest): LanguageOption[] {
+  return manifest.locales
+    .filter((locale) => locale.is_active && (locale.is_default || locale.url !== null))
+    .map((locale) => {
+      if (locale.url === null) {
+        return {
+          code: locale.code,
+          label: locale.label,
+          source: { type: 'bundled' as const },
+        };
+      }
+      const url = locale.url;
+      return {
+        code: locale.code,
+        label: locale.label,
+        source: {
+          type: 'loader' as const,
+          load: () => fetchAndTransformLocale(url),
+        },
+      };
+    });
 }

@@ -9,6 +9,7 @@ import { ROUTE_PATHS } from '../router/paths';
 import { clearCanvasTabPersistence } from '../stores/canvasSessionStore';
 import { useNotificationStore } from '../stores/notificationStore';
 
+import { useLegacyChromeContext } from '../contexts/LegacyChromeContext';
 import { BackgroundGradient } from './BackgroundGradient';
 import Header from './Header';
 import { NotificationCenter } from './NotificationCenter';
@@ -48,6 +49,12 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const { logout } = useAuth();
+  const { hideLegacyChrome } = useLegacyChromeContext();
+
+  // Shell owns all chrome — drop every Layout wrapper and just render content.
+  if (hideLegacyChrome) {
+    return <Outlet />;
+  }
 
   useEffect(() => {
     if (!app || isPublicRoute(pathname)) {

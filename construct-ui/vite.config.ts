@@ -24,23 +24,19 @@ const repoRoot = resolve(__dirname, '..');
 // It computes the target from source+importer itself (no this.resolve), so it keeps
 // working after the now-dead web auth files are deleted. web/src is otherwise untouched.
 // ─────────────────────────────────────────────────────────────────────────────
-function legacyCompatibilityShim() {
+function legacyAuthShim() {
   const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
   const shimDir = resolve(__dirname, 'packages/legacy/src/shims/auth');
   const targets: Array<[string, string]> = [
     [`${webSrc}/auth/hooks/useAuth`, resolve(shimDir, 'useAuth.ts')],
     [`${webSrc}/auth/context/AuthProvider`, resolve(shimDir, 'AuthProvider.tsx')],
     [`${webSrc}/auth/components/ProtectedRoute`, resolve(shimDir, 'ProtectedRoute.tsx')],
-    [
-      `${webSrc}/contexts/LocaleProvider`,
-      resolve(__dirname, 'packages/legacy/src/shims/i18n/LocaleProvider.tsx'),
-    ],
   ];
   return {
     name: 'legacy-auth-shim',
     enforce: 'pre' as const,
     resolveId(source: string, importer: string | undefined) {
-      if (!importer || !/useAuth|AuthProvider|ProtectedRoute|LocaleProvider/.test(source)) return null;
+      if (!importer || !/useAuth|AuthProvider|ProtectedRoute/.test(source)) return null;
       let abs: string;
       if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
       else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
@@ -49,6 +45,69 @@ function legacyCompatibilityShim() {
       const norm = abs.replace(/\\/g, '/').replace(/\.(t|j)sx?$/, '');
       for (const [needle, shim] of targets) {
         if (norm === needle) return shim;
+      }
+      return null;
+    },
+  };
+}
+
+/**
+ * Redirects Favorites navigation to the construct-ui shim so each favorite opens
+ * `/playground/:chatId` (new shell tab) instead of always `/playground`.
+ *
+ * Only shim hooks that already exist in web. Inline navigates / JourneyPage
+ * REPLACE-to-bare-`/playground` are handled by PlaygroundTabNavigateProvider
+ * (mounted in App.tsx).
+ */
+function legacyNavigationShim() {
+  const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
+  const shim = resolve(__dirname, 'packages/legacy/src/shims/navigation/useOpenFavoriteNavigation.ts');
+  const needle = `${webSrc}/hooks/useOpenFavoriteNavigation`;
+  return {
+    name: 'legacy-navigation-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      if (!importer || !/useOpenFavoriteNavigation/.test(source)) return null;
+      let abs: string;
+      if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
+      else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
+      else if (isAbsolute(source)) abs = source;
+      else return null;
+      const norm = abs.replace(/\\/g, '/').replace(/\.(t|j)sx?$/, '');
+      if (norm === needle) return shim;
+      return null;
+    },
+  };
+}
+
+/**
+ * `@riai/canvas-ui` publishes `img()`/`getAssetUrl()` with BASE_URL baked to `"/"`.
+ * Under `/riai/canvas-web/` that breaks header logos and theme icons. Redirect the
+ * package's assets entry to a host shim that reads construct-ui's Vite BASE_URL.
+ */
+function canvasUiAssetsShim() {
+  const shim = resolve(__dirname, 'src/assets/publicAssets.ts');
+  return {
+    name: 'canvas-ui-assets-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      const normSource = source.replace(/\\/g, '/');
+      if (
+        normSource.includes('@riai/canvas-ui') &&
+        /\/assets\/index(\.js)?$/.test(normSource)
+      ) {
+        return shim;
+      }
+      if (!importer) return null;
+      const normImporter = importer.replace(/\\/g, '/');
+      if (!normImporter.includes('/node_modules/@riai/canvas-ui/')) return null;
+      // Relative imports from LogoImage / ThemeToggleButton / etc.
+      if (
+        normSource === '../../assets/index.js' ||
+        normSource === '../../assets/index' ||
+        /\/assets\/index(\.js)?$/.test(normSource)
+      ) {
+        return shim;
       }
       return null;
     },
@@ -89,7 +148,7 @@ const federationPlugin = federation({
 
 function bundleBuckets() {
   function classify(id) {
-    if (id.includes('/riai-framework/packages/') || id.includes('node_modules/@riai/canvas-')) return 'canvas (framework)';
+    if (id.includes('node_modules/@riai/canvas-')) return 'canvas (framework)';
     if (id.includes('/web/src/') || id.includes('/web/library/')) return 'legacy (web)';
     if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/') || id.includes('react/jsx-runtime') || id.includes('node_modules/scheduler')) return 'react';
     if (id.includes('-plugin/')) return 'plugins';
@@ -194,9 +253,6 @@ export default defineConfig(({ mode }) => {
   // .env / .env.local are not in process.env when this file runs — load explicitly.
   const env = loadEnv(mode, __dirname, '');
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
-  const localisationProxyTarget =
-    env.VITE_LOCALISATION_PROXY_TARGET ||
-    'https://dev01.riai-le.accenture.com';
 
   return {
     customLogger: logger,
@@ -204,7 +260,9 @@ export default defineConfig(({ mode }) => {
     plugins: [
       tailwindcss(),
       federationPlugin,
-      legacyCompatibilityShim(),
+      legacyAuthShim(),
+      legacyNavigationShim(),
+      canvasUiAssetsShim(),
       cpRemotePlugin(),
       react(),
       bundleBuckets(),
@@ -226,11 +284,19 @@ export default defineConfig(({ mode }) => {
       // resolve duplicate copies (→ invalid hook calls / two Router contexts). Force a
       // single instance from construct-ui's node_modules.
       // NOTE: @riai/canvas-ui deps must also be deduped — Docker only installs construct-ui's
-      // deps, so Rollup must resolve canvas-ui's imports from here, not riai-framework/.
+      // deps, so Rollup must resolve canvas-ui's imports from here (node_modules), not the Framework repo.
       dedupe: [
         'react',
         'react-dom',
         'react-router-dom',
+        // i18next + react-i18next: @riai/canvas-shell uses useTranslation() internally
+        // (LanguageConfigProvider). Without deduplication, Vite creates two module instances —
+        // one for the shell bundle, one for the app — with different I18nContext objects.
+        // That breaks React context propagation across the boundary (same symptom as two Reacts).
+        'i18next',
+        'react-i18next',
+        // One AuthContext — shell + app must share the same contracts module.
+        '@riai/canvas-contracts',
         '@module-federation/runtime',
         'react-aria-components',
         '@untitledui/icons',
@@ -244,6 +310,7 @@ export default defineConfig(({ mode }) => {
       // startup, which blocks the dev server for minutes. Legacy deps are discovered
       // lazily as pages load instead (a first-load re-optimize may prompt one reload).
       exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+      include: ['react', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client'],
     },
     server: {
       port: 3000,
@@ -257,24 +324,18 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/v1':     silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/api':    silenced({ target: apiProxyTarget, changeOrigin: true }),
-        // OAuth redirects back to /auth/callback; it must reach the BFF for
-        // state validation and code exchange before returning to the frontend.
-        '/auth':   silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/login':  silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/logout': silenced({ target: apiProxyTarget, changeOrigin: true }),
-        // Localisation is served by Control Plane. Keep the browser request
-        // same-origin so the BFF session cookie is included.
-        '/riai/cp-superadmin-backend/': silenced({
-          target: localisationProxyTarget,
-          changeOrigin: true,
-          secure: true,
-        }),
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
         '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
         // Proxy Control Plane remote — same-origin so @module-federation/runtime can import it.
         // VITE_CP_REMOTE_URL should point to http://localhost:3000/__cp_remote/remoteEntry.js
         '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_remote/, '') }),
+        // Proxy Marketplace remote — same-origin (mirrors __em_remote / __cp_remote).
+        // Local Marketplace preview: http://localhost:5001 — entryPoint should use
+        // http://localhost:3000/__mp_remote/remoteEntry.js in VITE_CANVAS_PLUGINS.
+        '/__mp_remote/': silenced({ target: 'http://localhost:5001', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__mp_remote/, '') }),
         // Proxy Control Plane API — avoids collision with canvas's /v1 proxy (which goes to uat01).
         // CP app should set VITE_API_BASE_URL=/__cp_api when running inside canvas.
         '/__cp_api/': silenced({ target: 'http://localhost:8010', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_api/, '') }),
