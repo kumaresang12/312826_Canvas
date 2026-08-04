@@ -1592,7 +1592,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
         stepId={selectedStepUuid ?? undefined}
         contentTitle={contentTitle?.trim() || workflowTitle}
         collaborators={collaborateModalCollaborators}
-        onCopyLink={onShareLink}
         onInviteSent={() => {
           void refreshStepCollaborators();
         }}
