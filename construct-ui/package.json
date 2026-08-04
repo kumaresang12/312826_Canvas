@@ -28,7 +28,14 @@
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",
     "recharts": "^3.9.0",
-    "tailwind-merge": "^3.6.0"
+    "tailwind-merge": "^3.6.0",
+    "@opentelemetry/sdk-trace-web": "^2.10.0",
+    "@opentelemetry/sdk-trace-base": "^2.10.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.221.0",
+    "@opentelemetry/auto-instrumentations-web": "^0.66.0",
+    "@opentelemetry/resources": "^2.10.0",
+    "@opentelemetry/semantic-conventions": "^1.43.0",
+    "@opentelemetry/instrumentation": "^0.221.0"
   },
   "devDependencies": {
     "@originjs/vite-plugin-federation": "^1.4.1",
