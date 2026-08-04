@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, TextField, Toggle } from '@riai/canvas-ui';
+import { Button, Input, Toggle } from '@riai/canvas-ui';
 import type { StudioKnowledgeLinkState } from '../../types/studio';
 import {
   KNOWLEDGE_AUTH_OPTIONS,
@@ -124,14 +124,14 @@ export const KnowledgeLinksPanel: React.FC<KnowledgeLinksPanelProps> = ({ state,
             alignItems: 'end',
           }}
         >
-          <TextField
+          <Input
             label="Website URL"
             aria-label="Website URL"
             placeholder="https://docs.example.com"
             value={state.websiteUrl}
             onChange={(websiteUrl) => patch({ websiteUrl })}
           />
-          <Button type="button" variant="secondary" size="md" onPress={() => undefined}>
+          <Button type="button" color="secondary" size="md" onPress={() => undefined}>
             Test URL
           </Button>
           <StudioSelectField
@@ -254,7 +254,7 @@ export const KnowledgeLinksPanel: React.FC<KnowledgeLinksPanelProps> = ({ state,
               })
             }
           />
-          <Button type="button" variant="secondary" onPress={() => undefined}>
+          <Button type="button" color="secondary" onPress={() => undefined}>
             Sync now
           </Button>
         </div>
@@ -347,7 +347,7 @@ export const KnowledgeLinksPanel: React.FC<KnowledgeLinksPanelProps> = ({ state,
                 gap: 12,
               }}
             >
-              <TextField
+              <Input
                 label="Chunk size"
                 aria-label="Chunk size"
                 value={String(state.chunkSize)}
@@ -355,7 +355,7 @@ export const KnowledgeLinksPanel: React.FC<KnowledgeLinksPanelProps> = ({ state,
                   patch({ chunkSize: Math.max(1, parseNumber(value, state.chunkSize)) })
                 }
               />
-              <TextField
+              <Input
                 label="Chunk overlap"
                 aria-label="Chunk overlap"
                 value={String(state.chunkOverlap)}
@@ -411,18 +411,18 @@ export const KnowledgeLinksPanel: React.FC<KnowledgeLinksPanelProps> = ({ state,
           gap: 8,
         }}
       >
-        <Button type="button" variant="ghost" onPress={() => undefined}>
+        <Button type="button" color="tertiary" onPress={() => undefined}>
           Cancel
         </Button>
-        <Button type="button" variant="secondary" isDisabled={!canPreview} onPress={() => undefined}>
+        <Button type="button" color="secondary" isDisabled={!canPreview} onPress={() => undefined}>
           Preview content
         </Button>
-        <Button type="button" variant="secondary" onPress={() => undefined}>
+        <Button type="button" color="secondary" onPress={() => undefined}>
           Save as draft
         </Button>
         <Button
           type="button"
-          variant="primary"
+          color="primary"
           onPress={() => undefined}
           style={{
             background: 'var(--gradient-linear-01)',

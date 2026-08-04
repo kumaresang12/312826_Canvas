@@ -1,6 +1,6 @@
 import React from 'react';
 
-/** Local SVG icons for studio chrome — className for @riai/canvas-ui Button leadingIcon. */
+/** Local SVG icons for studio chrome — className for @riai/canvas-ui Button iconLeading. */
 type IconFc = React.FC<{ className?: string }>;
 
 export const PlayIcon: IconFc = ({ className }) => (

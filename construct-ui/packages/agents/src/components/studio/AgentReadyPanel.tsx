@@ -73,7 +73,7 @@ export const AgentReadyPanel: React.FC<AgentReadyPanelProps> = ({
       Agent ID: {agentId}
       {deployUrl ? ` · ${deployUrl}` : ''}
     </p>
-    <Button type="button" variant="secondary" size="sm" onPress={onBack}>
+    <Button type="button" color="secondary" size="sm" onPress={onBack}>
       Back to Review
     </Button>
   </div>

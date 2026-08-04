@@ -11,6 +11,7 @@ import {
   type StudioAgentIconValue,
 } from '../../types/studio';
 import { ImagePlusIcon, resolveStudioAgentIcon } from './studioAgentIcons';
+import { fieldHintStyle, fieldLabelStyle } from './studioFieldStyles';
 
 export type StudioIconPickerProps = {
   value: StudioAgentIconValue;
@@ -103,8 +104,8 @@ export const StudioIconPicker: React.FC<StudioIconPickerProps> = ({
   });
 
   return (
-    <div className="ui-text-field">
-      <span className="ui-text-field__label" id="studio-icon-label">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%', minWidth: 0 }}>
+      <span style={fieldLabelStyle} id="studio-icon-label">
         Icon
       </span>
       <div
@@ -123,7 +124,7 @@ export const StudioIconPicker: React.FC<StudioIconPickerProps> = ({
             <Button
               key={icon}
               type="button"
-              variant="tertiary"
+              color="tertiary"
               aria-label={`Select ${icon} icon`}
               aria-pressed={selected}
               onPress={() => onChange(icon)}
@@ -196,10 +197,7 @@ export const StudioIconPicker: React.FC<StudioIconPickerProps> = ({
           <ImagePlusIcon size={ICON_SIZE} />
         </label>
       </div>
-      <p
-        className="ui-text-field__hint"
-        style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--color-text-tertiary, #94a3b8)' }}
-      >
+      <p style={{ ...fieldHintStyle, margin: '6px 0 0' }}>
         {AGENT_ICON_ACCEPT_HINT}
       </p>
       {uploadError ? (

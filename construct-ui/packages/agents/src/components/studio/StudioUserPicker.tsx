@@ -86,7 +86,7 @@ export const StudioUserPicker: React.FC<StudioUserPickerProps> = ({
           }
         }}
         onFocus={() => setOpen(true)}
-        className="ui-text-field__input"
+        
         style={{
           width: '100%',
           boxSizing: 'border-box',

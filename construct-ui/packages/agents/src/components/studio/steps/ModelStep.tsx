@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { TextField } from '@riai/canvas-ui';
+import { Input } from '@riai/canvas-ui';
 import { fetchIhModels } from '../../../api/ihModels';
 import {
   convertIhModelsToAllOptions,
@@ -34,7 +34,6 @@ const parseNumber = (raw: string, fallback: number) => {
 const LabelWithInfo: React.FC<{ text: string; htmlFor?: string }> = ({ text, htmlFor }) => (
   <label
     htmlFor={htmlFor}
-    className="ui-text-field__label"
     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
   >
     {text}
@@ -220,7 +219,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <LabelWithInfo text="Context window" />
-          <TextField
+          <Input
             aria-label="Context window"
             value={String(state.contextWindow)}
             onChange={(value) =>
@@ -231,7 +230,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <LabelWithInfo text="Temperature" />
-          <TextField
+          <Input
             aria-label="Temperature"
             value={String(state.temperature)}
             onChange={(value) =>
@@ -242,7 +241,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <LabelWithInfo text="Max tokens" />
-          <TextField
+          <Input
             aria-label="Max tokens"
             value={String(state.maxTokens)}
             onChange={(value) => patch({ maxTokens: parseNumber(value, state.maxTokens) })}
@@ -273,7 +272,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
         />
 
         {state.retryPolicy === 'custom' ? (
-          <TextField
+          <Input
             label="Max attempts"
             aria-label="Max attempts"
             value={String(state.maxRetryAttempts)}

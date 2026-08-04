@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Badge, TextField } from '@riai/canvas-ui';
+import { Badge, Input } from '@riai/canvas-ui';
 import {
   GUARDRAIL_POLICIES,
   GUARDRAIL_POLICY_CATEGORIES,
@@ -48,7 +48,7 @@ export const GuardrailsStep: React.FC = () => {
             alignItems: 'end',
           }}
         >
-          <TextField
+          <Input
             aria-label="Search policies"
             placeholder="Search policies..."
             value={search}

@@ -92,7 +92,7 @@ describe('mapStudioToBuild', () => {
     expect(buildPayload.agent_id).toBe('3fa85f64-5717-4562-b3fc-2c963f66afa6');
     expect(buildPayload.name).toBe('Support Copilot');
     expect(buildPayload.model).toBe(STUDIO_BUILD_MODEL);
-    expect(buildPayload.protocol).toBe('http');
+    expect(buildPayload.protocol).toBe('a2a');
     expect(buildPayload.em_config).toMatchObject({
       collection_id: 'EM-DS-282695',
       ingestion_ids: ['EM-KF-159827'],

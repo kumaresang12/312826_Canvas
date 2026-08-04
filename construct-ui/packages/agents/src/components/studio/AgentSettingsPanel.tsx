@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Badge, Button, TextField, Toggle } from '@riai/canvas-ui';
+import { Badge, Button, Input, Toggle } from '@riai/canvas-ui';
 import type {
   StudioAccessWho,
   StudioAgentSettingsSection,
@@ -18,6 +18,7 @@ import {
 } from '../../types/studio';
 import { StudioSelectField } from './StudioSelectField';
 import { StudioTextArea } from './StudioTextArea';
+import { fieldLabelStyle } from './studioFieldStyles';
 import {
   BarChartIcon,
   ChevronDownIcon,
@@ -242,7 +243,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
             gap: 12,
           }}
         >
-          <TextField
+          <Input
             label="Listing name"
             aria-label="Listing name"
             value={state.listingName}
@@ -255,7 +256,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
             onChange={(listingCategory) => patch({ listingCategory })}
           />
         </div>
-        <TextField
+        <Input
           label="Short tagline"
           aria-label="Short tagline"
           placeholder="One sentence summary"
@@ -270,7 +271,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
           rows={4}
         />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span className="ui-text-field__label">Tags</span>
+          <span style={fieldLabelStyle}>Tags</span>
           {state.tags.length > 0 ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               {state.tags.map((tag) => (
@@ -319,14 +320,14 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
             }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
-              <TextField
+              <Input
                 aria-label="Add a tag"
                 placeholder="Add a tag and press Enter"
                 value={tagInput}
                 onChange={setTagInput}
               />
             </div>
-            <Button type="button" variant="secondary" size="md" onPress={addTag}>
+            <Button type="button" color="secondary" size="md" onPress={addTag}>
               Add
             </Button>
           </div>
@@ -339,7 +340,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
         open={state.openSection === 'version'}
         onToggle={() => toggleSection('version')}
       >
-        <TextField
+        <Input
           label="Version"
           aria-label="Version"
           value={state.version}
@@ -457,7 +458,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
             gap: 12,
           }}
         >
-          <TextField
+          <Input
             label="Request timeout (s)"
             aria-label="Request timeout (s)"
             value={String(state.requestTimeout)}
@@ -465,7 +466,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
               patch({ requestTimeout: Math.max(1, parseNumber(value, state.requestTimeout)) })
             }
           />
-          <TextField
+          <Input
             label="Max session (mins)"
             aria-label="Max session (mins)"
             value={String(state.maxSession)}
@@ -497,7 +498,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
             onChange={(accessWho) => patch({ accessWho })}
           />
           {state.accessWho === 'users' ? (
-            <TextField
+            <Input
               aria-label="Specific users"
               placeholder="alice@co.com, bob@co.com"
               value={state.allowedUsers}
@@ -614,7 +615,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
             gap: 12,
           }}
         >
-          <TextField
+          <Input
             label="Max conversation turns"
             aria-label="Max conversation turns"
             value={String(state.maxConversationTurns)}
@@ -625,7 +626,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
             }
           />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span className="ui-text-field__label">Persist across sessions</span>
+            <span style={fieldLabelStyle}>Persist across sessions</span>
             <div
               style={{
                 display: 'flex',
@@ -685,7 +686,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
             </span>
             <Button
               type="button"
-              variant="link"
+              color="link-color"
               size="sm"
               onPress={() => patch({ telemetryDetailsOpen: !state.telemetryDetailsOpen })}
             >
@@ -794,7 +795,7 @@ export const AgentSettingsPanel: React.FC<AgentSettingsPanelProps> = ({ state, o
                     }
                   />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <span className="ui-text-field__label">Sample telemetry payload</span>
+                    <span style={fieldLabelStyle}>Sample telemetry payload</span>
                     <pre
                       data-testid="studio-telemetry-payload"
                       style={{

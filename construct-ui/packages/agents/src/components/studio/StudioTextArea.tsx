@@ -1,5 +1,6 @@
 import React from 'react';
 import { TextField } from '@riai/canvas-ui';
+import { fieldHintStyle, fieldLabelStyle } from './studioFieldStyles';
 
 export type StudioTextAreaProps = {
   id?: string;
@@ -14,9 +15,12 @@ export type StudioTextAreaProps = {
   isRequired?: boolean;
 };
 
-/** Multiline field using framework TextField classnames (`ui-text-field*`).
- * Published @riai/canvas-ui TextField is single-line only; importing TextField
- * loads `text-field.css` so these classes resolve.
+/**
+ * Multiline field for Agent Studio.
+ *
+ * canvas-ui ships a TextArea implementation under `uui/base/textarea`, but it is
+ * **not** on the public package export map yet — so we compose public `TextField`
+ * with a token-aligned native textarea until TextArea is exported.
  */
 export const StudioTextArea: React.FC<StudioTextAreaProps> = ({
   id,
@@ -31,20 +35,25 @@ export const StudioTextArea: React.FC<StudioTextAreaProps> = ({
 }) => {
   const fieldId = id ?? `studio-textarea-${label.replace(/\s+/g, '-').toLowerCase()}`;
 
-  // Keep TextField in the module graph so ui-text-field* CSS is registered.
-  void TextField;
-
   return (
-    <div className="ui-text-field" style={{ width: '100%', minWidth: 0 }}>
+    <TextField
+      id={fieldId}
+      value={value}
+      onChange={onChange}
+      isRequired={isRequired}
+      className="w-full"
+      aria-label={label}
+    >
       <div
         style={{
           display: 'flex',
           alignItems: 'baseline',
           justifyContent: 'space-between',
           gap: 12,
+          width: '100%',
         }}
       >
-        <label htmlFor={fieldId} className="ui-text-field__label">
+        <label htmlFor={fieldId} style={fieldLabelStyle}>
           {label}
           {isRequired ? (
             <span aria-hidden style={{ color: 'var(--color-fg-error-primary, #d92d20)' }}>
@@ -54,29 +63,22 @@ export const StudioTextArea: React.FC<StudioTextAreaProps> = ({
           ) : null}
         </label>
         {showCount && maxLength != null ? (
-          <span className="ui-text-field__hint" style={{ margin: 0 }}>
+          <span style={{ ...fieldHintStyle, margin: 0 }}>
             {value.length}/{maxLength}
           </span>
         ) : null}
       </div>
       <textarea
         id={fieldId}
-        className="ui-text-field__input ui-text-field__input--md"
-        style={{
-          height: 'auto',
-          minHeight: rows * 24,
-          paddingTop: 10,
-          paddingBottom: 10,
-          lineHeight: 1.5,
-          resize: 'vertical',
-        }}
         rows={rows}
         maxLength={maxLength}
         placeholder={placeholder}
         value={value}
         required={isRequired}
         onChange={(e) => onChange(e.target.value)}
+        className="w-full scroll-py-3 rounded-lg bg-primary px-3.5 py-3 text-md text-primary shadow-xs ring-1 ring-primary ring-inset transition duration-100 ease-linear placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
+        style={{ minHeight: rows * 24, resize: 'vertical' }}
       />
-    </div>
+    </TextField>
   );
 };
