@@ -193,9 +193,6 @@ def _eligible_recipients(
     requested_ids: list[str],
 ) -> list[str]:
     requested = list(dict.fromkeys(requested_ids))
-    if sender_user_id in requested:
-        raise ValueError("The sender cannot be a recipient")
-
     allowed = _allowed_recipient_ids(
         session,
         chat=chat,
@@ -229,7 +226,6 @@ def _allowed_recipient_ids(
                 select(User.user_id).where(User.tenant_id == tenant_id)
             ).all()
         }
-    allowed.discard(sender_user_id)
     return allowed
 
 

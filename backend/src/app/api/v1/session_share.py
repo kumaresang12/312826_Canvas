@@ -9,4 +9,17 @@ router=APIRouter(); security=HTTPBearer()
 async def share(chat_id:str,payload:SessionShareRequest,credentials:HTTPAuthorizationCredentials=Depends(security)):
     tenant,user=extract_tenant_and_user(credentials)
     if not user: raise HTTPException(401,'user_id not found in token')
-    return StreamingResponse(stream_session_share(chat_id,tenant,user,payload.recipient_user_ids,credentials.credentials),media_type='text/event-stream')
+    return StreamingResponse(
+        stream_session_share(
+            chat_id,
+            tenant,
+            user,
+            payload.recipient_user_ids,
+            credentials.credentials,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
