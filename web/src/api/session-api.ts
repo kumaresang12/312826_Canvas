@@ -7123,6 +7123,65 @@ export function useGetStepAuditLog() {
   );
 }
 
+// ─── HITL ────────────────────────────────────────────────────────────────────
+
+export type HitlUsecase = "art" | "ams";
+
+export interface HitlResponsePayload {
+  workflow_id?: string;
+  request_id?: string;
+  step_id?: string;
+  /** Required for ART; omit or leave undefined for AMS (tool names are prompt-driven). */
+  tool_name?: string;
+  scenario?: string;
+  decision?: string;
+  comment?: string;
+  /** Usecase tag — controls server-side validation. Defaults to "art" if omitted. */
+  usecase?: HitlUsecase;
+  [key: string]: unknown;
+}
+
+/**
+ * POST /v1/hitl/response
+ *
+ * Sends a HITL decision/response to the BFF which forwards it to Integration Hub.
+ * Pass a `file` to send as multipart (binary upload → MinIO presigned URL).
+ * Omit `file` to send as JSON.
+ *
+ * For AMS workflows set `body.usecase = "ams"` — tool_name is then optional.
+ */
+export async function postHitlResponse(
+  body: HitlResponsePayload,
+  file?: File,
+): Promise<void> {
+  let requestInit: RequestInit;
+  if (file) {
+    const formData = new FormData();
+    formData.append("payload", JSON.stringify(body));
+    formData.append("file", file);
+    requestInit = { method: "POST", body: formData };
+  } else {
+    requestInit = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    };
+  }
+
+  const res = await authFetch(`${API_BASE_URL}/v1/hitl/response`, requestInit);
+
+  if (!res.ok) {
+    let errorMessage = `HITL response failed: HTTP ${res.status}`;
+    try {
+      const err = (await res.json()) as { detail?: string; message?: string };
+      errorMessage = err.detail ?? err.message ?? errorMessage;
+    } catch {
+      errorMessage = res.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Journey resume / backfill types and hooks
 // ---------------------------------------------------------------------------
