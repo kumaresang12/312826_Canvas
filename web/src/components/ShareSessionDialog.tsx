@@ -35,14 +35,22 @@ export function ShareSessionDialog({
   const [isSharing, setIsSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  const selectedRecipients = useMemo(
+    () => recipients.filter((r) => selectedIds.includes(r.user_id)),
+    [recipients, selectedIds],
+  );
 
   const visibleRecipients = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return [];
-    return recipients.filter((recipient) =>
-      `${recipient.name ?? ""} ${recipient.email ?? ""}`.toLowerCase().includes(query),
+    return recipients.filter(
+      (recipient) =>
+        !selectedIds.includes(recipient.user_id) &&
+        `${recipient.name ?? ""} ${recipient.email ?? ""}`.toLowerCase().includes(query),
     );
-  }, [recipients, search]);
+  }, [recipients, search, selectedIds]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -109,7 +117,7 @@ export function ShareSessionDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-session-title"
-        className="w-full max-w-[480px] overflow-hidden rounded-none bg-white shadow-xl"
+        className={`w-full max-w-[560px] overflow-hidden rounded-none bg-white shadow-xl ${showConfirm ? "invisible" : ""}`}
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -176,19 +184,90 @@ export function ShareSessionDialog({
           ))}
         </div>
 
+        {selectedRecipients.length > 0 && (
+          <div className="mx-4 mt-3">
+            <p className="mb-2 text-xs text-gray-500">User</p>
+            <div className="flex flex-col gap-2">
+              {selectedRecipients.map((recipient) => (
+                <div
+                  key={recipient.user_id}
+                  className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-sm"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[#99d8ea] text-xs font-semibold text-white">
+                    {(recipient.name || recipient.email || "U").slice(0, 2).toUpperCase()}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-[#1d163d]">{recipient.name || recipient.email || recipient.user_id}</span>
+                    {recipient.email ? <span className="block truncate text-xs text-gray-500">{recipient.email}</span> : null}
+                  </span>
+                  <button
+                    type="button"
+                    className="flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:cursor-not-allowed"
+                    aria-label={`Remove ${recipient.name || recipient.email}`}
+                    disabled={isSharing}
+                    onClick={() => toggleRecipient(recipient.user_id)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {error ? <p className="mx-4 mt-3 text-xs text-red-600">{error}</p> : null}
 
         <div className="mt-6 flex justify-end border-t border-gray-200 px-4 py-5">
           <button
             type="button"
             className="rounded-lg bg-[#46adb4] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={() => void handleShare()}
+            onClick={() => setShowConfirm(true)}
             disabled={isLoading || isSharing || selectedIds.length === 0}
           >
-            {isSharing ? "Sending…" : "Send Invite"}
+            Send Invite
           </button>
         </div>
       </div>
+
+      {showConfirm && (
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/45 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirm-share-title"
+            className="w-full max-w-[420px] rounded-2xl bg-white px-8 py-8 shadow-xl text-center"
+          >
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border-2 border-red-400 text-red-400">
+              <span className="text-xl font-bold leading-none">!</span>
+            </div>
+            <h3 id="confirm-share-title" className="mb-3 text-lg font-bold text-[#1d163d]">Confirm Sharing</h3>
+            <p className="mb-2 text-sm text-gray-500">
+              The shared link will include the chat history and generated artefacts. Activity assignees will not be included.
+            </p>
+            <p className="mb-7 text-sm text-gray-500">
+              Please review what will be shared before confirming. This action cannot be undone.
+            </p>
+            <div className="flex justify-center gap-3">
+              <button
+                type="button"
+                className="rounded-lg border border-[#46adb4] px-6 py-2 text-sm font-medium text-[#1d163d] hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => setShowConfirm(false)}
+                disabled={isSharing}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-[#46adb4] px-6 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => { setShowConfirm(false); void handleShare(); }}
+                disabled={isSharing}
+              >
+                {isSharing ? "Sending…" : "Send link"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>,
     document.body,
   );
