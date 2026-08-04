@@ -8,7 +8,7 @@ Supports multiple usecases:
 import json
 import logging
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import extract_tenant_and_user
@@ -149,6 +149,7 @@ def _requires_tool_name(usecase: str | None) -> bool:
 @router.post("/response", status_code=status.HTTP_200_OK)
 async def post_hitl_response(
     request: Request,
+    background_tasks: BackgroundTasks,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Accept a user HITL response from the UI and forward it to Integration Hub.
@@ -193,6 +194,30 @@ async def post_hitl_response(
         except Exception:
             payload = {}
 
+    background_tasks.add_task(
+        _process_hitl_response,
+        payload=payload,
+        file_bytes=file_bytes,
+        file_name=file_name,
+        file_content_type=file_content_type,
+        access_token=credentials.credentials,
+        tenant_id=tenant_id,
+        user_id=user_id,
+    )
+    return {"status": "ok"}
+
+
+async def _process_hitl_response(
+    *,
+    payload: dict,
+    file_bytes: bytes | None,
+    file_name: str | None,
+    file_content_type: str | None,
+    access_token: str,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Background task: enrich, validate, forward, and persist the HITL response."""
     body_to_forward = payload.get("response") if payload.get("response") is not None else payload
 
     usecase = (
@@ -246,7 +271,8 @@ async def post_hitl_response(
         )
 
     if not workflow_id and not request_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing workflow_id or request_id; cannot forward HITL response")
+        logger.warning("_process_hitl_response: missing workflow_id and request_id; aborting")
+        return
 
     # Pause/resume signals do not carry step_id or tool_name — skip the
     # ART validation requirement for these signals.
@@ -260,12 +286,10 @@ async def post_hitl_response(
             missing.append("step_id")
         if not tool_name:
             missing.append("tool_name")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Missing required field(s) in HITL payload: {', '.join(missing)}",
-        )
+        logger.warning("_process_hitl_response: missing required field(s): %s; aborting", ", ".join(missing))
+        return
     elif workflow_id and not tool_name:
-        logger.info("post_hitl_response: tool_name not provided for usecase=%s (workflow_id=%s); forwarding without it", usecase, workflow_id)
+        logger.info("_process_hitl_response: tool_name not provided for usecase=%s (workflow_id=%s); forwarding without it", usecase, workflow_id)
 
     if file_bytes and file_name:
         try:
@@ -274,22 +298,18 @@ async def post_hitl_response(
                 filename=file_name,
                 content_type=file_content_type or "application/octet-stream",
                 workflow_id=workflow_id or request_id or "hitl",
-                access_token=credentials.credentials,
+                access_token=access_token,
             )
             if presigned_url:
                 body_to_forward["provided_inputs"] = {"file_data": presigned_url}
                 logger.info("HITL file uploaded; presigned URL injected into payload")
         except Exception as exc:
             logger.exception("HITL file upload failed: %s", exc)
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to upload file for HITL response.",
-            ) from exc
+            return
 
     ih_token = None
     try:
-        if credentials and credentials.credentials:
-            ih_token = await exchange_token_for_access(credentials.credentials, audience=settings.ih_audience)
+        ih_token = await exchange_token_for_access(access_token, audience=settings.ih_audience)
     except Exception:
         logger.exception("Failed to exchange token for IH access; forwarding without Authorization header")
 
@@ -298,9 +318,10 @@ async def post_hitl_response(
             resp = await hitl_service.forward_response_to_execution(workflow_id, body_to_forward, ih_access_token=ih_token)
         else:
             resp = await hitl_service.forward_response_to_ih(request_id, body_to_forward, ih_access_token=ih_token)
+        logger.debug("_process_hitl_response: IH response: %s", resp)
     except Exception as e:
         logger.exception("Failed to forward HITL response (workflow=%s request=%s): %s", workflow_id, request_id, e)
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
+        return
 
     # Persist the user's HITL submission to conversation history (passwords masked).
     submitted_inputs: dict = {}
@@ -325,7 +346,5 @@ async def post_hitl_response(
         scenario=body_to_forward.get("scenario") or "missing_input",
         provided_inputs=submitted_inputs,
     )
-
-    return {"status": "ok", "ih_response": resp}
 
 
