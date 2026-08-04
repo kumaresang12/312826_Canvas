@@ -4,7 +4,7 @@
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
 import '@riai/canvas-ui/tokens';
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry, sidebar } from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
@@ -91,7 +91,7 @@ export function App() {
         branding={BRANDING_CONFIG}
         splash={<></>}
         auth={AUTH_CONFIG}
-        sidebar={SIDEBAR_CONFIG}
+        capabilities={[sidebar(SIDEBAR_CONFIG)]}
       >
         <CanvasAuthBridge />
         <FloatingVideoPreview />
