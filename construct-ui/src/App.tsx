@@ -55,6 +55,8 @@ const SIDEBAR_CONFIG = {
   sections: { favorites: false },          // favorites is a nav link in RIAI, not a data section
 } as const;
 
+const CAPABILITIES = [sidebar(SIDEBAR_CONFIG)];
+
 const AUTH_CONFIG = {
   autoLogin: false,
   loginPath: '/',
@@ -91,7 +93,7 @@ export function App() {
         branding={BRANDING_CONFIG}
         splash={<></>}
         auth={AUTH_CONFIG}
-        capabilities={[sidebar(SIDEBAR_CONFIG)]}
+        capabilities={CAPABILITIES}
       >
         <CanvasAuthBridge />
         <FloatingVideoPreview />
