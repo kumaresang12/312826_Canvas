@@ -31,7 +31,7 @@ _TICKET_STEP_UI_SYSTEM_PROMPT = (
     "  \"responseType\": \"ui\",\n"
     "  \"uiKind\": \"amsticketdetails\",\n"
     "  \"placement\": \"canvas\",\n"
-    "  \"title\": \"Ticket details\",\n"
+    "  \"title\": \"<translate 'Ticket details' into the language of the incident short_description>\",\n"
     "  \"data\": {\n"
     "    \"incidentId\": \"<incident number e.g. INC0010001>\",\n"
     "    \"summary\": \"<short_description>\",\n"
@@ -76,6 +76,9 @@ _TICKET_STEP_UI_SYSTEM_PROMPT = (
     "  (e.g. 'Summarize resolution steps', 'Check SLA status', 'Find related changes')\n"
     "- Omit any field that has no data (use empty arrays [] for list fields with no data).\n"
     "- incidentId and summary are REQUIRED — if missing, return null instead of the payload.\n"
+    "LANGUAGE RULE: Detect the language of the incident short_description and description fields. "
+    "Generate the title, all action labels, and action prompts in that same language. "
+    "If the incident data is in English, use English. If it is in French, use French, and so on.\n"
 )
 
 

@@ -269,6 +269,7 @@ _QUICK_ACTIONS_SYSTEM_PROMPT = (
     "\"prompt\": <full sentence the agent will receive, <=80 chars>}. "
     "Prefer verb-led labels like \"Resolve INC0000055\" over bare identifiers. "
     "If the trailer suggests a verb (e.g. \"resolve any tickets\"), use that verb. "
+    "LANGUAGE RULE: Generate all labels and prompts in the same language as the input lead_in and trailer text. "
     "Respond with exactly: {\"emit\":true,\"items\":[{\"label\":...,\"prompt\":...},...]}. "
     "No markdown fences. If the input is unclear, respond with {\"emit\":false}."
 )

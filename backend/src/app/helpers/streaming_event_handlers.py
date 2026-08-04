@@ -623,6 +623,7 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
 
     content = event_data.get("message")
     label_params: Dict[str, Any] = {}
+    content_label = ""
     if context.get("itsm_mode"):
         incident_id = context.get("incident_id", "")
         total_steps = event_data.get("total_steps")
@@ -635,15 +636,14 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
         content_label = "journey_run.itsm_resolving_ticket"
         label_params = {"ticket_part": ticket_part, "steps_part": steps_part}
     else:
-        display_content = (
-            f"{content}.\n\nPlease switch to the Deliverables tab to review the output of each step. \n\n"
-        )
-        content_label = "journey_run.switch_to_deliverables"
+        # Use the IH-provided message directly — it is already in the user's selected language.
+        display_content = f"{content}.\n\n" if content else ""
     stream_content_event: Dict[str, Any] = {
         "type": "content",
         "content": display_content,
-        "label": content_label,
     }
+    if content_label:
+        stream_content_event["label"] = content_label
     if label_params:
         stream_content_event["label_params"] = label_params
     _append_journey_run_content(state, stream_content_event.get("content"))
@@ -876,7 +876,8 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     if context.get("itsm_mode"):
         incident_id = context.get("incident_id", "")
         ticket_part = f" {incident_id}" if incident_id else ""
-        completion_message = f"Ticket{ticket_part} has been successfully resolved."
+        # Prefer the IH-provided message (already in the user's language); fall back to English only if IH sent nothing.
+        completion_message = completion_message or f"Ticket{ticket_part} has been successfully resolved."
     state["journey_run_completed_message"] = completion_message
     if completion_message:
         _append_chat_response_content(state, completion_message)
@@ -1992,10 +1993,12 @@ RETRIEVED INFORMATION:
 
 ---
 
+CRITICAL LANGUAGE RULE: Respond in the SAME language as the USER QUESTION above. If the user asked in French, reply in French. If in Japanese, reply in Japanese. Use the language-appropriate affirmation or negation as the first word of your answer (do not use English 'Yes'/'No' if the question is not in English). The follow-up questions and their introductory label must also be in the user's language.
+
 Reply with the chat response only, no section headers:
-Line 1-2: Start with Yes/No, give a concise 1-2 sentence answer using specific names and terms from the content.
-Line 3: A blank line, then the label: "Here are a few questions to help me assist you further:"
-Lines 4+: A numbered list of short follow-up questions (max 10 words each). Generate only genuinely relevant questions — minimum 1, maximum 4.
+Line 1-2: Start with an affirmation or negation in the user's language, give a concise 1-2 sentence answer using specific names and terms from the content.
+Line 3: A blank line, then a brief intro label inviting follow-up questions (written in the same language as the USER QUESTION).
+Lines 4+: A numbered list of short follow-up questions (max 10 words each) in the same language as the USER QUESTION. Generate only genuinely relevant questions — minimum 1, maximum 4.
 Do NOT mention any canvas, panel, or document.
 Do NOT include internal project IDs or technical codes (e.g. PR_123456_78 or any PR_ prefixed identifier) in your response."""
 
@@ -2005,6 +2008,8 @@ RETRIEVED INFORMATION:
 {ih_content}
 
 ---
+
+CRITICAL LANGUAGE RULE: Produce the entire document in the same language as the RETRIEVED INFORMATION above. Do not translate the content into English if the information is not in English.
 
 Output a rich Markdown document with:
 - Main title (#)
@@ -2593,15 +2598,10 @@ def condense_ask_mode_chat_response(full_response: str, state: Dict) -> str:
         if links_block:
             lines.append(links_block)
 
-        # 3 — numbered follow-up questions with intro label
-        subject = _extract_canvas_subject(first_sentence)
-        q_subject = subject if subject else "this"
-        lines.append(
-            f"Here are a few questions to help me assist you further:\n\n"
-            f"1. Is this for a specific client or initiative?\n"
-            f"2. Which capability area matters most to you?\n"
-            f"3. Want to compare {q_subject} with other platforms?"
-        )
+        # 3 — last question from the IH content (already in the user's language)
+        last_question = _extract_last_question(full_response)
+        if last_question:
+            lines.append(last_question)
 
         return "\n\n".join(lines)
     except Exception:

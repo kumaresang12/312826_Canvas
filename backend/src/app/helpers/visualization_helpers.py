@@ -967,7 +967,11 @@ Use these signals to identify what a field represents:
 - Fields named: review, summary, narrative, comment → blockquote
 - Fields ending in _count, _total, _at, _sha, _id → metadata row
 - Arrays of objects with a name/kind/source pattern → sub-table
-- Boolean fields: render as ✅ yes / ❌ no"""
+- Boolean fields: render as ✅ yes / ❌ no
+
+## Language rule
+
+Detect the primary language of the user-visible text values in the JSON (names, descriptions, summaries, labels). Generate the entire report in that same language. If the content is in English, produce the report in English. If the content is in another language, produce the report in that language. Never translate content into English."""
 
 
 async def _llm_enhance_reverse_viz(
