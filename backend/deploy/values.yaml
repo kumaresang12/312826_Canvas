@@ -61,6 +61,7 @@ values:
   AZURE_OPENAI_API_KEY: "var://AZURE_OPENAI_API_KEY?default="
 
 localDefaults:
+  DB_NAME: "canvas_backend"
   ENVIRONMENT_URL: "http://localhost:8000"
   KEYCLOAK_URL: "http://localhost:8080"
   KEYCLOAK_REALM: "riai-sec"
