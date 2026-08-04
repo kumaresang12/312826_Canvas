@@ -7,7 +7,7 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/v1/repos/:owner/:repo/contents/:path:path"
+  url: "{{baseUrl}}/v1/repos/:owner/:repo/contents/:path"
   params:
     - name: owner
       value: ""
@@ -53,7 +53,7 @@ examples:
   - name: 200 Response
     description: Get File or Directory Contents by Commit SHA
     request:
-      url: "{{baseUrl}}/v1/repos/:owner/:repo/contents/:path:path"
+      url: "{{baseUrl}}/v1/repos/:owner/:repo/contents/:path"
       method: GET
       params:
         - name: owner
