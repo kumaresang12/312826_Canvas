@@ -2102,6 +2102,7 @@ def invoke_a2a_agent_sync(
 
     text = ""
     tool_calls: list = []
+    guardrails: dict | None = None
     for artifact in result.get("artifacts", []):
         artifact_name = artifact.get("name")
         for part in artifact.get("parts", []):
@@ -2121,6 +2122,11 @@ def invoke_a2a_agent_sync(
                         tool_calls = parsed
                 except Exception:
                     pass
+            elif artifact_name == "guardrail_result":
+                try:
+                    guardrails = json.loads(part_text)
+                except Exception:
+                    pass
             else:
                 text += part_text
 
@@ -2129,6 +2135,7 @@ def invoke_a2a_agent_sync(
         "elapsed": elapsed,
         "context_id": result.get("contextId") or a2a_context_id,
         "tool_calls": tool_calls,
+        "guardrails": guardrails,
     }
 
 
@@ -2151,6 +2158,9 @@ def invoke_a2a_agent_streaming(
         tool_calls = result.get("tool_calls") or []
         if tool_calls:
             result_queue.put({"__tool_calls__": tool_calls})
+        guardrails = result.get("guardrails")
+        if guardrails is not None:
+            result_queue.put({"__guardrails__": guardrails})
     except Exception as exc:
         result_queue.put(exc)
     finally:

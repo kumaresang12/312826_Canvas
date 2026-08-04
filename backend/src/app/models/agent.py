@@ -188,6 +188,7 @@ class AgentExecuteResponse(BaseModel):
     execution_time: float
     error: str | None = None
     tool_calls: list | None = None
+    guardrails: dict | None = None
 
 
 class AgentUpdateRequest(BaseModel):
