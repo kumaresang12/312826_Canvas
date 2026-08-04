@@ -41,11 +41,17 @@ processors:
     timeout: 10s
     send_batch_size: 1024
 
+  filter/drop_overflow_spans:
+    error_mode: ignore
+    traces:
+      span:
+        - 'end_time == 0'
+
 service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [batch]
+      processors: [batch, filter/drop_overflow_spans]
       exporters: [otlp, logging]
 
     metrics:
