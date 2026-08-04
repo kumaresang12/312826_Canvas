@@ -4670,6 +4670,7 @@ const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
 const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 180;
 const SECTION_SUBPHASE_COLUMNS = 3;
+const SECTION_CONTENT_BOTTOM_BUFFER = 96;
 
 // Module-level refs for callbacks passed into React Flow node data.
 // React Flow may not re-render custom nodes when only function refs in data change.
@@ -5256,27 +5257,33 @@ const JourneySectionReactFlowView: React.FC<
   );
 
   const sectionContentHeight = useMemo(() => {
-    const phases = document.phases ?? [];
-    if (phases.length === 0) {
+    if (sectionNodes.length === 0) {
       return 400;
     }
 
-    let totalHeight = 24;
-    phases.forEach((phase, index) => {
-      const measured = measuredPhaseHeights[phase.id];
-      const isExpanded = expandedPhases.has(phase.id);
-      const phaseHeight =
-        typeof measured === "number" && measured > 0
-          ? measured
-          : estimateSectionPhaseNodeHeight(phase, isExpanded);
-      totalHeight += phaseHeight;
-      if (index < phases.length - 1) {
-        totalHeight += SECTION_PHASE_NODE_GAP;
-      }
-    });
+    const maxNodeBottom = sectionNodes.reduce((maxBottom, node) => {
+      const fallbackHeight =
+        node.type === "sectionPhase"
+          ? SECTION_PHASE_NODE_BASE_HEIGHT
+          : SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT;
+      const resolvedHeight =
+        typeof node.height === "number" && node.height > 0
+          ? node.height
+          : typeof node.style?.height === "number" && node.style.height > 0
+            ? node.style.height
+            : fallbackHeight;
 
-    return totalHeight + 96;
-  }, [document.phases, expandedPhases, measuredPhaseHeights]);
+      return Math.max(maxBottom, node.position.y + resolvedHeight);
+    }, 0);
+
+    return Math.max(400, Math.ceil(maxNodeBottom + SECTION_CONTENT_BOTTOM_BUFFER));
+  }, [sectionNodes]);
+
+  const scaledSectionContentMinHeight = useMemo(() => {
+    const scaledContentHeight = Math.ceil((sectionContentHeight * zoomLevel) / 100);
+    // Keep enough scroll extent for zoomed content without adding extra static space.
+    return Math.max(sectionContentHeight, scaledContentHeight);
+  }, [sectionContentHeight, zoomLevel]);
 
   const sectionPanHandlers = useDragToPan(
     sectionContainerRef,
@@ -5584,54 +5591,59 @@ const JourneySectionReactFlowView: React.FC<
           />
         )}
         <div
-          className="origin-top-left transition-transform duration-200 px-6 pt-6 pb-24"
-          style={{
-            transform: `scale(${zoomLevel / 100})`,
-            transformOrigin: "top left",
-            width: `${10000 / zoomLevel}%`,
-          }}
+          className="px-6 pt-6 pb-24"
+          style={{ minHeight: scaledSectionContentMinHeight }}
         >
-          <ReactFlowProvider>
-            <ReactFlow
-              nodes={sectionNodes}
-              edges={[]}
-              onNodesChange={onSectionNodesChange}
-              onNodeDragStart={onSectionNodeDragStart}
-              onNodeDragStop={onSectionNodeDragStop}
-              nodeTypes={sectionNodeTypes}
-              nodesDraggable={false}
-              nodesConnectable={false}
-              selectionOnDrag={false}
-              selectionMode={SelectionMode.Partial}
-              panOnDrag={false}
-              panOnScroll={false}
-              zoomOnScroll={false}
-              zoomOnPinch={false}
-              zoomOnDoubleClick={false}
-              preventScrolling={false}
-              defaultViewport={SECTION_DEFAULT_VIEWPORT}
-              minZoom={1}
-              maxZoom={1}
-              fitView={false}
-              proOptions={{ hideAttribution: true }}
-              className="journey-flow-react-flow journey-flow-react-flow--section"
-              style={{
-                width: "100%",
-                height: sectionContentHeight,
-              }}
-            >
-              <SectionNodeInternalsSync
-                nodeIds={sectionNodes.map((node) => node.id)}
-                layoutKey={sectionNodesLayoutKey}
-              />
-              <Background
-                variant={BackgroundVariant.Dots}
-                gap={16}
-                size={1}
-                color="rgba(156, 163, 175, 0.4)"
-              />
-            </ReactFlow>
-          </ReactFlowProvider>
+          <div
+            className="origin-top-left transition-transform duration-200"
+            style={{
+              transform: `scale(${zoomLevel / 100})`,
+              transformOrigin: "top left",
+              width: `${10000 / zoomLevel}%`,
+            }}
+          >
+            <ReactFlowProvider>
+              <ReactFlow
+                nodes={sectionNodes}
+                edges={[]}
+                onNodesChange={onSectionNodesChange}
+                onNodeDragStart={onSectionNodeDragStart}
+                onNodeDragStop={onSectionNodeDragStop}
+                nodeTypes={sectionNodeTypes}
+                nodesDraggable={false}
+                nodesConnectable={false}
+                selectionOnDrag={false}
+                selectionMode={SelectionMode.Partial}
+                panOnDrag={false}
+                panOnScroll={false}
+                zoomOnScroll={false}
+                zoomOnPinch={false}
+                zoomOnDoubleClick={false}
+                preventScrolling={false}
+                defaultViewport={SECTION_DEFAULT_VIEWPORT}
+                minZoom={1}
+                maxZoom={1}
+                fitView={false}
+                proOptions={{ hideAttribution: true }}
+                className="journey-flow-react-flow journey-flow-react-flow--section"
+                style={{
+                  width: "100%",
+                  height: sectionContentHeight,
+                }}
+              >
+                <SectionNodeInternalsSync
+                  nodeIds={sectionNodes.map((node) => node.id)}
+                  layoutKey={sectionNodesLayoutKey}
+                />
+                <Background
+                  variant={BackgroundVariant.Dots}
+                  gap={16}
+                  size={1}
+                  color="rgba(156, 163, 175, 0.4)"
+                />
+              </ReactFlow>
+            </ReactFlowProvider>
+          </div>
         </div>
       </div>
     </div>
