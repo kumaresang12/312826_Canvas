@@ -64,6 +64,7 @@ import {
   type PlaygroundTabMetadata,
 } from "../playground";
 import { journeyIdFromLocationState } from "../hooks/sessionRouteParams";
+import { shouldPushDocTabChatToSession } from "../utils/shouldPushDocTabChatToSession";
 import { ROUTE_PATHS } from "../router/paths";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
@@ -702,6 +703,7 @@ const Canvas: React.FC<CanvasProps> = ({
   >(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const tabBarLeadPushRef = useRef<string | null>(null);
+  const pendingShellFollowChatIdRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
     activeChatSessionId,
   );
@@ -925,14 +927,25 @@ const Canvas: React.FC<CanvasProps> = ({
   const activePlaygroundTabMetadata = getTabMetadata(activeDocTab);
 
   // Active tab metadata drives journey resolution — not stale route state.
+  // Snapshot journeyId: null means "no journey" — do not `null ?? otherId`
+  // (that reuses the previous chat's journey after a shell-tab switch).
+  const snapshotJourneyIdForResolve = hasActiveDocTabSessionSnapshot
+    ? activeDocTabSessionSnapshot?.journeyId
+    : undefined;
   const resolvedJourneyId = isActiveJourneyOnlyTab
     ? activeDocTab?.journeyId ?? activePlaygroundTabMetadata?.journeyId ?? undefined
     : effectiveJourneyContextChatSessionId
-      ? (activeDocTabSessionSnapshot?.journeyId ??
-        activeDocTab?.journeyId ??
-        activePlaygroundTabMetadata?.journeyId ??
-        (canUseSessionFallback ? sessionJourneyId : undefined) ??
-        undefined)
+      ? typeof snapshotJourneyIdForResolve === "string" &&
+        snapshotJourneyIdForResolve.trim()
+        ? snapshotJourneyIdForResolve
+        : snapshotJourneyIdForResolve === null && hasActiveDocTabSessionSnapshot
+          ? canUseSessionFallback
+            ? sessionJourneyId ?? undefined
+            : undefined
+          : activeDocTab?.journeyId ??
+            activePlaygroundTabMetadata?.journeyId ??
+            (canUseSessionFallback ? sessionJourneyId : undefined) ??
+            undefined
       : activeDocTab?.journeyId ?? activePlaygroundTabMetadata?.journeyId ?? undefined;
   const resolvedJourneyStatusForActiveTab = isActiveJourneyOnlyTab
     ? resolvedJourneyId
@@ -951,21 +964,35 @@ const Canvas: React.FC<CanvasProps> = ({
     : undefined;
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
+  // Only stamp when this chat owns the primary session — otherwise a shell-tab
+  // navigate race writes the previous chat's journey onto the new tab.
   useEffect(() => {
     if (!activeChatSessionId || !sessionJourneyId) return;
+    if (!canUseSessionFallback) return;
     setTabSessionSnapshot(activeChatSessionId, {
       journeyId: sessionJourneyId,
     });
-  }, [activeChatSessionId, sessionJourneyId, setTabSessionSnapshot]);
+  }, [
+    activeChatSessionId,
+    sessionJourneyId,
+    canUseSessionFallback,
+    setTabSessionSnapshot,
+  ]);
 
   // Persist journeyStatus in tab snapshot so it survives tab switches and
   // left-rail re-opens.
   useEffect(() => {
     if (!activeChatSessionId || journeyStatus == null) return;
+    if (!canUseSessionFallback) return;
     setTabSessionSnapshot(activeChatSessionId, {
       journeyStatus,
     });
-  }, [activeChatSessionId, journeyStatus, setTabSessionSnapshot]);
+  }, [
+    activeChatSessionId,
+    journeyStatus,
+    canUseSessionFallback,
+    setTabSessionSnapshot,
+  ]);
 
   // Read the active version id for the current tab early so useHierarchicalJourneyFlow
   // can fetch the correct draft (view vs live) before other hooks run.
@@ -1658,6 +1685,7 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     if (!activeChatSessionId) {
       lastActiveChatSessionIdRef.current = undefined;
+      pendingShellFollowChatIdRef.current = null;
       return;
     }
 
@@ -1668,11 +1696,24 @@ const Canvas: React.FC<CanvasProps> = ({
     const didActiveChatChange =
       lastActiveChatSessionIdRef.current !== activeChatSessionId;
     lastActiveChatSessionIdRef.current = activeChatSessionId;
+    if (didActiveChatChange) {
+      pendingShellFollowChatIdRef.current = activeChatSessionId;
+    }
     const currentActiveTab = docTabs.find((tab) => tab.id === activeDocTabId);
 
-    // Tab bar owns chat session for the visible tab — push up, don't pull down.
+    // Canvas doc-tab owns the session only when the user clicked a doc tab
+    // (parent has not changed yet). When the shell/sidebar changes the active
+    // chat, follow that chat instead of pushing the old doc tab back — otherwise
+    // Greeting's chat panel updates while the canvas keeps Angular's journey.
     const tabLeadChatId = currentActiveTab?.chatSessionId;
-    if (tabLeadChatId && tabLeadChatId !== activeChatSessionId) {
+    if (
+      shouldPushDocTabChatToSession({
+        tabLeadChatId,
+        activeChatSessionId,
+        didActiveChatChange,
+        pendingShellFollowChatId: pendingShellFollowChatIdRef.current,
+      })
+    ) {
       if (tabBarLeadPushRef.current !== tabLeadChatId) {
         tabBarLeadPushRef.current = tabLeadChatId;
         onSelectChatTab?.(tabLeadChatId);
@@ -1681,6 +1722,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
     if (tabLeadChatId === activeChatSessionId) {
       tabBarLeadPushRef.current = null;
+      pendingShellFollowChatIdRef.current = null;
     }
 
     // A draft tab may still exist in the bar while the user views a bound chat tab.
@@ -3025,12 +3067,22 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ??
-        sessionJourneyId ??
-        navigationJourneyId ??
-        null)
-      : (sessionJourneyId ?? navigationJourneyId ?? null);
+    // Snapshot journeyId: null means "no journey". Do not fall through with
+    // `null ?? sessionJourneyId` — that fires the previous chat's /draft.
+    const snapshotJourneyId = hasActiveDocTabSessionSnapshot
+      ? activeDocTabSessionSnapshot?.journeyId
+      : undefined;
+    let journeyIdForActiveTab: string | null = null;
+    if (typeof snapshotJourneyId === "string" && snapshotJourneyId.trim()) {
+      journeyIdForActiveTab = snapshotJourneyId;
+    } else if (snapshotJourneyId === null && hasActiveDocTabSessionSnapshot) {
+      journeyIdForActiveTab =
+        canUseSessionFallback && sessionJourneyId ? sessionJourneyId : null;
+    } else if (canUseSessionFallback && sessionJourneyId) {
+      journeyIdForActiveTab = sessionJourneyId;
+    } else if (navigationJourneyId) {
+      journeyIdForActiveTab = navigationJourneyId;
+    }
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -3089,6 +3141,7 @@ const Canvas: React.FC<CanvasProps> = ({
     navigationJourneyId,
     activeDocTabSessionSnapshot,
     hasActiveDocTabSessionSnapshot,
+    canUseSessionFallback,
     sessionProjectId,
     getCachedCanvasDocument,
     getCachedSessionSnapshot,
@@ -4534,7 +4587,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           />
                         ) : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
-                        ) : worklistTemplateDocument ? (
+                        ) : worklistTemplateDocument && (!isVersionViewModeForHierarchicalLoad || activeVersionIdForHierarchicalLoad === sessionJourneyActiveVersionId) ? (
                           <HierarchicalJourneyFlowView
                             key={`${activeDocTabId}:worklist-review`}
                             document={worklistTemplateDocument}
@@ -4566,7 +4619,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
-                            key={`${activeDocTabId}:${liveDraftEpoch}`}
+                            key={`${activeDocTabId}:${isVersionViewModeForHierarchicalLoad ? (activeVersionIdForHierarchicalLoad ?? "none") : liveDraftEpoch}`}
                             document={hierarchicalDocument}
                             journeyId={resolvedJourneyId}
                             journeyTiming={activeJourneyTiming}
@@ -4860,6 +4913,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                         }
                                         isTemplateReadOnly={
                                           effectiveIsReadOnly ||
+                                          isVersionViewModeForHierarchicalLoad ||
                                           (isTemplateOpened === "template-noedit" &&
                                             templateStatus !== "Published")
                                         }

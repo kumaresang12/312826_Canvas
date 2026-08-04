@@ -21,7 +21,22 @@ const modules = import.meta.glob('../../packages/*/src/index.tsx', { eager: true
 >;
 const configs = import.meta.glob('../../packages/*/plugin.config.json', { eager: true }) as Record<
   string,
-  { default: { id?: string; name?: string; version?: string; description?: string; author?: string } }
+  {
+    default: {
+      id?: string;
+      name?: string;
+      version?: string;
+      description?: string;
+      author?: string;
+      /** 'dev' = only register in development (import.meta.env.DEV). Omit for all envs. */
+      env?: 'dev';
+      // Federation sidebar fields (§6 of sidebar-shell-migration spec)
+      appearInSidebar?: boolean;
+      sidebarLabel?: string;
+      sidebarIcon?: string;
+      sidebarHref?: string;
+    };
+  }
 >;
 
 export function registerPlugins(registry: PluginRegistry): void {
@@ -62,9 +77,14 @@ export function registerPlugins(registry: PluginRegistry): void {
       name: cfg.name ?? plugin.id,
       version: cfg.version ?? '0.0.1',
       metadata: { author: cfg.author ?? '', description: cfg.description ?? '' },
+      ...(cfg.appearInSidebar !== undefined && { appearInSidebar: cfg.appearInSidebar }),
+      ...(cfg.sidebarLabel && { sidebarLabel: cfg.sidebarLabel }),
+      ...(cfg.sidebarIcon && { sidebarIcon: cfg.sidebarIcon }),
+      ...(cfg.sidebarHref && { sidebarHref: cfg.sidebarHref }),
     };
 
     if (disabled.has(config.id)) continue; // skipped via VITE_CANVAS_DISABLED_PLUGINS
+    if (cfg.env === 'dev' && !import.meta.env.DEV) continue; // dev-only fixture
 
     registry.registerStatic(config, plugin);
   }
