@@ -8,13 +8,15 @@ This repo contains multiple sub-projects. Read the section for the area you are 
 
 ```
 312826_Canvas/
-├── riai-framework/    @riai/canvas-*  — product-agnostic Shell + Plugin framework (UI, publishable to npm)
-├── construct-ui/      @riai/*         — RIAI product; consumes riai-framework via local file: links
+├── construct-ui/      @riai/*         — RIAI product; consumes @riai/canvas-* from CodeArtifact
 ├── web/                               — LEGACY. Frozen. Do not add features here.
 ├── backend/                           — Backend services (Node/Python)
 ├── collab/                            — Collaboration / real-time features
 ├── opa/                               — Open Policy Agent auth rules
 └── vscode-fork/                       — Custom VS Code fork (editor)
+
+312826_Framework/      @riai/canvas-*  — product-agnostic Shell + Plugin framework (separate repo)
+                                         https://github.com/Accenture-NEU/312826_Framework
 ```
 
 ---
@@ -23,7 +25,8 @@ This repo contains multiple sub-projects. Read the section for the area you are 
 
 | Area | Read this next |
 |---|---|
-| `riai-framework/` or `construct-ui/` — UI components, tokens, plugins | [`riai-framework/AGENTS.md`](riai-framework/AGENTS.md) |
+| `@riai/canvas-*` packages, tokens, plugins — framework code | [`312826_Framework/AGENTS.md`](https://github.com/Accenture-NEU/312826_Framework/blob/main/AGENTS.md) |
+| `construct-ui/` — RIAI product, plugin development | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | `backend/` | `backend/AGENTS.md` (if present) |
 | `opa/` | `opa/AGENTS.md` (if present) |
 | `web/` | Stop — this is frozen. Migrations go into `construct-ui/packages/legacy/`. |
@@ -42,4 +45,4 @@ This repo contains multiple sub-projects. Read the section for the area you are 
 ## Further reading
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — PR checklist, layer rules, sequencing
-- [`riai-framework/docs/ai-instructions.md`](riai-framework/docs/ai-instructions.md) — how AI instructions are maintained and kept from going stale
+- [`312826_Framework/docs/guides/ai-instructions.md`](https://github.com/Accenture-NEU/312826_Framework/blob/main/docs/guides/ai-instructions.md) — how AI instructions are maintained and kept from going stale
