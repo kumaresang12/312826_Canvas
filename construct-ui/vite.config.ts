@@ -253,6 +253,9 @@ export default defineConfig(({ mode }) => {
   // .env / .env.local are not in process.env when this file runs — load explicitly.
   const env = loadEnv(mode, __dirname, '');
   const apiProxyTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:8000';
+  const localisationProxyTarget =
+    env.VITE_LOCALISATION_PROXY_TARGET ||
+    'https://dev01.riai-le.accenture.com';
 
   return {
     customLogger: logger,
@@ -324,8 +327,14 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/v1':     silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/api':    silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/auth':   silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/login':  silenced({ target: apiProxyTarget, changeOrigin: true }),
         '/logout': silenced({ target: apiProxyTarget, changeOrigin: true }),
+        '/riai/cp-superadmin-backend/': silenced({
+          target: localisationProxyTarget,
+          changeOrigin: true,
+          secure: true,
+        }),
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
         '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),

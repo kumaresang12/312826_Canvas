@@ -30,9 +30,11 @@ import {
   RIAI_SIDEBAR_COLLAPSED_KEY,
 } from '../sidebar/ensureDefaultSidebarCollapsed';
 import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand';
+import legacyI18n from '@/i18n/config';
 import { getRoleByEmail } from '@/utils/userRoles';
 import { useLanguageStore } from '../shared/stores/languageStore';
 import { clearCachedWorkspaces } from '../api/workspacesService';
+import { installLanguageResources } from '../api/localisation';
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
  * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
@@ -63,19 +65,25 @@ export const AppSidebar: React.FC = () => {
   // and the overrides apply in the background.
   useEffect(() => {
     if (languageOptions.length === 0) return;
-    const current = languageOptions.find((l) => l.code === i18n.language);
+    const activeLanguage = (i18n.resolvedLanguage ?? i18n.language).toLowerCase();
+    const current = languageOptions.find(
+      ({ code }) =>
+        activeLanguage === code.toLowerCase() ||
+        activeLanguage.startsWith(`${code.toLowerCase()}-`),
+    );
     const source = current?.source;
     if (!source || source.type !== 'loader') return;
     if (loadedLangsRef.current.has(current.code)) return;
 
-    loadedLangsRef.current.add(current.code);
     void (async () => {
       try {
         const bundles = await source.load();
-        for (const [ns, resources] of Object.entries(bundles)) {
-          i18n.addResourceBundle(current.code, ns, resources, true, true);
-        }
-        void i18n.changeLanguage(current.code);
+        await installLanguageResources(
+          [i18n, legacyI18n],
+          current.code,
+          bundles,
+        );
+        loadedLangsRef.current.add(current.code);
       } catch (err) {
         console.error(`[i18n] Failed to load initial "${current.code}" overrides:`, err);
       }
@@ -95,9 +103,7 @@ export const AppSidebar: React.FC = () => {
         setIsLanguageLoading(true);
         try {
           const bundles = await option.source.load();
-          for (const [ns, resources] of Object.entries(bundles)) {
-            i18n.addResourceBundle(code, ns, resources, true, true);
-          }
+          await installLanguageResources([i18n, legacyI18n], code, bundles);
           loadedLangsRef.current.add(code);
         } catch (err) {
           console.error(`[i18n] Failed to load "${code}" bundle:`, err);
@@ -105,7 +111,10 @@ export const AppSidebar: React.FC = () => {
           setIsLanguageLoading(false);
         }
       }
-      void i18n.changeLanguage(code);
+      await Promise.all([
+        i18n.changeLanguage(code),
+        legacyI18n.changeLanguage(code),
+      ]);
     },
     [i18n, languageOptions],
   );

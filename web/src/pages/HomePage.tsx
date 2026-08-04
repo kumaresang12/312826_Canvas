@@ -22,12 +22,15 @@ import { ROUTE_PATHS } from "../router/paths";
 import "../styles/home-page.scss";
 import { img } from "../utils/assets";
 import Stars from "/images/stars.svg";
+import {
+  normalizeHomeFeatures,
+  type HomeFeature,
+} from "./homePageFeatures";
 
 // Tailwind 'md' breakpoint
 const BREAKPOINT_MD = 768;
 
-type Feature = { text: string; highlight: string; suffix: string };
-type Slide = { key: string; headline: string; features: Feature[] };
+type Slide = { key: string; headline: string; features: HomeFeature[] };
 
 const SLIDE_KEYS = ["whatsNext", "futureOfWork", "continuouslyEverywhere"] as const;
 
@@ -40,9 +43,11 @@ const HomePage: React.FC = () => {
       SLIDE_KEYS.map((key) => ({
         key,
         headline: tPages(`home?.slides?.${key}?.headline`),
-        features: tPages(`home?.slides?.${key}?.features`, {
-          returnObjects: true,
-        }) as Feature[],
+        features: normalizeHomeFeatures(
+          tPages(`home?.slides?.${key}?.features`, {
+            returnObjects: true,
+          }),
+        ),
       })),
     [tPages],
   );
@@ -128,10 +133,10 @@ const HomePage: React.FC = () => {
   };
 
   /** Build full prompt from carousel card (text + highlight + suffix), same flow as home input submit */
-  const getPromptFromFeature = (f: Feature): string =>
+  const getPromptFromFeature = (f: HomeFeature): string =>
     `${f.text}${f.highlight}${f.suffix}`.trim();
 
-  const handleFeatureCardClick = (feature: Feature): void => {
+  const handleFeatureCardClick = (feature: HomeFeature): void => {
     const initialMessage = getPromptFromFeature(feature);
     navigate(ROUTE_PATHS.PLAYGROUND, {
       state: {

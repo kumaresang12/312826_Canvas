@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   transformLocaleResponse,
   buildLanguageOptions,
+  installLanguageResources,
   type LocalisationManifest,
 } from './localisation';
 
@@ -14,14 +15,12 @@ describe('transformLocaleResponse', () => {
     };
 
     expect(transformLocaleResponse(raw)).toEqual({
-      construct: {
-        common: {
-          footer: { copyright: '© 2026 Accenture' },
-          actions: { cancel: 'Cancel' },
-        },
-        dashboard: {
-          header: { title: 'All dashboards' },
-        },
+      common: {
+        footer: { copyright: '© 2026 Accenture' },
+        actions: { cancel: 'Cancel' },
+      },
+      dashboard: {
+        header: { title: 'All dashboards' },
       },
     });
   });
@@ -36,6 +35,26 @@ describe('transformLocaleResponse', () => {
     expect(Object.keys(result)).toEqual(['canvas-ui', 'canvas-shell']);
     expect(result['canvas-ui']).toEqual({ sidebar: { expandSidebar: 'Expand' } });
     expect(result['canvas-shell']).toEqual({ recentChats: { title: 'Recent chats' } });
+  });
+
+  it('converts numeric path segments into arrays', () => {
+    const raw = {
+      'construct.pages.home.features.0.text': 'Design an ',
+      'construct.pages.home.features.0.highlight': 'enterprise programme',
+      'construct.pages.home.features.1.text': 'Surface ',
+      'construct.pages.home.features.1.highlight': 'growth opportunities',
+    };
+
+    expect(transformLocaleResponse(raw)).toEqual({
+      pages: {
+        home: {
+          features: [
+            { text: 'Design an ', highlight: 'enterprise programme' },
+            { text: 'Surface ', highlight: 'growth opportunities' },
+          ],
+        },
+      },
+    });
   });
 
   it('skips keys with no dot separator', () => {
@@ -112,5 +131,38 @@ describe('buildLanguageOptions', () => {
     const fr = options.find((o) => o.code === 'fr');
     expect(typeof (en?.source as { load?: unknown })?.load).toBe('function');
     expect(typeof (fr?.source as { load?: unknown })?.load).toBe('function');
+  });
+});
+
+describe('installLanguageResources', () => {
+  it('installs and activates bundles in shell and legacy i18n instances', async () => {
+    const targets = [0, 1].map(() => ({
+      addResourceBundle: vi.fn(),
+      changeLanguage: vi.fn().mockResolvedValue(undefined),
+    }));
+    const bundles = {
+      pages: { home: { heroTitle: 'Reinvent' } },
+      common: { actions: { cancel: 'Cancel' } },
+    };
+
+    await installLanguageResources(targets, 'en', bundles);
+
+    for (const target of targets) {
+      expect(target.addResourceBundle).toHaveBeenCalledWith(
+        'en',
+        'pages',
+        bundles.pages,
+        true,
+        true,
+      );
+      expect(target.addResourceBundle).toHaveBeenCalledWith(
+        'en',
+        'common',
+        bundles.common,
+        true,
+        true,
+      );
+      expect(target.changeLanguage).toHaveBeenCalledWith('en');
+    }
   });
 });

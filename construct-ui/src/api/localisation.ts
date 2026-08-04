@@ -25,6 +25,17 @@ export interface LanguageOption {
     | { type: 'loader'; load: () => Promise<Record<string, Record<string, unknown>>> };
 }
 
+export interface I18nResourceTarget {
+  addResourceBundle: (
+    language: string,
+    namespace: string,
+    resources: Record<string, unknown>,
+    deep?: boolean,
+    overwrite?: boolean,
+  ) => unknown;
+  changeLanguage: (language: string) => Promise<unknown>;
+}
+
 const MANIFEST_PATH = '/riai/cp-superadmin-backend/v1/localisation/manifest';
 
 function resolveManifestUrl(): string {
@@ -55,11 +66,28 @@ export async function fetchAndTransformLocale(
   return transformLocaleResponse(raw);
 }
 
+export async function installLanguageResources(
+  targets: readonly I18nResourceTarget[],
+  language: string,
+  bundles: Record<string, Record<string, unknown>>,
+): Promise<void> {
+  for (const target of targets) {
+    for (const [namespace, resources] of Object.entries(bundles)) {
+      target.addResourceBundle(language, namespace, resources, true, true);
+    }
+  }
+  await Promise.all(targets.map((target) => target.changeLanguage(language)));
+}
+
 /**
  * Converts the flat dot-notation API format into a namespace map for i18next.
  *
  * Input:  { "construct.common.footer.copyright": "© 2026 Accenture" }
- * Output: { construct: { common: { footer: { copyright: "© 2026 Accenture" } } } }
+ * Output: { common: { footer: { copyright: "© 2026 Accenture" } } }
+ *
+ * The construct/construct-ui module prefix is removed because its next segment
+ * is the namespace consumed by the legacy UI. Framework keys such as
+ * canvas-shell.* retain their first segment as the namespace.
  */
 export function transformLocaleResponse(
   raw: Record<string, string>,
@@ -67,11 +95,15 @@ export function transformLocaleResponse(
   const namespaces: Record<string, Record<string, unknown>> = {};
 
   for (const [flatKey, value] of Object.entries(raw)) {
-    const dotIndex = flatKey.indexOf('.');
-    if (dotIndex === -1) continue;
+    const segments = flatKey.split('.');
+    if (segments.length < 2) continue;
 
-    const namespace = flatKey.slice(0, dotIndex);
-    const restPath = flatKey.slice(dotIndex + 1).split('.');
+    const moduleName = segments[0];
+    const isConstructModule =
+      moduleName === 'construct' || moduleName === 'construct-ui';
+    const hasConstructNamespace = isConstructModule && segments.length >= 3;
+    const namespace = hasConstructNamespace ? segments[1] : moduleName;
+    const restPath = segments.slice(hasConstructNamespace ? 2 : 1);
 
     if (!namespaces[namespace]) namespaces[namespace] = {};
     setNested(namespaces[namespace], restPath, value);
@@ -80,16 +112,55 @@ export function transformLocaleResponse(
   return namespaces;
 }
 
-function setNested(obj: Record<string, unknown>, path: string[], value: string): void {
+type NestedContainer = Record<string, unknown> | unknown[];
+
+function isArrayIndex(segment: string): boolean {
+  return /^\d+$/.test(segment);
+}
+
+function getNestedValue(
+  container: NestedContainer,
+  segment: string,
+): unknown {
+  return Array.isArray(container)
+    ? container[Number(segment)]
+    : container[segment];
+}
+
+function setNestedValue(
+  container: NestedContainer,
+  segment: string,
+  value: unknown,
+): void {
+  if (Array.isArray(container)) {
+    container[Number(segment)] = value;
+  } else {
+    container[segment] = value;
+  }
+}
+
+function setNested(
+  obj: NestedContainer,
+  path: string[],
+  value: string,
+): void {
   const [head, ...rest] = path;
   if (rest.length === 0) {
-    obj[head] = value;
+    setNestedValue(obj, head, value);
     return;
   }
-  if (typeof obj[head] !== 'object' || obj[head] === null) {
-    obj[head] = {};
+
+  const nextShouldBeArray = isArrayIndex(rest[0]);
+  let child = getNestedValue(obj, head);
+  if (
+    typeof child !== 'object' ||
+    child === null ||
+    Array.isArray(child) !== nextShouldBeArray
+  ) {
+    child = nextShouldBeArray ? [] : {};
+    setNestedValue(obj, head, child);
   }
-  setNested(obj[head] as Record<string, unknown>, rest, value);
+  setNested(child as NestedContainer, rest, value);
 }
 
 /**
