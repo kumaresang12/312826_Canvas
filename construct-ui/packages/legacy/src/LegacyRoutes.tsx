@@ -10,56 +10,18 @@ import React, { Suspense } from 'react';
 import { useRoutes, type RouteObject } from 'react-router-dom';
 
 import Layout from '@/components/Layout';
-import { useLegacyChromeContext } from '@/contexts/LegacyChromeContext';
 import { ROUTE_PATHS } from '@/router/paths';
 import { routes } from '@/router/routes';
 import type { RouteHandle } from '@/router/types';
+import { AgentStudioBleed } from './AgentStudioBleed';
 import { LegacyAgentsPage } from './LegacyAgentsPage';
 import { LegacyCreateAgentCapture } from './LegacyCreateAgentCapture';
 
 const shouldBypassLayout = (route: { handle?: RouteHandle }): boolean =>
   route.handle?.bypassLayout === true;
 
-/** Agent Studio under /home so it keeps the Reinvention app sidebar (same as Agents list). */
-const AgentStudioPage = React.lazy(() =>
-  import('../../agents/src/pages/AgentStudioPage').then((m) => ({ default: m.AgentStudioPage })),
-);
-
-/**
- * Shell `contentChrome: 'page'` uses main padding 0 — Studio just fills the slot.
- * Legacy Layout padded with py-spacing-xl + 32px sides; negative margins cancelled that.
- */
-const studioFillStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  minHeight: 0,
-  height: '100%',
-  width: '100%',
-  overflow: 'hidden',
-};
-
-/** Cancel legacy Layout content padding so Studio chrome is full-bleed (rollback path). */
-const studioLegacyBleedStyle: React.CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  minHeight: 0,
-  height: 'calc(100% + 2 * var(--spacing-xl, 1.25rem))',
-  width: 'calc(100% + 64px)',
-  margin: 'calc(-1 * var(--spacing-xl, 1.25rem)) -32px',
-  overflow: 'hidden',
-};
-
-function AgentStudioBleed({ children }: { children: React.ReactNode }) {
-  const { hideLegacyChrome } = useLegacyChromeContext();
-  return (
-    <div
-      data-testid="legacy-agent-studio-bleed"
-      style={hideLegacyChrome ? studioFillStyle : studioLegacyBleedStyle}
-    >
-      {children}
-    </div>
-  );
-}
+/** Lazy so LegacyApp does not pull the full studio graph on every /home visit. */
+const AgentStudioPage = React.lazy(() => import('../../agents/src/pages/AgentStudioPage'));
 
 function withStudioHomeChildren(children: RouteObject[] | undefined): RouteObject[] {
   const next = [...(children ?? [])];
