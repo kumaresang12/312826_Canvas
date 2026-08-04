@@ -26,6 +26,9 @@ export interface LanguageOption {
 }
 
 export interface I18nResourceTarget {
+  options?: {
+    keySeparator?: string | false;
+  };
   addResourceBundle: (
     language: string,
     namespace: string,
@@ -73,10 +76,45 @@ export async function installLanguageResources(
 ): Promise<void> {
   for (const target of targets) {
     for (const [namespace, resources] of Object.entries(bundles)) {
-      target.addResourceBundle(language, namespace, resources, true, true);
+      const compatibleResources =
+        target.options?.keySeparator === '?.'
+          ? resources
+          : addQuestionSeparatorAliases(resources);
+      target.addResourceBundle(
+        language,
+        namespace,
+        compatibleResources,
+        true,
+        true,
+      );
     }
   }
   await Promise.all(targets.map((target) => target.changeLanguage(language)));
+}
+
+function addQuestionSeparatorAliases(
+  resources: Record<string, unknown>,
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(resources)) {
+    const clonedValue = Array.isArray(value)
+      ? value.map((item) =>
+          item && typeof item === 'object' && !Array.isArray(item)
+            ? addQuestionSeparatorAliases(item as Record<string, unknown>)
+            : item,
+        )
+      : value && typeof value === 'object'
+        ? addQuestionSeparatorAliases(value as Record<string, unknown>)
+        : value;
+
+    result[key] = clonedValue;
+    if (clonedValue && typeof clonedValue === 'object') {
+      result[`${key}?`] = clonedValue;
+    }
+  }
+
+  return result;
 }
 
 /**

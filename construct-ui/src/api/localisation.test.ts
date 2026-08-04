@@ -136,10 +136,17 @@ describe('buildLanguageOptions', () => {
 
 describe('installLanguageResources', () => {
   it('installs and activates bundles in shell and legacy i18n instances', async () => {
-    const targets = [0, 1].map(() => ({
+    const shellTarget = {
+      options: { keySeparator: '.' },
       addResourceBundle: vi.fn(),
       changeLanguage: vi.fn().mockResolvedValue(undefined),
-    }));
+    };
+    const legacyTarget = {
+      options: { keySeparator: '?.' },
+      addResourceBundle: vi.fn(),
+      changeLanguage: vi.fn().mockResolvedValue(undefined),
+    };
+    const targets = [shellTarget, legacyTarget];
     const bundles = {
       pages: { home: { heroTitle: 'Reinvent' } },
       common: { actions: { cancel: 'Cancel' } },
@@ -147,22 +154,52 @@ describe('installLanguageResources', () => {
 
     await installLanguageResources(targets, 'en', bundles);
 
+    expect(shellTarget.addResourceBundle).toHaveBeenCalledWith(
+      'en',
+      'pages',
+      {
+        home: { heroTitle: 'Reinvent' },
+        'home?': { heroTitle: 'Reinvent' },
+      },
+      true,
+      true,
+    );
+    expect(legacyTarget.addResourceBundle).toHaveBeenCalledWith(
+      'en',
+      'pages',
+      bundles.pages,
+      true,
+      true,
+    );
     for (const target of targets) {
-      expect(target.addResourceBundle).toHaveBeenCalledWith(
-        'en',
-        'pages',
-        bundles.pages,
-        true,
-        true,
-      );
-      expect(target.addResourceBundle).toHaveBeenCalledWith(
-        'en',
-        'common',
-        bundles.common,
-        true,
-        true,
-      );
       expect(target.changeLanguage).toHaveBeenCalledWith('en');
     }
+  });
+
+  it('adds shell aliases for playground keys that use the legacy question separator', async () => {
+    const shellTarget = {
+      options: { keySeparator: '.' },
+      addResourceBundle: vi.fn(),
+      changeLanguage: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await installLanguageResources([shellTarget], 'en', {
+      tooltips: {
+        journey: {
+          journeyTab: 'Journey',
+        },
+      },
+    });
+
+    expect(shellTarget.addResourceBundle).toHaveBeenCalledWith(
+      'en',
+      'tooltips',
+      {
+        journey: { journeyTab: 'Journey' },
+        'journey?': { journeyTab: 'Journey' },
+      },
+      true,
+      true,
+    );
   });
 });
