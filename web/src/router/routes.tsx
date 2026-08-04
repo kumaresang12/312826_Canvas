@@ -144,6 +144,10 @@ export const routes: RouteObject[] = [
       { path: 'agents/:agentId', element: <AgentDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'enterprise-memory-admin', element: <EnterpriseMemoryAdminPage /> },
+      {
+        path: 'dashboard/enterprise-memory-admin',
+        element: <EnterpriseMemoryAdminPage />,
+      },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },
       { path: 'control-plane', element: <ControlPlanePage /> },

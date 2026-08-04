@@ -1,0 +1,11 @@
+/**
+ * Shell TabBar uses Untitled UI `bg-primary`/`text-primary` for the active surface.
+ * RIAI legacy maps `--color-primary` to brand teal, so active tabs go teal-on-teal
+ * (label invisible). Override only inside this wrapper.
+ */
+.riai-shell-tab-bar [role='tab'][aria-selected='true'] {
+  background-color: var(--color-bg-white, #ffffff) !important;
+  color: var(--color-text-primary, #181d27) !important;
+  border-color: var(--color-border-default, #e9eaeb) !important;
+  border-bottom-color: var(--color-bg-white, #ffffff) !important;
+}

@@ -80,6 +80,40 @@ function legacyNavigationShim() {
   };
 }
 
+/**
+ * `@riai/canvas-ui` publishes `img()`/`getAssetUrl()` with BASE_URL baked to `"/"`.
+ * Under `/riai/canvas-web/` that breaks header logos and theme icons. Redirect the
+ * package's assets entry to a host shim that reads construct-ui's Vite BASE_URL.
+ */
+function canvasUiAssetsShim() {
+  const shim = resolve(__dirname, 'src/assets/publicAssets.ts');
+  return {
+    name: 'canvas-ui-assets-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      const normSource = source.replace(/\\/g, '/');
+      if (
+        normSource.includes('@riai/canvas-ui') &&
+        /\/assets\/index(\.js)?$/.test(normSource)
+      ) {
+        return shim;
+      }
+      if (!importer) return null;
+      const normImporter = importer.replace(/\\/g, '/');
+      if (!normImporter.includes('/node_modules/@riai/canvas-ui/')) return null;
+      // Relative imports from LogoImage / ThemeToggleButton / etc.
+      if (
+        normSource === '../../assets/index.js' ||
+        normSource === '../../assets/index' ||
+        /\/assets\/index(\.js)?$/.test(normSource)
+      ) {
+        return shim;
+      }
+      return null;
+    },
+  };
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Module Federation (MF v1) — temporary bridge for Enterprise Memory
 //
@@ -228,6 +262,7 @@ export default defineConfig(({ mode }) => {
       federationPlugin,
       legacyAuthShim(),
       legacyNavigationShim(),
+      canvasUiAssetsShim(),
       cpRemotePlugin(),
       react(),
       bundleBuckets(),
@@ -254,15 +289,13 @@ export default defineConfig(({ mode }) => {
         'react',
         'react-dom',
         'react-router-dom',
-        // i18next + react-i18next: @riai/canvas-shell now uses useTranslation() internally
+        // i18next + react-i18next: @riai/canvas-shell uses useTranslation() internally
         // (LanguageConfigProvider). Without deduplication, Vite creates two module instances —
         // one for the shell bundle, one for the app — with different I18nContext objects.
         // That breaks React context propagation across the boundary (same symptom as two Reacts).
         'i18next',
         'react-i18next',
-        // @riai/canvas-contracts: AuthContext, useAuth et al. must resolve to a single instance
-        // so the AuthProvider in @riai/canvas-shell and consumers like CanvasAuthBridge share
-        // the same context object.
+        // One AuthContext — shell + app must share the same contracts module.
         '@riai/canvas-contracts',
         '@module-federation/runtime',
         'react-aria-components',
@@ -277,6 +310,7 @@ export default defineConfig(({ mode }) => {
       // startup, which blocks the dev server for minutes. Legacy deps are discovered
       // lazily as pages load instead (a first-load re-optimize may prompt one reload).
       exclude: ['@reinvention-ai/canvas-core', 'y-monaco'],
+      include: ['react', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client'],
     },
     server: {
       port: 3000,
@@ -298,6 +332,10 @@ export default defineConfig(({ mode }) => {
         // Proxy Control Plane remote — same-origin so @module-federation/runtime can import it.
         // VITE_CP_REMOTE_URL should point to http://localhost:3000/__cp_remote/remoteEntry.js
         '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_remote/, '') }),
+        // Proxy Marketplace remote — same-origin (mirrors __em_remote / __cp_remote).
+        // Local Marketplace preview: http://localhost:5001 — entryPoint should use
+        // http://localhost:3000/__mp_remote/remoteEntry.js in VITE_CANVAS_PLUGINS.
+        '/__mp_remote/': silenced({ target: 'http://localhost:5001', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__mp_remote/, '') }),
         // Proxy Control Plane API — avoids collision with canvas's /v1 proxy (which goes to uat01).
         // CP app should set VITE_API_BASE_URL=/__cp_api when running inside canvas.
         '/__cp_api/': silenced({ target: 'http://localhost:8010', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_api/, '') }),

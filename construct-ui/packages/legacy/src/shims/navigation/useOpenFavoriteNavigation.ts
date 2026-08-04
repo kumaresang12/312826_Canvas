@@ -10,7 +10,7 @@
  * active playground tab in-place (see useTabManager REPLACE handling).
  */
 import { useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useCreateChatSession, useGetProject } from '@/api/session-api';
 import { syncCanvasDocTabWhenLeavingAms } from './amsPlaygroundChat';
@@ -28,18 +28,17 @@ function openFavoriteChat(
   navigate: ReturnType<typeof useNavigate>,
   chatId: string,
   title: string,
+  previousPathname: string,
   projectId?: string | null,
 ) {
   const label = title.trim() || 'Untitled';
   const conversationTitle = title.trim() || undefined;
-  const previousPath =
-    typeof window !== 'undefined' ? window.location.pathname : undefined;
 
   // PUSH only — navigate state drives JourneyPage. Do not always emit Canvas
   // events (event + navigate races on first click). When leaving AMS, sync
   // the Canvas doc tab so tab-lead sync cannot block the journey view.
   noteUserOpenedPlaygroundChat(chatId);
-  syncCanvasDocTabWhenLeavingAms(previousPath, chatId, conversationTitle ?? label);
+  syncCanvasDocTabWhenLeavingAms(previousPathname, chatId, conversationTitle ?? label);
   navigate(`/playground/${chatId}`, {
     state: {
       tabLabel: label,
@@ -62,6 +61,7 @@ function openFavoriteChat(
 export function useOpenFavoriteNavigation() {
   const getProject = useGetProject();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const createChatSession = useCreateChatSession();
   const projectOpenInFlightRef = useRef(false);
 
@@ -70,7 +70,7 @@ export function useOpenFavoriteNavigation() {
       const title = item.title?.trim() || 'Untitled';
 
       if (item.entity_type === 'chat_session' && item.chat_session_id) {
-        openFavoriteChat(navigate, item.chat_session_id, title, item.project_id);
+        openFavoriteChat(navigate, item.chat_session_id, title, pathname, item.project_id);
         return;
       }
 
@@ -92,6 +92,7 @@ export function useOpenFavoriteNavigation() {
               navigate,
               mostRecentChatSession.chat_id,
               mostRecentChatSession.title ?? item.title ?? 'Untitled',
+              pathname,
               item.project_id,
             );
             return;
@@ -101,6 +102,7 @@ export function useOpenFavoriteNavigation() {
           const chatId = created.chat_id;
           if (!chatId) throw new Error('Chat session id missing in create response');
           noteUserOpenedPlaygroundChat(chatId);
+          syncCanvasDocTabWhenLeavingAms(pathname, chatId, title);
           navigate(`/playground/${chatId}`, {
             state: {
               tabLabel: title,
@@ -124,10 +126,11 @@ export function useOpenFavoriteNavigation() {
       }
 
       if (item.entity_type === 'marketplace') {
-        navigate('/home/marketplace');
+        // Must match Marketplace remote basePath / sidebarHref in VITE_CANVAS_PLUGINS.
+        navigate('/marketplace');
       }
     },
-    [navigate, createChatSession, getProject],
+    [navigate, createChatSession, getProject, pathname],
   );
 
   return { openFavorite };

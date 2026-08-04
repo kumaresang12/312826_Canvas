@@ -21,22 +21,18 @@ import {
   useGetJourneyDetails,
   usePostCustomChatMessage,
 } from "../api/session-api";
-import { clearCachedWorkspaces } from "../api/workspacesService";
 import { useAuth } from "../auth/hooks/useAuth";
 import {
   isJourneyEventPayload,
   normalizeToJourneyEventPayload,
 } from "../constants/journeyEvents";
 import { CustomMessageProvider } from "../contexts/CustomMessageContext";
+import { useLegacyChromeContext } from "../contexts/LegacyChromeContext";
 import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { ROUTE_PATHS } from "../router/paths";
-import { getConfig } from "../config/runtime";
-import {
-  useCanvasSessionStore,
-  clearCanvasTabPersistence,
-} from "../stores/canvasSessionStore";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -74,7 +70,6 @@ import RightPanel from "./RightPanel";
 import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
-import UserMenu from "./UserMenu";
 import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
 import TemplateRemovalDialog from "./TemplateRemovalDialog";
 
@@ -366,7 +361,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout, user } = useAuth();
+  // user is needed for TemplateStatusBar ownership checks; UserMenu lives in construct-ui shell.
+  const { user } = useAuth();
+  // When construct-ui owns chrome, NotificationCenter mounts at AppLayout — avoid a second
+  // instance (duplicate portals / realtime) inside playground AppShell.
+  const { hideLegacyChrome } = useLegacyChromeContext();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<
@@ -404,8 +403,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const justCreatedChatIdRef = useRef<string | null>(null);
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const inviteResponseToast = useNotificationStore(
     (s) => s.inviteResponseToast,
@@ -2245,42 +2242,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsAgentCreationTabActive(isAgentCreation);
   };
 
-  const handleUserMenuToggle = (
-    _event: React.MouseEvent,
-    position: { x: number; y: number },
-  ) => {
-    setUserMenuPosition(position);
-    setIsUserMenuOpen((prev) => !prev);
-  };
-
-  const handleCloseUserMenu = () => {
-    setIsUserMenuOpen(false);
-  };
-
-  const handleLogout = () => {
-    setIsUserMenuOpen(false);
-    clearCanvasTabPersistence();
-    clearCachedWorkspaces();
-    logout();
-  };
-
-  const handleSettings = () => {
-    setIsUserMenuOpen(false);
-    console.info("Navigate to settings");
-  };
-
-  const handleAboutReinvention = () => {
-    setIsUserMenuOpen(false);
-    const micrositeUrl = getConfig("VITE_MICROSITE_URL").trim();
-    if (!micrositeUrl) {
-      console.warn(
-        "Missing VITE_MICROSITE_URL configuration for About Reinvention",
-      );
-      return;
-    }
-    window.open(micrositeUrl, "_blank", "noopener,noreferrer");
-  };
-
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -2419,21 +2380,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
-          <Header isFixed={false} />
-          <NotificationCenter />
-          {!isCanvasFullscreen && (
-            <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
-              <Sidebar
-                onUserMenuToggle={handleUserMenuToggle}
-                isUserMenuOpen={isUserMenuOpen}
-              />
-            </div>
-          )}
+          {!hideLegacyChrome && <NotificationCenter />}
           {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
           <div
             ref={mainContentRef}
             className="app-shell__main"
-            style={isExpanded ? { display: "none" } : undefined}
+            style={isExpanded && !hideLegacyChrome ? { display: "none" } : undefined}
           >
             <div
               style={{
@@ -2760,27 +2712,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
               )}
             </div>
           </div>
-          {/* Slot for expanded notification view (NotificationCenter portals into here). */}
-          <div
-            id="notification-expanded-root"
-            className="app-shell__notification-expanded"
-            style={!isExpanded ? { display: "none" } : undefined}
-            aria-hidden={!isExpanded}
-          />
+          {/* Slot for expanded notification view (NotificationCenter portals into here).
+              Skipped when construct-ui AppLayout owns the shell-level expanded root. */}
+          {!hideLegacyChrome && (
+            <div
+              id="notification-expanded-root"
+              className="app-shell__notification-expanded"
+              style={!isExpanded ? { display: "none" } : undefined}
+              aria-hidden={!isExpanded}
+            />
+          )}
         </div>
         {isChatPanelCollapsed && !isCanvasFullscreen && isJourneyTabActive && (
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />
         )}
       </CustomMessageProvider>
-      {isUserMenuOpen && (
-        <UserMenu
-          position={userMenuPosition}
-          onClose={handleCloseUserMenu}
-          onLogout={handleLogout}
-          onSettings={handleSettings}
-          onAboutReinvention={handleAboutReinvention}
-        />
-      )}
       <TemplateRemovalDialog
         isOpen={removalDialogOpen}
         templateName={activeTemplateContext?.templateName}

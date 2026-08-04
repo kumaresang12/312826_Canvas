@@ -104,7 +104,7 @@ export function DashboardGallery({ isCanvasEmbedded = false }: DashboardGalleryP
         }),
       );
     } else {
-      navigate(item.route);
+      navigate(item.route, { state: { tabLabel: item.title } });
     }
   };
 
