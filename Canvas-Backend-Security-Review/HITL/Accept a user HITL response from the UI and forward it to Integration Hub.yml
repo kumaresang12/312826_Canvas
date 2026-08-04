@@ -1,0 +1,50 @@
+info:
+  name: Accept a user HITL response from the UI and forward it to Integration Hub.
+  type: http
+  seq: 1
+  tags:
+    - HITL
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/hitl/response"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+examples:
+  - name: 201 Response
+    description: Accept a user HITL response from the UI and forward it to Integration Hub.
+    request:
+      url: "{{baseUrl}}/v1/hitl/response"
+      method: POST
+    response:
+      status: 201
+      statusText: Created
+      headers:
+        - name: Content-Type
+          value: application/json
+      body:
+        type: json
+        data: "null"
+
+docs: |-
+  Accept a user HITL response from the UI and forward it to Integration Hub.
+
+  Accepts either JSON or multipart/form-data with an optional file attachment.
+  When a file is present the backend uploads it to MinIO + EM and injects the
+  resulting presigned URL into the payload as ``provided_inputs.file_data``.
+
+  JSON shape:
+    {"workflow_id": "...", "step_id": "Step: 1", "tool_name": "...",
+     "scenario": "missing_input", "decision": "skip", "usecase": "art"}
+
+  For AMS (no tool_name yet):
+    {"workflow_id": "...", "step_id": "Step: 1", "usecase": "ams",
+     "scenario": "missing_input", "decision": "approve"}
