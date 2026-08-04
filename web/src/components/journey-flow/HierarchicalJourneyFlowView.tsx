@@ -1604,6 +1604,8 @@ interface StepAddDropdownProps {
   onAddSubActivity: () => void;
   primaryColor?: string;
   disabled?: boolean;
+  /** When true, keep "+" openable but gray out "Add Activity" (like Add Sub-Activity). */
+  isAddActivityOptionDisabled?: boolean;
 }
 
 const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
@@ -1611,6 +1613,7 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
   onAddSubActivity: _onAddSubActivity,
   primaryColor = "var(--color-primary)",
   disabled = false,
+  isAddActivityOptionDisabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1711,16 +1714,25 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-28 h-14 justify-start pl-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onAddActivity?.();
-                  setIsOpen(false);
-                }}
-                className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
-              >
-                Add Activity
-              </button>
+              {isAddActivityOptionDisabled ? (
+                <div
+                  className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7"
+                  title="Cannot add activity after this step is completed"
+                >
+                  Add Activity
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddActivity?.();
+                    setIsOpen(false);
+                  }}
+                  className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
+                >
+                  Add Activity
+                </button>
+              )}
               <div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">
                 Add Sub-Activity
               </div>
@@ -2034,6 +2046,8 @@ const StepItem: React.FC<StepItemProps> = ({
       ? step.status
       : "pending";
   const effectiveStatus = liveStatusByStepId.get(step.id) ?? stepStatus;
+  // US 1101: after successful completion, keep "+" but disable "Add Activity" in the menu.
+  const isStepCompleted = effectiveStatus === "completed";
   const definitionStatus =
     ((step as Record<string, unknown>).definition_status as
       | string
@@ -2310,6 +2324,7 @@ const StepItem: React.FC<StepItemProps> = ({
                   onAddSubActivity={handleAddSubActivity}
                   primaryColor={phaseStyles.primaryColor}
                   disabled={isAddActivityDisabled}
+                  isAddActivityOptionDisabled={isStepCompleted}
                 />
               </div>
             )}
@@ -2508,6 +2523,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 onAddSubActivity={handleAddSubActivity}
                 primaryColor={phaseStyles.primaryColor}
                 disabled={isAddActivityDisabled}
+                isAddActivityOptionDisabled={isStepCompleted}
               />
             </div>
           )}

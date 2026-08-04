@@ -850,6 +850,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					<button
 						ref={addButtonRef}
 						type="button"
+						title="Add"
 						onClick={(event) => {
 							event.stopPropagation();
 							setIsAddMenuOpen(prev => !prev);
@@ -868,17 +869,26 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 							onClick={(event) => event.stopPropagation()}
 						>
 							<div className="w-28 h-14 justify-start pl-2">
-								<button
-									type="button"
-									onClick={(event) => {
-										event.stopPropagation();
-										setIsAddMenuOpen(false);
-										onAddActivity?.();
-									}}
-									className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
-								>
-									Add Activity
-								</button>
+								{isCompleted ? (
+									<div
+										className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7"
+										title="Cannot add activity after this step is completed"
+									>
+										Add Activity
+									</div>
+								) : (
+									<button
+										type="button"
+										onClick={(event) => {
+											event.stopPropagation();
+											setIsAddMenuOpen(false);
+											onAddActivity?.();
+										}}
+										className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
+									>
+										Add Activity
+									</button>
+								)}
 								<div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">Add Sub-Activity</div>
 							</div>
 						</div>,
