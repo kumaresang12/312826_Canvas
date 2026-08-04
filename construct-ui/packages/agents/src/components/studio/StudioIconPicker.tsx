@@ -11,7 +11,7 @@ import {
   type StudioAgentIconValue,
 } from '../../types/studio';
 import { ImagePlusIcon, resolveStudioAgentIcon } from './studioAgentIcons';
-import { fieldHintStyle, fieldLabelStyle, fieldRootStyle } from './studioFieldStyles';
+import { fieldHintStyle, fieldLabelStyle } from './studioFieldStyles';
 
 export type StudioIconPickerProps = {
   value: StudioAgentIconValue;
@@ -104,7 +104,7 @@ export const StudioIconPicker: React.FC<StudioIconPickerProps> = ({
   });
 
   return (
-    <div style={fieldRootStyle}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: '100%', minWidth: 0 }}>
       <span style={fieldLabelStyle} id="studio-icon-label">
         Icon
       </span>

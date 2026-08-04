@@ -28,6 +28,43 @@ vi.mock('@riai/canvas-ui', () => ({
       {hint ? <span>{hint}</span> : null}
     </label>
   ),
+  Select: ({
+    label,
+    placeholder,
+    selectedKey,
+    onSelectionChange,
+    hint,
+    'aria-label': ariaLabel,
+    items,
+    children,
+  }: {
+    label?: string;
+    placeholder?: string;
+    selectedKey?: string | number | null;
+    onSelectionChange?: (key: string | number | null) => void;
+    hint?: string;
+    'aria-label'?: string;
+    items?: { id: string | number; label?: string }[];
+    children?: (item: { id: string | number; label?: string }) => React.ReactNode;
+  }) => (
+    <label>
+      {label}
+      <select
+        aria-label={ariaLabel ?? label}
+        value={selectedKey == null ? '' : String(selectedKey)}
+        onChange={(e) => onSelectionChange?.(e.target.value === '' ? null : e.target.value)}
+      >
+        <option value="">{placeholder}</option>
+        {(items ?? []).map((item) => (
+          <React.Fragment key={String(item.id)}>{children?.(item)}</React.Fragment>
+        ))}
+      </select>
+      {hint ? <span>{hint}</span> : null}
+    </label>
+  ),
+  SelectItem: ({ id, label }: { id: string | number; label?: string }) => (
+    <option value={String(id)}>{label}</option>
+  ),
 }));
 
 function ModelStepHarness() {

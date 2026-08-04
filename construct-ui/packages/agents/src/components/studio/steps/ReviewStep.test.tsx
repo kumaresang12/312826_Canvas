@@ -4,7 +4,9 @@ import userEvent from '@testing-library/user-event';
 
 vi.mock('@riai/canvas-ui', () => ({
   Input: () => null,
-  TextField: () => null,
+  TextField: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  Select: () => null,
+  SelectItem: () => null,
   Button: ({
     children,
     onPress,

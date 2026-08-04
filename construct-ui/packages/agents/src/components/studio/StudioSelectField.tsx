@@ -1,11 +1,5 @@
-import React, { useId } from 'react';
-import { ChevronDownIcon } from './StudioIcons';
-import {
-  fieldHintStyle,
-  fieldInputStyle,
-  fieldLabelStyle,
-  fieldRootStyle,
-} from './studioFieldStyles';
+import React, { useMemo } from 'react';
+import { Select, SelectItem } from '@riai/canvas-ui';
 
 export type StudioSelectOption = {
   value: string;
@@ -24,8 +18,8 @@ export type StudioSelectFieldProps = {
 };
 
 /**
- * Native select chrome matching design-token inputs + brand focus ring.
- * Prefer canvas-ui `Select` when the published package API is adopted end-to-end.
+ * Agent Studio select — thin wrapper around `@riai/canvas-ui` `Select`
+ * so call sites keep a simple `value` / `options` / `onChange` API.
  */
 export const StudioSelectField: React.FC<StudioSelectFieldProps> = ({
   label,
@@ -37,71 +31,24 @@ export const StudioSelectField: React.FC<StudioSelectFieldProps> = ({
   hint,
   isRequired = false,
 }) => {
-  const autoId = useId();
-  const selectId = autoId;
+  const items = useMemo(
+    () => options.map((option) => ({ id: option.value, label: option.label })),
+    [options],
+  );
 
   return (
-    <div style={fieldRootStyle}>
-      {label ? (
-        <label htmlFor={selectId} style={fieldLabelStyle}>
-          {label}
-          {isRequired ? (
-            <span aria-hidden style={{ color: 'var(--color-fg-error-primary, #d92d20)' }}>
-              {' '}
-              *
-            </span>
-          ) : null}
-        </label>
-      ) : null}
-      <div style={{ position: 'relative', width: '100%' }}>
-        <select
-          id={selectId}
-          aria-label={ariaLabel ?? label}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          style={{
-            ...fieldInputStyle,
-            appearance: 'none',
-            WebkitAppearance: 'none',
-            paddingRight: 36,
-            cursor: 'pointer',
-            color: value
-              ? 'var(--color-text-primary, #101828)'
-              : 'var(--color-text-placeholder, var(--color-text-tertiary, #667085))',
-          }}
-          onFocus={(e) => {
-            e.currentTarget.style.borderColor = 'var(--color-border-brand-solid, #46afb8)';
-            e.currentTarget.style.boxShadow =
-              '0 0 0 4px var(--color-bg-brand-primary, rgba(70, 175, 184, 0.15))';
-          }}
-          onBlur={(e) => {
-            e.currentTarget.style.borderColor = '';
-            e.currentTarget.style.boxShadow = '';
-          }}
-        >
-          <option value="">{placeholder}</option>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <span
-          aria-hidden
-          style={{
-            position: 'absolute',
-            right: 12,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            pointerEvents: 'none',
-            color: 'var(--color-fg-tertiary, #98a2b3)',
-            display: 'inline-flex',
-          }}
-        >
-          <ChevronDownIcon />
-        </span>
-      </div>
-      {hint ? <span style={fieldHintStyle}>{hint}</span> : null}
-    </div>
+    <Select
+      label={label}
+      aria-label={ariaLabel ?? label}
+      placeholder={placeholder}
+      selectedKey={value || null}
+      onSelectionChange={(key) => onChange(key == null ? '' : String(key))}
+      hint={hint}
+      isRequired={isRequired}
+      items={items}
+      className="w-full"
+    >
+      {(item) => <SelectItem id={item.id} label={item.label} />}
+    </Select>
   );
 };

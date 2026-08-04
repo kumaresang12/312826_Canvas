@@ -32,30 +32,54 @@ vi.mock('@riai/canvas-ui', () => ({
     </label>
   ),
   TextField: ({
+    children,
+    'aria-label': ariaLabel,
+    id,
+  }: {
+    children?: React.ReactNode;
+    'aria-label'?: string;
+    id?: string;
+  }) => (
+    <div aria-label={ariaLabel} id={id}>
+      {children}
+    </div>
+  ),
+  Select: ({
     label,
-    value,
-    onChange,
     placeholder,
+    selectedKey,
+    onSelectionChange,
     hint,
     'aria-label': ariaLabel,
+    items,
+    children,
   }: {
     label?: string;
-    value?: string;
-    onChange?: (v: string) => void;
     placeholder?: string;
+    selectedKey?: string | number | null;
+    onSelectionChange?: (key: string | number | null) => void;
     hint?: string;
     'aria-label'?: string;
+    items?: { id: string | number; label?: string }[];
+    children?: (item: { id: string | number; label?: string }) => React.ReactNode;
   }) => (
     <label>
       {label}
-      <input
+      <select
         aria-label={ariaLabel ?? label}
-        placeholder={placeholder}
-        value={value ?? ''}
-        onChange={(e) => onChange?.(e.target.value)}
-      />
+        value={selectedKey == null ? '' : String(selectedKey)}
+        onChange={(e) => onSelectionChange?.(e.target.value === '' ? null : e.target.value)}
+      >
+        <option value="">{placeholder}</option>
+        {(items ?? []).map((item) => (
+          <React.Fragment key={String(item.id)}>{children?.(item)}</React.Fragment>
+        ))}
+      </select>
       {hint ? <span>{hint}</span> : null}
     </label>
+  ),
+  SelectItem: ({ id, label }: { id: string | number; label?: string }) => (
+    <option value={String(id)}>{label}</option>
   ),
   Button: ({
     children,
