@@ -726,14 +726,18 @@ async def deploy_http_agent_to_lambda(
     )
 
     if em_config:
+        from app.services.http_agent_service import _em_cognee_base_url
         env_variables.update({
             "EM_BASE_URL": em_config.get("base_url", ""),
+            "EM_COGNEE_BASE_URL": _em_cognee_base_url(),
             "EM_TENANT_ID": em_config.get("tenant_id", ""),
             "EM_CLASSIFICATION_CONTEXT": _sanitize_classification_context(em_config.get("classification_context")),
             "EM_LANGUAGE": em_config.get("language", "en"),
+            "EM_COLLECTION_ID": em_config.get("collection_id", ""),
+            "EM_TOP_K": str(em_config.get("top_k", 10)),
             "EM_SIMILARITY_PERCENTAGE": str(em_config.get("similarity_percentage", 60)),
             "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
-            "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids", [])),
+            "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids") or []),
             "EM_TOKEN_AUDIENCE": em_config.get("em_token_audience", "enterprise-memory-backend-core"),
             "KEYCLOAK_CLIENT_SECRET": settings.keycloak_client_secret or "",
             "KEYCLOAK_ENABLED": "true",
@@ -1001,11 +1005,15 @@ async def deploy_http_agent_to_ecs(
     }
 
     if em_config:
+        from app.services.http_agent_service import _em_cognee_base_url
         ecs_env.update({
             "EM_BASE_URL": em_config.get("base_url", ""),
+            "EM_COGNEE_BASE_URL": _em_cognee_base_url(),
             "EM_TENANT_ID": em_config.get("tenant_id", ""),
             "EM_CLASSIFICATION_CONTEXT": _sanitize_classification_context(em_config.get("classification_context")),
             "EM_LANGUAGE": em_config.get("language", "en"),
+            "EM_COLLECTION_ID": em_config.get("collection_id", ""),
+            "EM_TOP_K": str(em_config.get("top_k", 10)),
             "EM_SIMILARITY_PERCENTAGE": str(em_config.get("similarity_percentage", 60)),
             "EM_CHUNK_LIMIT": str(em_config.get("chunk_limit", 10)),
             "EM_INGESTION_IDS": ",".join(em_config.get("ingestion_ids") or []),

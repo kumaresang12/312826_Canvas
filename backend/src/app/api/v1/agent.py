@@ -263,6 +263,8 @@ async def get_em_config(
         "tenant_id": settings.em_tenant_id or "",
         "classification_context": settings.tools_classification_context or "sop",
         "language": "en",
+        "collection_id": "",
+        "top_k": 10,
         "similarity_percentage": 60,
         "chunk_limit": 10,
         "em_token_audience": settings.em_audience or "enterprise-memory-backend-core",

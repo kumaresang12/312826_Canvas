@@ -11,6 +11,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 from uuid import uuid4
 
 import httpx
@@ -68,6 +69,12 @@ def _sanitize_classification_context(value: str | None) -> str:
     return v if v in _VALID_EM_CLASSIFICATION_CONTEXTS else "sop"
 
 
+def _em_cognee_base_url() -> str:
+    """Derive Cognee EM base URL from em_api_url by replacing the service path."""
+    parsed = urlparse(settings.em_api_url or "")
+    return f"{parsed.scheme}://{parsed.netloc}/riai/enterprise-memory-cognee"
+
+
 def _write_secret_env_file(path: "Path", content: str) -> None:
     """Write an env file with owner-read/write-only permissions.
 
@@ -112,9 +119,13 @@ logger = logging.getLogger(__name__)
 
 # ── EM connection config ───────────────────────────────────────────────────────
 _EM_BASE_URL = os.environ.get("EM_BASE_URL", "")
+_EM_COGNEE_BASE_URL = os.environ.get("EM_COGNEE_BASE_URL", "")
+_EM_ACTIVE_URL = _EM_COGNEE_BASE_URL or _EM_BASE_URL
 _EM_TENANT_ID = os.environ.get("EM_TENANT_ID", "")
 _EM_CLASSIFICATION_CONTEXT = os.environ.get("EM_CLASSIFICATION_CONTEXT", "")
 _EM_LANGUAGE = os.environ.get("EM_LANGUAGE", "en")
+_EM_COLLECTION_ID = os.environ.get("EM_COLLECTION_ID", "")
+_EM_TOP_K = int(os.environ.get("EM_TOP_K", "10"))
 _EM_SIMILARITY_PERCENTAGE = int(os.environ.get("EM_SIMILARITY_PERCENTAGE", "60"))
 _EM_CHUNK_LIMIT = int(os.environ.get("EM_CHUNK_LIMIT", "10"))
 _EM_INGESTION_IDS = [i for i in os.environ.get("EM_INGESTION_IDS", "").split(",") if i]
@@ -200,15 +211,15 @@ def search_knowledge_base(query: str) -> str:
     """Search the enterprise knowledge base for relevant documents and information.
     Use this whenever you need to answer questions about domain knowledge, policies,
     procedures, or any factual content that may be stored in the knowledge base."""
-    if not _EM_BASE_URL:
+    if not _EM_ACTIVE_URL:
         return "Knowledge base not configured."
 
     em_token = _resolve_em_token()
 
     # [1] Config snapshot — confirms what the Lambda was deployed with
     logger.debug(
-        "search_knowledge_base: authenticated=%s ingestion_id_count=%d",
-        bool(em_token), len(_EM_INGESTION_IDS or []),
+        "search_knowledge_base: authenticated=%s collection_id=%s",
+        bool(em_token), _EM_COLLECTION_ID,
     )
 
     headers = {
@@ -221,55 +232,44 @@ def search_knowledge_base(query: str) -> str:
     if em_token:
         headers["authorization"] = f"Bearer {em_token}"
 
-    ingestion_ids = _EM_INGESTION_IDS or [None]
     all_texts: list[str] = []
 
     try:
-        with httpx.Client(timeout=30) as client:
-            for ingestion_id in ingestion_ids:
-                payload: dict = {
-                    "search_query": query,
-                    "next_token": 1,
-                    "chunk_limit": _EM_CHUNK_LIMIT,
-                    "filter_criteria": {"similarity_percentage": _EM_SIMILARITY_PERCENTAGE},
-                }
-                if ingestion_id:
-                    payload["ingestion_id"] = ingestion_id
+        with httpx.Client(timeout=120) as client:
+            payload: dict = {
+                "collection_id": _EM_COLLECTION_ID,
+                "query": query,
+                "query_type": "RAG_COMPLETION",
+                "top_k": _EM_TOP_K,
+            }
 
-                # [2] Per-request detail — shows exactly what is being sent to EM
-                logger.debug(
-                    "search_knowledge_base: POST %s/v1/retrieval ingestion_id_set=%s",
-                    _EM_BASE_URL.rstrip("/"), bool(ingestion_id),
-                )
+            # [2] Per-request detail — shows exactly what is being sent to EM
+            logger.debug(
+                "search_knowledge_base: POST %s/api/v1/search collection_id=%s",
+                _EM_ACTIVE_URL.rstrip("/"), _EM_COLLECTION_ID,
+            )
 
-                resp = client.post(
-                    f"{_EM_BASE_URL.rstrip('/')}/v1/retrieval",
-                    json=payload,
-                    headers=headers,
-                )
+            resp = client.post(
+                f"{_EM_ACTIVE_URL.rstrip('/')}/api/v1/search",
+                json=payload,
+                headers=headers,
+            )
 
-                # [3] Response status — distinguishes auth failures (401/403) from other errors
-                logger.info(
-                    "search_knowledge_base: response status=%d ingestion_id=%s",
-                    resp.status_code, ingestion_id,
-                )
+            # [3] Response status — distinguishes auth failures (401/403) from other errors
+            logger.info(
+                "search_knowledge_base: response status=%d collection_id=%s",
+                resp.status_code, _EM_COLLECTION_ID,
+            )
 
-                resp.raise_for_status()
-                data = resp.json()
+            resp.raise_for_status()
+            data = resp.json()
 
-                chunks = data.get("chunks", [])
-                if isinstance(chunks, list):
-                    try:
-                        chunks = sorted(chunks, key=lambda x: int(x.get("chunk_id", 0)))
-                    except (ValueError, TypeError):
-                        pass
-                    for chunk in chunks:
-                        text = (
-                            chunk.get("chunk_text") or chunk.get("text") or chunk.get("content") or ""
-                            if isinstance(chunk, dict) else str(chunk)
-                        )
-                        if text:
-                            all_texts.append(str(text).strip())
+            items = data.get("results") or data.get("chunks", [])
+            if isinstance(items, list):
+                for item in items:
+                    text = item.get("text", "") if isinstance(item, dict) else str(item)
+                    if text:
+                        all_texts.append(str(text).strip())
     except Exception as exc:
         # [4] Full traceback — shows the real exception type (HTTPStatusError, ConnectError, etc.)
         logger.error("search_knowledge_base: retrieval failed: %s", exc, exc_info=True)
@@ -1340,7 +1340,7 @@ def _generate_build_files(build_id: str, agent_id: str, payload: AgentBuildReque
     (build_dir / "instructions.md").write_text(instructions, encoding="utf-8")
 
     em = payload.em_config
-    has_knowledge_files = bool(em and em.ingestion_ids)
+    has_knowledge_files = bool(em and (em.collection_id or em.ingestion_ids))
     has_web_search = True  
     has_tools = has_knowledge_files or has_web_search
 
@@ -1401,9 +1401,10 @@ agent_graph = build_graph()'''
     if has_knowledge_files:
         (build_dir / "em_tool.py").write_text(_EM_TOOL_TEMPLATE, encoding="utf-8")
         em_example_lines = (
-            "EM_BASE_URL=\nEM_TENANT_ID=\nEM_CLASSIFICATION_CONTEXT=\n"
-            "EM_LANGUAGE=en\nEM_SIMILARITY_PERCENTAGE=60\nEM_CHUNK_LIMIT=10\n"
-            "EM_INGESTION_IDS=\nEM_COLLECTION_ID=\nEM_TOKEN_AUDIENCE=enterprise-memory-backend-core\n"
+            "EM_BASE_URL=\nEM_COGNEE_BASE_URL=\nEM_TENANT_ID=\nEM_CLASSIFICATION_CONTEXT=\n"
+            "EM_LANGUAGE=en\nEM_COLLECTION_ID=\nEM_TOP_K=10\n"
+            "EM_INGESTION_IDS=\nEM_SIMILARITY_PERCENTAGE=60\nEM_CHUNK_LIMIT=10\n"
+            "EM_TOKEN_AUDIENCE=enterprise-memory-backend-core\n"
             "KEYCLOAK_URL=\nKEYCLOAK_REALM=\nKEYCLOAK_CLIENT_ID=\n"
             "KEYCLOAK_CLIENT_SECRET=\nKEYCLOAK_VERIFY_SSL=true\nKEYCLOAK_ENABLED=true\n"
         )
@@ -1486,16 +1487,17 @@ agent_graph = build_graph()'''
         + guardrail_env
     )
     if has_knowledge_files and em:
-        ingestion_ids_str = ",".join(em.ingestion_ids or [])
         env_content += (
-            f"EM_BASE_URL={em.base_url or settings.em_api_url or ''}\n"
+            f"EM_BASE_URL={em.base_url or ''}\n"
+            f"EM_COGNEE_BASE_URL={_em_cognee_base_url()}\n"
             f"EM_TENANT_ID={em.tenant_id or settings.em_tenant_id or ''}\n"
             f"EM_CLASSIFICATION_CONTEXT={_sanitize_classification_context(em.classification_context)}\n"
             f"EM_LANGUAGE={em.language or 'en'}\n"
+            f"EM_COLLECTION_ID={em.collection_id or ''}\n"
+            f"EM_TOP_K={em.top_k or 10}\n"
+            f"EM_INGESTION_IDS={','.join(em.ingestion_ids) if em.ingestion_ids else ''}\n"
             f"EM_SIMILARITY_PERCENTAGE={em.similarity_percentage or 60}\n"
             f"EM_CHUNK_LIMIT={em.chunk_limit or 10}\n"
-            f"EM_INGESTION_IDS={ingestion_ids_str}\n"
-            f"EM_COLLECTION_ID={em.collection_id or ''}\n"
             f"EM_TOKEN_AUDIENCE={em.em_token_audience or settings.em_audience or 'enterprise-memory-backend-core'}\n"
             f"KEYCLOAK_URL={settings.keycloak_url or ''}\n"
             f"KEYCLOAK_REALM={settings.keycloak_realm or ''}\n"
@@ -1578,27 +1580,35 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         except Exception as exc:
             logger.warning("Agent %s: could not fetch IH models (%s), continuing", agent_id, exc)
 
-        if payload.em_config is not None:
-            from app.services.agent_build_service import get_agent_by_id
-            agent_record = get_agent_by_id(agent_id=agent_id, tenant_id=payload.em_config.tenant_id or "")
-            if not agent_record:
-                from uuid import UUID
-                with Session(audit_engine) as _s:
-                    _row = _s.get(Agent, UUID(agent_id))
-                    agent_record = _row.model_dump(mode="json") if _row else {}
-            kf_ingestion_ids = [
-                kf["ingestion_id"]
-                for kf in (agent_record.get("knowledge_files") or [])
-                if kf.get("ingestion_id")
-            ]
-            if kf_ingestion_ids:
-                existing = list(payload.em_config.ingestion_ids or [])
-                merged = list(dict.fromkeys(existing + kf_ingestion_ids))
+        # Always read collection_id from DB regardless of whether em_config is in the payload.
+        from uuid import UUID as _UUID
+        with Session(audit_engine) as _s:
+            _row = _s.get(Agent, _UUID(agent_id))
+            agent_record = _row.model_dump(mode="json") if _row else {}
+
+        resolved_collection_id = (
+            agent_record.get("collection_id")
+            or next(
+                (kf["collection_id"] for kf in (agent_record.get("knowledge_files") or []) if kf.get("collection_id")),
+                None,
+            )
+        )
+
+        if resolved_collection_id:
+            if payload.em_config is None:
+                from app.models.agent import EnterpriseMemoryConfig
+                payload = payload.model_copy(update={"em_config": EnterpriseMemoryConfig(
+                    base_url=settings.em_api_url or "",
+                    tenant_id=settings.em_tenant_id or "",
+                    classification_context=settings.tools_classification_context or "sop",
+                    collection_id=resolved_collection_id,
+                    em_token_audience=settings.em_audience or "enterprise-memory-backend-core",
+                )})
+            elif not payload.em_config.collection_id:
                 payload = payload.model_copy(
-                    update={"em_config": payload.em_config.model_copy(update={"ingestion_ids": merged})}
+                    update={"em_config": payload.em_config.model_copy(update={"collection_id": resolved_collection_id})}
                 )
-                logger.info("Agent %s: merged %d knowledge-file ingestion id(s) into em_config",
-                            agent_id, len(kf_ingestion_ids))
+            logger.info("Agent %s: resolved collection_id from DB: %s", agent_id, resolved_collection_id)
 
             # Fall back to collection_id stored on the agent row if not already in em_config.
             if not payload.em_config.collection_id and agent_record.get("collection_id"):
@@ -1671,10 +1681,8 @@ async def run_http_build_pipeline(agent_id: str, payload: AgentBuildRequest, acc
         }
         if payload.knowledge_files_metadata:
             update_payload["knowledge_files"] = [kf.model_dump() for kf in payload.knowledge_files_metadata]
-        elif payload.em_config and payload.em_config.ingestion_ids:
-            update_payload["knowledge_files"] = [
-                {"ingestion_id": iid} for iid in payload.em_config.ingestion_ids
-            ]
+        elif payload.em_config and payload.em_config.collection_id:
+            update_payload["knowledge_files"] = [{"collection_id": payload.em_config.collection_id}]
         if not _update_agent(agent_id, update_payload):
             raise RuntimeError(f"DB update to PREPARED failed for agent {agent_id} — check DB connectivity and logs")
         logger.info("HTTP build pipeline complete — agent: %s, status: PREPARED, url: %s", agent_id, function_url)
@@ -1725,7 +1733,7 @@ def _generate_a2a_build_files(build_id: str, agent_id: str, payload: AgentBuildR
     (build_dir / "instructions.md").write_text(instructions, encoding="utf-8")
 
     em = payload.em_config
-    has_knowledge_files = bool(em and em.ingestion_ids)
+    has_knowledge_files = bool(em and (em.collection_id or em.ingestion_ids))
     has_web_search = True  # web search/extract tools are bundled into every agent
     has_tools = has_knowledge_files or has_web_search
 
@@ -1837,14 +1845,16 @@ agent_graph = build_graph()'''
     em_env = ""
     if has_knowledge_files:
         em_env = (
-            f"EM_BASE_URL={em.base_url or settings.em_api_url or ''}\n"
+            f"EM_BASE_URL={em.base_url or ''}\n"
+            f"EM_COGNEE_BASE_URL={_em_cognee_base_url()}\n"
             f"EM_TENANT_ID={em.tenant_id or settings.em_tenant_id or ''}\n"
             f"EM_CLASSIFICATION_CONTEXT={_sanitize_classification_context(em.classification_context)}\n"
             f"EM_LANGUAGE={em.language or 'en'}\n"
+            f"EM_COLLECTION_ID={em.collection_id or ''}\n"
+            f"EM_TOP_K={em.top_k or 10}\n"
             f"EM_SIMILARITY_PERCENTAGE={em.similarity_percentage or 60}\n"
             f"EM_CHUNK_LIMIT={em.chunk_limit or 10}\n"
-            f"EM_INGESTION_IDS={','.join(em.ingestion_ids or [])}\n"
-            f"EM_COLLECTION_ID={em.collection_id or ''}\n"
+            f"EM_INGESTION_IDS={','.join(em.ingestion_ids) if em.ingestion_ids else ''}\n"
             f"EM_TOKEN_AUDIENCE={em.em_token_audience or settings.em_audience or 'enterprise-memory-backend-core'}\n"
             f"KEYCLOAK_URL={settings.keycloak_url or ''}\n"
             f"KEYCLOAK_REALM={settings.keycloak_realm or ''}\n"
@@ -1899,6 +1909,36 @@ async def run_a2a_build_pipeline(
 
         build_id = f"a2a-{agent_id[:8]}"
         port = _find_free_port()
+
+        # Always read collection_id from DB regardless of whether em_config is in the payload.
+        from uuid import UUID as _UUID
+        with Session(audit_engine) as _s:
+            _row = _s.get(Agent, _UUID(agent_id))
+            agent_record = _row.model_dump(mode="json") if _row else {}
+
+        resolved_collection_id = (
+            agent_record.get("collection_id")
+            or next(
+                (kf["collection_id"] for kf in (agent_record.get("knowledge_files") or []) if kf.get("collection_id")),
+                None,
+            )
+        )
+
+        if resolved_collection_id:
+            if payload.em_config is None:
+                from app.models.agent import EnterpriseMemoryConfig
+                payload = payload.model_copy(update={"em_config": EnterpriseMemoryConfig(
+                    base_url=settings.em_api_url or "",
+                    tenant_id=settings.em_tenant_id or "",
+                    classification_context=settings.tools_classification_context or "sop",
+                    collection_id=resolved_collection_id,
+                    em_token_audience=settings.em_audience or "enterprise-memory-backend-core",
+                )})
+            elif not payload.em_config.collection_id:
+                payload = payload.model_copy(
+                    update={"em_config": payload.em_config.model_copy(update={"collection_id": resolved_collection_id})}
+                )
+            logger.info("Agent %s: resolved collection_id from DB: %s", agent_id, resolved_collection_id)
 
         build_dir = await asyncio.get_event_loop().run_in_executor(
             None, lambda: _generate_a2a_build_files(build_id, agent_id, payload, port)

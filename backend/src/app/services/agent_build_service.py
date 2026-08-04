@@ -38,6 +38,8 @@ def create_agent_building(
     knowledge_files = None
     if payload.knowledge_files_metadata:
         knowledge_files = [kf.model_dump() for kf in payload.knowledge_files_metadata]
+    elif payload.em_config and payload.em_config.collection_id:
+        knowledge_files = [{"collection_id": payload.em_config.collection_id}]
     elif payload.em_config and payload.em_config.ingestion_ids:
         knowledge_files = [{"ingestion_id": iid} for iid in payload.em_config.ingestion_ids]
 
@@ -187,9 +189,24 @@ def reset_agent_for_rebuild(agent_id: str, tenant_id: str) -> tuple[dict, AgentB
         em_config = EnterpriseMemoryConfig(**em_config_data)
 
     # Fallback: reconstruct em_config from stored knowledge files.
+    # Priority: Cognee collection_id first, legacy ingestion_ids second.
     if em_config is None and knowledge_files_metadata:
-        ingestion_ids = [kf.ingestion_id for kf in knowledge_files_metadata if kf.ingestion_id]
-        if ingestion_ids:
+        collection_id = next(
+            (kf.collection_id for kf in knowledge_files_metadata if getattr(kf, "collection_id", None)),
+            None,
+        )
+        ingestion_ids = [
+            kf.ingestion_id for kf in knowledge_files_metadata if getattr(kf, "ingestion_id", None)
+        ]
+        if collection_id:
+            em_config = EnterpriseMemoryConfig(
+                base_url=http_agent_service._em_cognee_base_url(),
+                tenant_id=settings.em_tenant_id or "",
+                classification_context="sop",
+                collection_id=collection_id,
+                em_token_audience=settings.em_audience or "enterprise-memory-backend-core",
+            )
+        elif ingestion_ids:
             em_config = EnterpriseMemoryConfig(
                 base_url=settings.em_api_url or "",
                 tenant_id=settings.em_tenant_id or "",

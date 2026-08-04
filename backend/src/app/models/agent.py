@@ -10,6 +10,8 @@ class EnterpriseMemoryConfig(BaseModel):
     tenant_id: str
     classification_context: str
     language: str = "en"
+    collection_id: str = ""
+    top_k: int = 10
     similarity_percentage: int = 60
     chunk_limit: int = 10
     ingestion_ids: list[str] = Field(default_factory=list)
