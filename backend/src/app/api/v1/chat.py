@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError, UnauthorizedError
 from app.core.domain_errors import ChatErrors
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user, extract_tenant_and_user_from_cookie_or_bearer
 from app.models.chat import (
@@ -1425,12 +1425,23 @@ async def stream_chat_handler(
 
 
 class AskAiRequest(BaseModel):
-    query: str
+    query: str | None = None
+    message: str | None = None  # accepted as alias for query
+    model: str | None = None
+    ask_mode: bool = True
     collection_id: str | None = None
     app_id: str | None = None
     metadata_id: str | None = None
     guardrails_confirmed: bool = False
     preferred_language: str | None = None
+
+    @model_validator(mode="after")
+    def resolve_query(self) -> "AskAiRequest":
+        if not self.query and self.message:
+            self.query = self.message
+        if not self.query:
+            raise ValueError("query is required")
+        return self
 
 
 @ask_ai_router.post("/{chat_id}/ask-ai/stream", status_code=status.HTTP_200_OK)
@@ -1526,7 +1537,7 @@ async def ask_ai_stream_handler(
             raw_message=body.query,
             role="User",
             message_type="chat_message",
-            ask_mode=True,
+            ask_mode=body.ask_mode,
         )
 
         generate_title = not bool(chat_session.get("title"))
@@ -1541,7 +1552,8 @@ async def ask_ai_stream_handler(
                 tenant_id=tenant_id,
                 user_id=user_id,
                 user_message_id=user_message_id,
-                ask_mode=True,
+                model=body.model,
+                ask_mode=body.ask_mode,
                 generate_title=generate_title,
                 preferred_language=preferred_language,
                 ih_url_override=f"{settings.ih_url.rstrip('/')}/v1/ask-ai/stream",
