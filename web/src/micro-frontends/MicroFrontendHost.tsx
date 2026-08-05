@@ -1,10 +1,15 @@
-import React, { Component, Suspense, lazy, useMemo, useState, type ReactNode } from 'react';
+import React, { Component, Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import {
   MICRO_FRONTEND_LOADERS,
   getMicroFrontendApp,
 } from './registry';
 import type { MicroFrontendId } from './registry';
+import { ROUTE_PATHS } from '../router/paths';
+
+/** Mirrors thr-ta-ui's DashboardLayout.tsx TA_BACK_TO_SHELL_EVENT constant. */
+const TA_BACK_TO_SHELL_EVENT = 'talent-acquisition:back-to-shell';
 
 type MicroFrontendHostProps = {
   appId: MicroFrontendId;
@@ -96,6 +101,25 @@ export function ControlPlanePage() {
   return (
     <div className="h-full min-h-0 w-full overflow-hidden bg-bg-default">
       <MicroFrontendHost appId="controlplane-superadmin" />
+    </div>
+  );
+}
+
+/** Standalone route (separate from the Playground tab) — see registry.ts 'talent-acquisition'.
+ *  Listens for TA_BACK_TO_SHELL_EVENT (dispatched by TA's own "Back to Reinvention" link)
+ *  and navigates the host back to home — unmounting this page restores the shell sidenav. */
+export function TalentAcquisitionPage() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleBackToShell = () => navigate(ROUTE_PATHS.HOME);
+    window.addEventListener(TA_BACK_TO_SHELL_EVENT, handleBackToShell);
+    return () => window.removeEventListener(TA_BACK_TO_SHELL_EVENT, handleBackToShell);
+  }, [navigate]);
+
+  return (
+    <div className="h-full min-h-0 w-full overflow-hidden bg-bg-default">
+      <MicroFrontendHost appId="talent-acquisition" />
     </div>
   );
 }
