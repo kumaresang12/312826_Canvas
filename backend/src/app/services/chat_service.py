@@ -1916,6 +1916,8 @@ async def stream_and_log_chat_completion(
     itsm_mode: bool = False,
     generate_title: bool = False,
     preferred_language: str | None = None,
+    ih_url_override: str | None = None,
+    ih_payload_override: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -2039,28 +2041,32 @@ async def stream_and_log_chat_completion(
     
 
     # Build the request payload
-    payload = {
-        "chat_id": str(chat_id),
-        "messages": messages,
-        "stream": True,
-        "agentic_mode": True,
-        "journey_builder_mode": "conversational",
-        "model": model_for_payload,
-        "conversation_summary": conversation_summary,
-    }
-    if itsm_mode:
-        payload["itsm_mode"] = True
-        payload["planning_mode"] = True
-        payload["ask_mode"] = False
+    if ih_payload_override is not None:
+        # ask-ai stream and similar overrides — skip standard payload building.
+        payload = ih_payload_override
+    else:
+        payload = {
+            "chat_id": str(chat_id),
+            "messages": messages,
+            "stream": True,
+            "agentic_mode": True,
+            "journey_builder_mode": "conversational",
+            "model": model_for_payload,
+            "conversation_summary": conversation_summary,
+        }
+        if itsm_mode:
+            payload["itsm_mode"] = True
+            payload["planning_mode"] = True
+            payload["ask_mode"] = False
 
-    if documents:
-        payload["documents"] = documents
+        if documents:
+            payload["documents"] = documents
 
-    if ask_mode:
-        payload["ask_mode"] = True
+        if ask_mode:
+            payload["ask_mode"] = True
 
-    if preferred_language:
-        payload["preferredLanguage"] = preferred_language        
+        if preferred_language:
+            payload["preferredLanguage"] = preferred_language
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
@@ -2088,7 +2094,7 @@ async def stream_and_log_chat_completion(
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
     base_url = settings.ih_url.rstrip("/")
-    url = f"{base_url}/v1/chat/completions/stream"
+    url = ih_url_override or f"{base_url}/v1/chat/completions/stream"
 
     summary_trigger_detection_enabled = _chat_session_has_project_id(chat_id, tenant_id)
     if not summary_trigger_detection_enabled:
