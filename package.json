@@ -22,7 +22,10 @@
   },
   "pnpm": {
     "overrides": {
-      "dompurify": "^3.4.11"
+      "dompurify": "^3.4.11",
+      "react-server-dom-webpack": ">=19.2.8",
+      "react-server-dom-parcel": ">=19.2.8",
+      "react-server-dom-turbopack": ">=19.2.8"
     }
   }
 }
