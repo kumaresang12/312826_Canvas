@@ -1714,25 +1714,28 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-28 h-14 justify-start pl-2">
-              {isAddActivityOptionDisabled ? (
-                <div
-                  className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7"
-                  title="Cannot add activity after this step is completed"
-                >
-                  Add Activity
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onAddActivity?.();
-                    setIsOpen(false);
-                  }}
-                  className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
-                >
-                  Add Activity
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={isAddActivityOptionDisabled}
+                aria-disabled={isAddActivityOptionDisabled}
+                title={
+                  isAddActivityOptionDisabled
+                    ? "Cannot add activity after this step is completed"
+                    : undefined
+                }
+                onClick={() => {
+                  if (isAddActivityOptionDisabled) return;
+                  onAddActivity?.();
+                  setIsOpen(false);
+                }}
+                className={`text-xs font-normal font-['Graphik'] leading-7 ${
+                  isAddActivityOptionDisabled
+                    ? "text-[var(--color-text-muted)] cursor-not-allowed opacity-60"
+                    : "text-[var(--color-text-default)]"
+                }`}
+              >
+                Add Activity
+              </button>
               <div className="text-[var(--color-text-muted)] text-xs font-medium font-['Graphik'] leading-7">
                 Add Sub-Activity
               </div>
@@ -2045,7 +2048,11 @@ const StepItem: React.FC<StepItemProps> = ({
     typeof step.status === "string" && step.status.trim().length > 0
       ? step.status
       : "pending";
-  const effectiveStatus = liveStatusByStepId.get(step.id) ?? stepStatus;
+  const effectiveStatusRaw = liveStatusByStepId.get(step.id) ?? stepStatus;
+  const effectiveStatus =
+    typeof effectiveStatusRaw === "string"
+      ? effectiveStatusRaw.trim().toLowerCase()
+      : "pending";
   // US 1101: after successful completion, keep "+" but disable "Add Activity" in the menu.
   const isStepCompleted = effectiveStatus === "completed";
   const definitionStatus =
