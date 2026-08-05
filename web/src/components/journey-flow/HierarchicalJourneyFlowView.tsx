@@ -1603,9 +1603,12 @@ interface StepAddDropdownProps {
   onAddActivity?: () => void;
   onAddSubActivity: () => void;
   primaryColor?: string;
+  /**
+   * When true, "+" stays openable but "Add Activity" is disabled
+   * (same visual treatment as Add Sub-Activity). Used for template/read-only,
+   * mid-execution, collab, and successfully completed steps.
+   */
   disabled?: boolean;
-  /** When true, keep "+" openable but gray out "Add Activity" (like Add Sub-Activity). */
-  isAddActivityOptionDisabled?: boolean;
 }
 
 const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
@@ -1613,19 +1616,12 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
   onAddSubActivity: _onAddSubActivity,
   primaryColor = "var(--color-primary)",
   disabled = false,
-  isAddActivityOptionDisabled = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
-
-  useEffect(() => {
-    if (disabled) {
-      setIsOpen(false);
-    }
-  }, [disabled]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1673,18 +1669,13 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
 
   return (
     <div ref={containerRef} className="relative">
-      <AppTooltip
-        content={disabled ? "Not available during journey execution" : "Add"}
-      >
+      <AppTooltip content="Add">
         <button
           ref={addButtonRef}
-          className={`w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 ${disabled ? "opacity-40 cursor-not-allowed" : "opacity-100"}`}
+          className="w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 opacity-100"
           style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
-          disabled={disabled}
-          aria-disabled={disabled}
           onClick={(e) => {
             e.stopPropagation();
-            if (disabled) return;
             setIsOpen((prev) => !prev);
           }}
         >
@@ -1716,20 +1707,20 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
             <div className="w-28 h-14 justify-start pl-2">
               <button
                 type="button"
-                disabled={isAddActivityOptionDisabled}
-                aria-disabled={isAddActivityOptionDisabled}
+                disabled={disabled}
+                aria-disabled={disabled}
                 title={
-                  isAddActivityOptionDisabled
-                    ? "Cannot add activity after this step is completed"
+                  disabled
+                    ? "Cannot add activity in the current journey state"
                     : undefined
                 }
                 onClick={() => {
-                  if (isAddActivityOptionDisabled) return;
+                  if (disabled) return;
                   onAddActivity?.();
                   setIsOpen(false);
                 }}
                 className={`text-xs font-normal font-['Graphik'] leading-7 ${
-                  isAddActivityOptionDisabled
+                  disabled
                     ? "text-[var(--color-text-muted)] cursor-not-allowed opacity-60"
                     : "text-[var(--color-text-default)]"
                 }`}
@@ -2330,8 +2321,7 @@ const StepItem: React.FC<StepItemProps> = ({
                   onAddActivity={handleAddActivity}
                   onAddSubActivity={handleAddSubActivity}
                   primaryColor={phaseStyles.primaryColor}
-                  disabled={isAddActivityDisabled}
-                  isAddActivityOptionDisabled={isStepCompleted}
+                  disabled={isAddActivityDisabled || isStepCompleted}
                 />
               </div>
             )}
@@ -2529,8 +2519,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 onAddActivity={handleAddActivity}
                 onAddSubActivity={handleAddSubActivity}
                 primaryColor={phaseStyles.primaryColor}
-                disabled={isAddActivityDisabled}
-                isAddActivityOptionDisabled={isStepCompleted}
+                disabled={isAddActivityDisabled || isStepCompleted}
               />
             </div>
           )}
