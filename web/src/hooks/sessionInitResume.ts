@@ -254,14 +254,30 @@ export async function runResumeSession(
         sessionResponse.template_id.trim().length > 0);
 
     // Speculatively resolve journey ID from session response before fetching history.
-    const speculativeJourneyId =
-      journeyId ??
-      locationJourneyId ??
-      (isViewTaskIntent || isTemplatePreviewSession
-        ? sessionResponse?.journey_ids?.[0]
-        : undefined) ??
-      (isFreshNewTabSession ? undefined : sessionResponse?.journey_ids?.[0]) ??
-      undefined;
+    // When the chat API returns journey_ids: [] that is authoritative — do NOT fall
+    // back to location.state (shell tab switches often still carry the previous chat's
+    // journey_ids, which stamps the wrong journey onto Greeting and fires its /draft).
+    const apiJourneyIds = Array.isArray(sessionResponse?.journey_ids)
+      ? sessionResponse.journey_ids.filter(
+          (value): value is string =>
+            typeof value === "string" && value.trim().length > 0,
+        )
+      : null;
+    const apiSaysNoJourney = apiJourneyIds !== null && apiJourneyIds.length === 0;
+
+    const speculativeJourneyId = apiSaysNoJourney
+      ? // Empty API list wins for normal chats (stops shell-tab journey bleed).
+        // View-task / template preview may still carry the journey only in route state.
+        isViewTaskIntent || isTemplatePreviewSession
+        ? journeyId ?? locationJourneyId ?? undefined
+        : undefined
+      : journeyId ??
+        locationJourneyId ??
+        (isViewTaskIntent || isTemplatePreviewSession
+          ? apiJourneyIds?.[0]
+          : undefined) ??
+        (isFreshNewTabSession ? undefined : apiJourneyIds?.[0]) ??
+        undefined;
 
     // Fetch journey entity for active_version_id / label (UI seed). History is always
     // the bare GET — the backend auto-scopes to the active version (including drafts)
@@ -319,32 +335,36 @@ export async function runResumeSession(
     const hasJourneyCreatedInHistory =
       historyRawMessagesHaveJourneyCreated(rawMsgs);
 
-    const resolvedJourneyId =
-      journeyId ??
-      locationJourneyId ??
-      (isViewTaskIntent || isTemplatePreviewSession
-        ? sessionResponse?.journey_ids?.[0]
-        : undefined) ??
-      (isFreshNewTabSession || !hasJourneyCreatedInHistory
-        ? undefined
-        : sessionResponse?.journey_ids?.[0]) ??
-      undefined;
+    const resolvedJourneyId = apiSaysNoJourney
+      ? isViewTaskIntent || isTemplatePreviewSession
+        ? journeyId ?? locationJourneyId ?? undefined
+        : undefined
+      : journeyId ??
+        locationJourneyId ??
+        (isViewTaskIntent || isTemplatePreviewSession
+          ? apiJourneyIds?.[0]
+          : undefined) ??
+        (isFreshNewTabSession || !hasJourneyCreatedInHistory
+          ? undefined
+          : apiJourneyIds?.[0]) ??
+        undefined;
     const resolvedJourneyStatus =
       typeof sessionResponse?.journey_status === "string"
         ? sessionResponse.journey_status
         : undefined;
-    const resolvedJourneyIds: string[] = Array.isArray(sessionResponse?.journey_ids)
-      ? sessionResponse.journey_ids.filter(
-          (value): value is string => typeof value === "string" && value.trim().length > 0,
-        )
-      : Array.isArray(locationState?.journey_ids)
-        ? locationState.journey_ids.filter(
-            (value): value is string => typeof value === "string" && value.trim().length > 0,
-          )
-        : typeof locationState?.journey_ids === "string" &&
-            locationState.journey_ids.trim().length > 0
-          ? [locationState.journey_ids]
-          : [];
+    const resolvedJourneyIds: string[] = apiSaysNoJourney
+      ? []
+      : apiJourneyIds !== null
+        ? apiJourneyIds
+        : Array.isArray(locationState?.journey_ids)
+          ? locationState.journey_ids.filter(
+              (value): value is string =>
+                typeof value === "string" && value.trim().length > 0,
+            )
+          : typeof locationState?.journey_ids === "string" &&
+              locationState.journey_ids.trim().length > 0
+            ? [locationState.journey_ids]
+            : [];
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,

@@ -1,38 +1,177 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@riai/canvas-ui';
-import { SidebarNavItem } from '@riai/canvas-shell';
-import { useAuth } from '@riai/canvas-contracts';
+import {
+  SidebarNavItem,
+  RecentChatsSection,
+  ProjectsSection,
+  ArchivedSection,
+  FederatedRemoteNavItems,
+  useSidebarData,
+  useSidebarActions,
+  useSubSidebar,
+  useAuth,
+} from '@riai/canvas-shell';
+import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
+import { CollabChatsSection } from '../sidebar/CollabChatsSection';
+import { selectRiaiRecentChats } from '../sidebar/selectors';
+import {
+  DRAFT_CHAT_NAV_STATE,
+  afterSidebarProjectRestored,
+  openArchivedProject,
+  openDraftChat,
+  openRegularChat,
+  openSidebarCreateProject,
+  prepareDraftChatNav,
+} from '../sidebar/openChatNavigation';
+import {
+  ensureDefaultSidebarCollapsed,
+  RIAI_SIDEBAR_COLLAPSED_KEY,
+} from '../sidebar/ensureDefaultSidebarCollapsed';
+import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand';
+import { getRoleByEmail } from '@/utils/userRoles';
+import { clearCachedWorkspaces } from '../api/workspacesService';
 
 /**
- * construct-ui's smart sidebar — uses the dumb @riai/canvas-ui Sidebar for the chrome
- * and wires it to real auth + router. Nav items are defined here (not driven
- * by the plugin registry, unlike the shell's default Sidebar).
- *
- * Extend this component as pages are migrated out of web:
- *   - Add nav items for each new route below
- *   - Add a <children> slot content for the projects/chats list (replacing web's Sidebar.tsx)
+ * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
+ * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
  */
 export const AppSidebar: React.FC = () => {
+  // Seed before <Sidebar> mounts so its useState reads collapsed by default.
+  // Cannot use useEffect (too late for Sidebar's useState initializer); guard so
+  // we only touch localStorage once per mount instead of every render.
+  const seededCollapsedRef = useRef(false);
+  if (!seededCollapsedRef.current) {
+    ensureDefaultSidebarCollapsed(RIAI_SIDEBAR_COLLAPSED_KEY);
+    seededCollapsedRef.current = true;
+  }
+
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname, state: locationState } = useLocation();
+  const { allChats, refresh } = useSidebarData();
+  const { createChat } = useSidebarActions();
+
+  // Web parity: refetch list APIs only when the rail expands (not on collapse).
+  useRefreshSidebarOnExpand(refresh);
+
+  // Collapse the main rail to its icon rail while a route's sub-sidebar is active
+  // (e.g. UMP's UmpSubSidebar) — matches the shell's default Sidebar behavior.
+  const forceCollapsed = !!useSubSidebar();
+
+  const handleSignOut = useCallback(() => {
+    // Match legacy web logout: drop workspace cache before ending the session.
+    clearCachedWorkspaces();
+    void logout();
+  }, [logout]);
+
+  const handleChatClick = useCallback(
+    (id: string, title: string | null) => {
+      const chat = allChats.find((c: { chat_id: string }) => c.chat_id === id);
+      openRegularChat(
+        navigate,
+        chat ?? {
+          chat_id: id,
+          title,
+          project_id: null,
+          journey_ids: [],
+          type: null,
+        },
+        pathname,
+      );
+    },
+    [allChats, navigate, pathname],
+  );
+
+  const handleStartNewChat = useCallback(() => {
+    openDraftChat(navigate);
+  }, [navigate]);
+
+  const handleCreateProject = useCallback(async () => {
+    await openSidebarCreateProject(navigate, () => createChat());
+  }, [createChat, navigate]);
+
+  const handleCreateProjectChat = useCallback(
+    (projectId: string) => {
+      const onPlayground =
+        pathname === '/playground' || pathname.startsWith('/playground/');
+      openDraftChat(navigate, { projectId, isOnPlayground: onPlayground });
+    },
+    [navigate, pathname],
+  );
+
+  const handleArchivedProjectClick = useCallback(
+    (projectId: string) => {
+      openArchivedProject(navigate, projectId);
+    },
+    [navigate],
+  );
+
+  const handleProjectRestored = useCallback(
+    (projectId: string, projectName: string) => {
+      afterSidebarProjectRestored(
+        navigate,
+        pathname,
+        locationState,
+        projectId,
+        projectName,
+      );
+    },
+    [locationState, navigate, pathname],
+  );
 
   return (
     <Sidebar
       nav={
         <>
-          <SidebarNavItem to="/" end label="Home" icon="home" />
-          <SidebarNavItem to="/dashboard" label="Dashboard" icon="dashboard" />
-          <SidebarNavItem to="/marketplace" label="Marketplace" icon="grid" />
-          <SidebarNavItem to="/agents" label="Agents" icon="bot" />
+          <span onClickCapture={prepareDraftChatNav}>
+            <SidebarNavItem
+              to="/playground"
+              label="New chat"
+              icon="sparkles"
+              action
+              state={DRAFT_CHAT_NAV_STATE}
+            />
+          </span>
+          <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
+          {/* Marketplace MFE: keep this rail slot (between Dashboards and Projects) for
+              product order. Plugin is in VITE_CANVAS_PLUGINS with appearInSidebar:false
+              so FederatedRemoteNavItems does not also render it. Shell RemoteRouteLoader
+              loads the remote when navigating to basePath /marketplace. */}
+          <SidebarNavItem to="/marketplace" label="Marketplace" icon="marketplace" />
+          <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
+          <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
+          <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
+          {/* Connected apps (federated remotes, e.g. UMP / Control Plane) declared in
+              VITE_CANVAS_PLUGINS. In the nav rail so they persist as icons when
+              collapsed and highlight across their routes. The shell handles the
+              lazy load-then-navigate (renders from config, no eager load, no
+              pre-open bleed, no catch-all/404 flash). */}
+          <FederatedRemoteNavItems />
         </>
       }
-      user={{ name: user?.name, email: user?.email }}
-      onSignOut={() => void logout()}
-      onProfileClick={() => navigate('/profile')}
-      storageKey="riai-sidebar-collapsed"
+      user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}
+      onSignOut={handleSignOut}
+      onAccountMenuClick={() => navigate('/profile')}
+      storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
+      forceCollapsed={forceCollapsed}
     >
-      {/* Projects and chats list goes here — migrated from web/src/components/Sidebar.tsx */}
+      <ProjectsSection
+        onChatClick={handleChatClick}
+        onCreateProject={handleCreateProject}
+        onCreateProjectChat={handleCreateProjectChat}
+      />
+      <RecentChatsSection
+        filter={selectRiaiRecentChats}
+        onChatClick={handleChatClick}
+        onStartNewChat={handleStartNewChat}
+      />
+      <ServiceNowChatsSection />
+      <CollabChatsSection />
+      <ArchivedSection
+        onProjectClick={handleArchivedProjectClick}
+        onProjectRestored={handleProjectRestored}
+      />
     </Sidebar>
   );
 };

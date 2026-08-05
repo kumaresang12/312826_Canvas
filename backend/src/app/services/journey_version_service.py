@@ -23,6 +23,7 @@ from app.db.models import (
     Journey,
     JourneyChatSession,
     JourneyDraft,
+    JourneyTemplate,
     JourneyVersion,
     JourneyVersionBranch,
 )
@@ -123,9 +124,23 @@ def get_active_version_id_for_chat(
                     JourneyChatSession.id.desc(),
                 )
             ).first()
-            if journey is None or journey.active_version_id is None:
+            if journey is None:
                 return None
-            return str(journey.active_version_id)
+            if journey.active_version_id is not None:
+                return str(journey.active_version_id)
+
+            # Disabling a journey template clears Journey.active_version_id so
+            # it is no longer treated as published.  Resolve its retained
+            # approved snapshot only for read-only history reconstruction.
+            template = session.exec(
+                select(JourneyTemplate)
+                .where(JourneyTemplate.new_journey_id == journey.journey_id)
+                .where(JourneyTemplate.status == "disabled")
+                .limit(1)
+            ).first()
+            if template is not None and template.approved_journey_version_id is not None:
+                return str(template.approved_journey_version_id)
+            return None
 
     except NotFoundError:
         raise
