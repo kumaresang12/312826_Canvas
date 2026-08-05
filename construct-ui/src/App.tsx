@@ -4,7 +4,7 @@
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
 import '@riai/canvas-ui/tokens';
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry, sidebar } from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
@@ -55,6 +55,8 @@ const SIDEBAR_CONFIG = {
   sections: { favorites: false },          // favorites is a nav link in RIAI, not a data section
 } as const;
 
+const CAPABILITIES = [sidebar(SIDEBAR_CONFIG)];
+
 const AUTH_CONFIG = {
   autoLogin: false,
   loginPath: '/',
@@ -91,7 +93,7 @@ export function App() {
         branding={BRANDING_CONFIG}
         splash={<></>}
         auth={AUTH_CONFIG}
-        sidebar={SIDEBAR_CONFIG}
+        capabilities={CAPABILITIES}
       >
         <CanvasAuthBridge />
         <FloatingVideoPreview />
