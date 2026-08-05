@@ -39,6 +39,7 @@ import projectsIcon from "../icons/projectsIcon.svg";
 import bookmarkIcon from "../icons/bookmarkIcon.svg";
 import agentNavIcon from "../icons/bot.svg";
 import controlPlaneIcon from "../icons/sliders.svg";
+import talentAcquisitionIcon from "../icons/users.svg";
 import { ROUTE_PATHS } from "../router/paths";
 import {
   openAmsRemediateChatInPlayground,
@@ -690,6 +691,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: "Agents", label: "Agents", iconSrc: agentNavIcon },
     { id: "Favorites", label: "Favorites", iconSrc: bookmarkIcon },
     { id: "ControlPlane", label: "Control Plane", iconSrc: controlPlaneIcon },
+    { id: "TalentAcquisition", label: "Talent Acquisition", iconSrc: talentAcquisitionIcon },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
@@ -1051,6 +1053,10 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     if (itemId === "ControlPlane") {
       navigate(`${ROUTE_PATHS.HOME}/control-plane`);
+    }
+
+    if (itemId === "TalentAcquisition") {
+      navigate(`${ROUTE_PATHS.HOME}/talent-acquisition`);
     }
 
     if (itemId === "Favorites") {

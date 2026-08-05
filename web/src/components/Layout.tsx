@@ -39,6 +39,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const isAmsIncidentsRoute =
     pathname === ROUTE_PATHS.AMS_INCIDENTS || pathname.endsWith('/ams-incidents');
   const isWorklistRoute = pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist');
+  const isTalentAcquisitionRoute = pathname.endsWith('/talent-acquisition');
   const supportRoutePath = `${ROUTE_PATHS.HOME}${ROUTE_PATHS.SUPPORT}`;
   const isSupportRoute = pathname === supportRoutePath;
   const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
@@ -158,18 +159,20 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
          <NotificationCenter />
         <div className="relative z-20 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
           <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
-            <Sidebar
-              onToggle={handleSidebarToggle}
-              onUserMenuToggle={handleUserMenuToggle}
-              isUserMenuOpen={isUserMenuOpen}
-            />
+            {!isTalentAcquisitionRoute && (
+              <Sidebar
+                onToggle={handleSidebarToggle}
+                onUserMenuToggle={handleUserMenuToggle}
+                isUserMenuOpen={isUserMenuOpen}
+              />
+            )}
           </div>
           {/* Main content: hidden when notification expanded view is open (stays mounted so state is preserved). */}
           <main
             className={`flex-1 min-h-0 min-w-0 self-stretch ${
               isProjectsRoute || isSupportRoute ? 'overflow-y-auto' : 'overflow-hidden'
             } ${
-              isHomeRoute
+              isHomeRoute || isTalentAcquisitionRoute
                 ? 'p-0'
                 : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isAmsIncidentsRoute || isCollectionsRoute || isProjectsRoute || isWorklistRoute || isSupportRoute ? 'pt-0 pb-0' : ''}`
             } ${isExpanded ? 'hidden' : ''}`}

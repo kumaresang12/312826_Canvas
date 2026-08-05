@@ -92,6 +92,11 @@ const ControlPlanePage = lazy(() =>
     default: module.ControlPlanePage,
   })),
 );
+const TalentAcquisitionPage = lazy(() =>
+  import('../micro-frontends/MicroFrontendHost').then((module) => ({
+    default: module.TalentAcquisitionPage,
+  })),
+);
 const FavoritesPage = lazy(() => import('../pages/FavoritesPage'));
 const HelpSupportPage = lazy(() => import('../pages/HelpSupportPage'));
 const JourneyPage = lazy(() => import('../pages/JourneyPage'));
@@ -144,6 +149,7 @@ export const routes: RouteObject[] = [
       { path: 'agents/:agentId', element: <AgentDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'enterprise-memory-admin', element: <EnterpriseMemoryAdminPage /> },
+      { path: 'talent-acquisition', element: <TalentAcquisitionPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },
       { path: 'control-plane', element: <ControlPlanePage /> },
@@ -226,6 +232,7 @@ export const routes: RouteObject[] = [
   },
   { path: ROUTE_PATHS.AMS_INCIDENTS, element: <AmsDashboardPage /> },
   { path: ROUTE_PATHS.ENTERPRISE_MEMORY_ADMIN, element: <EnterpriseMemoryAdminPage /> },
+  { path: ROUTE_PATHS.TALENT_ACQUISITION, element: <TalentAcquisitionPage /> },
   {
     path: ROUTE_PATHS.REVIEW_AND_PUBLISH,
     element: (
