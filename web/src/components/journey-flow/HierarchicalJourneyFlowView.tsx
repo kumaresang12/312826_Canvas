@@ -4670,7 +4670,8 @@ const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
 const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 180;
 const SECTION_SUBPHASE_COLUMNS = 3;
-const SECTION_CONTENT_BOTTOM_BUFFER = 96;
+const SECTION_CONTENT_BOTTOM_PADDING = 96;
+const SECTION_CONTENT_BOTTOM_BUFFER = SECTION_CONTENT_BOTTOM_PADDING;
 
 // Module-level refs for callbacks passed into React Flow node data.
 // React Flow may not re-render custom nodes when only function refs in data change.
@@ -5591,8 +5592,11 @@ const JourneySectionReactFlowView: React.FC<
           />
         )}
         <div
-          className="px-6 pt-6 pb-24"
-          style={{ minHeight: scaledSectionContentMinHeight }}
+          className="px-6 pt-6"
+          style={{
+            minHeight: scaledSectionContentMinHeight,
+            paddingBottom: SECTION_CONTENT_BOTTOM_PADDING,
+          }}
         >
           <div
             className="origin-top-left transition-transform duration-200"
