@@ -55,8 +55,8 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
       try {
         const data = await fetchPromptHealth({
           instructions: prompt,
-          tone: state.tone ?? 'neutral',
-          style: state.responseStyle ?? 'structured',
+          tone: state.tone || undefined,
+          style: state.responseStyle || undefined,
         });
         setHealth(mapPromptHealthApiResponse(data));
       } catch {

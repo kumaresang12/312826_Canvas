@@ -53,6 +53,34 @@ describe('fetchPromptHealth', () => {
     expect(result).toEqual(payload);
   });
 
+  it('omits tone and style when unset', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        score: 5,
+        score_label: '5/10',
+        rating: 'Ok',
+        flags: {
+          clarity: true,
+          boundaries: false,
+          escalation: false,
+          tone: false,
+          audience: false,
+        },
+        effective_instructions: 'You are helpful.',
+      }),
+    } as Response);
+
+    await fetchPromptHealth({ instructions: 'You are helpful.' });
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/v1\/agents\/prompt-health$/),
+      expect.objectContaining({
+        body: JSON.stringify({ instructions: 'You are helpful.' }),
+      }),
+    );
+  });
+
   it('throws when response is not ok', async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue({
       ok: false,

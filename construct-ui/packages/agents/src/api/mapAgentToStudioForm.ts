@@ -43,14 +43,14 @@ function asNumber(value: unknown, fallback: number): number {
 
 function pickTone(raw: string | undefined): StudioToneValue {
   const v = (raw || '').trim().toLowerCase();
-  return (TONE_OPTIONS.find((o) => o.value === v)?.value ??
-    INITIAL_STUDIO_FORM_STATE.tone) as StudioToneValue;
+  if (!v) return '';
+  return (TONE_OPTIONS.find((o) => o.value === v)?.value ?? '') as StudioToneValue;
 }
 
 function pickStyle(raw: string | undefined): StudioStyleValue {
   const v = (raw || '').trim().toLowerCase();
-  return (STYLE_OPTIONS.find((o) => o.value === v)?.value ??
-    INITIAL_STUDIO_FORM_STATE.responseStyle) as StudioStyleValue;
+  if (!v) return '';
+  return (STYLE_OPTIONS.find((o) => o.value === v)?.value ?? '') as StudioStyleValue;
 }
 
 function pickPattern(raw: string | undefined): AgentPatternValue {
@@ -196,6 +196,11 @@ export function mapAgentToStudioForm(agent: AgentStatusResponse): StudioHydratio
     ),
     knowledgeFiles,
     knowledgeCollectionId: collectionId,
+    selectedGuardrailPolicyIds: Array.isArray(cc.selectedGuardrailPolicyIds)
+      ? (cc.selectedGuardrailPolicyIds as unknown[]).filter(
+          (id): id is string => typeof id === 'string' && id.trim().length > 0,
+        )
+      : [],
     agentSettings: settings,
   };
 

@@ -30,6 +30,8 @@ describe('studio types helpers', () => {
   it('validateIdentityStep requires name and category', () => {
     expect(validateIdentityStep(INITIAL_STUDIO_FORM_STATE)).toBe(false);
     expect(INITIAL_STUDIO_FORM_STATE.customAgentIcons).toEqual([]);
+    expect(INITIAL_STUDIO_FORM_STATE.tone).toBe('');
+    expect(INITIAL_STUDIO_FORM_STATE.responseStyle).toBe('');
     expect(INITIAL_STUDIO_FORM_STATE.users).toEqual([{ name: '', role: 'editor' }]);
     expect(
       validateIdentityStep({

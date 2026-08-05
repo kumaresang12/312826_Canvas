@@ -308,8 +308,9 @@ export const STYLE_OPTIONS = [
   { value: 'step-by-step', label: 'Step-by-step' },
 ] as const;
 
-export type StudioToneValue = (typeof TONE_OPTIONS)[number]['value'];
-export type StudioStyleValue = (typeof STYLE_OPTIONS)[number]['value'];
+/** Empty string = unset (API null); UI shows Select placeholder. */
+export type StudioToneValue = (typeof TONE_OPTIONS)[number]['value'] | '';
+export type StudioStyleValue = (typeof STYLE_OPTIONS)[number]['value'] | '';
 
 /** Output / response format options (Instructions AC + Lovable). Default: Plain text. */
 export const RESPONSE_FORMAT_OPTIONS = [
@@ -875,6 +876,8 @@ export type StudioFormState = {
   examples: string;
   responseFormat: StudioResponseFormat;
   triggerConditions: string;
+  /** Guardrails step — selected policy catalog ids. */
+  selectedGuardrailPolicyIds: string[];
   /** Model step */
   intelligenceModel: string;
   fallbackModel: string;
@@ -917,11 +920,12 @@ export const INITIAL_STUDIO_FORM_STATE: StudioFormState = {
   successMetrics: [''],
   agentPattern: 'assistant',
   systemPrompt: '',
-  tone: 'neutral',
-  responseStyle: 'structured',
+  tone: '',
+  responseStyle: '',
   examples: '',
   responseFormat: 'plain-text',
   triggerConditions: '',
+  selectedGuardrailPolicyIds: [],
   /** Populated from GET /v1/ih-models when the Model step loads. */
   intelligenceModel: '',
   fallbackModel: '',

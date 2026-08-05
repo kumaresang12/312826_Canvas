@@ -14,7 +14,12 @@ from app.core.config import settings
 from app.db.audit_engine import audit_engine
 from app.db.models import Agent, Tenant, User
 from app.helpers.agent_canvas_helpers import ensure_tenant_and_user_in_canvas
-from app.models.agent import AgentCreateRequest, AgentKnowledgeFileMetadata, AgentToolInput
+from app.models.agent import (
+    AgentCreateRequest,
+    AgentKnowledgeFileMetadata,
+    AgentToolInput,
+    AgentUserPermission,
+)
 from app.utils.file_validation import (
     read_upload_file_bytes,
     resolve_content_type_for_validation,
@@ -69,6 +74,67 @@ def _parse_tools_payload(raw_tools: str | None) -> list[AgentToolInput]:
         )
 
     return tools
+
+
+def _parse_agent_users_payload(raw_users: str | None) -> list[AgentUserPermission]:
+    normalized = _normalize_optional_text(raw_users)
+    if normalized is None:
+        return []
+
+    try:
+        parsed = json.loads(normalized)
+    except json.JSONDecodeError as e:
+        raise ValidationError("agent_users must be a valid JSON array") from e
+
+    if not isinstance(parsed, list):
+        raise ValidationError("agent_users must be a JSON array")
+
+    users: list[AgentUserPermission] = []
+    for idx, user in enumerate(parsed):
+        if not isinstance(user, dict):
+            raise ValidationError(f"agent_users[{idx}] must be an object")
+
+        user_id = user.get("user_id")
+        permission = user.get("permission")
+        if not isinstance(user_id, str) or not user_id.strip():
+            raise ValidationError(f"agent_users[{idx}].user_id is required")
+        if not isinstance(permission, str) or not permission.strip():
+            raise ValidationError(f"agent_users[{idx}].permission is required")
+
+        email = user.get("email")
+        name = user.get("name")
+        users.append(
+            AgentUserPermission(
+                user_id=user_id.strip(),
+                permission=permission.strip(),
+                email=email.strip() if isinstance(email, str) and email.strip() else None,
+                name=name.strip() if isinstance(name, str) and name.strip() else None,
+            )
+        )
+
+    return users
+
+
+def _parse_success_metrics_payload(raw_metrics: str | None) -> list[str]:
+    normalized = _normalize_optional_text(raw_metrics)
+    if normalized is None:
+        return []
+
+    try:
+        parsed = json.loads(normalized)
+    except json.JSONDecodeError as e:
+        raise ValidationError("success_metrics must be a valid JSON array") from e
+
+    if not isinstance(parsed, list):
+        raise ValidationError("success_metrics must be a JSON array")
+
+    metrics: list[str] = []
+    for idx, metric in enumerate(parsed):
+        if not isinstance(metric, str) or not metric.strip():
+            raise ValidationError(f"success_metrics[{idx}] must be a non-empty string")
+        metrics.append(metric.strip())
+
+    return metrics
 
 
 def _get_canvas_minio_client() -> MinioClient:
@@ -232,12 +298,23 @@ async def create_agent_from_multipart(
     raw_tools: str | None,
     knowledge_files: list[UploadFile],
     access_token: str | None = None,
+    domain: str | None = None,
+    environment: str | None = None,
+    business_goal: str | None = None,
+    target_audience: str | None = None,
+    agent_pattern: str | None = None,
+    raw_agent_users: str | None = None,
+    raw_success_metrics: str | None = None,
+    tone: str | None = None,
+    style: str | None = None,
 ) -> dict:
     normalized_name = _normalize_optional_text(name)
     if normalized_name is None:
         raise ValidationError("name is required")
 
     parsed_tools = _parse_tools_payload(raw_tools)
+    parsed_users = _parse_agent_users_payload(raw_agent_users)
+    parsed_metrics = _parse_success_metrics_payload(raw_success_metrics)
 
     uploaded_paths: list[AgentKnowledgeFileMetadata] = await _upload_knowledge_files_to_minio(
         tenant_id=tenant_id,
@@ -257,6 +334,15 @@ async def create_agent_from_multipart(
         model=model.strip(),
         knowledge_files=uploaded_paths,
         tools=parsed_tools,
+        domain=_normalize_optional_text(domain),
+        environment=_normalize_optional_text(environment),
+        business_goal=_normalize_optional_text(business_goal),
+        target_audience=_normalize_optional_text(target_audience),
+        agent_pattern=_normalize_optional_text(agent_pattern),
+        agent_users=parsed_users,
+        success_metrics=parsed_metrics,
+        tone=_normalize_optional_text(tone),
+        style=_normalize_optional_text(style),
     )
 
     try:
@@ -299,8 +385,17 @@ def create_agent_for_user(
                 name=payload.name,
                 icon=payload.icon,
                 description=payload.description,
+                domain=payload.domain,
+                environment=payload.environment,
+                business_goal=payload.business_goal,
+                target_audience=payload.target_audience,
+                agent_pattern=payload.agent_pattern,
+                agent_users=[u.model_dump() for u in payload.agent_users] if payload.agent_users else None,
+                success_metrics=payload.success_metrics if payload.success_metrics else None,
                 instructions=payload.instructions,
                 instruction_template=payload.instruction_template,
+                tone=payload.tone,
+                style=payload.style,
                 protocol=payload.protocol,
                 model=payload.model,
                 knowledge_files=[file.model_dump() for file in payload.knowledge_files],

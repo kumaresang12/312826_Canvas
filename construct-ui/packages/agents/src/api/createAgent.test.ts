@@ -144,6 +144,50 @@ describe('createAgent', () => {
 
 
 
+  it('appends build-parity extended metadata as form fields', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ agent_id: 'agent-1', status: 'NOT_PREPARED', tone: 'neutral' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createAgent({
+      name: 'A',
+      desc: 'D',
+      icon: 'bot',
+      instruction: 'I',
+      instruction_template: 'structured',
+      protocol: 'a2a',
+      model: 'nova-pro',
+      domain: 'ams',
+      environment: 'dev',
+      business_goal: 'Reduce tickets',
+      target_audience: 'Support',
+      agent_pattern: 'assistant',
+      tone: 'neutral',
+      style: 'structured',
+      agent_users: [{ name: 'Alex', user_id: 'u1', permission: 'admin' }],
+      success_metrics: ['CSAT'],
+    });
+
+    const body = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
+    expect(body.get('protocol')).toBe('a2a');
+    expect(body.get('domain')).toBe('ams');
+    expect(body.get('environment')).toBe('dev');
+    expect(body.get('business_goal')).toBe('Reduce tickets');
+    expect(body.get('target_audience')).toBe('Support');
+    expect(body.get('agent_pattern')).toBe('assistant');
+    expect(body.get('tone')).toBe('neutral');
+    expect(body.get('style')).toBe('structured');
+    expect(body.get('agent_users')).toBe(
+      JSON.stringify([{ name: 'Alex', user_id: 'u1', permission: 'admin' }]),
+    );
+    expect(body.get('success_metrics')).toBe(JSON.stringify(['CSAT']));
+    expect(body.get('catalog_config')).toBeNull();
+  });
+
+
+
   it('defaults kf_count to knowledge_files length when omitted', async () => {
 
     const fetchMock = vi.fn().mockResolvedValue({

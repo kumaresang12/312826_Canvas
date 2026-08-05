@@ -4,6 +4,7 @@ import {
   buildCompositeInstructions,
   knowledgeFilesMetadata,
   mapStudioFormToBuildPayload,
+  mapStudioFormToCreatePayload,
   STUDIO_BUILD_MODEL,
 } from './mapStudioToBuild';
 
@@ -111,5 +112,54 @@ describe('mapStudioToBuild', () => {
     expect(buildPayload.success_metrics).toEqual(['CSAT']);
     expect(updatePayload.catalog_config).toMatchObject({ agentMode: 'simple' });
     expect(updatePayload.business_goal).toBe('Reduce tickets');
+  });
+
+  it('maps form to create payload with filled fields (not mandatories only)', () => {
+    const form = {
+      ...INITIAL_STUDIO_FORM_STATE,
+      agentName: 'Support Copilot',
+      agentDescription: 'Helps users',
+      businessGoal: 'Reduce tickets',
+      systemPrompt: 'Be helpful.',
+      tone: 'neutral' as const,
+      responseStyle: 'structured' as const,
+      examples: 'Q: hi\nA: hello',
+      intelligenceModel: 'bedrock-claude-haiku-4-5',
+      agentIcon: 'bot' as const,
+    };
+
+    const payload = mapStudioFormToCreatePayload(form);
+
+    expect(payload).toMatchObject({
+      name: 'Support Copilot',
+      desc: 'Helps users',
+      icon: 'bot',
+      instruction: buildCompositeInstructions(form),
+      instruction_template: 'structured',
+      protocol: 'a2a',
+      model: 'bedrock-claude-haiku-4-5',
+      kf_count: 0,
+      tools: [],
+      environment: 'dev',
+      business_goal: 'Reduce tickets',
+      tone: 'neutral',
+      style: 'structured',
+    });
+    expect(payload.instruction).toContain('Tone: neutral');
+    expect(payload.instruction).toContain('Q: hi');
+    expect(payload.catalog_config).toBeUndefined();
+  });
+
+  it('omits tone and style from create payload when unset', () => {
+    const form = {
+      ...INITIAL_STUDIO_FORM_STATE,
+      agentName: 'Support Copilot',
+      systemPrompt: 'Be helpful.',
+    };
+    const payload = mapStudioFormToCreatePayload(form);
+    expect(payload.tone).toBeUndefined();
+    expect(payload.style).toBeUndefined();
+    expect(payload.instruction).toBe('Be helpful.');
+    expect(payload.instruction).not.toContain('Response Style');
   });
 });

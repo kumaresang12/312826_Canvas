@@ -16,14 +16,16 @@ import { ReviewStep } from '../components/studio/steps/ReviewStep';
 import { createAgent } from '../api/createAgent';
 import { getAgentStatus, publishAgent, updateAgent } from '../api/agentBuild';
 import { mapAgentToStudioForm } from '../api/mapAgentToStudioForm';
-import { mapStudioFormToBuildPayload } from '../api/mapStudioToBuild';
+import {
+  mapStudioFormToBuildPayload,
+  mapStudioFormToCreatePayload,
+} from '../api/mapStudioToBuild';
 import { useAgentBuildFinish } from '../hooks/useAgentBuildFinish';
 import {
   SIMPLE_STEPS,
   INITIAL_STUDIO_FORM_STATE,
   canNavigateToStep,
   canSaveStudioDraft,
-  isCustomAgentIcon,
   validateIdentityStep,
   validateInstructionsStep,
   validateKnowledgeStep,
@@ -52,7 +54,7 @@ function renderStep(
     case 'connectors':
       return <ConnectorsStep />;
     case 'guardrails':
-      return <GuardrailsStep />;
+      return <GuardrailsStep state={form} onStateChange={onStateChange} />;
     case 'knowledge':
       return <KnowledgeStep state={form} onStateChange={onStateChange} />;
     case 'tools':
@@ -68,11 +70,6 @@ function renderStep(
       return _exhaustive;
     }
   }
-}
-
-function studioIconForApi(form: StudioFormState): string {
-  if (isCustomAgentIcon(form.agentIcon)) return 'custom';
-  return String(form.agentIcon || 'bot');
 }
 
 /**
@@ -341,19 +338,8 @@ export const AgentStudioPage: React.FC = () => {
     setIsSavingAgent(true);
     setSaveAgentError(null);
     try {
-      const created = await createAgent({
-        name: form.agentName.trim(),
-        desc:
-          form.agentDescription.trim() ||
-          form.businessGoal.trim() ||
-          form.agentName.trim(),
-        icon: studioIconForApi(form),
-        instruction: form.systemPrompt.trim(),
-        instruction_template: form.responseStyle || 'custom',
-        protocol: 'bedrock',
-        model: form.intelligenceModel.trim(),
-        kf_count: 0,
-      });
+      // POST /v1/agents — same filled metadata as /build (create parity).
+      const created = await createAgent(mapStudioFormToCreatePayload(form));
       const id = created.agent_id?.trim();
       if (!id) {
         throw new Error('POST /v1/agents did not return an agent id.');

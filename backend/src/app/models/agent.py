@@ -73,6 +73,17 @@ class AgentCreateRequest(BaseModel):
     model: str
     knowledge_files: list[AgentKnowledgeFileMetadata] = Field(default_factory=list)
     tools: list[AgentToolInput] = Field(default_factory=list)
+    # Extended metadata (optional — same fields as AgentBuildRequest / Studio create)
+    domain: str | None = None
+    environment: str | None = None
+    business_goal: str | None = None
+    target_audience: str | None = None
+    agent_pattern: str | None = None
+    agent_users: list[AgentUserPermission] = Field(default_factory=list)
+    success_metrics: list[str] = Field(default_factory=list)
+    # Prompt configuration
+    tone: str | None = None
+    style: str | None = None
 
 
 class AgentPreviewMessage(BaseModel):

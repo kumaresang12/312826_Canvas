@@ -389,12 +389,24 @@ describe('AgentStudioPage', () => {
     expect(screen.getByLabelText(/search policies/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/filter policies by category/i)).toBeInTheDocument();
     expect(screen.getByTestId('studio-guardrail-policies')).toBeInTheDocument();
+    expect(screen.getByTestId('studio-guardrail-select-all')).toBeInTheDocument();
     expect(screen.getByText(/file type restriction/i)).toBeInTheDocument();
     expect(screen.getByText(/duplicate detection/i)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /select file type restriction/i })).not.toBeChecked();
+
+    await user.click(screen.getByRole('checkbox', { name: /select file type restriction/i }));
+    expect(screen.getByRole('checkbox', { name: /select file type restriction/i })).toBeChecked();
+    expect(screen.getByText(/1 of 8 selected/i)).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('studio-guardrail-details-file-type-restriction'));
+    expect(
+      screen.getByText(/reject unsupported mime types/i),
+    ).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(/filter policies by category/i), 'security');
     expect(screen.getByText(/file type restriction/i)).toBeInTheDocument();
     expect(screen.queryByText(/duplicate detection/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/1 of 1 selected/i)).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: /^save draft$/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^continue$/i })).toBeDisabled();
@@ -411,11 +423,18 @@ describe('AgentStudioPage', () => {
         icon: expect.any(String),
         instruction: expect.any(String),
         instruction_template: expect.any(String),
-        protocol: 'bedrock',
+        protocol: 'a2a',
         model: expect.any(String),
         kf_count: 0,
+        tools: [],
+        environment: 'dev',
       }),
     );
+    const createPayload = vi.mocked(createAgent).mock.calls.at(-1)?.[0];
+    expect(createPayload?.tone).toBeUndefined();
+    expect(createPayload?.style).toBeUndefined();
+    expect(createPayload?.catalog_config).toBeUndefined();
+    expect(createPayload?.instruction).not.toContain('Response Style');
     expect(screen.getByRole('button', { name: /^continue$/i })).not.toBeDisabled();
     await user.click(screen.getByRole('button', { name: /^continue$/i }));
 

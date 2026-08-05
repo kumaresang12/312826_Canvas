@@ -55,8 +55,8 @@ export async function fetchPromptHealth(
     },
     body: JSON.stringify({
       instructions: params.instructions,
-      tone: params.tone ?? 'neutral',
-      style: params.style ?? 'structured',
+      ...(params.tone ? { tone: params.tone } : {}),
+      ...(params.style ? { style: params.style } : {}),
     }),
   });
 

@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Badge, Input } from '@riai/canvas-ui';
+import { Badge, Button, Input } from '@riai/canvas-ui';
 import {
   GUARDRAIL_POLICIES,
   GUARDRAIL_POLICY_CATEGORIES,
   filterGuardrailPolicies,
+  type StudioFormState,
   type StudioGuardrailCategory,
 } from '../../../types/studio';
 import { StudioSelectField } from '../StudioSelectField';
@@ -12,18 +13,69 @@ import { StepShell } from './StepShell';
 const categoryLabel = (value: string) =>
   GUARDRAIL_POLICY_CATEGORIES.find((item) => item.value === value)?.label ?? value;
 
+const checkboxStyle: React.CSSProperties = {
+  width: 16,
+  height: 16,
+  margin: 0,
+  flexShrink: 0,
+  accentColor: 'var(--color-fg-brand-primary, #0d9488)',
+  cursor: 'pointer',
+};
+
+export type GuardrailsStepProps = {
+  state: StudioFormState;
+  onStateChange: React.Dispatch<React.SetStateAction<StudioFormState>>;
+};
+
 /**
- * Guardrails step — searchable / filterable policy catalog (Lovable).
- * @see https://lovable.dev/projects/46b35f65-2254-4878-9d28-b7978b34c993
+ * Guardrails step — searchable / filterable policy catalog with multi-select checkboxes.
  */
-export const GuardrailsStep: React.FC = () => {
+export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateChange }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<StudioGuardrailCategory>('all');
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
 
+  const selectedIds = state.selectedGuardrailPolicyIds;
   const policies = useMemo(
     () => filterGuardrailPolicies(GUARDRAIL_POLICIES, search, category),
     [search, category],
   );
+
+  const visibleIds = policies.map((p) => p.id);
+  const selectedVisibleCount = visibleIds.filter((id) => selectedIds.includes(id)).length;
+  const allVisibleSelected =
+    visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
+  const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
+
+  const patchSelected = (next: string[]) => {
+    onStateChange((prev) => ({ ...prev, selectedGuardrailPolicyIds: next }));
+  };
+
+  const togglePolicy = (id: string) => {
+    patchSelected(
+      selectedIds.includes(id)
+        ? selectedIds.filter((x) => x !== id)
+        : [...selectedIds, id],
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      patchSelected(selectedIds.filter((id) => !visibleIds.includes(id)));
+      return;
+    }
+    const merged = new Set([...selectedIds, ...visibleIds]);
+    patchSelected([...merged]);
+  };
+
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   return (
     <StepShell title="Guardrails" subtitle="Policies, approvals and escalation.">
@@ -62,6 +114,37 @@ export const GuardrailsStep: React.FC = () => {
           />
         </div>
 
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            fontSize: 13,
+            fontWeight: 500,
+            color: 'var(--color-text-primary, #0f172a)',
+            cursor: policies.length ? 'pointer' : 'default',
+          }}
+        >
+          <input
+            type="checkbox"
+            data-testid="studio-guardrail-select-all"
+            aria-label="Select all policies"
+            checked={allVisibleSelected}
+            ref={(el) => {
+              if (el) el.indeterminate = someVisibleSelected;
+            }}
+            disabled={policies.length === 0}
+            onChange={toggleSelectAllVisible}
+            style={checkboxStyle}
+          />
+          <span>
+            Select all{' '}
+            <span style={{ color: 'var(--color-text-tertiary, #94a3b8)', fontWeight: 400 }}>
+              ({selectedVisibleCount} of {policies.length} selected)
+            </span>
+          </span>
+        </label>
+
         <ul
           data-testid="studio-guardrail-policies"
           aria-label="Policies"
@@ -88,72 +171,98 @@ export const GuardrailsStep: React.FC = () => {
               No policies match your search.
             </li>
           ) : (
-            policies.map((policy) => (
-              <li
-                key={policy.id}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                  margin: 0,
-                  padding: '12px 14px',
-                  borderRadius: 10,
-                  border: '1px solid var(--color-border-secondary, #e5e7eb)',
-                  background: 'var(--color-bg-primary, #ffffff)',
-                  boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)',
-                }}
-              >
-                <div
+            policies.map((policy) => {
+              const checked = selectedIds.includes(policy.id);
+              const expanded = expandedIds.has(policy.id);
+              return (
+                <li
+                  key={policy.id}
                   style={{
                     display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: 8,
+                    gap: 12,
+                    margin: 0,
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    border: checked
+                      ? '1px solid var(--color-border-brand, #99f6e4)'
+                      : '1px solid var(--color-border-secondary, #e5e7eb)',
+                    background: 'var(--color-bg-primary, #ffffff)',
+                    boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)',
                   }}
                 >
-                  <span
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${policy.title}`}
+                    checked={checked}
+                    onChange={() => togglePolicy(policy.id)}
+                    style={{ ...checkboxStyle, marginTop: 3 }}
+                  />
+                  <div
                     style={{
-                      fontSize: 14,
-                      fontWeight: 600,
-                      color: 'var(--color-text-primary, #0f172a)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      minWidth: 0,
+                      flex: 1,
                     }}
                   >
-                    {policy.title}
-                  </span>
-                  <Badge color="brand" size="sm">
-                    {categoryLabel(policy.category)}
-                  </Badge>
-                </div>
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 13,
-                    lineHeight: 1.45,
-                    color: 'var(--color-text-secondary, #64748b)',
-                  }}
-                >
-                  {policy.summary}
-                </p>
-                <div
-                  aria-hidden
-                  style={{
-                    height: 1,
-                    width: '100%',
-                    background: 'var(--color-border-secondary, #e5e7eb)',
-                  }}
-                />
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 12,
-                    lineHeight: 1.45,
-                    color: 'var(--color-text-tertiary, #94a3b8)',
-                  }}
-                >
-                  {policy.detail}
-                </p>
-              </li>
-            ))
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 14,
+                          fontWeight: 600,
+                          color: 'var(--color-text-primary, #0f172a)',
+                        }}
+                      >
+                        {policy.title}
+                      </span>
+                      <Badge color="brand" size="sm">
+                        {categoryLabel(policy.category)}
+                      </Badge>
+                    </div>
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: 13,
+                        lineHeight: 1.45,
+                        color: 'var(--color-text-secondary, #64748b)',
+                      }}
+                    >
+                      {policy.summary}
+                    </p>
+                    {expanded ? (
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: 12,
+                          lineHeight: 1.45,
+                          color: 'var(--color-text-tertiary, #94a3b8)',
+                        }}
+                      >
+                        {policy.detail}
+                      </p>
+                    ) : null}
+                    <div>
+                      <Button
+                        type="button"
+                        color="link-color"
+                        data-testid={`studio-guardrail-details-${policy.id}`}
+                        onPress={() => toggleExpanded(policy.id)}
+                      >
+                        {expanded ? 'Hide details' : 'View details'}
+                      </Button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })
           )}
         </ul>
       </div>

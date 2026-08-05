@@ -1365,6 +1365,16 @@ async def create_agent(
     kf_count: int = Form(0),
     tools: str | None = Form(None),
     knowledge_files: list[UploadFile] = File(default=[]),
+    # Extended metadata (optional Form fields — Studio create parity with /build)
+    domain: str | None = Form(None),
+    environment: str | None = Form(None),
+    business_goal: str | None = Form(None),
+    target_audience: str | None = Form(None),
+    agent_pattern: str | None = Form(None),
+    agent_users: str | None = Form(None),
+    success_metrics: str | None = Form(None),
+    tone: str | None = Form(None),
+    style: str | None = Form(None),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Create an agent using multipart form-data, including knowledge file uploads."""
@@ -1388,6 +1398,15 @@ async def create_agent(
             raw_tools=tools,
             knowledge_files=knowledge_files,
             access_token=credentials.credentials,
+            domain=domain,
+            environment=environment,
+            business_goal=business_goal,
+            target_audience=target_audience,
+            agent_pattern=agent_pattern,
+            raw_agent_users=agent_users,
+            raw_success_metrics=success_metrics,
+            tone=tone,
+            style=style,
         )
     except AppException as e:
         raise HTTPException(status_code=e.status_code, detail=e.message)

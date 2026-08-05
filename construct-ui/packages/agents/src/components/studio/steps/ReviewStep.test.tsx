@@ -55,6 +55,18 @@ describe('reviewModel', () => {
     expect(ids).toEqual(['guardrails.policies']);
   });
 
+  it('clears guardrails blocker when a policy is selected', () => {
+    const state: StudioFormState = {
+      ...INITIAL_STUDIO_FORM_STATE,
+      agentName: 'Support Copilot',
+      businessGoal: 'Reduce ticket volume',
+      users: [{ name: 'Alex', role: 'admin' }],
+      systemPrompt: 'You are helpful.',
+      selectedGuardrailPolicyIds: ['file-type-restriction'],
+    };
+    expect(getReviewReadinessItems(state).map((i) => i.id)).toEqual([]);
+  });
+
   it('builds identity rows and compiled prompt', () => {
     const state: StudioFormState = {
       ...INITIAL_STUDIO_FORM_STATE,

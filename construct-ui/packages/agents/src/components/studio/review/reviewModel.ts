@@ -1,5 +1,6 @@
 import {
   AGENT_PATTERN_OPTIONS,
+  GUARDRAIL_POLICIES,
   RESPONSE_FORMAT_OPTIONS,
   RETRY_POLICY_OPTIONS,
   STYLE_OPTIONS,
@@ -72,13 +73,15 @@ export function getReviewReadinessItems(state: StudioFormState): ReviewReadiness
       step: 'instructions',
     });
   }
-  // Guardrails catalog is browse-only today — always surface until selection is wired.
-  items.push({
-    id: 'guardrails.policies',
-    message: 'Apply at least one policy.',
-    detail: 'Step 7 · guardrails.policies · blocks draft',
-    step: 'guardrails',
-  });
+  // Guardrails — require at least one selected policy.
+  if (state.selectedGuardrailPolicyIds.length === 0) {
+    items.push({
+      id: 'guardrails.policies',
+      message: 'Apply at least one policy.',
+      detail: 'Step 7 · guardrails.policies · blocks draft',
+      step: 'guardrails',
+    });
+  }
 
   return items;
 }
@@ -162,9 +165,15 @@ export function guardrailsReviewRows(state: StudioFormState): ReviewRow[] {
         .map((u) => u.role.toLowerCase()),
     ),
   ];
+  const policyTitles = state.selectedGuardrailPolicyIds
+    .map((id) => GUARDRAIL_POLICIES.find((p) => p.id === id)?.title ?? id)
+    .filter(Boolean);
   return [
     { label: 'Guardrails notes', value: EMPTY },
-    { label: 'Policies', value: EMPTY },
+    {
+      label: 'Policies',
+      value: policyTitles.length ? policyTitles.join(', ') : EMPTY,
+    },
     { label: 'PII handling', value: 'redact' },
     { label: 'Escalation', value: EMPTY },
     { label: 'Approval rules', value: EMPTY },

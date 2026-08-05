@@ -10,6 +10,7 @@ import type {
   AgentUserPayload,
   EnterpriseMemoryConfig,
 } from './agentBuild';
+import type { CreateAgentPayload } from './createAgent';
 
 /** Default model used by web Simple builder Save & Finish build. */
 export const STUDIO_BUILD_MODEL = 'bedrock-claude-sonnet-4-5';
@@ -22,15 +23,28 @@ function studioIconForApi(form: StudioFormState): string {
 /** Composite instructions matching web AgentCreation.buildMergedState. */
 export function buildCompositeInstructions(form: StudioFormState): string {
   const parts: string[] = [form.systemPrompt.trim()];
-  if (form.tone || form.responseStyle) {
-    parts.push(
-      `\n## Response Style\n- Tone: ${form.tone}\n- Format: ${form.responseStyle}`,
-    );
+  const tone = form.tone.trim();
+  const style = form.responseStyle.trim();
+  if (tone || style) {
+    const lines = ['\n## Response Style'];
+    if (tone) lines.push(`- Tone: ${tone}`);
+    if (style) lines.push(`- Format: ${style}`);
+    parts.push(lines.join('\n'));
   }
   if (form.examples.trim()) {
     parts.push(`\n## Examples\n${form.examples.trim()}`);
   }
   return parts.join('\n');
+}
+
+function optionalTone(form: StudioFormState): string | undefined {
+  const tone = form.tone.trim();
+  return tone || undefined;
+}
+
+function optionalStyle(form: StudioFormState): string | undefined {
+  const style = form.responseStyle.trim();
+  return style || undefined;
 }
 
 export function knowledgeFilesMetadata(
@@ -104,6 +118,7 @@ export function buildCatalogConfig(form: StudioFormState): Record<string, unknow
       maxRetryAttempts: form.maxRetryAttempts,
     },
     agentMode: 'simple',
+    selectedGuardrailPolicyIds: [...form.selectedGuardrailPolicyIds],
   };
 }
 
@@ -112,6 +127,41 @@ export type StudioBuildMapping = {
   updatePayload: AgentUpdatePayload;
   knowledgeMeta: AgentKnowledgeFileMetadata[];
 };
+
+/**
+ * Map Studio form → POST /v1/agents multipart body (Guardrails Save).
+ * Sends filled / auto-populated agent fields (not catalog_config — that is /build only).
+ */
+export function mapStudioFormToCreatePayload(form: StudioFormState): CreateAgentPayload {
+  const description =
+    form.agentDescription.trim() ||
+    form.businessGoal.trim() ||
+    form.agentName.trim();
+  const users = agentUsers(form);
+  const metrics = successMetrics(form);
+  const category = resolvedCategory(form);
+
+  return {
+    name: form.agentName.trim(),
+    desc: description,
+    icon: studioIconForApi(form),
+    instruction: buildCompositeInstructions(form),
+    instruction_template: form.responseStyle || 'custom',
+    protocol: 'a2a',
+    model: form.intelligenceModel.trim() || STUDIO_BUILD_MODEL,
+    kf_count: 0,
+    tools: [],
+    domain: category || undefined,
+    environment: 'dev',
+    business_goal: form.businessGoal.trim() || undefined,
+    target_audience: form.targetAudience.trim() || undefined,
+    agent_pattern: form.agentPattern,
+    agent_users: users.length ? users : undefined,
+    success_metrics: metrics.length ? metrics : undefined,
+    tone: optionalTone(form),
+    style: optionalStyle(form),
+  };
+}
 
 /** Map Studio form → build + update payloads (web Save & Finish parity). */
 export function mapStudioFormToBuildPayload(
@@ -157,8 +207,8 @@ export function mapStudioFormToBuildPayload(
     agent_pattern: form.agentPattern,
     agent_users: users.length ? users : undefined,
     success_metrics: metrics.length ? metrics : undefined,
-    tone: form.tone,
-    style: form.responseStyle,
+    tone: optionalTone(form),
+    style: optionalStyle(form),
     model: STUDIO_BUILD_MODEL,
     tools: [],
     test_query: 'Hello, what can you help me with?',
@@ -182,8 +232,8 @@ export function mapStudioFormToBuildPayload(
     agent_pattern: form.agentPattern,
     agent_users: users.length ? users : undefined,
     success_metrics: metrics.length ? metrics : undefined,
-    tone: form.tone,
-    style: form.responseStyle,
+    tone: optionalTone(form),
+    style: optionalStyle(form),
     knowledge_files: knowledgeMeta.length ? knowledgeMeta : undefined,
     catalog_config: buildCatalogConfig(form),
   };

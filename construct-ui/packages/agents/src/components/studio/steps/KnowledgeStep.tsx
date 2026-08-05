@@ -103,6 +103,7 @@ export const KnowledgeStep: React.FC<KnowledgeStepProps> = ({ state, onStateChan
                 knowledgeCollectionStatus: collectionStatus,
               })
             }
+            policyIds={state.selectedGuardrailPolicyIds}
           />
         ) : null}
 

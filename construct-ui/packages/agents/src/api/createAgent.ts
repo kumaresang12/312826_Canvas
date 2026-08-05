@@ -2,7 +2,9 @@
  * Create agent — POST /v1/agents (multipart/form-data).
  *
  * Required fields: name, desc, icon, instruction, instruction_template, protocol, model
- * Optional: kf_count, tools (JSON string), knowledge_files (File[])
+ * Optional (filled / auto fields): domain, environment, business_goal, target_audience,
+ * agent_pattern, agent_users, success_metrics, tone, style,
+ * kf_count, tools, knowledge_files
  */
 
 function getApiBaseUrl(): string {
@@ -21,6 +23,13 @@ export type CreateAgentTool = {
   tool_name: string;
 };
 
+export type CreateAgentUser = {
+  name: string;
+  user_id: string;
+  permission: string;
+  email?: string;
+};
+
 export type CreateAgentPayload = {
   name: string;
   /** Form field `desc` */
@@ -37,6 +46,16 @@ export type CreateAgentPayload = {
   tools?: CreateAgentTool[];
   /** Optional file uploads (repeated form field `knowledge_files`). */
   knowledge_files?: File[];
+  /** Extended metadata — same fields as POST /build (optional Form fields). */
+  domain?: string;
+  environment?: string;
+  business_goal?: string;
+  target_audience?: string;
+  agent_pattern?: string;
+  agent_users?: CreateAgentUser[];
+  success_metrics?: string[];
+  tone?: string;
+  style?: string;
 };
 
 /** Response shape from POST /v1/agents (backend AgentResponse). */
@@ -47,8 +66,17 @@ export type CreateAgentResponse = {
   name?: string;
   icon?: string | null;
   description?: string | null;
+  domain?: string | null;
+  environment?: string | null;
+  business_goal?: string | null;
+  target_audience?: string | null;
+  agent_pattern?: string | null;
+  agent_users?: unknown[] | null;
+  success_metrics?: string[] | null;
   instructions?: string | null;
   instruction_template?: string | null;
+  tone?: string | null;
+  style?: string | null;
   protocol?: string | null;
   model?: string | null;
   knowledge_files?: unknown[];
@@ -72,6 +100,12 @@ async function readErrorDetail(response: Response, fallback: string): Promise<st
   return text;
 }
 
+function appendOptional(form: FormData, key: string, value: string | undefined): void {
+  if (value !== undefined && value.trim()) {
+    form.append(key, value);
+  }
+}
+
 /**
  * Creates an agent via POST /v1/agents (multipart/form-data).
  */
@@ -91,6 +125,21 @@ export async function createAgent(payload: CreateAgentPayload): Promise<CreateAg
 
   if (payload.tools !== undefined) {
     form.append('tools', JSON.stringify(payload.tools));
+  }
+
+  appendOptional(form, 'domain', payload.domain);
+  appendOptional(form, 'environment', payload.environment);
+  appendOptional(form, 'business_goal', payload.business_goal);
+  appendOptional(form, 'target_audience', payload.target_audience);
+  appendOptional(form, 'agent_pattern', payload.agent_pattern);
+  appendOptional(form, 'tone', payload.tone);
+  appendOptional(form, 'style', payload.style);
+
+  if (payload.agent_users !== undefined) {
+    form.append('agent_users', JSON.stringify(payload.agent_users));
+  }
+  if (payload.success_metrics !== undefined) {
+    form.append('success_metrics', JSON.stringify(payload.success_metrics));
   }
 
   for (const file of files) {
