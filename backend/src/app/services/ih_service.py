@@ -551,7 +551,10 @@ async def clone_ih_journey(workflow_id: str, access_token: str, tenant_id: str) 
     """Create an independent IH workflow copy for a shared journey."""
     try:
         token = await exchange_token_for_access(access_token, audience=settings.ih_audience)
-        headers = {"accept": "application/json", "tenant-id": tenant_id, "Authorization": f"Bearer {token}"}
+        # Workflow IDs belong to the Integration Hub tenant, which can differ
+        # from Canvas' application tenant passed by the share request.
+        ih_tenant_id = settings.ih_tenant_id or tenant_id
+        headers = {"accept": "application/json", "tenant-id": ih_tenant_id, "Authorization": f"Bearer {token}"}
         async with httpx.AsyncClient(timeout=60.0) as client:
             response = await client.post(f"{settings.ih_url.rstrip('/')}/v1/journeys/{workflow_id}/clone", headers=headers)
             response.raise_for_status()

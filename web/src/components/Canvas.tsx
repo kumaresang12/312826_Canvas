@@ -4487,7 +4487,11 @@ const Canvas: React.FC<CanvasProps> = ({
                                 isAskModeSession ||
                                 activeSelectedAgent === "Ask"
                               }
-                              onShare={() => setIsShareSessionDialogOpen(true)}
+                              onShare={
+                                templateId
+                                  ? undefined
+                                  : () => setIsShareSessionDialogOpen(true)
+                              }
                               isShareDisabled={activeStreams > 0}
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
@@ -4686,8 +4690,10 @@ const Canvas: React.FC<CanvasProps> = ({
                             currTemplateId={templateId}
                             isTemplateOpened={isTemplateOpened}
                             onViewComments={onViewComments}
-                            onShareSession={() =>
-                              setIsShareSessionDialogOpen(true)
+                            onShareSession={
+                              templateId
+                                ? undefined
+                                : () => setIsShareSessionDialogOpen(true)
                             }
                             isShareDisabled={activeStreams > 0}
                           />
@@ -5085,6 +5091,7 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         onClose={() => setIsShareSessionDialogOpen(false)}
         onComplete={(recipientCount) => {
+          window.dispatchEvent(new Event("canvas-shared-session-created"));
           setJourneySaveToast({
             title: "Session shared",
             message: `Shared successfully with ${recipientCount} recipient${recipientCount === 1 ? "" : "s"}.`,

@@ -3430,7 +3430,7 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
         <AppTooltip
           content={
             isShareDisabled
-              ? "Sharing is unavailable while the journey is executing or changes are still streaming."
+              ? "Sharing is unavailable while the chat is processing, the journey is executing, or changes are still streaming."
               : ""
           }
           multiline
@@ -8686,7 +8686,10 @@ const HierarchicalJourneyFlowView: React.FC<
                   isRunOrRerunEnabled={isRunOrRerunEnabled}
                   onViewComments={onViewComments}
                   onShareSession={
-                    !isJourneyReadOnly && !isTemplatePreview && chatSessionId
+                    !isJourneyReadOnly &&
+                    !isTemplatePreview &&
+                    !currTemplateId &&
+                    chatSessionId
                       ? onShareSession
                       : undefined
                   }

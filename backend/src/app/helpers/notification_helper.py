@@ -32,14 +32,18 @@ class SourceProduct:
 
 
 async def _notify_session_shared(*, tenant_id: str, recipient_user_id: str, sender_user_id: str, chat_id: str, title: str, access_token: str | None = None) -> None:
+    sender_name = _get_user_name(sender_user_id, tenant_id)
     notification = Notification(
         title="A session was shared with you",
-        description=f'You can now open "{title}".', priority=Priority.MEDIUM,
+        description=f"{sender_name} has shared a chat session with you.",
+        priority=Priority.MEDIUM,
         type="session_shared", source_product=SourceProduct.CANVAS,
         org_id=tenant_id, org_name=tenant_id, recipient_user_id=recipient_user_id,
-        action_url=f"/canvas/playground/{chat_id}", action_label="Open shared session",
-        actor_id=sender_user_id, actor_name=sender_user_id, entity_id=chat_id,
+        action_url=f"/canvas/playground/{chat_id}", action_label="Open Link",
+        detail_body="The shared view includes chat history and generated artifacts.",
+        actor_id=sender_user_id, actor_name=sender_name, entity_id=chat_id,
         entity_type="chat_session", tags=["session", "share"],
+        key_details=[KeyDetail(label="Session title", value=title)],
     )
     await _publish([notification], access_token=access_token)
 

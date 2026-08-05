@@ -26,6 +26,7 @@ from app.db.models import (
     JourneyDraft,
     JourneyStepExecution,
     JourneyVersion,
+    Project,
     ProjectTeamMember,
     User,
     Visualization,
@@ -89,31 +90,74 @@ def _replace_workflow_id(value: Any, source_workflow_id: str, cloned_workflow_id
     return copy.deepcopy(value)
 
 
-def _remap_flow_json(flow_json: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, str]]:
-    """Clone a flow with fresh UUIDs and without people/review assignments.
+def _resolve_source_workflow_id(
+    draft: JourneyDraft | None,
+    messages: list[ConversationHistory],
+) -> tuple[str | None, str | None]:
+    """Find the workflow that represents the source session snapshot.
 
-    Flow edges and dependency arrays often store the UUID as a plain string, so
-    replacement happens in a second pass across every value, not only ``*_id``
-    keys.  Non-flow identifiers are untouched because only UUIDs found in an
-    ``id`` field are added to the map.
+    Older journeys can have their workflow ID only in conversation history,
+    even though ``journey_draft.ih_workflow_id`` is empty.  Sharing one of
+    those sessions must still clone the IH workflow; otherwise the copied
+    execution payload can continue to reference the source workflow.
+    """
+    draft_workflow_id = str(draft.ih_workflow_id or "").strip() if draft else ""
+    if draft_workflow_id:
+        return draft_workflow_id, "journey_draft"
+
+    for message in reversed(messages):
+        if message.type != "workflow_id":
+            continue
+        workflow_id = str(message.content or "").strip()
+        if workflow_id:
+            return workflow_id, "conversation_history"
+    return None, None
+
+
+def _remap_flow_json(flow_json: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, str]]:
+    """Clone a flow with fresh node IDs and without people/review assignments.
+
+    This deliberately follows the normal template-clone ID contract while
+    retaining the shared journey's status and execution snapshot unchanged:
+    phases/sub-phases use the normal deterministic IDs and every step gets a
+    new UUID.  References, dependencies, and edges are updated to point to the
+    cloned nodes, preventing source worklist data from matching shared steps.
     """
     flow = copy.deepcopy(flow_json or {})
     id_map: dict[str, str] = {}
 
-    def collect_ids(value: Any) -> None:
-        if isinstance(value, list):
-            for item in value:
-                collect_ids(item)
-        elif isinstance(value, dict):
-            for key, item in value.items():
-                if key == "id" and isinstance(item, str):
-                    try:
-                        uuid.UUID(item)
-                    except ValueError:
-                        pass
-                    else:
-                        id_map.setdefault(item, str(uuid.uuid4()))
-                collect_ids(item)
+    def remapped_step_id(value: Any) -> str:
+        return id_map.setdefault(str(value), str(uuid.uuid4()))
+
+    def register_step(step: dict[str, Any]) -> None:
+        if step.get("id") is not None:
+            remapped_step_id(step["id"])
+        for child in step.get("subSteps", []):
+            if isinstance(child, dict):
+                register_step(child)
+
+    # Match normal journey/template flow generation.  Flat and nested step
+    # representations share the same map so their identities remain aligned.
+    for phase_index, phase in enumerate(flow.get("phases", []), start=1):
+        if not isinstance(phase, dict):
+            continue
+        if phase.get("id") is not None:
+            id_map[str(phase["id"])] = f"phase-{phase_index}"
+        for sub_phase_index, sub_phase in enumerate(
+            phase.get("subPhases", []), start=1
+        ):
+            if not isinstance(sub_phase, dict):
+                continue
+            if sub_phase.get("id") is not None:
+                id_map[str(sub_phase["id"])] = (
+                    f"subphase-{phase_index}-{sub_phase_index}"
+                )
+            for step in sub_phase.get("steps", []):
+                if isinstance(step, dict):
+                    register_step(step)
+    for step in flow.get("steps", []):
+        if isinstance(step, dict):
+            register_step(step)
 
     def sanitize(value: Any) -> Any:
         if isinstance(value, list):
@@ -126,8 +170,46 @@ def _remap_flow_json(flow_json: dict[str, Any] | None) -> tuple[dict[str, Any], 
             }
         return value
 
-    collect_ids(flow)
-    return _rewrite_values(sanitize(flow), id_map), id_map
+    cloned_flow = sanitize(flow)
+
+    reference_keys = {
+        "phaseId", "subPhaseId", "parentPhaseId", "parentStepId", "mapStepId",
+    }
+
+    def replace_references(value: Any) -> None:
+        if isinstance(value, list):
+            for item in value:
+                replace_references(item)
+            return
+        if not isinstance(value, dict):
+            return
+
+        if value.get("id") is not None and str(value["id"]) in id_map:
+            value["id"] = id_map[str(value["id"])]
+        for key in reference_keys:
+            if value.get(key) is not None and str(value[key]) in id_map:
+                value[key] = id_map[str(value[key])]
+        if isinstance(value.get("dependsOn"), list):
+            value["dependsOn"] = [
+                id_map.get(str(dependency), dependency)
+                for dependency in value["dependsOn"]
+            ]
+        for nested in value.values():
+            replace_references(nested)
+
+    replace_references(cloned_flow)
+
+    if isinstance(cloned_flow.get("edges"), list):
+        for edge in cloned_flow["edges"]:
+            if not isinstance(edge, dict):
+                continue
+            if edge.get("source") is not None:
+                edge["source"] = id_map.get(str(edge["source"]), edge["source"])
+            if edge.get("target") is not None:
+                edge["target"] = id_map.get(str(edge["target"]), edge["target"])
+            edge["id"] = f"e-{uuid.uuid4()}"
+
+    return cloned_flow, id_map
 
 
 def _resolve_source(
@@ -219,6 +301,20 @@ def _allowed_recipient_ids(
                 select(ProjectTeamMember).where(ProjectTeamMember.project_id == chat.project_id)
             ).all()
         }
+        # Legacy projects can store their team only in project.team_members
+        # JSON. The project-details API falls back to that same source, so the
+        # share validation must accept the people the UI is allowed to display.
+        project = session.get(Project, chat.project_id)
+        if project is not None:
+            for member in project.team_members or []:
+                if isinstance(member, dict):
+                    member_id = str(member.get("user_id") or member.get("id") or "").strip()
+                    if member_id:
+                        allowed.add(member_id)
+        # Permit a sender to create a copy for themself during local testing,
+        # even when older projects do not have their owner persisted in the
+        # project_team_member table.
+        allowed.add(sender_user_id)
     else:
         allowed = {
             user_id
@@ -249,13 +345,20 @@ async def stream_session_share(
             tenant_id=tenant_id,
             sender_user_id=sender_user_id,
         )
-        recipients = _eligible_recipients(
-            snapshot_session,
-            chat=chat,
-            tenant_id=tenant_id,
-            sender_user_id=sender_user_id,
-            requested_ids=recipient_user_ids,
-        )
+        try:
+            recipients = _eligible_recipients(
+                snapshot_session,
+                chat=chat,
+                tenant_id=tenant_id,
+                sender_user_id=sender_user_id,
+                requested_ids=recipient_user_ids,
+            )
+        except ValueError as exc:
+            # StreamingResponse has already sent HTTP 200 when iteration
+            # begins. Return a terminal SSE event rather than raising and
+            # leaving the browser with an empty stream.
+            yield _event("failed", detail=str(exc))
+            return
         messages = snapshot_session.exec(
             select(ConversationHistory)
             .where(
@@ -303,13 +406,18 @@ async def stream_session_share(
         ).all()
 
         # Capture scalar/JSON values before the source session closes.
-        source_workflow_id = draft.ih_workflow_id if draft is not None else None
+        source_workflow_id, workflow_source = _resolve_source_workflow_id(draft, messages)
 
     yield _event(
         "snapshot_started",
         recipients=len(recipients),
         has_journey=journey is not None,
         active_version_id=str(active_version.journey_version_id) if active_version else None,
+    )
+    yield _event(
+        "source_workflow_resolved",
+        workflow_id=source_workflow_id,
+        source=workflow_source,
     )
 
     for recipient_user_id in recipients:
