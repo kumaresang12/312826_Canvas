@@ -830,13 +830,17 @@ export async function shareChatSession(
   while (true) {
     const { value, done } = await reader.read();
     pending += decoder.decode(value, { stream: !done });
-    const records = pending.split("\n\n");
+    // SSE frames may be normalized to CRLF by an ingress/proxy, while local
+    // FastAPI usually uses LF. Accept both delimiters so progress events are
+    // not silently left in the pending buffer.
+    const records = pending.split(/\r?\n\r?\n/);
     pending = records.pop() ?? "";
     for (const record of records) {
       const data = record
-        .split("\n")
-        .find((line) => line.startsWith("data: "))
-        ?.slice(6);
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trimStart())
+        .join("\n");
       if (!data) continue;
       try {
         onEvent?.(JSON.parse(data) as SessionShareStreamEvent);

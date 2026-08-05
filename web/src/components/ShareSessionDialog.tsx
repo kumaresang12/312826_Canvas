@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { LuCircleAlert, LuShare2 } from "react-icons/lu";
+import { LuCheck, LuCircleAlert, LuLoaderCircle, LuShare2 } from "react-icons/lu";
 
 import {
   shareChatSession,
@@ -17,6 +17,8 @@ interface ShareSessionDialogProps {
   ownerEmail?: string | null;
   projectName?: string | null;
 }
+
+type RecipientShareState = "queued" | "sharing" | "completed" | "failed";
 
 /** Select recipients and invoke the transactional share-session SSE pipeline. */
 export function ShareSessionDialog({
@@ -36,10 +38,18 @@ export function ShareSessionDialog({
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showProgress, setShowProgress] = useState(false);
+  const [shareComplete, setShareComplete] = useState(false);
+  const [recipientStates, setRecipientStates] = useState<Record<string, RecipientShareState>>({});
 
   const selectedRecipients = useMemo(
     () => recipients.filter((r) => selectedIds.includes(r.user_id)),
     [recipients, selectedIds],
+  );
+
+  const failedRecipientIds = useMemo(
+    () => selectedIds.filter((userId) => recipientStates[userId] === "failed"),
+    [recipientStates, selectedIds],
   );
 
   const visibleRecipients = useMemo(() => {
@@ -59,6 +69,9 @@ export function ShareSessionDialog({
     setError(null);
     setSelectedIds([]);
     setSearch("");
+    setShowProgress(false);
+    setShareComplete(false);
+    setRecipientStates({});
     void loadRecipients()
       .then((items) => {
         if (!cancelled) setRecipients(items);
@@ -87,24 +100,71 @@ export function ShareSessionDialog({
     );
   };
 
-  const handleShare = async () => {
-    if (!chatId || selectedIds.length === 0 || isSharing) return;
+  const handleShare = async (recipientIds = selectedIds) => {
+    if (!chatId || recipientIds.length === 0 || isSharing) return;
     setIsSharing(true);
     setError(null);
+    setShowProgress(true);
+    setShareComplete(false);
+    const alreadyCompletedRecipientIds = new Set(
+      selectedIds.filter((userId) => recipientStates[userId] === "completed"),
+    );
+    setRecipientStates((current) => ({
+      ...current,
+      ...Object.fromEntries(recipientIds.map((userId) => [userId, "queued" as const])),
+    }));
     let failure: string | null = null;
+    const completedRecipientIds = new Set<string>();
+    const markUnfinishedRecipientsAsFailed = () => {
+      setRecipientStates((current) => recipientIds.reduce<Record<string, RecipientShareState>>(
+        (next, userId) => {
+          next[userId] = completedRecipientIds.has(userId) || current[userId] === "completed"
+            ? "completed"
+            : "failed";
+          return next;
+        },
+        { ...current },
+      ));
+    };
     try {
-      await shareChatSession(chatId, selectedIds, (event) => {
+      await shareChatSession(chatId, recipientIds, (event) => {
+        const recipientUserId = event.metadata?.recipient_user_id;
+        if (event.type === "recipient_started" && typeof recipientUserId === "string") {
+          setRecipientStates((current) => ({ ...current, [recipientUserId]: "sharing" }));
+        }
+
         if (event.type === "failed") {
           failure = String(event.metadata?.detail ?? "Sharing failed for a recipient.");
+          if (typeof recipientUserId === "string") {
+            setRecipientStates((current) => ({ ...current, [recipientUserId]: "failed" }));
+          }
+        }
+        if (event.type === "completed") {
+          if (typeof recipientUserId === "string") {
+            completedRecipientIds.add(recipientUserId);
+            setRecipientStates((current) => ({ ...current, [recipientUserId]: "completed" }));
+          }
         }
       });
       if (failure) {
+        markUnfinishedRecipientsAsFailed();
         setError(failure);
         return;
       }
-      onComplete(selectedIds.length);
-      onClose();
+      if (completedRecipientIds.size !== recipientIds.length) {
+        markUnfinishedRecipientsAsFailed();
+        setError("Sharing did not complete for every selected recipient. Please try again.");
+        return;
+      }
+      const allRecipientsCompleted = selectedIds.every(
+        (userId) => alreadyCompletedRecipientIds.has(userId) || completedRecipientIds.has(userId),
+      );
+      if (allRecipientsCompleted) {
+        onComplete(selectedIds.length);
+        setShareComplete(true);
+      }
     } catch (reason) {
+      markUnfinishedRecipientsAsFailed();
       setError(reason instanceof Error ? reason.message : "Unable to share this session.");
     } finally {
       setIsSharing(false);
@@ -117,7 +177,7 @@ export function ShareSessionDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-session-title"
-        className={`w-full max-w-[560px] overflow-hidden rounded-none bg-white shadow-xl ${showConfirm ? "invisible" : ""}`}
+        className={`flex h-[560px] max-h-[calc(100dvh-2rem)] w-full max-w-[600px] flex-col overflow-hidden rounded-none bg-white shadow-xl ${showConfirm ? "invisible" : ""}`}
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -127,8 +187,74 @@ export function ShareSessionDialog({
           <button className="text-lg leading-none text-gray-500" type="button" aria-label="Close" onClick={onClose} disabled={isSharing}>×</button>
         </div>
 
-        <div className="px-4 pt-3">
-          <div className="flex items-center gap-2 rounded bg-[#f6f8f8] px-3 py-2">
+        <div className="min-h-0 flex flex-1 flex-col overflow-hidden">
+          {showProgress ? (
+            <div className="flex min-h-0 flex-1 flex-col px-5 py-5">
+              <div className="rounded-lg bg-[#f4f9f9] px-4 py-3">
+                <h3 className="text-sm font-semibold text-[#1d163d]">
+                  {shareComplete ? "Invitations sent" : "Sending invitations"}
+                </h3>
+                <p className="mt-1 text-xs text-gray-500">
+                  {shareComplete
+                    ? "Your shared copies are ready."
+                    : "Creating an independent shared copy for each selected user."}
+                </p>
+              </div>
+
+              <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1" aria-live="polite">
+                <p className="mb-2 text-xs font-medium text-gray-500">Recipients</p>
+                <div className="flex flex-col gap-2">
+                  {selectedRecipients.map((recipient) => {
+                    const state = recipientStates[recipient.user_id] ?? "queued";
+                    const isCompleted = state === "completed";
+                    const isSharingRecipient = state === "sharing";
+                    const isFailed = state === "failed";
+                    const statusLabel = isCompleted
+                      ? "Invite sent"
+                      : isFailed
+                        ? "Unable to send"
+                        : isSharingRecipient
+                          ? "Sending invite"
+                          : "Waiting";
+                    return (
+                      <div
+                        key={recipient.user_id}
+                        className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${
+                          isCompleted
+                            ? "border-emerald-200 bg-emerald-50"
+                            : isFailed
+                              ? "border-red-200 bg-red-50"
+                              : "border-gray-200 bg-white"
+                        }`}
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-[#99d8ea] text-xs font-semibold text-white">
+                          {(recipient.name || recipient.email || "U").slice(0, 2).toUpperCase()}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-[#1d163d]">
+                            {recipient.name || recipient.email || recipient.user_id}
+                          </span>
+                          {recipient.email ? <span className="block truncate text-xs text-gray-500">{recipient.email}</span> : null}
+                        </span>
+                        <span className={`flex shrink-0 items-center gap-1.5 text-xs font-medium ${
+                          isCompleted ? "text-emerald-700" : isFailed ? "text-red-600" : "text-gray-500"
+                        }`}>
+                          {isCompleted ? <LuCheck size={16} /> : null}
+                          {isFailed ? <LuCircleAlert size={16} /> : null}
+                          {isSharingRecipient ? <LuLoaderCircle className="animate-spin text-[#46adb4]" size={16} /> : null}
+                          {statusLabel}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              {error ? <p className="mt-3 text-xs text-red-600">{error}</p> : null}
+            </div>
+          ) : (
+            <>
+          <div className="shrink-0 px-4 pb-4 pt-3">
+            <div className="flex items-center gap-2 rounded bg-[#f6f8f8] px-3 py-2">
             <span className="flex h-6 w-6 items-center justify-center rounded bg-[#eadc9c] text-[10px] font-semibold text-white">
               {(ownerName || ownerEmail || "Y").slice(0, 1).toUpperCase()}
             </span>
@@ -139,21 +265,22 @@ export function ShareSessionDialog({
             <span className="text-[10px] text-gray-500">Owner</span>
             {projectName ? <span className="h-4 w-px bg-gray-300" aria-hidden /> : null}
             {projectName ? <span className="max-w-32 truncate text-[10px] text-gray-500">{projectName}</span> : null}
+            </div>
+            <div className="mt-3 border-b border-gray-200">
+              <span className="inline-block border-b-2 border-[#46adb4] px-1 pb-2 text-xs font-medium text-[#1d163d]">Invite</span>
+            </div>
+            <label className="mt-4 block text-sm text-gray-500">Add Users</label>
+            <input
+              className="mt-2 h-12 w-full rounded-lg border border-gray-300 px-4 text-sm outline-none focus:border-[#1d163d]"
+              placeholder="Search by name or email address ..."
+              value={search}
+              disabled={isLoading || isSharing}
+              onChange={(event) => setSearch(event.target.value)}
+            />
           </div>
-          <div className="mt-3 border-b border-gray-200">
-            <span className="inline-block border-b-2 border-[#46adb4] px-1 pb-2 text-xs font-medium text-[#1d163d]">Invite</span>
-          </div>
-          <label className="mt-4 block text-sm text-gray-500">Add Users</label>
-          <input
-            className="mt-2 h-12 w-full rounded-lg border border-gray-300 px-4 text-sm outline-none focus:border-[#1d163d]"
-            placeholder="Search by name or email address ..."
-            value={search}
-            disabled={isLoading || isSharing}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
 
-        <div className={`mx-4 ${search.trim() ? "mt-0" : "mt-3"} max-h-48 overflow-y-auto`}>
+          <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+          <div className={`mx-4 ${search.trim() ? "mt-0" : "mt-3"} max-h-36 shrink-0 overflow-y-auto`}>
           {isLoading ? <p className="py-4 text-xs text-gray-500">Loading recipients…</p> : null}
           {!isLoading && visibleRecipients.length === 0 ? (
             <div className="flex min-h-12 items-center gap-2 rounded-lg bg-[#f4f7f7] px-3 text-sm text-gray-500">
@@ -182,12 +309,12 @@ export function ShareSessionDialog({
               </span>
             </button>
           ))}
-        </div>
+          </div>
 
-        {selectedRecipients.length > 0 && (
-          <div className="mx-4 mt-3">
-            <p className="mb-2 text-xs text-gray-500">User</p>
-            <div className="flex flex-col gap-2">
+          {selectedRecipients.length > 0 && (
+            <div className="mx-4 mt-3">
+              <p className="mb-2 text-xs text-gray-500">Selected Users</p>
+              <div className="flex max-h-28 flex-col gap-2 overflow-y-auto">
               {selectedRecipients.map((recipient) => (
                 <div
                   key={recipient.user_id}
@@ -211,21 +338,42 @@ export function ShareSessionDialog({
                   </button>
                 </div>
               ))}
+              </div>
             </div>
+          )}
+
+          {error ? <p className="mx-4 mt-3 text-xs text-red-600">{error}</p> : null}
           </div>
-        )}
+            </>
+          )}
+        </div>
 
-        {error ? <p className="mx-4 mt-3 text-xs text-red-600">{error}</p> : null}
-
-        <div className="mt-6 flex justify-end border-t border-gray-200 px-4 py-5">
-          <button
-            type="button"
-            className="rounded-lg bg-[#46adb4] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={() => setShowConfirm(true)}
-            disabled={isLoading || isSharing || selectedIds.length === 0}
-          >
-            Send Invite
-          </button>
+        <div className="flex shrink-0 justify-end border-t border-gray-200 px-4 py-5">
+          {showProgress ? (
+            <button
+              type="button"
+              className="rounded-lg bg-[#46adb4] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => {
+                if (!isSharing && failedRecipientIds.length > 0) {
+                  void handleShare(failedRecipientIds);
+                  return;
+                }
+                onClose();
+              }}
+              disabled={isSharing}
+            >
+              {isSharing ? "Sending…" : failedRecipientIds.length > 0 ? "Try again" : shareComplete ? "Done" : "Close"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="rounded-lg bg-[#46adb4] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={() => setShowConfirm(true)}
+              disabled={isLoading || isSharing || selectedIds.length === 0}
+            >
+              Send Invite
+            </button>
+          )}
         </div>
       </div>
 

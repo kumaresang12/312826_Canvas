@@ -64,7 +64,9 @@ export function AskModeToolbar({
       disabled: !isSaveAsProjectEnabled,
       askModeOnly: true,
     },
-    { key: "menu", src: menuIcon, ariaLabel: "Menu", disabled: !onShare },
+    ...(onShare
+      ? [{ key: "menu" as const, src: menuIcon, ariaLabel: "Menu" }]
+      : []),
   ];
   const toolbarActions = allToolbarActions.filter(
     (action) => !action.askModeOnly || isAskMode,
@@ -114,21 +116,29 @@ export function AskModeToolbar({
             </button>
           </AppTooltip>
         ))}
-        {isMenuOpen ? (
+        {isMenuOpen && onShare ? (
           <div className="absolute right-0 top-full z-50 mt-1 min-w-36 rounded-md border border-gray-200 bg-white p-1 shadow-lg">
-            <button
-              type="button"
-              role="menuitem"
-              className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-[#1d163d] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={isShareDisabled}
-              onClick={() => {
-                if (!isShareDisabled) onShare?.();
-                setIsMenuOpen(false);
-              }}
+            <AppTooltip
+              content={
+                isShareDisabled
+                  ? "Sharing is unavailable while the chat is processing."
+                  : ""
+              }
             >
-              <LuShare2 size={15} aria-hidden />
-              <span>Share</span>
-            </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-[#1d163d] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={isShareDisabled}
+                onClick={() => {
+                  if (!isShareDisabled) onShare();
+                  setIsMenuOpen(false);
+                }}
+              >
+                <LuShare2 size={15} aria-hidden />
+                <span>Share</span>
+              </button>
+            </AppTooltip>
           </div>
         ) : null}
       </div>
