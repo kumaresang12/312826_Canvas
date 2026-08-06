@@ -13,7 +13,6 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import extract_tenant_and_user
 from app.models.help_support import (
-    HelpAssetMetadataResponse,
     HelpAssetsResponse,
     HelpPreviewUrlResponse,
     HelpThumbnailResponse,
@@ -159,36 +158,6 @@ async def get_help_preview_url(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to generate preview URL",
-        ) from exc
-
-
-@router.get(
-    "/assets/metadata",
-    status_code=status.HTTP_200_OK,
-    response_model=HelpAssetMetadataResponse,
-    summary="Get Help & Support asset metadata",
-)
-async def get_help_asset_metadata(
-    object_key: str = Query(..., description="Object key in help bucket"),
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Fetch metadata for one help asset."""
-    try:
-        extract_tenant_and_user(credentials)
-        service = HelpSupportS3Service()
-        metadata = service.get_object_metadata(object_key=object_key)
-        return HelpAssetMetadataResponse(**metadata)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except ClientError as exc:
-        raise _map_s3_error(exc) from exc
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.error("Failed to fetch metadata for '%s': %s", object_key, exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to fetch asset metadata",
         ) from exc
 
 
