@@ -1,6 +1,7 @@
 import type { pluginRegistry } from '@riai/canvas-shell';
 import type { PluginConfig, PluginModule } from '@riai/canvas-contracts';
 import landingPlugin from './landingPlugin';
+import { shouldDeferPluginToLegacy } from './legacyChromeRollback';
 
 type PluginRegistry = typeof pluginRegistry;
 
@@ -85,6 +86,8 @@ export function registerPlugins(registry: PluginRegistry): void {
 
     if (disabled.has(config.id)) continue; // skipped via VITE_CANVAS_DISABLED_PLUGINS
     if (cfg.env === 'dev' && !import.meta.env.DEV) continue; // dev-only fixture
+    // VITE_NEW_SIDEBAR=false: let legacy-web own /playground + dashboards (incl. tabs).
+    if (shouldDeferPluginToLegacy(config.id)) continue;
 
     registry.registerStatic(config, plugin);
   }

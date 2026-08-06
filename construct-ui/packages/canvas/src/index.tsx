@@ -1,5 +1,6 @@
 import React from 'react';
 import type { PluginModule } from '@riai/canvas-contracts';
+import { isLegacySidebarEnabled } from '../legacy/src/isLegacySidebarEnabled';
 
 // Lazy split — the canvas workspace is heavy (Monaco, chat, strategy flow).
 // Only fetched when /playground is first visited.
@@ -11,8 +12,11 @@ const CanvasPage = React.lazy(() =>
 // These beat the legacy catch-all ('*') so the canvas renders via this plugin,
 // not through LegacyApp, giving us a clean control point for sizing + chrome.
 //
-// bypassLayout: false — shell sidebar stays visible.
-// contentChrome: 'tabular' — shell owns the card border + tab bar as one visual unit.
+// New shell: contentChrome tabular — AppTabBar + shell sidebar.
+// VITE_NEW_SIDEBAR=false: bypassLayout so construct AppTabBar is not drawn
+// (prefer unregistering via shouldDeferPluginToLegacy; this is belt-and-suspenders).
+const legacyChrome = isLegacySidebarEnabled();
+
 const canvasPlugin: PluginModule = {
   id: 'riai-canvas-playground',
   routeManifest: {
@@ -22,12 +26,12 @@ const canvasPlugin: PluginModule = {
       {
         path: '/playground',
         component: CanvasPage,
-        contentChrome: 'tabular',
+        ...(legacyChrome ? { bypassLayout: true } : { contentChrome: 'tabular' as const }),
       },
       {
         path: '/playground/:chatSessionId',
         component: CanvasPage,
-        contentChrome: 'tabular',
+        ...(legacyChrome ? { bypassLayout: true } : { contentChrome: 'tabular' as const }),
       },
     ],
   },

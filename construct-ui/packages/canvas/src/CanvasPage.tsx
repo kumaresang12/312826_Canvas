@@ -10,6 +10,7 @@ import {
   getDraftMountEpoch,
   subscribeDraftMountEpoch,
 } from '../../legacy/src/shims/navigation/draftChatIntent';
+import { isLegacySidebarEnabled } from '../../legacy/src/isLegacySidebarEnabled';
 import { ThemeModeBridge } from '../../../src/theme/ThemeModeBridge';
 import './canvas-shell.css';
 
@@ -89,15 +90,15 @@ const JourneyPageHost: React.FC = () => {
  * Provider tree mirrors LegacyApp — all the same providers are needed because
  * JourneyPage → AppShell → Canvas are deeply coupled to them. Key differences:
  *
- *   - hideLegacyChrome: true  — suppresses AppShell's own Header + Sidebar
- *     (shell already owns those)
+ *   - hideLegacyChrome: true when shell owns chrome; false when VITE_NEW_SIDEBAR=false
+ *     so AppShell Header/Sidebar/tabs match legacy web
  *   - No LegacyRoutes — JourneyPage is mounted directly at the shell route
  *
  * data-canvas-shell-host scopes the canvas-shell.css sizing corrections to
  * this subtree only.
  */
 export const CanvasPage: React.FC = () => (
-  <LegacyChromeProvider value={{ hideLegacyChrome: true }}>
+  <LegacyChromeProvider value={{ hideLegacyChrome: !isLegacySidebarEnabled() }}>
     <ThemeProvider initialTenant="default" initialMode="light">
       <ThemeModeBridge />
       <AuthProvider>

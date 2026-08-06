@@ -1,5 +1,6 @@
 import React from 'react';
 import type { PluginModule } from '@riai/canvas-contracts';
+import { isLegacySidebarEnabled } from '../legacy/src/isLegacySidebarEnabled';
 
 const DashboardPage = React.lazy(() =>
   import('./DashboardPage').then((m) => ({ default: m.DashboardPage })),
@@ -22,9 +23,15 @@ const EnterpriseMemoryRedirect = React.lazy(() =>
   })),
 );
 
+const legacyChrome = isLegacySidebarEnabled();
+const shellRouteOpts = legacyChrome
+  ? ({ bypassLayout: true } as const)
+  : ({ contentChrome: 'tabular' as const, layout: 'standard' as const });
+
 // All dashboard routes share /home/dashboard prefix so AppLayout renders the
 // tab bar for the whole context. Clicking a tile in DashboardGallery navigates
 // to one of these sub-paths, which opens it as a sibling tab.
+// VITE_NEW_SIDEBAR=false: bypassLayout (prefer unregister via shouldDeferPluginToLegacy).
 const dashboardPlugin: PluginModule = {
   id: 'riai-dashboard',
   routeManifest: {
@@ -34,39 +41,33 @@ const dashboardPlugin: PluginModule = {
       {
         path: '/home/dashboard',
         component: DashboardPage,
-        contentChrome: 'tabular',
-        layout: 'standard',
+        ...shellRouteOpts,
       },
       {
         path: '/home/dashboard/ams-incidents',
         component: AmsPage,
-        contentChrome: 'tabular',
-        layout: 'standard',
+        ...shellRouteOpts,
       },
       {
         path: '/home/dashboard/worklist',
         component: WorklistPage,
-        contentChrome: 'tabular',
-        layout: 'standard',
+        ...shellRouteOpts,
       },
       {
         path: '/home/dashboard/user-dashboard',
         component: UserDashboardPage,
-        contentChrome: 'tabular',
-        layout: 'standard',
+        ...shellRouteOpts,
       },
       {
         path: '/home/dashboard/enterprise-memory-admin',
         component: EnterpriseMemoryPage,
-        contentChrome: 'tabular',
-        layout: 'standard',
+        ...shellRouteOpts,
       },
       // Legacy / deep-link path — land in the dashboard tab workspace.
       {
         path: '/home/enterprise-memory-admin',
         component: EnterpriseMemoryRedirect,
-        contentChrome: 'tabular',
-        layout: 'standard',
+        ...shellRouteOpts,
       },
     ],
   },
