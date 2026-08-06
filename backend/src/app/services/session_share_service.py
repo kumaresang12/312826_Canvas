@@ -357,7 +357,7 @@ async def stream_session_share(
             # StreamingResponse has already sent HTTP 200 when iteration
             # begins. Return a terminal SSE event rather than raising and
             # leaving the browser with an empty stream.
-            yield _event("failed", detail=str(exc))
+            yield _event("share_request_failed", detail=str(exc))
             return
         messages = snapshot_session.exec(
             select(ConversationHistory)
@@ -409,7 +409,7 @@ async def stream_session_share(
         source_workflow_id, workflow_source = _resolve_source_workflow_id(draft, messages)
 
     yield _event(
-        "snapshot_started",
+        "share_snapshot_prepared",
         recipients=len(recipients),
         has_journey=journey is not None,
         active_version_id=str(active_version.journey_version_id) if active_version else None,
@@ -420,11 +420,16 @@ async def stream_session_share(
         source=workflow_source,
     )
 
-    for recipient_user_id in recipients:
+    for recipient_index, recipient_user_id in enumerate(recipients, start=1):
         new_chat_id: uuid.UUID | None = None
         new_journey_id: uuid.UUID | None = None
         try:
-            yield _event("recipient_started", recipient_user_id=recipient_user_id)
+            yield _event(
+                "recipient_clone_started",
+                recipient_user_id=recipient_user_id,
+                recipient_index=recipient_index,
+                recipient_total=len(recipients),
+            )
             cloned_workflow_id = None
             if source_workflow_id:
                 cloned_workflow_id = await clone_ih_journey(
@@ -433,7 +438,7 @@ async def stream_session_share(
                     tenant_id,
                 )
                 yield _event(
-                    "ih_workflow_cloned",
+                    "workflow_clone_completed",
                     recipient_user_id=recipient_user_id,
                     workflow_id=cloned_workflow_id,
                 )
@@ -455,7 +460,11 @@ async def stream_session_share(
                     recipient_session.add(new_chat)
                     recipient_session.flush()
                     new_chat_id = new_chat.chat_id
-                    yield _event("chat_session_created", recipient_user_id=recipient_user_id, chat_id=str(new_chat_id))
+                    yield _event(
+                        "recipient_chat_session_staged",
+                        recipient_user_id=recipient_user_id,
+                        chat_id=str(new_chat_id),
+                    )
 
                     id_map: dict[str, str] = {}
                     new_journey: Journey | None = None
@@ -485,7 +494,7 @@ async def stream_session_share(
                         recipient_session.flush()
                         new_journey_id = new_journey.journey_id
                         yield _event(
-                            "journey_created",
+                            "recipient_journey_staged",
                             recipient_user_id=recipient_user_id,
                             journey_id=str(new_journey_id),
                         )
@@ -537,7 +546,7 @@ async def stream_session_share(
                             )
                         )
                         yield _event(
-                            "journey_chat_session_staged",
+                            "journey_chat_link_staged",
                             recipient_user_id=recipient_user_id,
                             journey_id=str(new_journey_id),
                             chat_id=str(new_chat_id),
@@ -558,7 +567,7 @@ async def stream_session_share(
                                 )
                             )
                         yield _event(
-                            "step_executions_staged",
+                            "step_execution_records_staged",
                             recipient_user_id=recipient_user_id,
                             source_count=len(step_runs),
                         )
@@ -625,7 +634,7 @@ async def stream_session_share(
                             )
                         )
                         yield _event(
-                            "workflow_history_staged",
+                            "workflow_reference_staged",
                             recipient_user_id=recipient_user_id,
                             workflow_id=cloned_workflow_id,
                         )
@@ -651,7 +660,7 @@ async def stream_session_share(
                             )
                         )
                     yield _event(
-                        "chat_ingestions_staged",
+                            "document_references_staged",
                         recipient_user_id=recipient_user_id,
                         ingestion_count=len(ingestions),
                     )
@@ -685,7 +694,12 @@ async def stream_session_share(
                     recipient_session.rollback()
                     raise
 
-            yield _event("transaction_committed", recipient_user_id=recipient_user_id, chat_id=str(new_chat_id), journey_id=str(new_journey_id) if new_journey_id else None)
+            yield _event(
+                "recipient_clone_committed",
+                recipient_user_id=recipient_user_id,
+                chat_id=str(new_chat_id),
+                journey_id=str(new_journey_id) if new_journey_id else None,
+            )
             fire_session_shared(
                 tenant_id=tenant_id,
                 recipient_user_id=recipient_user_id,
@@ -694,8 +708,21 @@ async def stream_session_share(
                 title=chat.title or "Shared session",
                 access_token=access_token,
             )
-            yield _event("completed", recipient_user_id=recipient_user_id, chat_id=str(new_chat_id), journey_id=str(new_journey_id) if new_journey_id else None)
+            yield _event(
+                "recipient_clone_completed",
+                recipient_user_id=recipient_user_id,
+                chat_id=str(new_chat_id),
+                journey_id=str(new_journey_id) if new_journey_id else None,
+            )
         except Exception as exc:
             logger.exception("Share failed for recipient=%s", recipient_user_id)
-            yield _event("transaction_rolled_back", recipient_user_id=recipient_user_id, detail=str(exc))
-            yield _event("failed", recipient_user_id=recipient_user_id, detail=str(exc))
+            yield _event(
+                "recipient_clone_rolled_back",
+                recipient_user_id=recipient_user_id,
+                detail=str(exc),
+            )
+            yield _event(
+                "recipient_clone_failed",
+                recipient_user_id=recipient_user_id,
+                detail=str(exc),
+            )

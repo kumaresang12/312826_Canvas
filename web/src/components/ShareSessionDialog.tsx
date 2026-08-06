@@ -129,17 +129,17 @@ export function ShareSessionDialog({
     try {
       await shareChatSession(chatId, recipientIds, (event) => {
         const recipientUserId = event.metadata?.recipient_user_id;
-        if (event.type === "recipient_started" && typeof recipientUserId === "string") {
+        if (event.type === "recipient_clone_started" && typeof recipientUserId === "string") {
           setRecipientStates((current) => ({ ...current, [recipientUserId]: "sharing" }));
         }
 
-        if (event.type === "failed") {
+        if (event.type === "recipient_clone_failed" || event.type === "share_request_failed") {
           failure = String(event.metadata?.detail ?? "Sharing failed for a recipient.");
           if (typeof recipientUserId === "string") {
             setRecipientStates((current) => ({ ...current, [recipientUserId]: "failed" }));
           }
         }
-        if (event.type === "completed") {
+        if (event.type === "recipient_clone_completed") {
           if (typeof recipientUserId === "string") {
             completedRecipientIds.add(recipientUserId);
             setRecipientStates((current) => ({ ...current, [recipientUserId]: "completed" }));
