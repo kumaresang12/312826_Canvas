@@ -718,7 +718,10 @@ const Canvas: React.FC<CanvasProps> = ({
           name: `${member.first_name ?? ""} ${member.last_name ?? ""}`.trim() || null,
           email: member.email ?? null,
         }))
-        .filter((member) => member.user_id);
+        .filter(
+          (member) =>
+            member.user_id && member.user_id !== currentUser?.id,
+        );
     }
 
     setShareProjectContext(null);
@@ -727,8 +730,9 @@ const Canvas: React.FC<CanvasProps> = ({
         user_id: user.user_id,
         name: user.name || null,
         email: user.email || null,
-      }));
-  }, [effectiveProjectId, getProject, listUsers]);
+      }))
+      .filter((user) => user.user_id !== currentUser?.id);
+  }, [currentUser?.id, effectiveProjectId, getProject, listUsers]);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledAgentCreationLocationKeyRef = useRef<string | null>(null);

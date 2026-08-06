@@ -275,6 +275,9 @@ def _eligible_recipients(
     requested_ids: list[str],
 ) -> list[str]:
     requested = list(dict.fromkeys(requested_ids))
+    if sender_user_id in requested:
+        raise ValueError("You cannot share a session with yourself")
+
     allowed = _allowed_recipient_ids(
         session,
         chat=chat,
@@ -311,10 +314,6 @@ def _allowed_recipient_ids(
                     member_id = str(member.get("user_id") or member.get("id") or "").strip()
                     if member_id:
                         allowed.add(member_id)
-        # Permit a sender to create a copy for themself during local testing,
-        # even when older projects do not have their owner persisted in the
-        # project_team_member table.
-        allowed.add(sender_user_id)
     else:
         allowed = {
             user_id
