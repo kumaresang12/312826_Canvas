@@ -66,10 +66,12 @@ class HelpSupportS3ServiceTest(unittest.TestCase):
 
         assets = service.list_help_assets()
 
-        self.assertIn("videos", assets)
-        self.assertIn("docs", assets)
-        self.assertEqual(assets["videos"][0]["name"], "tutorial.mp4")
-        self.assertEqual(assets["docs"][0]["name"], "guide.pdf")
+        self.assertIn("user-guide", assets)
+        self.assertIn("product-walkthrough", assets)
+        self.assertIn("training", assets)
+        self.assertEqual(len(assets["user-guide"]), 2)
+        self.assertEqual(assets["user-guide"][0]["name"], "guide.pdf")
+        self.assertEqual(assets["user-guide"][1]["name"], "tutorial.mp4")
 
     @patch("app.services.help_support_service.boto3.client", return_value=_FakeS3Client())
     def test_get_presigned_url_validates_max_hours(self, _mock_client):
@@ -145,7 +147,6 @@ class HelpSupportS3ServiceTest(unittest.TestCase):
             assets["training"][0]["key"],
             "training/ReinventionAI - Training Material.pptx",
         )
-
 
 if __name__ == "__main__":
     unittest.main()

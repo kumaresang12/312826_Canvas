@@ -6143,24 +6143,6 @@ export async function fetchJourneyTemplates(
 }
 
 // ============================================================================
-// JOURNEY DRAFT FROM TEMPLATE API
-// ============================================================================
-
-export interface CreateDraftFromTemplateRequest {
-  template_id: string;
-  chat_id: string;
-  model: string;
-}
-
-/**
- * POST /v1/template/draft â€” Create a journey draft from a saved template.
- * Returns an SSE stream (same format as /stream).
- */
-export function getDraftFromTemplateUrl(): string {
-  return `${API_BASE_URL}/v1/template/draft`;
-}
-
-// ============================================================================
 // LEGACY SESSION API (for backward compatibility)
 // ============================================================================
 

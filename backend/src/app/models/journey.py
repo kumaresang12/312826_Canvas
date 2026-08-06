@@ -194,12 +194,6 @@ class JourneyTemplateRequest(BaseModel):
         return self
     
 
-class JourneyTemplateDraftRequest(BaseModel):
-    template_id: UUID
-    chat_id: UUID
-    model: str | None = None
-
-
 # class PromptTemplateSeedResponse(BaseModel):
 #     source_path: str
 #     total: int
