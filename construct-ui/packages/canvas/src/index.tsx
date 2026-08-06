@@ -1,6 +1,6 @@
 import React from 'react';
 import type { PluginModule } from '@riai/canvas-contracts';
-import { isLegacySidebarEnabled } from '../legacy/src/isLegacySidebarEnabled';
+import { isLegacySidebarEnabled } from '../../legacy/src/isLegacySidebarEnabled';
 
 // Lazy split — the canvas workspace is heavy (Monaco, chat, strategy flow).
 // Only fetched when /playground is first visited.

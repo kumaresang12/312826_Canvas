@@ -1,6 +1,6 @@
 import React from 'react';
 import type { PluginModule } from '@riai/canvas-contracts';
-import { isLegacySidebarEnabled } from '../legacy/src/isLegacySidebarEnabled';
+import { isLegacySidebarEnabled } from '../../legacy/src/isLegacySidebarEnabled';
 
 const DashboardPage = React.lazy(() =>
   import('./DashboardPage').then((m) => ({ default: m.DashboardPage })),
