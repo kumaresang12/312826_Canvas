@@ -189,6 +189,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
   const [isAmsRemediateChatsOpen, setIsAmsRemediateChatsOpen] = useState(true);
   const [isCollabChatsOpen, setIsCollabChatsOpen] = useState(true);
+  const [isSharedChatsOpen, setIsSharedChatsOpen] = useState(true);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
   const visibleAmsRemediateChats = recentChats.filter(
@@ -200,12 +201,16 @@ const Sidebar: React.FC<SidebarProps> = ({
     (chat) =>
       chat.created_from !== "worklist" && chat.type === "collab-chat",
   );
+  const visibleSharedChats = recentChats.filter(
+    (chat) => chat.type === "shared",
+  );
   const visibleRecentChats = recentChats.filter(
     (chat) =>
       chat.created_from !== "worklist" &&
       chat.created_from !== "journey_template_save" &&
       chat.created_from !== "servicenow_remediate" &&
-      chat.type !== "collab-chat",
+      chat.type !== "collab-chat" &&
+      chat.type !== "shared",
   );
   const [archivedProjects, setArchivedProjects] = useState<ListProjectItem[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
@@ -748,6 +753,10 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const handleCollabChatsToggle = () => {
     setIsCollabChatsOpen((prev) => !prev);
+  };
+
+  const handleSharedChatsToggle = () => {
+    setIsSharedChatsOpen((prev) => !prev);
   };
 
   const isCanvasShellRoute =
@@ -2600,6 +2609,131 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       </span>
                                     </AppTooltip>
                                   )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${
+                                    sidebarContextMenu?.kind === "chat" &&
+                                    sidebarContextMenu.chatId === chat.chat_id
+                                      ? "opacity-100"
+                                      : "opacity-0 group-hover/chat-item:opacity-100"
+                                  }`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openSidebarContextMenuFromButton(e, {
+                                      kind: "chat",
+                                      chatId: chat.chat_id,
+                                      chatTitle: chat.title ?? "",
+                                      source: "recent",
+                                    });
+                                  }}
+                                  aria-label="More options"
+                                >
+                                  <MoreHorizontalIcon />
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+
+              {/* Shared Chats Accordion */}
+              <div className="mt-[var(--spacing-xs)] px-[var(--size-sidebar-nav-inline-padding)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+                <button
+                  type="button"
+                  className={sidebarSectionHeaderClass}
+                  onClick={handleSharedChatsToggle}
+                  aria-label="Toggle shared chats"
+                  aria-expanded={isSharedChatsOpen}
+                >
+                  <span className={`min-w-0 font-normal text-[14px] leading-[1.25rem] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS}`}>
+                    Shared Chats
+                  </span>
+                  <svg
+                    className={`svg-icon shrink-0 text-[var(--color-icon-default)] transition-transform duration-[var(--transition-base)] !w-[16px] !h-[16px] ${
+                      isSharedChatsOpen ? "rotate-180" : ""
+                    }`}
+                    viewBox="0 0 20 20"
+                    width={18}
+                    height={18}
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isSharedChatsOpen && (
+                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-5)]">
+                    {isLoadingRecentChats && (
+                      <Typography
+                        variant="caption"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-text-tertiary)]`}
+                        as="div"
+                      >
+                        Loading...
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && recentChatsError && (
+                      <Typography
+                        variant="caption"
+                        className={`${SIDEBAR_STATUS_TEXT_CLASS} text-[var(--color-danger)]`}
+                        as="div"
+                      >
+                        {recentChatsError}
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats &&
+                      !recentChatsError &&
+                      visibleSharedChats.length === 0 && (
+                        <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-xs)] text-[var(--color-text-tertiary)]">
+                          <IoAlertCircleOutline
+                            className="w-[16px] h-[16px] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-[14px] font-normal leading-[20px]">
+                            No shared chats
+                          </span>
+                        </div>
+                      )}
+                    {!isLoadingRecentChats &&
+                      !recentChatsError &&
+                      visibleSharedChats.length > 0 && (
+                        <div className="flex flex-col gap-[var(--spacing-5)]">
+                          {visibleSharedChats
+                            .filter(
+                              (chat): chat is ChatSessionData & { chat_id: string } =>
+                                Boolean(chat.chat_id),
+                            )
+                            .map((chat) => (
+                              <div
+                                key={chat.chat_id}
+                                className="group/chat-item relative grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-[8px] w-full rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                              >
+                                <img src={recentChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
+                                <button
+                                  type="button"
+                                  className="min-w-0 text-left bg-transparent border-none cursor-pointer py-[var(--spacing-6)]"
+                                  onClick={() => {
+                                    if (!chat.chat_id) return;
+                                    openChatFromSidebar(chat);
+                                  }}
+                                >
+                                  <AppTooltip
+                                    content={chat.title || "Untitled"}
+                                    wrapperClassName="block min-w-0"
+                                  >
+                                    <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
+                                      {chat.title || "Untitled"}
+                                    </span>
+                                  </AppTooltip>
                                 </button>
                                 <button
                                   type="button"
