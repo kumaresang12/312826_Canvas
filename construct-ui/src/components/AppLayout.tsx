@@ -6,6 +6,10 @@ import { AppSidebar } from './AppSidebar';
 import { AppTabBar } from './AppTabBar';
 import { AppNotificationHost } from './AppNotificationHost';
 import { useNotificationStore } from '@/stores/notificationStore';
+import { useHomeShellFill } from './useHomeShellFill';
+import './app-layout-home.css';
+/* Tabular PageLayout (.canvas-page) height fill + canvas host sizing (Fix 7). */
+import '../../packages/canvas/src/canvas-shell.css';
 
 /**
  * RIAI-specific shell layout. Decides the chrome template per route:
@@ -16,6 +20,9 @@ import { useNotificationStore } from '@/stores/notificationStore';
  *
  *   'page'    — everything else for content framing; the sidebar IS the primary nav.
  *               Home, Marketplace, Projects, Agents, Favorites use this.
+ *
+ * `/home` → useHomeShellFill marks <html data-riai-home-fill> so CSS can give
+ * shell `page` chrome a full-height main (shell only does that for tabular/card).
  *
  * Tab bar is always mounted (not only in tabular routes). Unmounting it on
  * Favorites/Marketplace caused a race: opening a second favorite remounted the
@@ -56,6 +63,7 @@ export const AppLayout: React.FC = () => {
   const { pathname } = useLocation();
   const isTabular = isTabularContext(pathname);
   const isExpanded = useNotificationStore((s) => s.isExpanded);
+  useHomeShellFill(pathname);
 
   return (
     <div

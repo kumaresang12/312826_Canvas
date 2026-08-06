@@ -1,8 +1,8 @@
 /**
  * Canvas-in-shell sizing and chrome corrections.
  *
- * All rules scoped to [data-canvas-shell-host] so they only apply when Canvas
- * runs as a plugin route inside the new shell — not when it runs standalone.
+ * All host rules scoped to [data-canvas-shell-host]. Fix 7 also targets
+ * [data-canvas-content-frame] .canvas-page (shell PageLayout above the host).
  *
  * Problems fixed:
  *
@@ -30,11 +30,56 @@
  *    min-height so the canvas fills the card rather than overflowing it.
  *
  * 6. CHAT COLUMN SHORT OF CARD
- *    A previous `calc(100vh - 130px)` height on `.app-shell__main` left a gap under
- *    the chat composer and stopped the right-panel `border-left` short of the
- *    shell card's bottom edge. Fill the content frame with `height: 100%` instead.
- *    Also force `.app-right-panel` to 100% (legacy uses 98% for standalone breathing room).
+ *    Fill `.app-shell__main` / `.app-right-panel` with `height: 100%` of the host
+ *    (legacy right-panel uses 98% for standalone breathing room).
+ *
+ * 7. PAGE LAYOUT SHRINKS IN TABULAR CARD
+ *    Shell Outlet sits in a flex:1 slot, but PageLayout's `.canvas-page` (standard,
+ *    no card chrome) has no height — it sizes to content (~236px) so playground +
+ *    chat sit in a short band and the lower card is empty. Stretch `.canvas-page`
+ *    (and its child host) to fill the content frame.
+ *
+ * 8. CARD BOTTOM ALIGNED WITH SIDEBAR (until shell publish includes Layout 98%)
+ *    Sidebar rail is h-[98%]. Match shell `main` to 98% and give the body row a
+ *    definite height so % resolves. Inside fill remains Fix 7.
  */
+
+/* ── Fix 8: main 98% aligns with sidebar rail bottom ───────────────────────── */
+div:has(> aside.canvas-sidebar):has(> main) {
+  flex: 1 1 0% !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  align-items: flex-start !important;
+}
+
+div:has(> aside.canvas-sidebar):has(> main) > main {
+  height: 98% !important;
+  align-self: flex-start !important;
+}
+
+/* ── Fix 7: PageLayout fills tabular content frame ─────────────────────────── */
+/* Outlet wrapper is flex:1 but not a flex container — make it one so children can grow. */
+[data-canvas-content-frame] > div:has(> .canvas-page) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+[data-canvas-content-frame] > div > .canvas-page {
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Providers are DOM-less; host (or first DOM child) must fill the page. */
+[data-canvas-content-frame] > div > .canvas-page > * {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+}
 
 /* ── Container ──────────────────────────────────────────────────────────────── */
 [data-canvas-shell-host] {

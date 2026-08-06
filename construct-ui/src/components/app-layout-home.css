@@ -1,0 +1,36 @@
+/*
+ * `/home` only (html[data-riai-home-fill] from useHomeShellFill):
+ *
+ * 1. Stretch shell main → .home-page for legacy centering (h-full).
+ * 2. Hide HomePage's home-bg img — shell Layout already paints
+ *    bg-home-gradient; keeping both looks like a double background.
+ *    Do not set height:98% on main (broken Layout experiment).
+ */
+html[data-riai-home-fill] main {
+  height: 100% !important;
+  min-height: 0;
+}
+
+html[data-riai-home-fill] main > div:last-child {
+  height: 100% !important;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-riai-home-fill] main > div:last-child > * {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+html[data-riai-home-fill] .home-page {
+  height: 100% !important;
+  min-height: 0;
+}
+
+/* Option 1: shell owns the wall — suppress duplicate HomePage backdrop. */
+html[data-riai-home-fill] .home-page > [aria-hidden='true'] {
+  display: none !important;
+}
