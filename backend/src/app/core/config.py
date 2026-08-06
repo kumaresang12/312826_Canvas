@@ -3,7 +3,7 @@
 from enum import Enum
 from typing import Any
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, EnvSettingsSource, PydanticBaseSettingsSource
 
 
@@ -395,13 +395,6 @@ class Settings(BaseSettings):
             dotenv_settings,
             file_secret_settings,
         )
-
-    # TODO: revert after testing — remove this validator and restore env-var-driven values
-    @model_validator(mode="after")
-    def _override_db_for_testing(self) -> "Settings":
-        self.db_name = "canvas_backend"
-        self.db_schema = "canvas_backend"
-        return self
 
     @field_validator("environment", mode="before")
     @classmethod
