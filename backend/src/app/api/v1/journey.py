@@ -102,13 +102,7 @@ from app.helpers.visualization_helpers import (
 from app.db.engine import engine
 from sqlalchemy import desc
 from sqlmodel import Session, select
-from app.db.models import (
-    Journey,
-    JourneyChatSession,
-    JourneyDraft,
-    JourneyTemplateMetadata,
-    JourneyVersion,
-)
+from app.db.models import JourneyChatSession, JourneyDraft, JourneyTemplateMetadata
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -1159,9 +1153,6 @@ async def api_save_promptlibrary_template(
         # the source draft first, then obtain the copied workflow id before
         # creating any template/local/worklist/notification rows.
         ih_workflow_id: str | None = None
-        selected_source_version_id: UUID | None = None
-        selected_source_flow_json: dict | None = None
-        selected_source_execution_payload: dict | None = None
         if request.template_type == TemplateType.JOURNEY:
             with Session(engine) as db_session:
                 source_draft = db_session.get(JourneyDraft, request.draft_id)
@@ -1171,101 +1162,18 @@ async def api_save_promptlibrary_template(
                     resource="journey_draft",
                 )
 
-            # Retain the existing ownership check.  Its returned latest draft
-            # is intentionally not used as the template source below.
-            get_journey_draft_for_user(
+            validated_draft = get_journey_draft_for_user(
                 journey_id=str(source_draft.journey_id),
                 tenant_id=tenant_id,
                 user_id=str(user_id),
             )
-
-            # Prefer the explicit version selected in the source journey's
-            # version UI.  Existing callers which only send draft_id naturally
-            # use the draft's version or the source journey's active version.
-            with Session(engine) as db_session:
-                source_journey = db_session.get(Journey, source_draft.journey_id)
-                selected_source_version_id = (
-                    request.source_journey_version_id
-                    or source_draft.version_id
-                    or (source_journey.active_version_id if source_journey else None)
-                )
-                selected_version = None
-                if selected_source_version_id is not None:
-                    selected_version = db_session.exec(
-                        select(JourneyVersion)
-                        .where(
-                            JourneyVersion.journey_version_id
-                            == selected_source_version_id
-                        )
-                        .where(
-                            JourneyVersion.journey_id == source_draft.journey_id
-                        )
-                    ).first()
-                    if selected_version is None:
-                        raise HTTPException(
-                            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                            detail=(
-                                "Selected journey version does not belong to "
-                                "the source journey"
-                            ),
-                        )
-
-                if selected_version is not None:
-                    # A creator can publish a template from an active version's
-                    # in-progress edits without committing a new JourneyVersion.
-                    # Resolve only the editable draft attached to the selected
-                    # version (for example V2-draft), never the journey's
-                    # globally latest draft, which may belong to V3 or another
-                    # branch.
-                    selected_version_draft = db_session.exec(
-                        select(JourneyDraft)
-                        .where(
-                            JourneyDraft.journey_id == source_draft.journey_id
-                        )
-                        .where(
-                            JourneyDraft.version_id
-                            == selected_version.journey_version_id
-                        )
-                        .where(JourneyDraft.is_draft == True)  # noqa: E712
-                        .order_by(
-                            desc(JourneyDraft.updated_at),
-                            desc(JourneyDraft.draft_id),
-                        )
-                    ).first()
-
-                    if selected_version_draft is not None:
-                        selected_source_flow_json = (
-                            selected_version_draft.flow_json or {}
-                        )
-                        selected_source_execution_payload = (
-                            selected_version_draft.execution_payload or {}
-                        )
-                        selected_draft_id = str(selected_version_draft.draft_id)
-                    else:
-                        # No edits are pending for this version, so use its
-                        # immutable snapshot and committed draft as before.
-                        selected_source_flow_json = selected_version.snapshot_json or {}
-                        selected_source_execution_payload = (
-                            selected_version.execution_payload or {}
-                        )
-                        selected_draft_id = str(
-                            selected_version.draft_id or source_draft.draft_id
-                        )
-                else:
-                    # Legacy journeys without a version retain the old draft
-                    # behavior. Versioned journeys never use this fallback.
-                    selected_source_flow_json = source_draft.flow_json or {}
-                    selected_source_execution_payload = (
-                        source_draft.execution_payload or {}
-                    )
-                    selected_draft_id = str(source_draft.draft_id)
-
-            if not selected_draft_id:
+            latest_draft_id = str(validated_draft.get("draft_id") or "")
+            if not latest_draft_id:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Selected journey version has no draft id",
+                    detail="Latest journey draft has no draft id",
                 )
-            latest_execution_payload = selected_source_execution_payload or {}
+            latest_execution_payload = validated_draft.get("execution_payload") or {}
             ih_phases = (
                 latest_execution_payload.get("matches")
                 if isinstance(latest_execution_payload, dict)
@@ -1290,9 +1198,9 @@ async def api_save_promptlibrary_template(
             #     )
 
             template = create_journey_template_for_user(
-                # The selected version snapshot is authoritative. ``draft_id``
-                # only identifies the source journey for validation/provenance.
-                draft_id=selected_draft_id,
+                # Use the exact draft selected above (updated_at DESC), so the
+                # stored template and IH copy always use the same latest state.
+                draft_id=latest_draft_id,
                 template_name=request.template_name,
                 template_description=request.template_description,
                 mode=request.mode.value,
@@ -1317,9 +1225,6 @@ async def api_save_promptlibrary_template(
                 creator_name=actor_name,
                 approver_id=request.approver_id,
                 approver_name=request.approver_name,
-                source_journey_version_id=selected_source_version_id,
-                source_flow_json=selected_source_flow_json,
-                source_execution_payload=selected_source_execution_payload,
             )
         elif request.template_type == TemplateType.PROMPT:
             template = create_prompt_template_for_user(

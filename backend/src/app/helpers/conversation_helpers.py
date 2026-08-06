@@ -12,8 +12,6 @@ from app.api.exceptions import DatabaseError
 from app.db.engine import engine
 from app.db.models import (
     ConversationHistory,
-    JourneyDraft,
-    JourneyTemplate,
     JourneyVersion, JourneyVersionBranch, Tenant,
     User,
 )
@@ -774,41 +772,6 @@ def get_latest_ih_state(
     return result
 
 
-def _get_template_draft_execution_payload(
-    session: Session,
-    version: JourneyVersion,
-) -> dict | None:
-    """Return the latest editable payload for a template backing journey version.
-
-    A ``JourneyVersion`` is an immutable committed snapshot.  While a journey
-    template creator is editing that version, the current plan instead lives in
-    its ``JourneyDraft`` row.  This intentionally applies only to template
-    backing journeys; normal journey chat continues to use its existing version
-    payload behavior.
-    """
-    is_template_backing_journey = session.exec(
-        select(JourneyTemplate.template_id)
-        .where(JourneyTemplate.new_journey_id == version.journey_id)
-        .limit(1)
-    ).first()
-    if is_template_backing_journey is None:
-        return None
-
-    draft = session.exec(
-        select(JourneyDraft)
-        .where(JourneyDraft.journey_id == version.journey_id)
-        .where(JourneyDraft.version_id == version.journey_version_id)
-        .where(JourneyDraft.is_draft == True)  # noqa: E712
-        .order_by(
-            desc(JourneyDraft.is_latest),
-            desc(JourneyDraft.updated_at),
-            desc(JourneyDraft.created_at),
-        )
-        .limit(1)
-    ).first()
-    return draft.execution_payload if draft and draft.execution_payload else None
-
-
 # ---------------------------------------------------------------------------
 # Main IH payload builder with rolling summarization
 # ---------------------------------------------------------------------------
@@ -1081,21 +1044,14 @@ async def build_ih_payload_context_with_summary(
     # ------------------------------------------------------------------
     ih_state = get_latest_ih_state(chat_id_str, tenant_id, user_id)
 
-    # Template backing journeys can have editable changes on top of an
-    # immutable committed version.  Prefer that version's current draft payload
-    # for IH replay; normal journeys retain the committed-version behavior.
+    # When in version context, override execution_payload with the version's
+    # own payload so IH receives the correct step configuration.
     _resolved_exec_payload = active_execution_payload
     if _resolved_exec_payload is None and version_id is not None:
         try:
             with Session(engine) as _vs:
                 _ver = _vs.get(JourneyVersion, version_id)
-                if _ver is not None:
-                    _resolved_exec_payload = _get_template_draft_execution_payload(
-                        _vs,
-                        _ver,
-                    )
-                    if not _resolved_exec_payload:
-                        _resolved_exec_payload = _ver.execution_payload or {}
+                _resolved_exec_payload = (_ver.execution_payload or {}) if _ver else None
         except Exception:
             pass
     if _resolved_exec_payload:
