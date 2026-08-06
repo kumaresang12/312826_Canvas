@@ -30,17 +30,6 @@ class HelpPreviewUrlResponse(BaseModel):
     expires_in_hours: int
 
 
-class HelpAssetMetadataResponse(BaseModel):
-    """Response model for help asset metadata."""
-
-    key: str
-    size: int
-    size_mb: float
-    content_type: str
-    modified: str | None = None
-    thumbnail_url: str | None = None
-
-
 class HelpThumbnailResponse(BaseModel):
     """Response model for asset thumbnail URL."""
 
