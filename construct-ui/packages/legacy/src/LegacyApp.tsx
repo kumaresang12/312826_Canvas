@@ -20,12 +20,12 @@ import { ThemeProvider } from '@/theme';
 
 import { LegacyRoutes } from './LegacyRoutes';
 import { ThemeModeBridge } from '../../../src/theme/ThemeModeBridge';
+import { isLegacySidebarEnabled } from './isLegacySidebarEnabled';
 
 import '@/monaco-env';
 
-// New sidebar is active by default (VITE_NEW_SIDEBAR unset or any value other than 'false').
-// Set VITE_NEW_SIDEBAR=false to roll back to the legacy chrome — e.g. on a visual regression.
-const hideLegacyChrome = import.meta.env.VITE_NEW_SIDEBAR !== 'false';
+// New sidebar is active by default. VITE_NEW_SIDEBAR=false (env or k8s config.js) restores legacy chrome.
+const hideLegacyChrome = !isLegacySidebarEnabled();
 
 export const LegacyApp: React.FC = () => (
   <LegacyChromeProvider value={{ hideLegacyChrome }}>

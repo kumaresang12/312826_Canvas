@@ -18,6 +18,9 @@ values:
   # ── From Github variables ──────────────────────────────────────
   VITE_CANVAS_AMS_DASHBOARD:      "var://VITE_CANVAS_AMS_DASHBOARD"
   VITE_CANVAS_EM_DASHBOARD:       "true"
+  # Legacy web/ sidebar rollback — "false" = legacy chrome; any other value = new shell sidebar.
+  # Override per env via this file, GitHub var, or deploy placeholder (envsubst into config.js).
+  VITE_NEW_SIDEBAR:               "false"
   
 localDefaults:
   ENVIRONMENT_URL: "http://localhost:5173"
@@ -28,4 +31,5 @@ localDefaults:
   VITE_KEYCLOAK_IDENTITY_PROVIDER: "accenture-oidc"
   VITE_CANVAS_AMS_DASHBOARD: "false"
   VITE_CANVAS_EM_DASHBOARD: "false"
+  VITE_NEW_SIDEBAR: "false"
   ENVIRONMENT: "local"

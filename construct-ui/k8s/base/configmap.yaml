@@ -14,6 +14,8 @@ data:
     window.__CANVAS_CONFIG__ = {
       VITE_CANVAS_AUTH: "bff-cookie",
       VITE_CANVAS_API_URL: "${ENVIRONMENT_URL}/riai/canvas-backend",
+      // Legacy web/ sidebar + chrome rollback (false = legacy; omit/other = new shell sidebar).
+      VITE_NEW_SIDEBAR: "${VITE_NEW_SIDEBAR}",
       // EM: federated remote (dashboard/gallery). CP: appearInSidebar for FederatedRemoteNavItems
       // (basePath /control-plane matches controlplane-superadmin plugin.tsx).
       // Marketplace (neump): appearInSidebar:false — AppSidebar keeps a single nav item between

@@ -16,6 +16,7 @@
 // until it's empty and can be deleted with web/.
 import React from 'react';
 import type { PluginModule } from '@riai/canvas-contracts';
+import { isLegacySidebarEnabled } from './isLegacySidebarEnabled';
 
 // These global stylesheets must be imported eagerly (outside the React.lazy boundary) so they
 // are available on any first-load route — including extracted plugins like /home/dashboard that
@@ -35,7 +36,7 @@ const legacyPlugin: PluginModule = {
     routes: [{
       path: '*',
       component: LegacyApp,
-      bypassLayout: import.meta.env.VITE_NEW_SIDEBAR === 'false',
+      bypassLayout: isLegacySidebarEnabled(),
     }],
   },
 };
