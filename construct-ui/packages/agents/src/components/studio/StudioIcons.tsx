@@ -1,6 +1,10 @@
 import React from 'react';
 
-/** Local SVG icons for studio chrome — className for @riai/canvas-ui Button iconLeading. */
+/**
+ * Local SVG icons for studio chrome (`Button` iconLeading / inline affordances).
+ * Kept as exact studio SVGs (not swapped to canvas-ui icon set) to preserve visual parity.
+ * Agent avatars use `studioAgentIcons` / `resolveIcon`. Colors are tokenized; no Tailwind.
+ */
 type IconFc = React.FC<{ className?: string }>;
 
 export const PlayIcon: IconFc = ({ className }) => (
@@ -208,7 +212,12 @@ export const WarningTriangleIcon: IconFc = ({ className }) => (
       d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
       fill="var(--color-fg-warning-primary, #f79009)"
     />
-    <path d="M12 9v4M12 17h.01" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+    <path
+      d="M12 9v4M12 17h.01"
+      stroke="var(--color-fg-white, #ffffff)"
+      strokeWidth="2"
+      strokeLinecap="round"
+    />
   </svg>
 );
 

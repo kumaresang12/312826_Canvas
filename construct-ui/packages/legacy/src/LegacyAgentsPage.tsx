@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import AgentsPage from '@/pages/AgentsPage';
-import { AGENT_STUDIO_PATH, agentStudioEditNavigateOptions } from './agentStudioPath';
+import { AGENT_STUDIO_PATH, agentStudioEditPath } from './agentStudioPath';
 
 function buttonLabel(button: HTMLElement): string {
   return (button.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -11,7 +11,7 @@ function buttonLabel(button: HTMLElement): string {
  * Wraps frozen `web` AgentsPage so Create Agent / card Open open Agent Studio
  * without editing navigate targets in `web/` (frozen). Studio route is in LegacyRoutes.
  *
- * Edit uses location state `{ editAgentId }` — same as web Strategy + openAgentCreation.
+ * Edit navigates to `/home/agents/studio?agentId=…` so the id is visible in the URL.
  */
 export const LegacyAgentsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -44,7 +44,7 @@ export const LegacyAgentsPage: React.FC = () => {
               button.closest('[data-agent-id]')?.getAttribute('data-agent-id')?.trim();
             event.preventDefault();
             event.stopPropagation();
-            if (id) navigate(AGENT_STUDIO_PATH, agentStudioEditNavigateOptions(id));
+            if (id) navigate(agentStudioEditPath(id));
             else navigate(AGENT_STUDIO_PATH);
             return;
           }
@@ -58,7 +58,7 @@ export const LegacyAgentsPage: React.FC = () => {
         if (!id) return;
         event.preventDefault();
         event.stopPropagation();
-        navigate(AGENT_STUDIO_PATH, agentStudioEditNavigateOptions(id));
+        navigate(agentStudioEditPath(id));
       }}
     >
       <AgentsPage />

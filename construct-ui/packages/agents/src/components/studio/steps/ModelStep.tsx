@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Input } from '@riai/canvas-ui';
 import { fetchIhModels } from '../../../api/ihModels';
 import {
@@ -11,105 +11,17 @@ import {
 import type { StudioFormState } from '../../../types/studio';
 import { RETRY_POLICY_OPTIONS } from '../../../types/studio';
 import { StudioSelectField } from '../StudioSelectField';
-import { InfoIcon } from '../StudioIcons';
 import { StepShell } from './StepShell';
+import {
+  LabelWithInfo,
+  SimilaritySlider,
+  modelFieldStack,
+  parseModelNumber,
+} from './model/ModelStepControls';
 
 export type ModelStepProps = {
   state: StudioFormState;
   onStateChange: (state: StudioFormState) => void;
-};
-
-const fieldStack = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '1.25rem',
-  width: '100%',
-} as const;
-
-const parseNumber = (raw: string, fallback: number) => {
-  const next = Number(raw);
-  return Number.isFinite(next) ? next : fallback;
-};
-
-const LabelWithInfo: React.FC<{ text: string; htmlFor?: string }> = ({ text, htmlFor }) => (
-  <label
-    htmlFor={htmlFor}
-    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-  >
-    {text}
-    <span
-      title={text}
-      style={{ display: 'inline-flex', color: 'var(--color-fg-quaternary, #9ca3af)' }}
-    >
-      <InfoIcon />
-    </span>
-  </label>
-);
-
-/** Brand-filled range — canvas-ui has no Slider export yet. */
-const SimilaritySlider: React.FC<{
-  value: number;
-  onChange: (value: number) => void;
-}> = ({ value, onChange }) => {
-  const sliderId = useId();
-  const percent = Math.min(100, Math.max(0, value * 100));
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <LabelWithInfo text="Similarity Threshold" htmlFor={sliderId} />
-      <p
-        style={{
-          margin: 0,
-          fontSize: 12,
-          lineHeight: 1.45,
-          color: 'var(--color-text-secondary, #64748b)',
-        }}
-      >
-        Set the minimum similarity score for retrieved content. Low-scoring matches are ignored.
-      </p>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-        <input
-          id={sliderId}
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
-          value={value}
-          aria-label="Similarity Threshold"
-          aria-valuemin={0}
-          aria-valuemax={1}
-          aria-valuenow={value}
-          onChange={(e) => onChange(parseNumber(e.target.value, value))}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            height: 6,
-            margin: 0,
-            appearance: 'none',
-            WebkitAppearance: 'none',
-            borderRadius: 999,
-            accentColor: 'var(--color-fg-brand-primary, #46afb8)',
-            background: `linear-gradient(to right, var(--color-fg-brand-primary, #46afb8) 0%, var(--color-fg-brand-primary, #46afb8) ${percent}%, var(--color-bg-quaternary, #e5e7eb) ${percent}%, var(--color-bg-quaternary, #e5e7eb) 100%)`,
-            cursor: 'pointer',
-          }}
-        />
-        <span
-          data-testid="studio-similarity-value"
-          style={{
-            flexShrink: 0,
-            minWidth: '2.5rem',
-            textAlign: 'right',
-            fontSize: 13,
-            fontWeight: 500,
-            fontVariantNumeric: 'tabular-nums',
-            color: 'var(--color-text-primary, #0f172a)',
-          }}
-        >
-          {value.toFixed(2)}
-        </span>
-      </div>
-    </div>
-  );
 };
 
 /**
@@ -184,7 +96,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
 
   return (
     <StepShell title="Model" subtitle="Pick the brain and how it reasons.">
-      <div style={fieldStack}>
+      <div style={modelFieldStack}>
         {modelsFetchError ? (
           <p
             role="alert"
@@ -223,7 +135,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
             aria-label="Context window"
             value={String(state.contextWindow)}
             onChange={(value) =>
-              patch({ contextWindow: parseNumber(value, state.contextWindow) })
+              patch({ contextWindow: parseModelNumber(value, state.contextWindow) })
             }
           />
         </div>
@@ -234,7 +146,8 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
             aria-label="Temperature"
             value={String(state.temperature)}
             onChange={(value) =>
-              patch({ temperature: parseNumber(value, state.temperature) })}
+              patch({ temperature: parseModelNumber(value, state.temperature) })
+            }
             hint="0-0.3 = Precise • 0.4-0.7 = Balanced • 0.8+ = Creative"
           />
         </div>
@@ -244,7 +157,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
           <Input
             aria-label="Max tokens"
             value={String(state.maxTokens)}
-            onChange={(value) => patch({ maxTokens: parseNumber(value, state.maxTokens) })}
+            onChange={(value) => patch({ maxTokens: parseModelNumber(value, state.maxTokens) })}
           />
         </div>
 
@@ -278,7 +191,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
             value={String(state.maxRetryAttempts)}
             onChange={(value) =>
               patch({
-                maxRetryAttempts: Math.max(1, parseNumber(value, state.maxRetryAttempts)),
+                maxRetryAttempts: Math.max(1, parseModelNumber(value, state.maxRetryAttempts)),
               })
             }
           />

@@ -1,6 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { TextField } from '@riai/canvas-ui';
-import { fieldHintStyle, fieldLabelStyle } from './studioFieldStyles';
+import {
+  fieldHintStyle,
+  fieldLabelStyle,
+  textAreaControlFocusStyle,
+  textAreaControlStyle,
+} from './studioFieldStyles';
 
 export type StudioTextAreaProps = {
   id?: string;
@@ -34,51 +39,66 @@ export const StudioTextArea: React.FC<StudioTextAreaProps> = ({
   isRequired = false,
 }) => {
   const fieldId = id ?? `studio-textarea-${label.replace(/\s+/g, '-').toLowerCase()}`;
+  const [focused, setFocused] = useState(false);
 
   return (
-    <TextField
-      id={fieldId}
-      value={value}
-      onChange={onChange}
-      isRequired={isRequired}
-      className="w-full"
-      aria-label={label}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'baseline',
-          justifyContent: 'space-between',
-          gap: 12,
-          width: '100%',
-        }}
+    <div style={{ width: '100%' }}>
+      <TextField
+        id={fieldId}
+        value={value}
+        onChange={onChange}
+        isRequired={isRequired}
+        aria-label={label}
       >
-        <label htmlFor={fieldId} style={fieldLabelStyle}>
-          {label}
-          {isRequired ? (
-            <span aria-hidden style={{ color: 'var(--color-fg-error-primary, #d92d20)' }}>
-              {' '}
-              *
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            justifyContent: 'space-between',
+            gap: 12,
+            width: '100%',
+          }}
+        >
+          <label htmlFor={fieldId} style={fieldLabelStyle}>
+            {label}
+            {isRequired ? (
+              <span aria-hidden style={{ color: 'var(--color-fg-error-primary, #d92d20)' }}>
+                {' '}
+                *
+              </span>
+            ) : null}
+          </label>
+          {showCount && maxLength != null ? (
+            <span style={{ ...fieldHintStyle, margin: 0 }}>
+              {value.length}/{maxLength}
             </span>
           ) : null}
-        </label>
-        {showCount && maxLength != null ? (
-          <span style={{ ...fieldHintStyle, margin: 0 }}>
-            {value.length}/{maxLength}
-          </span>
-        ) : null}
-      </div>
-      <textarea
-        id={fieldId}
-        rows={rows}
-        maxLength={maxLength}
-        placeholder={placeholder}
-        value={value}
-        required={isRequired}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full scroll-py-3 rounded-lg bg-primary px-3.5 py-3 text-md text-primary shadow-xs ring-1 ring-primary ring-inset transition duration-100 ease-linear placeholder:text-placeholder focus:outline-hidden focus:ring-2 focus:ring-brand"
-        style={{ minHeight: rows * 24, resize: 'vertical' }}
-      />
-    </TextField>
+        </div>
+        {/* Placeholder color without Tailwind utility classes */}
+        <style>{`
+          textarea[data-studio-textarea]::placeholder {
+            color: var(--color-text-placeholder, #667085);
+          }
+        `}</style>
+        <textarea
+          id={fieldId}
+          data-studio-textarea=""
+          rows={rows}
+          maxLength={maxLength}
+          placeholder={placeholder}
+          value={value}
+          required={isRequired}
+          onChange={(e) => onChange(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={{
+            ...textAreaControlStyle,
+            ...(focused ? textAreaControlFocusStyle : null),
+            minHeight: rows * 24,
+            resize: 'vertical',
+          }}
+        />
+      </TextField>
+    </div>
   );
 };

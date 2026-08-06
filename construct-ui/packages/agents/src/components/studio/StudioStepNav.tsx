@@ -91,7 +91,7 @@ export const StudioStepNav: React.FC<StudioStepNavProps> = ({
             border: 'none',
             borderRadius: 10,
             background: isActive ? 'var(--color-bg-primary, #ffffff)' : 'transparent',
-            boxShadow: isActive ? '0 1px 2px rgba(15, 23, 42, 0.06)' : 'none',
+            boxShadow: isActive ? 'var(--shadow-xs, 0 1px 2px rgba(15, 23, 42, 0.06))' : 'none',
             color: isActive
               ? 'var(--color-text-primary, #0f172a)'
               : 'var(--color-text-tertiary, #94a3b8)',

@@ -4,11 +4,17 @@ import type { PluginModule } from '@riai/canvas-contracts';
 
 /**
  * Old `/agents/studio` bookmarks → `/home/agents/studio` under legacy Layout.
- * Forwards location state (e.g. `{ editAgentId }`) like web edit navigation.
+ * Forwards search (`?agentId=`) and location state like list → studio navigation.
  */
 const RedirectToHomeAgentStudio: React.FC = () => {
   const location = useLocation();
-  return <Navigate to="/home/agents/studio" replace state={location.state} />;
+  return (
+    <Navigate
+      to={`/home/agents/studio${location.search}`}
+      replace
+      state={location.state}
+    />
+  );
 };
 
 /**

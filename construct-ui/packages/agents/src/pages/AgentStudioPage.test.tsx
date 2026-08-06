@@ -663,7 +663,30 @@ describe('AgentStudioPage', () => {
     expect(screen.getByTestId('agent-studio-header')).toBeInTheDocument();
   }, 60_000);
 
-  it('hydrates existing agent from location state editAgentId (no query param)', async () => {
+  it('hydrates existing agent from ?agentId= query param', async () => {
+    vi.mocked(getAgentStatus).mockResolvedValueOnce({
+      agent_id: 'edit-agent-1',
+      status: 'PREPARED',
+      name: 'Existing Agent',
+      description: 'Loaded from list',
+      model: 'bedrock-claude-sonnet-4-5',
+      instructions: 'Be helpful',
+      domain: 'Operations',
+      deploy_url: 'https://example.test/agent/',
+    });
+
+    renderStudio('/home/agents/studio?agentId=edit-agent-1');
+
+    expect(await screen.findByRole('heading', { name: /review & handoff/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getAgentStatus).toHaveBeenCalledWith('edit-agent-1');
+    });
+    expect(screen.getByTestId('studio-header-test')).not.toBeDisabled();
+    // Hydrate should land on Review, not auto-open Test chat.
+    expect(screen.queryByTestId('studio-try-agent')).not.toBeInTheDocument();
+  });
+
+  it('hydrates existing agent from location state editAgentId (fallback)', async () => {
     vi.mocked(getAgentStatus).mockResolvedValueOnce({
       agent_id: 'edit-agent-1',
       status: 'PREPARED',
@@ -685,7 +708,6 @@ describe('AgentStudioPage', () => {
       expect(getAgentStatus).toHaveBeenCalledWith('edit-agent-1');
     });
     expect(screen.getByTestId('studio-header-test')).not.toBeDisabled();
-    // Hydrate should land on Review, not auto-open Test chat.
     expect(screen.queryByTestId('studio-try-agent')).not.toBeInTheDocument();
   });
 });

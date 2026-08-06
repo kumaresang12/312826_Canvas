@@ -122,7 +122,7 @@ export const StudioUserPicker: React.FC<StudioUserPickerProps> = ({
             borderRadius: 10,
             border: '1px solid var(--color-border-secondary, #e5e7eb)',
             background: 'var(--color-bg-primary, #ffffff)',
-            boxShadow: '0 8px 24px rgba(16, 24, 40, 0.08)',
+            boxShadow: 'var(--shadow-lg, 0 8px 24px rgba(16, 24, 40, 0.08))',
           }}
         >
           {suggestions.length === 0 ? (

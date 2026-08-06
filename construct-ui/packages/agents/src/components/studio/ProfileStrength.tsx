@@ -13,9 +13,10 @@ export const ProfileStrength: React.FC<ProfileStrengthProps> = ({ percent }) => 
         flexDirection: 'column',
         gap: 8,
         padding: '12px 14px',
-        border: '1px solid rgba(70, 175, 184, 0.35)',
+        border: '1px solid var(--color-border-brand, rgba(70, 175, 184, 0.35))',
         borderRadius: 12,
-        background: 'linear-gradient(135deg, #eef9f7 0%, #f8f6e8 100%)',
+        background:
+          'var(--gradient-profile-strength, linear-gradient(135deg, #eef9f7 0%, #f8f6e8 100%))',
         flexShrink: 0,
       }}
     >
@@ -39,7 +40,7 @@ export const ProfileStrength: React.FC<ProfileStrengthProps> = ({ percent }) => 
         style={{
           height: 6,
           borderRadius: 99,
-          background: 'rgba(255, 255, 255, 0.85)',
+          background: 'var(--color-bg-primary_alt, rgba(255, 255, 255, 0.85))',
           overflow: 'hidden',
         }}
       >

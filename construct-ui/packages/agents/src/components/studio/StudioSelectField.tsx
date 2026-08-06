@@ -37,18 +37,19 @@ export const StudioSelectField: React.FC<StudioSelectFieldProps> = ({
   );
 
   return (
-    <Select
-      label={label}
-      aria-label={ariaLabel ?? label}
-      placeholder={placeholder}
-      selectedKey={value || null}
-      onSelectionChange={(key) => onChange(key == null ? '' : String(key))}
-      hint={hint}
-      isRequired={isRequired}
-      items={items}
-      className="w-full"
-    >
-      {(item) => <SelectItem id={item.id} label={item.label} />}
-    </Select>
+    <div style={{ width: '100%' }}>
+      <Select
+        label={label}
+        aria-label={ariaLabel ?? label}
+        placeholder={placeholder}
+        selectedKey={value || null}
+        onSelectionChange={(key) => onChange(key == null ? '' : String(key))}
+        hint={hint}
+        isRequired={isRequired}
+        items={items}
+      >
+        {(item) => <SelectItem id={item.id} label={item.label} />}
+      </Select>
+    </div>
   );
 };

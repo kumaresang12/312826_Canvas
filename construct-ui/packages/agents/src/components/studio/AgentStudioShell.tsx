@@ -1,9 +1,8 @@
 import React from 'react';
-import { Button, HeroBackground } from '@riai/canvas-ui';
+import { HeroBackground } from '@riai/canvas-ui';
 import type { SimpleStep } from '../../types/studio';
-import { GeneralModeBadge } from './ModeToggle';
+import { AgentStudioFooter, AgentStudioHeader } from './AgentStudioChrome';
 import { StudioSidebar } from './StudioSidebar';
-import { PlayIcon, SaveIcon, RocketIcon } from './StudioIcons';
 
 export type AgentStudioShellProps = {
   agentTitle: string;
@@ -91,74 +90,16 @@ export const AgentStudioShell: React.FC<AgentStudioShellProps> = ({
         background: 'var(--color-bg-primary, #ffffff)',
       }}
     >
-      <header
-        data-testid="agent-studio-header"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-          padding: '8px 20px',
-          minHeight: 48,
-          borderBottom: '1px solid var(--color-border-secondary, #e5e7eb)',
-          background: 'var(--color-bg-primary, #ffffff)',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
-          <span
-            data-testid="studio-header-agent-title"
-            style={{
-              fontSize: 16,
-              fontWeight: 600,
-              color: 'var(--color-text-secondary, #6b7280)',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: 'min(100%, 20rem)',
-            }}
-          >
-            {agentTitle}
-          </span>
-          <GeneralModeBadge />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Button
-            type="button"
-            color="secondary"
-            size="sm"
-            iconLeading={PlayIcon}
-            data-testid="studio-header-test"
-            isDisabled={!canTest}
-            onPress={onTest}
-          >
-            Test
-          </Button>
-          <Button
-            type="button"
-            color="secondary"
-            size="sm"
-            iconLeading={SaveIcon}
-            data-testid="studio-header-save"
-            isDisabled={!canHeaderSave}
-            onPress={onHeaderSave}
-          >
-            {headerSaveLabel}
-          </Button>
-          <Button
-            type="button"
-            color="primary"
-            size="sm"
-            iconLeading={RocketIcon}
-            data-testid="studio-header-publish"
-            isDisabled={!canPublish}
-            onPress={onPublish}
-          >
-            Publish
-          </Button>
-        </div>
-      </header>
+      <AgentStudioHeader
+        agentTitle={agentTitle}
+        canTest={canTest}
+        canHeaderSave={canHeaderSave}
+        headerSaveLabel={headerSaveLabel}
+        canPublish={canPublish}
+        onTest={onTest}
+        onHeaderSave={onHeaderSave}
+        onPublish={onPublish}
+      />
 
       <div
         data-testid="agent-studio-body"
@@ -226,62 +167,21 @@ export const AgentStudioShell: React.FC<AgentStudioShellProps> = ({
           </div>
 
           {!finishOverlay ? (
-            <footer
-              data-testid="agent-studio-footer"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: 8,
-                flexShrink: 0,
-                minHeight: 0,
-                padding: '0.75rem 1.5rem',
-                boxSizing: 'border-box',
-                borderTop: '1px solid var(--color-border-secondary, #e5e7eb)',
-                background: 'var(--color-bg-primary, #ffffff)',
-                position: 'relative',
-                zIndex: 1,
-              }}
-            >
-              <Button type="button" color="tertiary" isDisabled={isFirst} onPress={onPrevious}>
-                Previous
-              </Button>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginLeft: 'auto' }}>
-                <Button type="button" color="secondary" isDisabled={!canSaveDraft} onPress={onSaveDraft}>
-                  Save draft
-                </Button>
-                {showSaveAgent ? (
-                  <Button
-                    type="button"
-                    color="secondary"
-                    data-testid="studio-save-agent"
-                    isDisabled={!canSaveAgent || isSavingAgent}
-                    onPress={onSaveAgent}
-                  >
-                    {isSavingAgent ? 'Saving…' : 'Save'}
-                  </Button>
-                ) : null}
-                {showSkip ? (
-                  <Button
-                    type="button"
-                    color="secondary"
-                    data-testid="studio-skip-step"
-                    onPress={onSkip}
-                  >
-                    Skip
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  color="primary"
-                  isDisabled={!canContinue}
-                  onPress={onContinue}
-                >
-                  {currentStep === 'review' ? 'Save & Finish' : 'Continue'}
-                </Button>
-              </div>
-            </footer>
+            <AgentStudioFooter
+              isFirst={isFirst}
+              canContinue={canContinue}
+              canSaveDraft={canSaveDraft}
+              showSaveAgent={showSaveAgent}
+              canSaveAgent={canSaveAgent}
+              isSavingAgent={isSavingAgent}
+              showSkip={showSkip}
+              continueLabel={currentStep === 'review' ? 'Save & Finish' : 'Continue'}
+              onPrevious={onPrevious}
+              onSaveDraft={onSaveDraft}
+              onSaveAgent={onSaveAgent}
+              onSkip={onSkip}
+              onContinue={onContinue}
+            />
           ) : null}
         </div>
       </div>

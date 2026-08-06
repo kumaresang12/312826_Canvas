@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LegacyAgentsPage } from './LegacyAgentsPage';
-import { AGENT_STUDIO_PATH, agentStudioEditNavigateOptions } from './agentStudioPath';
+import { AGENT_STUDIO_PATH, agentStudioEditPath } from './agentStudioPath';
 
 const navigate = vi.fn();
 
@@ -47,26 +47,20 @@ describe('LegacyAgentsPage', () => {
     expect(navigate).toHaveBeenCalledWith(AGENT_STUDIO_PATH);
   });
 
-  it('routes card click to Studio with editAgentId state (no query param)', async () => {
+  it('routes card click to Studio with agentId query param', async () => {
     const user = userEvent.setup();
     render(<LegacyAgentsPage />);
 
     await user.click(screen.getByText('Card body'));
-    expect(navigate).toHaveBeenCalledWith(
-      AGENT_STUDIO_PATH,
-      agentStudioEditNavigateOptions('agent-abc'),
-    );
+    expect(navigate).toHaveBeenCalledWith(agentStudioEditPath('agent-abc'));
   });
 
-  it('routes Open menu to Studio with editAgentId state', async () => {
+  it('routes Open menu to Studio with agentId query param', async () => {
     const user = userEvent.setup();
     render(<LegacyAgentsPage />);
 
     await user.click(screen.getByRole('button', { name: /^open$/i }));
-    expect(navigate).toHaveBeenCalledWith(
-      AGENT_STUDIO_PATH,
-      agentStudioEditNavigateOptions('agent-abc'),
-    );
+    expect(navigate).toHaveBeenCalledWith(agentStudioEditPath('agent-abc'));
   });
 
   it('does not intercept Delete or More options', async () => {

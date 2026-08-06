@@ -52,12 +52,28 @@ export function tenantUserInitial(user: TenantUser): string {
   return letter ? letter.toUpperCase() : '?';
 }
 
+/** Soft avatar tones — token-first with identical visual fallbacks. */
 const AVATAR_PALETTE = [
-  { bg: 'rgba(70, 175, 184, 0.18)', fg: '#344054' },
-  { bg: 'rgba(158, 119, 237, 0.18)', fg: '#344054' },
-  { bg: 'rgba(212, 175, 120, 0.28)', fg: '#344054' },
-  { bg: 'rgba(246, 147, 178, 0.22)', fg: '#344054' },
-  { bg: 'rgba(83, 177, 253, 0.2)', fg: '#344054' },
+  {
+    bg: 'var(--color-bg-brand-primary, rgba(70, 175, 184, 0.18))',
+    fg: 'var(--color-text-secondary, #344054)',
+  },
+  {
+    bg: 'var(--color-bg-avatar-2, rgba(158, 119, 237, 0.18))',
+    fg: 'var(--color-text-secondary, #344054)',
+  },
+  {
+    bg: 'var(--color-bg-avatar-3, rgba(212, 175, 120, 0.28))',
+    fg: 'var(--color-text-secondary, #344054)',
+  },
+  {
+    bg: 'var(--color-bg-avatar-4, rgba(246, 147, 178, 0.22))',
+    fg: 'var(--color-text-secondary, #344054)',
+  },
+  {
+    bg: 'var(--color-bg-avatar-5, rgba(83, 177, 253, 0.2))',
+    fg: 'var(--color-text-secondary, #344054)',
+  },
 ] as const;
 
 /** Stable soft avatar colors from user id. */
