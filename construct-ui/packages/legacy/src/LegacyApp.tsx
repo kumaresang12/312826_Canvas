@@ -24,10 +24,10 @@ import { isLegacySidebarEnabled } from './isLegacySidebarEnabled';
 
 import '@/monaco-env';
 
-// New sidebar is active by default. VITE_NEW_SIDEBAR=false (env or k8s config.js) restores legacy chrome.
-const hideLegacyChrome = !isLegacySidebarEnabled();
-
-export const LegacyApp: React.FC = () => (
+export const LegacyApp: React.FC = () => {
+  // Read at render time so runtime config.js is respected (same as App.tsx).
+  const hideLegacyChrome = !isLegacySidebarEnabled();
+  return (
   <LegacyChromeProvider value={{ hideLegacyChrome }}>
     <ThemeProvider initialTenant="default" initialMode="light">
       <ThemeModeBridge />
@@ -38,4 +38,5 @@ export const LegacyApp: React.FC = () => (
       </AuthProvider>
     </ThemeProvider>
   </LegacyChromeProvider>
-);
+  );
+};

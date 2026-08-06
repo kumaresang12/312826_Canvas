@@ -90,12 +90,15 @@ const JourneyPageHost: React.FC = () => {
  * Provider tree mirrors LegacyApp — all the same providers are needed because
  * JourneyPage → AppShell → Canvas are deeply coupled to them. Key differences:
  *
- *   - hideLegacyChrome: true when shell owns chrome; false when VITE_NEW_SIDEBAR=false
- *     so AppShell Header/Sidebar/tabs match legacy web
+ *   - hideLegacyChrome: true when shell owns chrome (Header/Sidebar/tabs in construct-ui).
+ *     false when VITE_NEW_SIDEBAR=false — AppShell renders legacy Header + Sidebar again.
  *   - No LegacyRoutes — JourneyPage is mounted directly at the shell route
  *
+ * Prefer unregistering this plugin via shouldDeferPluginToLegacy when legacy is on
+ * so LegacyApp owns /playground (full chrome + no canvas-shell.css host).
+ *
  * data-canvas-shell-host scopes the canvas-shell.css sizing corrections to
- * this subtree only.
+ * this subtree only (collapses empty header/sidebar grid when hideLegacyChrome).
  */
 export const CanvasPage: React.FC = () => (
   <LegacyChromeProvider value={{ hideLegacyChrome: !isLegacySidebarEnabled() }}>

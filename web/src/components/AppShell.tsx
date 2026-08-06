@@ -31,8 +31,12 @@ import type { ChatMessage, SendMessageOptions } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { useAmsHydrationRequest } from "../hooks/useAmsHydrationRequest";
 import { useAuth } from "../auth/hooks/useAuth";
+import { getConfig } from "../config/runtime";
 import { ROUTE_PATHS } from "../router/paths";
-import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import {
+  clearCanvasTabPersistence,
+  useCanvasSessionStore,
+} from "../stores/canvasSessionStore";
 import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
@@ -64,12 +68,15 @@ import { strategyFlowDocumentHasCanvasContent } from "../utils/journeyCanvasRefr
 import { BackgroundGradient } from "./BackgroundGradient";
 import Canvas from "./Canvas";
 import ChatFloatingBubble from "./ChatFloatingBubble";
+import Header from "./Header";
 import { NotificationCenter } from "./NotificationCenter";
 import RightPanel from "./RightPanel";
+import Sidebar from "./Sidebar";
 import { StepProgressEffects } from "./StepProgressEffects";
 import { StrategyFlowChannelEffects } from "./StrategyFlowChannelEffects";
 import TemplateStatusBar, { type TemplateContext } from "./TemplateStatusBar";
 import TemplateRemovalDialog from "./TemplateRemovalDialog";
+import UserMenu from "./UserMenu";
 
 /** Sentinel ID used for an uncommitted draft tab before the user sends their first message. */
 const DRAFT_TAB_ID = "__draft__";
@@ -359,10 +366,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  // user is needed for TemplateStatusBar ownership checks; UserMenu lives in construct-ui shell.
-  const { user } = useAuth();
-  // When construct-ui owns chrome, NotificationCenter mounts at AppLayout — avoid a second
-  // instance (duplicate portals / realtime) inside playground AppShell.
+  // user: TemplateStatusBar ownership. logout: legacy UserMenu when hideLegacyChrome=false.
+  const { user, logout } = useAuth();
+  // When construct-ui owns chrome, NotificationCenter/Header/Sidebar mount in AppLayout —
+  // avoid a second instance inside playground AppShell.
   const { hideLegacyChrome } = useLegacyChromeContext();
   const createChatSession = useCreateChatSession();
   const deleteChatSession = useDeleteChatSession();
@@ -401,6 +408,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const justCreatedChatIdRef = useRef<string | null>(null);
   const dashboardIntentBootstrapRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const inviteResponseToast = useNotificationStore(
     (s) => s.inviteResponseToast,
@@ -2223,6 +2232,41 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsCanvasFullscreen(isFullscreen);
   };
 
+  const handleUserMenuToggle = (
+    _event: React.MouseEvent,
+    position: { x: number; y: number },
+  ) => {
+    setUserMenuPosition(position);
+    setIsUserMenuOpen((prev) => !prev);
+  };
+
+  const handleCloseUserMenu = () => {
+    setIsUserMenuOpen(false);
+  };
+
+  const handleLogout = () => {
+    setIsUserMenuOpen(false);
+    clearCanvasTabPersistence();
+    logout();
+  };
+
+  const handleSettings = () => {
+    setIsUserMenuOpen(false);
+    console.info("Navigate to settings");
+  };
+
+  const handleAboutReinvention = () => {
+    setIsUserMenuOpen(false);
+    const micrositeUrl = getConfig("VITE_MICROSITE_URL").trim();
+    if (!micrositeUrl) {
+      console.warn(
+        "Missing VITE_MICROSITE_URL configuration for About Reinvention",
+      );
+      return;
+    }
+    window.open(micrositeUrl, "_blank", "noopener,noreferrer");
+  };
+
   // Close chat panel only (sidebar stays visible); floating bubble restores the panel
   const handleCloseChat = () => {
     setIsChatPanelCollapsed(true);
@@ -2378,7 +2422,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             />
           ))}
           {hasGradientBackground && <BackgroundGradient />}
+          {/* VITE_NEW_SIDEBAR=false: restore pre-migration Header + left Sidebar on playground. */}
+          {!hideLegacyChrome && <Header isFixed={false} />}
           {!hideLegacyChrome && <NotificationCenter />}
+          {!hideLegacyChrome && !isCanvasFullscreen && (
+            <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
+              <Sidebar
+                onUserMenuToggle={handleUserMenuToggle}
+                isUserMenuOpen={isUserMenuOpen}
+              />
+            </div>
+          )}
           {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
           <div
             ref={mainContentRef}
@@ -2725,6 +2779,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />
         )}
       </CustomMessageProvider>
+      {!hideLegacyChrome && isUserMenuOpen && (
+        <UserMenu
+          position={userMenuPosition}
+          onClose={handleCloseUserMenu}
+          onLogout={handleLogout}
+          onSettings={handleSettings}
+          onAboutReinvention={handleAboutReinvention}
+        />
+      )}
       <TemplateRemovalDialog
         isOpen={removalDialogOpen}
         templateName={activeTemplateContext?.templateName}
