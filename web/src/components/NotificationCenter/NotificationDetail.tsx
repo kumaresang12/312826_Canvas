@@ -78,7 +78,8 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     Boolean(collabInviteStepId && collabInviteCollabId) &&
     !respondedInviteIds.has(notification.id);
   const actionUrl = String(notification.raw?.action_url ?? '').trim();
-  const hasSpecificAction = hasTaskAction || hasExportAction || hasCollabInviteAction;
+  const hasTemplateAction = Boolean(notification.templateContext?.templateId);
+  const hasSpecificAction = hasTaskAction || hasExportAction || hasTemplateAction || hasCollabInviteAction;
   const hasActionUrl = Boolean(actionUrl.startsWith('/')) && !hasSpecificAction;
 
   const handleNavigateActionUrl = () => {
