@@ -1,13 +1,15 @@
-"""merge share journey and preferred language migration heads
+"""merge_heads
 
-Revision ID: f6a7b8c9d0e1
+Revision ID: afa5bfd351fc
 Revises: 3e4f5a6b7c8d, 53b3860f54c4
+Create Date: 2026-08-06 12:26:17.794798
+
 """
 
 from typing import Sequence, Union
 
 
-revision: str = "f6a7b8c9d0e1"
+revision: str = "afa5bfd351fc"
 down_revision: Union[str, Sequence[str], None] = (
     "3e4f5a6b7c8d",
     "53b3860f54c4",
@@ -17,8 +19,8 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Merge revision branches; schema changes occur in parent revisions."""
+    pass
 
 
 def downgrade() -> None:
-    """Split revision branches; schema changes revert through parent revisions."""
+    pass
