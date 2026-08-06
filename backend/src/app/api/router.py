@@ -1,12 +1,13 @@
 from fastapi import APIRouter
 
-from .v1 import agent, audit, chat, chat_summary, genwizard, github, health, ih_models, integration_hub, project, project_context, journey, journey_version, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support, hitl, servicenow
+from .v1 import agent, audit, chat, chat_summary, genwizard, github, health, ih_models, integration_hub, project, project_context, journey, journey_version, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access, files, steps, help_support, hitl, servicenow, session_share
 
 api_router = APIRouter(prefix="/v1")
 
 api_router.include_router(health.router, prefix="/health", tags=["Health"])
 api_router.include_router(chat.router, prefix="/chat-sessions", tags=["Chat Session"])
 api_router.include_router(chat_summary.router, prefix="/chat-sessions", tags=["Chat Summary"])
+api_router.include_router(session_share.router, prefix="", tags=["Session Sharing"])
 api_router.include_router(favorites.router, prefix="/projects", tags=["Project Favorites"])
 api_router.include_router(project.router, prefix="/projects", tags=["Project"])
 api_router.include_router(project_context.router, prefix="/projects", tags=["Project Context"])

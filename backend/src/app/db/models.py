@@ -572,6 +572,11 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(String(255), nullable=True),
     )
+    shared_by: Optional[str] = Field(default=None, max_length=255)
+    shared_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
     created_at: datetime = Field(
         sa_column=Column(
             TIMESTAMP,
