@@ -13,6 +13,7 @@ import { useCallback, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useCreateChatSession, useGetProject } from '@/api/session-api';
+import { isLegacySidebarEnabled } from '../../isLegacySidebarEnabled';
 import { syncCanvasDocTabWhenLeavingAms } from './amsPlaygroundChat';
 import { noteUserOpenedPlaygroundChat } from './rewritePlaygroundNavigate';
 
@@ -39,6 +40,21 @@ function openFavoriteChat(
   // the Canvas doc tab so tab-lead sync cannot block the journey view.
   noteUserOpenedPlaygroundChat(chatId);
   syncCanvasDocTabWhenLeavingAms(previousPathname, chatId, conversationTitle ?? label);
+
+  // Legacy chrome: bare /playground + sessionId (JourneyPage contract).
+  // Shell tabs: /playground/:id so AppTabBar can key tabs by path.
+  if (isLegacySidebarEnabled()) {
+    navigate('/playground', {
+      state: {
+        sessionId: chatId,
+        conversationTitle,
+        project_id: projectId ?? undefined,
+        projectId: projectId ?? undefined,
+      },
+    });
+    return;
+  }
+
   navigate(`/playground/${chatId}`, {
     state: {
       tabLabel: label,
@@ -103,20 +119,34 @@ export function useOpenFavoriteNavigation() {
           if (!chatId) throw new Error('Chat session id missing in create response');
           noteUserOpenedPlaygroundChat(chatId);
           syncCanvasDocTabWhenLeavingAms(pathname, chatId, title);
-          navigate(`/playground/${chatId}`, {
-            state: {
-              tabLabel: title,
-              sessionId: chatId,
-              chatInitiator: 'favorites-project',
-              openProjectConfiguration: true,
-              projectConfigMode: 'view',
-              projectId: item.project_id,
-              project_id: item.project_id,
-              conversationTitle: title,
-              openAmsRemediateChat: false,
-              amsChatSessionId: undefined,
-            },
-          });
+          if (isLegacySidebarEnabled()) {
+            navigate('/playground', {
+              state: {
+                sessionId: chatId,
+                chatInitiator: 'favorites-project',
+                openProjectConfiguration: true,
+                projectConfigMode: 'view',
+                projectId: item.project_id,
+                project_id: item.project_id,
+                conversationTitle: title,
+              },
+            });
+          } else {
+            navigate(`/playground/${chatId}`, {
+              state: {
+                tabLabel: title,
+                sessionId: chatId,
+                chatInitiator: 'favorites-project',
+                openProjectConfiguration: true,
+                projectConfigMode: 'view',
+                projectId: item.project_id,
+                project_id: item.project_id,
+                conversationTitle: title,
+                openAmsRemediateChat: false,
+                amsChatSessionId: undefined,
+              },
+            });
+          }
         } catch (error) {
           console.error('[useOpenFavoriteNavigation] Failed to open project favorite:', error);
         } finally {

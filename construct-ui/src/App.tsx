@@ -21,6 +21,7 @@ import { PlaygroundSessionStateSync } from '../packages/legacy/src/shims/navigat
 import { DraftChatIntentSync } from '../packages/legacy/src/shims/navigation/DraftChatIntentSync';
 import { ShellChatTitleSync } from './components/ShellChatTitleSync';
 import { alignThemeModeStorage } from './theme/alignThemeModeStorage';
+import { isLegacySidebarEnabled } from '../packages/legacy/src/isLegacySidebarEnabled';
 
 registerPlugins(pluginRegistry);
 
@@ -82,7 +83,22 @@ const baseUrl = import.meta.env.BASE_URL ?? '/';
 const routerBasename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
 
 export function App() {
+  // Runtime config.js — must be read at render time (not only at plugin register).
+  // When false, LegacyApp owns playground; shell-tab URL shims must stay OFF or they
+  // rewrite /playground ↔ /playground/:id, remount JourneyPage, and clear the canvas doc.
+  const legacyChrome = isLegacySidebarEnabled();
   console.log('[App] routerBasename:', routerBasename, 'showDevPanel:', showDevPanel);
+
+  const routes = (
+    <>
+      {/* The legacy plugin's catch-all `*` route currently owns the whole space
+          (bypassLayout — it brings its own chrome). As pages become real plugins,
+          their specific paths win over `*` and start rendering inside this shell. */}
+      <AppRoutes layout={AppLayout} />
+      {showDevPanel && <DevPanel />}
+    </>
+  );
+
   return (
     <ThemeProvider initialTheme="reinvention" initialMode="light">
       {/* auth: don't auto-bounce to SSO — let the legacy app show its own "Login with SSO"
@@ -98,19 +114,18 @@ export function App() {
         <CanvasAuthBridge />
         <FloatingVideoPreview />
         <BrowserRouter basename={routerBasename}>
-          {/* Rewrites JourneyPage / legacy bare `/playground` + sessionId navigations
-              so shell tabs and Canvas stay on the correct chat (esp. ServiceNow). */}
-          <PlaygroundTabNavigateProvider>
-            <PlaygroundSessionPathSync />
-            <PlaygroundSessionStateSync />
-            <DraftChatIntentSync />
-            <ShellChatTitleSync />
-            {/* The legacy plugin's catch-all `*` route currently owns the whole space
-                (bypassLayout — it brings its own chrome). As pages become real plugins,
-                their specific paths win over `*` and start rendering inside this shell. */}
-            <AppRoutes layout={AppLayout} />
-            {showDevPanel && <DevPanel />}
-          </PlaygroundTabNavigateProvider>
+          {legacyChrome ? (
+            routes
+          ) : (
+            /* Shell AppTabBar path: rewrite bare /playground + sessionId → /playground/:id */
+            <PlaygroundTabNavigateProvider>
+              <PlaygroundSessionPathSync />
+              <PlaygroundSessionStateSync />
+              <DraftChatIntentSync />
+              <ShellChatTitleSync />
+              {routes}
+            </PlaygroundTabNavigateProvider>
+          )}
         </BrowserRouter>
       </CanvasProvider>
     </ThemeProvider>
