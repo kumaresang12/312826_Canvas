@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { LuCheck, LuCircleAlert, LuLoaderCircle, LuShare2 } from "react-icons/lu";
+import { LuCheck, LuCircleAlert, LuShare2, LuX } from "react-icons/lu";
 
 import {
   shareChatSession,
@@ -19,6 +19,30 @@ interface ShareSessionDialogProps {
 }
 
 type RecipientShareState = "queued" | "sharing" | "completed" | "failed";
+
+const STATUS_PRIORITY: Record<RecipientShareState, number> = {
+  sharing: 0,
+  failed: 1,
+  queued: 2,
+  completed: 3,
+};
+
+const STAGE_LABELS: Record<string, string> = {
+  snapshot_started: "Preparing snapshot…",
+  source_workflow_resolved: "Workflow identified…",
+  recipient_started: "Starting…",
+  ih_workflow_cloned: "Cloning workflow…",
+  chat_session_created: "Creating chat session…",
+  journey_created: "Creating journey…",
+  journey_draft_staged: "Staging journey draft…",
+  journey_chat_session_staged: "Linking journey to chat…",
+  step_executions_staged: "Copying step executions…",
+  workflow_history_staged: "Staging workflow history…",
+  conversation_history_staged: "Copying conversation history…",
+  chat_ingestions_staged: "Copying file references…",
+  visualizations_staged: "Copying visualizations…",
+  transaction_committed: "Committing changes…",
+};
 
 /** Select recipients and invoke the transactional share-session SSE pipeline. */
 export function ShareSessionDialog({
@@ -41,6 +65,10 @@ export function ShareSessionDialog({
   const [showProgress, setShowProgress] = useState(false);
   const [shareComplete, setShareComplete] = useState(false);
   const [recipientStates, setRecipientStates] = useState<Record<string, RecipientShareState>>({});
+  const [recipientCurrentStage, setRecipientCurrentStage] = useState<Record<string, string>>({});
+  const [recipientStageHistory, setRecipientStageHistory] = useState<Record<string, string[]>>({});
+  const [showStageDetailsByRecipient, setShowStageDetailsByRecipient] = useState<Record<string, boolean>>({});
+  const [shareChatEnabled, setShareChatEnabled] = useState<Record<string, boolean>>({});
 
   const selectedRecipients = useMemo(
     () => recipients.filter((r) => selectedIds.includes(r.user_id)),
@@ -50,6 +78,20 @@ export function ShareSessionDialog({
   const failedRecipientIds = useMemo(
     () => selectedIds.filter((userId) => recipientStates[userId] === "failed"),
     [recipientStates, selectedIds],
+  );
+
+  const sortedProgressRecipients = useMemo(
+    () => [...selectedRecipients].sort(
+      (left, right) =>
+        STATUS_PRIORITY[recipientStates[left.user_id] ?? "queued"]
+        - STATUS_PRIORITY[recipientStates[right.user_id] ?? "queued"],
+    ),
+    [selectedRecipients, recipientStates],
+  );
+
+  const shareableRecipientIds = useMemo(
+    () => selectedIds.filter((userId) => shareChatEnabled[userId] !== false),
+    [selectedIds, shareChatEnabled],
   );
 
   const visibleRecipients = useMemo(() => {
@@ -62,6 +104,8 @@ export function ShareSessionDialog({
     );
   }, [recipients, search, selectedIds]);
 
+  const hasSearchQuery = search.trim().length > 0;
+
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
@@ -72,6 +116,10 @@ export function ShareSessionDialog({
     setShowProgress(false);
     setShareComplete(false);
     setRecipientStates({});
+    setRecipientCurrentStage({});
+    setRecipientStageHistory({});
+    setShowStageDetailsByRecipient({});
+    setShareChatEnabled({});
     void loadRecipients()
       .then((items) => {
         if (!cancelled) setRecipients(items);
@@ -93,14 +141,31 @@ export function ShareSessionDialog({
   if (!isOpen) return null;
 
   const toggleRecipient = (userId: string) => {
-    setSelectedIds((current) =>
-      current.includes(userId)
-        ? current.filter((id) => id !== userId)
-        : [...current, userId],
-    );
+    setSelectedIds((current) => {
+      if (current.includes(userId)) {
+        setShareChatEnabled((prev) => {
+          const next = { ...prev };
+          delete next[userId];
+          return next;
+        });
+        setRecipientStageHistory((prev) => {
+          const next = { ...prev };
+          delete next[userId];
+          return next;
+        });
+        setShowStageDetailsByRecipient((prev) => {
+          const next = { ...prev };
+          delete next[userId];
+          return next;
+        });
+        return current.filter((id) => id !== userId);
+      }
+      setShareChatEnabled((prev) => ({ ...prev, [userId]: prev[userId] ?? true }));
+      return [...current, userId];
+    });
   };
 
-  const handleShare = async (recipientIds = selectedIds) => {
+  const handleShare = async (recipientIds = shareableRecipientIds) => {
     if (!chatId || recipientIds.length === 0 || isSharing) return;
     setIsSharing(true);
     setError(null);
@@ -129,6 +194,16 @@ export function ShareSessionDialog({
     try {
       await shareChatSession(chatId, recipientIds, (event) => {
         const recipientUserId = event.metadata?.recipient_user_id;
+        if (typeof recipientUserId === "string" && event.type !== "failed" && event.type !== "completed") {
+          setRecipientCurrentStage((current) => ({ ...current, [recipientUserId]: event.type }));
+          if (STAGE_LABELS[event.type]) {
+            setRecipientStageHistory((current) => {
+              const history = current[recipientUserId] ?? [];
+              if (history.includes(event.type)) return current;
+              return { ...current, [recipientUserId]: [...history, event.type] };
+            });
+          }
+        }
         if (event.type === "recipient_clone_started" && typeof recipientUserId === "string") {
           setRecipientStates((current) => ({ ...current, [recipientUserId]: "sharing" }));
         }
@@ -137,6 +212,7 @@ export function ShareSessionDialog({
           failure = String(event.metadata?.detail ?? "Sharing failed for a recipient.");
           if (typeof recipientUserId === "string") {
             setRecipientStates((current) => ({ ...current, [recipientUserId]: "failed" }));
+            setShowStageDetailsByRecipient((current) => ({ ...current, [recipientUserId]: true }));
           }
         }
         if (event.type === "recipient_clone_completed") {
@@ -156,11 +232,11 @@ export function ShareSessionDialog({
         setError("Sharing did not complete for every selected recipient. Please try again.");
         return;
       }
-      const allRecipientsCompleted = selectedIds.every(
+      const allRecipientsCompleted = recipientIds.every(
         (userId) => alreadyCompletedRecipientIds.has(userId) || completedRecipientIds.has(userId),
       );
       if (allRecipientsCompleted) {
-        onComplete(selectedIds.length);
+        onComplete(recipientIds.length);
         setShareComplete(true);
       }
     } catch (reason) {
@@ -177,14 +253,14 @@ export function ShareSessionDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-session-title"
-        className={`flex h-[560px] max-h-[calc(100dvh-2rem)] w-full max-w-[600px] flex-col overflow-hidden rounded-none bg-white shadow-xl ${showConfirm ? "invisible" : ""}`}
+        className={`flex max-h-[calc(100dvh-2rem)] w-full max-w-[600px] flex-col overflow-hidden rounded-lg bg-white shadow-xl ${showConfirm ? "invisible" : ""}`}
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
           <div className="flex items-center gap-2">
             <LuShare2 className="text-[#46adb4]" size={15} />
-            <h2 id="share-session-title" className="text-sm font-semibold text-[#1d163d]">Share</h2>
+            <h2 id="share-session-title" className="text-md font-semibold text-[#1d163d]">Share</h2>
           </div>
-          <button className="text-lg leading-none text-gray-500" type="button" aria-label="Close" onClick={onClose} disabled={isSharing}>×</button>
+          <button className="text-lg leading-none text-gray-500" type="button" aria-label="Close" onClick={onClose} disabled={isSharing}><LuX size={16} /></button>
         </div>
 
         <div className="min-h-0 flex flex-1 flex-col overflow-hidden">
@@ -202,24 +278,59 @@ export function ShareSessionDialog({
               </div>
 
               <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1" aria-live="polite">
-                <p className="mb-2 text-xs font-medium text-gray-500">Recipients</p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-gray-500">Recipients</p>
+                  {sortedProgressRecipients.length > 0 ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="rounded-md border border-gray-200 px-2 py-1 text-xs font-medium text-[#1d163d] hover:bg-gray-50"
+                        onClick={() => {
+                          setShowStageDetailsByRecipient(
+                            Object.fromEntries(
+                              sortedProgressRecipients.map((recipient) => [recipient.user_id, true]),
+                            ),
+                          );
+                        }}
+                      >
+                        Expand all
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-md border border-gray-200 px-2 py-1 text-xs font-medium text-[#1d163d] hover:bg-gray-50"
+                        onClick={() => {
+                          setShowStageDetailsByRecipient(
+                            Object.fromEntries(
+                              sortedProgressRecipients.map((recipient) => [recipient.user_id, false]),
+                            ),
+                          );
+                        }}
+                      >
+                        Collapse all
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
                 <div className="flex flex-col gap-2">
-                  {selectedRecipients.map((recipient) => {
+                  {sortedProgressRecipients.map((recipient) => {
                     const state = recipientStates[recipient.user_id] ?? "queued";
                     const isCompleted = state === "completed";
                     const isSharingRecipient = state === "sharing";
                     const isFailed = state === "failed";
+                    const stageHistory = recipientStageHistory[recipient.user_id] ?? [];
+                    const detailsOverride = showStageDetailsByRecipient[recipient.user_id];
+                    const isDetailsOpen = detailsOverride ?? (isSharingRecipient || isFailed);
                     const statusLabel = isCompleted
                       ? "Invite sent"
                       : isFailed
                         ? "Unable to send"
                         : isSharingRecipient
-                          ? "Sending invite"
+                          ? (STAGE_LABELS[recipientCurrentStage[recipient.user_id] ?? ""] ?? "Sending…")
                           : "Waiting";
                     return (
                       <div
                         key={recipient.user_id}
-                        className={`flex items-center gap-3 rounded-lg border px-4 py-3 ${
+                        className={`rounded-lg border px-4 py-3 shadow-sm ${
                           isCompleted
                             ? "border-emerald-200 bg-emerald-50"
                             : isFailed
@@ -227,23 +338,86 @@ export function ShareSessionDialog({
                               : "border-gray-200 bg-white"
                         }`}
                       >
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-[#99d8ea] text-xs font-semibold text-white">
-                          {(recipient.name || recipient.email || "U").slice(0, 2).toUpperCase()}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-[#1d163d]">
-                            {recipient.name || recipient.email || recipient.user_id}
+                        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-[#99d8ea] text-sm font-semibold text-white">
+                            {(recipient.name || recipient.email || "U").slice(0, 2).toUpperCase()}
                           </span>
-                          {recipient.email ? <span className="block truncate text-xs text-gray-500">{recipient.email}</span> : null}
-                        </span>
-                        <span className={`flex shrink-0 items-center gap-1.5 text-xs font-medium ${
-                          isCompleted ? "text-emerald-700" : isFailed ? "text-red-600" : "text-gray-500"
-                        }`}>
-                          {isCompleted ? <LuCheck size={16} /> : null}
-                          {isFailed ? <LuCircleAlert size={16} /> : null}
-                          {isSharingRecipient ? <LuLoaderCircle className="animate-spin text-[#46adb4]" size={16} /> : null}
-                          {statusLabel}
-                        </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-[#1d163d]">
+                              {recipient.name || recipient.email || recipient.user_id}
+                            </span>
+                            {recipient.email ? <span className="block truncate text-xs text-gray-500">{recipient.email}</span> : null}
+                          </span>
+                          <span className={`flex min-w-[190px] shrink-0 items-center justify-end gap-1.5 text-xs font-medium ${
+                            isCompleted ? "text-emerald-700" : isFailed ? "text-red-600" : "text-gray-500"
+                          }`}>
+                            {isCompleted ? <LuCheck size={16} /> : null}
+                            {isFailed ? <LuCircleAlert size={16} /> : null}
+                            {isSharingRecipient ? (
+                              <span className="h-3.5 w-3.5 shrink-0 rounded-full border-2 border-[#46adb4]/25 border-t-[#46adb4] animate-spin" />
+                            ) : null}
+                            {!isCompleted && !isFailed && !isSharingRecipient ? (
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gray-300 animate-pulse" />
+                            ) : null}
+                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 transition-all duration-300 ${
+                              isCompleted
+                                ? "bg-emerald-100"
+                                : isFailed
+                                  ? "bg-red-100"
+                                  : isSharingRecipient
+                                    ? "bg-cyan-50 text-[#1d163d]"
+                                    : "bg-gray-100"
+                            }`}>{statusLabel}</span>
+                          </span>
+                        </div>
+                        {(stageHistory.length > 0 || isSharingRecipient || isFailed) ? (
+                          <div className={`ml-12 mt-2 border-t pt-2 ${isCompleted ? "border-emerald-200/70" : "border-gray-200"}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                className="text-xs font-medium text-[#1d163d] underline underline-offset-2"
+                                onClick={() => {
+                                  setShowStageDetailsByRecipient((current) => ({
+                                    ...current,
+                                    [recipient.user_id]: !isDetailsOpen,
+                                  }));
+                                }}
+                              >
+                                {isDetailsOpen ? "Hide details" : "View details"}
+                              </button>
+                              {stageHistory.length > 0 ? <span className="text-xs text-gray-500">{stageHistory.length} stage(s)</span> : null}
+                            </div>
+                            {isDetailsOpen ? (
+                              <div className="mt-2 flex flex-col gap-1">
+                                {stageHistory.length === 0 ? (
+                                  <span className="flex items-center gap-1.5 text-xs text-gray-500">
+                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-gray-300 animate-pulse" />
+                                    <span>Waiting for first stage...</span>
+                                  </span>
+                                ) : null}
+                                {stageHistory.map((stage) => {
+                                  const isCurrentStage =
+                                    !isCompleted
+                                    && !isFailed
+                                    && recipientCurrentStage[recipient.user_id] === stage;
+                                  return (
+                                    <span
+                                      key={stage}
+                                      className={`flex min-h-5 items-center gap-1.5 text-xs ${isCurrentStage ? "text-[#1d163d]" : "text-emerald-800"}`}
+                                    >
+                                      {isCurrentStage ? (
+                                        <span className="h-3 w-3 shrink-0 rounded-full border-2 border-[#46adb4]/25 border-t-[#46adb4] animate-spin" />
+                                      ) : (
+                                        <LuCheck size={12} />
+                                      )}
+                                      <span>{STAGE_LABELS[stage]}</span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -255,78 +429,109 @@ export function ShareSessionDialog({
             <>
           <div className="shrink-0 px-4 pb-4 pt-3">
             <div className="flex items-center gap-2 rounded bg-[#f6f8f8] px-3 py-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded bg-[#eadc9c] text-[10px] font-semibold text-white">
+            <span className="flex w-9 min-h-6 self-stretch items-center justify-center rounded bg-[#eadc9c] text-xs font-semibold text-white">
               {(ownerName || ownerEmail || "Y").slice(0, 1).toUpperCase()}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-semibold text-[#1d163d]">{ownerName || "You"} (you)</span>
-              {ownerEmail ? <span className="block text-[10px] text-gray-500">{ownerEmail}</span> : null}
+              <span className="block text-sm font-semibold text-[#1d163d]">{ownerName || "You"} (you)</span>
+              {ownerEmail ? <span className="block text-xs text-gray-500">{ownerEmail}</span> : null}
             </span>
-            <span className="text-[10px] text-gray-500">Owner</span>
+            <span className="text-xs text-gray-500">Owner</span>
             {projectName ? <span className="h-4 w-px bg-gray-300" aria-hidden /> : null}
-            {projectName ? <span className="max-w-32 truncate text-[10px] text-gray-500">{projectName}</span> : null}
+            {projectName ? <span className="max-w-32 truncate text-xs text-gray-500">{projectName}</span> : null}
             </div>
             <div className="mt-3 border-b border-gray-200">
               <span className="inline-block border-b-2 border-[#46adb4] px-1 pb-2 text-xs font-medium text-[#1d163d]">Invite</span>
             </div>
-            <label className="mt-4 block text-sm text-gray-500">Add Users</label>
-            <input
-              className="mt-2 h-12 w-full rounded-lg border border-gray-300 px-4 text-sm outline-none focus:border-[#1d163d]"
-              placeholder="Search by name or email address ..."
-              value={search}
-              disabled={isLoading || isSharing}
-              onChange={(event) => setSearch(event.target.value)}
-            />
+            <label className="mt-4 block text-xs text-gray-500">Add Users</label>
+            <div className="mt-2">
+              <input
+                className="h-10 w-full rounded-lg border border-gray-300 px-4 text-sm outline-none focus:border-[#1d163d]"
+                placeholder="Search by name or email address ..."
+                value={search}
+                disabled={isLoading || isSharing}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {hasSearchQuery ? (
+                <div className="mt-1 max-h-44 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                  {isLoading ? <p className="px-3 py-3 text-xs text-gray-500">Loading recipients...</p> : null}
+                  {!isLoading && visibleRecipients.length === 0 ? (
+                    <div className="flex min-h-10 items-center gap-2 px-3 py-2 text-sm text-gray-500">
+                      <LuCircleAlert size={16} />
+                      <span>No matching users are available.</span>
+                    </div>
+                  ) : null}
+                  {!isLoading && visibleRecipients.map((recipient) => (
+                    <button
+                      key={recipient.user_id}
+                      type="button"
+                      className="flex w-full items-center gap-3 border-b border-gray-100 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                      disabled={isSharing}
+                      onClick={() => {
+                        toggleRecipient(recipient.user_id);
+                        setSearch("");
+                      }}
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[#99d8ea] text-xs font-semibold text-white">
+                        {(recipient.name || recipient.email || "U").slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-[#1d163d]">{recipient.name || recipient.email || recipient.user_id}</span>
+                        {recipient.email ? <span className="block truncate text-xs text-gray-500">{recipient.email}</span> : null}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto pb-3">
-          <div className={`mx-4 ${search.trim() ? "mt-0" : "mt-3"} max-h-36 shrink-0 overflow-y-auto`}>
-          {isLoading ? <p className="py-4 text-xs text-gray-500">Loading recipients…</p> : null}
-          {!isLoading && visibleRecipients.length === 0 ? (
-            <div className="flex min-h-12 items-center gap-2 rounded-lg bg-[#f4f7f7] px-3 text-sm text-gray-500">
-              <LuCircleAlert size={17} />
-              <span>
-              {search.trim()
-                ? "No matching users are available."
-                : "No recipients added yet — search above to add people."}
-              </span>
+          {!hasSearchQuery && selectedRecipients.length === 0 ? (
+            <div className="mx-4 mt-3 rounded-lg bg-[#f4f7f7] px-3 py-3 text-sm text-gray-500">
+              No recipients added yet - search above to add people.
             </div>
           ) : null}
-          {!isLoading && visibleRecipients.map((recipient) => (
-            <button
-              key={recipient.user_id}
-              type="button"
-              className="flex w-full items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 text-left shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={isSharing}
-              onClick={() => toggleRecipient(recipient.user_id)}
-            >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[#99d8ea] text-xs font-semibold text-white">
-                {(recipient.name || recipient.email || "U").slice(0, 1).toUpperCase()}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-[#1d163d]">{recipient.name || recipient.email || recipient.user_id}</span>
-                {recipient.email ? <span className="block truncate text-xs text-gray-500">{recipient.email}</span> : null}
-              </span>
-            </button>
-          ))}
-          </div>
 
           {selectedRecipients.length > 0 && (
             <div className="mx-4 mt-3">
-              <p className="mb-2 text-xs text-gray-500">Selected Users</p>
-              <div className="flex max-h-28 flex-col gap-2 overflow-y-auto">
+              <div className="mb-2 grid grid-cols-[minmax(0,1fr)_96px_24px] items-center gap-3 px-1 text-xs font-medium text-gray-500">
+                <span>User</span>
+                <span className="text-center">Share Chat</span>
+                <span aria-hidden />
+              </div>
+              <div className="flex max-h-44 flex-col overflow-y-auto rounded-lg border border-gray-200 bg-white">
               {selectedRecipients.map((recipient) => (
                 <div
                   key={recipient.user_id}
-                  className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-sm"
+                  className="grid grid-cols-[minmax(0,1fr)_96px_24px] items-center gap-3 border-b border-gray-100 px-3 py-3 last:border-b-0"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[#99d8ea] text-xs font-semibold text-white">
-                    {(recipient.name || recipient.email || "U").slice(0, 2).toUpperCase()}
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[#99d8ea] text-xs font-semibold text-white">
+                      {(recipient.name || recipient.email || "U").slice(0, 2).toUpperCase()}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-[#1d163d]">{recipient.name || recipient.email || recipient.user_id}</span>
+                      {recipient.email ? <span className="block truncate text-xs text-gray-500">{recipient.email}</span> : null}
+                    </span>
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-[#1d163d]">{recipient.name || recipient.email || recipient.user_id}</span>
-                    {recipient.email ? <span className="block truncate text-xs text-gray-500">{recipient.email}</span> : null}
-                  </span>
+                  <button
+                    type="button"
+                    className="relative h-3 w-10 justify-self-center overflow-visible rounded-full bg-[#eef8fa] transition-colors focus:outline-none"
+                    onClick={() => {
+                      setShareChatEnabled((current) => ({
+                        ...current,
+                        [recipient.user_id]: !(current[recipient.user_id] !== false),
+                      }));
+                    }}
+                    disabled={isSharing}
+                    aria-label={`Toggle chat sharing for ${recipient.name || recipient.email || recipient.user_id}`}
+                    aria-pressed={shareChatEnabled[recipient.user_id] !== false}
+                  >
+                    <span
+                      className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full shadow-sm transition-transform ${shareChatEnabled[recipient.user_id] !== false ? "translate-x-2 bg-[#4fb8bf]" : "-translate-x-6 bg-[#b7c4cb]"}`}
+                    />
+                  </button>
                   <button
                     type="button"
                     className="flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-600 disabled:cursor-not-allowed"
@@ -334,7 +539,7 @@ export function ShareSessionDialog({
                     disabled={isSharing}
                     onClick={() => toggleRecipient(recipient.user_id)}
                   >
-                    ×
+                    <LuX size={16} />
                   </button>
                 </div>
               ))}
@@ -369,7 +574,7 @@ export function ShareSessionDialog({
               type="button"
               className="rounded-lg bg-[#46adb4] px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => setShowConfirm(true)}
-              disabled={isLoading || isSharing || selectedIds.length === 0}
+              disabled={isLoading || isSharing || shareableRecipientIds.length === 0}
             >
               Send Invite
             </button>
