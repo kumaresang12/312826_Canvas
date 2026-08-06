@@ -1,4 +1,4 @@
-import React, { Component, Suspense, lazy, useMemo, useState, type ReactNode } from 'react';
+import React, { Component, Suspense, lazy, useMemo, useState, useEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -58,7 +58,19 @@ class RemoteErrorBoundary extends Component<
 }
 
 export function MicroFrontendHost({ appId }: MicroFrontendHostProps) {
-  const { t } = useTranslation('navigation');
+  const { t, i18n } = useTranslation('navigation');
+  useEffect(() => {
+    // Ensure runtime config exposes the current app locale for remotes
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const win = window as any;
+    const locale = (i18n?.language ?? 'en') as string;
+    win.__RIAI_CONFIG__ = { ...(win.__RIAI_CONFIG__ ?? {}), APP_LOCALE: locale };
+    try {
+      window.dispatchEvent(new CustomEvent('app:localeChanged', { detail: locale }));
+    } catch (e) {
+      // ignore if CustomEvent not supported
+    }
+  }, [i18n?.language]);
   const app = getMicroFrontendApp(appId);
   const tabTitle = t(app.tabTitleKey);
   const [retryKey, setRetryKey] = useState(0);

@@ -200,6 +200,9 @@ const CP_PREFIX = '/__cp_remote';
 // Absolute paths emitted by the Vite dev server that must be rewritten.
 const VITE_ABS_RE = /(["'`])(\/(?:node_modules|@vite|@fs|@id|__vite|src)[^"'`]*)/g;
 
+const EM_ORIGIN = 'http://localhost:5174';
+const EM_PREFIX = '/riai/canvas-em-web';
+
 function cpRemotePlugin() {
   return {
     name: 'cp-remote-rewrite',
@@ -225,6 +228,40 @@ function cpRemotePlugin() {
           // Rewrite /node_modules/…, /@vite/…, /@fs/… → /__cp_remote/…
           // so the browser fetches them from :3000 which proxies back to :5175.
           body = body.replace(VITE_ABS_RE, `$1${CP_PREFIX}$2`);
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.end(body);
+        } catch {
+          next();
+        }
+      });
+    },
+  };
+}
+
+function emRemotePlugin() {
+  return {
+    name: 'em-remote-rewrite',
+    configureServer(server: { middlewares: { use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void } }) {
+      server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+        if (!req.url?.startsWith(EM_PREFIX + '/') && req.url !== EM_PREFIX) return next();
+
+        const targetPath = req.url.slice(EM_PREFIX.length) || '/';
+        try {
+          const upstream = await fetch(`${EM_ORIGIN}${targetPath}`);
+          const ct = upstream.headers.get('content-type') ?? '';
+          const isJs = ct.includes('javascript') || ct.includes('text/plain') || /\.(js|mjs|ts|tsx)(\?|$)/.test(targetPath);
+
+          if (!isJs) {
+            const buf = await upstream.arrayBuffer();
+            if (ct) res.setHeader('Content-Type', ct);
+            res.end(Buffer.from(buf));
+            return;
+          }
+
+          let body = await upstream.text();
+          // Rewrite absolute Vite internal paths to route via the host proxy __em_remote
+          body = body.replace(VITE_ABS_RE, `$1/__em_remote$2`);
           res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
           res.setHeader('Access-Control-Allow-Origin', '*');
           res.end(body);
@@ -262,6 +299,7 @@ export default defineConfig(({ mode }) => {
     base: env.VITE_BASE_PATH || '/',
     plugins: [
       tailwindcss(),
+      emRemotePlugin(),
       federationPlugin,
       legacyAuthShim(),
       legacyNavigationShim(),
@@ -338,6 +376,19 @@ export default defineConfig(({ mode }) => {
         // Proxy EM remote so the browser sees it as same-origin (no CORS).
         // VITE_EM_REMOTE_URL should point to http://localhost:3000/__em_remote/remoteEntry.js
         '/__em_remote/': silenced({ target: 'http://localhost:5174', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__em_remote/, '') }),
+        // Also proxy the deployed same-origin path used in environments: /riai/canvas-em-web/
+        // so requests like /riai/canvas-em-web/assets/remoteEntry.js are forwarded to local :5174 during dev.
+        '/riai/canvas-em-web/': silenced({
+          target: 'http://localhost:5174',
+          changeOrigin: true,
+          rewrite: (path: string) => {
+            // Map the production same-origin remoteEntry asset path to the preview server's file.
+            if (/^\/riai\/canvas-em-web\/assets\/remoteEntry\.js/.test(path)) {
+              return path.replace(/^\/riai\/canvas-em-web\/assets\/remoteEntry\.js/, '/remoteEntry.js');
+            }
+            return path.replace(/^\/riai\/canvas-em-web/, '');
+          },
+        }),
         // Proxy Control Plane remote — same-origin so @module-federation/runtime can import it.
         // VITE_CP_REMOTE_URL should point to http://localhost:3000/__cp_remote/remoteEntry.js
         '/__cp_remote/': silenced({ target: 'http://localhost:5175', changeOrigin: true, rewrite: (path: string) => path.replace(/^\/__cp_remote/, '') }),
