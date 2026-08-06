@@ -3,6 +3,7 @@ import os
 from sqlmodel import SQLModel
 from sqlalchemy import inspect, Column, text
 from sqlalchemy.sql import quoted_name
+from app.core.config import settings
 from app.db.engine import engine
 # Import models to register them with metadata
 from app.db import models  # noqa: F401
@@ -16,7 +17,7 @@ def sync_db():
     try:
         # Reflect the current database schema
         inspector = inspect(engine)
-        existing_tables = inspector.get_table_names()
+        existing_tables = inspector.get_table_names(schema=settings.db_schema)
 
         for table_name, table in SQLModel.metadata.tables.items():
             quoted_table_name = quoted_name(table_name, quote=True)
@@ -26,7 +27,7 @@ def sync_db():
                 table.create(engine)
             else:
                 # Check for column differences in existing tables
-                existing_columns = {col['name']: col for col in inspector.get_columns(table_name)}
+                existing_columns = {col['name']: col for col in inspector.get_columns(table_name, schema=settings.db_schema)}
                 for column_name, column in table.columns.items():
                     quoted_column_name = quoted_name(column_name, quote=True)
                     if column_name not in existing_columns:

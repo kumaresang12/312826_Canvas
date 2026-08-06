@@ -30,9 +30,8 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("request_id"),
-        schema="public",
     )
 
 
 def downgrade() -> None:
-    op.drop_table("early_access_request", schema="public")
+    op.drop_table("early_access_request")

@@ -45,7 +45,9 @@ data:
   # SSM path: /riai/aurora/cluster_endpoint
   # ==========================================================================
   DB_HOST: "${DB_HOST}"
-  DB_NAME: "canvas-backend"
+  # DB_NAME: "canvas-backend"  # TODO: revert after testing canvas_backend schema isolation
+  DB_NAME: "canvas_backend"
+  DB_SCHEMA: "canvas_backend"
   DB_PORT: "${DB_PORT}"
   DB_USER: "${DB_USER}"
   DB_PASSWORD: "${DB_PASSWORD}"

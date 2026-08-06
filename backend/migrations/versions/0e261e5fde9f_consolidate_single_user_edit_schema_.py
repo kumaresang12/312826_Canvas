@@ -1,4 +1,4 @@
-"""consolidate single user edit schema changes
+﻿"""consolidate single user edit schema changes
 
 Revision ID: 0e261e5fde9f
 Revises: 042b59270b16
@@ -32,7 +32,7 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
         DO $$ BEGIN
             IF NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;

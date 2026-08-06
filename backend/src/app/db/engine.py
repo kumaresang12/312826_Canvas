@@ -17,4 +17,8 @@ DATABASE_URL = URL.create(
     query=_db_query,
 )
 
-engine = create_engine(DATABASE_URL, echo=settings.debug)
+engine = create_engine(
+    DATABASE_URL,
+    echo=settings.debug,
+    connect_args={"options": f"-c search_path={settings.db_schema}"},
+)

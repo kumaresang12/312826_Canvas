@@ -1,4 +1,4 @@
-"""add created_from column to chat_session
+﻿"""add created_from column to chat_session
 
 Revision ID: c9d8e7f6a5b4
 Revises: f1a2b3c4d5e6
@@ -24,11 +24,11 @@ def _add_column_if_table_and_column_not_exists(table: str, column: str, definiti
             IF EXISTS (
                 SELECT 1
                 FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = '{table}'
+                WHERE table_schema = current_schema() AND table_name = '{table}'
             ) AND NOT EXISTS (
                 SELECT 1
                 FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;
@@ -46,11 +46,11 @@ def _drop_column_if_table_and_column_exists(table: str, column: str) -> None:
             IF EXISTS (
                 SELECT 1
                 FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = '{table}'
+                WHERE table_schema = current_schema() AND table_name = '{table}'
             ) AND EXISTS (
                 SELECT 1
                 FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} DROP COLUMN {column};
             END IF;

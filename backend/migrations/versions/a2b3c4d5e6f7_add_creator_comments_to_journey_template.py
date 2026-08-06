@@ -1,4 +1,4 @@
-"""add_creator_comments_to_journey_template
+﻿"""add_creator_comments_to_journey_template
 
 Revision ID: a2b3c4d5e6f7
 Revises: 96c0fea2b828, a0b1c2d3e4f5
@@ -30,7 +30,7 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
         DO $$ BEGIN
             IF NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;

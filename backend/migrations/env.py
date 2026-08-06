@@ -6,7 +6,7 @@ from urllib.parse import quote_plus
 
 from alembic import context
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, pool, text
 from sqlalchemy.exc import SAWarning
 from sqlmodel import SQLModel
 
@@ -75,6 +75,7 @@ def _resolve_db_url() -> str:
 # Keep the URL out of configparser to avoid its %-interpolation choking
 # on URL-encoded characters (e.g. %21 in passwords).
 _db_url = _resolve_db_url()
+_db_schema = os.getenv("DB_SCHEMA", "canvas_backend")
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -160,6 +161,11 @@ def run_migrations_online() -> None:
     connectable = create_engine(_db_url, poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
+        # Ensure the target schema exists and all migrations run against it
+        connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {_db_schema}"))
+        connection.execute(text(f"SET search_path TO {_db_schema}"))
+        connection.commit()
+
         context.configure(
             connection=connection,
             target_metadata=target_metadata,

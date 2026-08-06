@@ -1,4 +1,4 @@
-"""baseline schema
+﻿"""baseline schema
 
 Revision ID: 0440942b922c
 Revises:
@@ -17,7 +17,10 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     op.execute("""
-    CREATE TABLE public.audit_events (
+    CREATE SCHEMA IF NOT EXISTS canvas_backend;
+    SET search_path TO canvas_backend;
+
+    CREATE TABLE audit_events (
     id uuid NOT NULL,
     event_type character varying(100) NOT NULL,
     event_version character varying(10) NOT NULL,
@@ -38,7 +41,7 @@ def upgrade() -> None:
 
 
 
-CREATE TABLE public.block (
+CREATE TABLE block (
     block_id uuid NOT NULL,
     project_id uuid NOT NULL,
     type character varying(100),
@@ -51,7 +54,7 @@ CREATE TABLE public.block (
 
 
 
-CREATE TABLE public.chat_session (
+CREATE TABLE chat_session (
     chat_id uuid NOT NULL,
     project_id uuid,
     tenant_id character varying NOT NULL,
@@ -67,7 +70,7 @@ CREATE TABLE public.chat_session (
 
 
 
-CREATE TABLE public.conversation_history (
+CREATE TABLE conversation_history (
     message_id uuid NOT NULL,
     chat_id uuid NOT NULL,
     project_id uuid,
@@ -93,7 +96,7 @@ CREATE TABLE public.conversation_history (
 
 
 
-CREATE TABLE public.favorite (
+CREATE TABLE favorite (
     id uuid NOT NULL,
     tenant_id character varying(255) NOT NULL,
     user_id character varying(255) NOT NULL,
@@ -110,7 +113,7 @@ CREATE TABLE public.favorite (
 
 
 
-CREATE TABLE public.journey (
+CREATE TABLE journey (
     journey_id uuid NOT NULL,
     project_id uuid,
     tenant_id character varying(255),
@@ -122,7 +125,7 @@ CREATE TABLE public.journey (
 
 
 
-CREATE TABLE public.journey_chat_session (
+CREATE TABLE journey_chat_session (
     id uuid NOT NULL,
     journey_id uuid NOT NULL,
     project_id uuid,
@@ -136,7 +139,7 @@ CREATE TABLE public.journey_chat_session (
 
 
 
-CREATE TABLE public.journey_draft (
+CREATE TABLE journey_draft (
     draft_id uuid NOT NULL,
     journey_id uuid NOT NULL,
     project_id uuid,
@@ -152,7 +155,7 @@ CREATE TABLE public.journey_draft (
 
 
 
-CREATE TABLE public.journey_version (
+CREATE TABLE journey_version (
     journey_version_id uuid NOT NULL,
     journey_id uuid NOT NULL,
     version_number integer NOT NULL,
@@ -165,7 +168,7 @@ CREATE TABLE public.journey_version (
 
 
 
-CREATE TABLE public.llm_action (
+CREATE TABLE llm_action (
     action_id uuid NOT NULL,
     project_id uuid,
     tenant_id character varying NOT NULL,
@@ -182,7 +185,7 @@ CREATE TABLE public.llm_action (
 
 
 
-CREATE TABLE public.project (
+CREATE TABLE project (
     project_id uuid NOT NULL,
     tenant_id character varying(255) NOT NULL,
     user_id character varying(255),
@@ -213,7 +216,7 @@ CREATE TABLE public.project (
 
 
 
-CREATE TABLE public.project_context (
+CREATE TABLE project_context (
     context_id uuid NOT NULL,
     project_id uuid NOT NULL,
     context_title character varying NOT NULL,
@@ -227,7 +230,7 @@ CREATE TABLE public.project_context (
 
 
 
-CREATE TABLE public.project_team_member (
+CREATE TABLE project_team_member (
     team_member_id uuid NOT NULL,
     tenant_id character varying(255) NOT NULL,
     project_id uuid NOT NULL,
@@ -238,7 +241,7 @@ CREATE TABLE public.project_team_member (
 
 
 
-CREATE TABLE public.project_version (
+CREATE TABLE project_version (
     version_id uuid NOT NULL,
     project_id uuid NOT NULL,
     version_number integer NOT NULL,
@@ -250,7 +253,7 @@ CREATE TABLE public.project_version (
 
 
 
-CREATE TABLE public.tenant (
+CREATE TABLE tenant (
     tenant_id character varying(255) NOT NULL,
     name character varying(255),
     region character varying
@@ -258,7 +261,7 @@ CREATE TABLE public.tenant (
 
 
 
-CREATE TABLE public."user" (
+CREATE TABLE "user" (
     user_id character varying(255) NOT NULL,
     tenant_id character varying(255) NOT NULL,
     name character varying(255),
@@ -276,7 +279,7 @@ CREATE TABLE public."user" (
 
 
 
-CREATE TABLE public.visualization (
+CREATE TABLE visualization (
     visualization_id uuid NOT NULL,
     message_id uuid,
     journey_id uuid,
@@ -289,7 +292,7 @@ CREATE TABLE public.visualization (
 
 
 
-CREATE TABLE public.worklist_task (
+CREATE TABLE worklist_task (
     task_id uuid NOT NULL,
     tenant_id character varying(255) NOT NULL,
     assignee_user_id character varying(255) NOT NULL,
@@ -319,423 +322,423 @@ CREATE TABLE public.worklist_task (
 
 
 
-ALTER TABLE ONLY public.audit_events
+ALTER TABLE ONLY audit_events
     ADD CONSTRAINT audit_events_pkey PRIMARY KEY (id);
 
 
 
-ALTER TABLE ONLY public.block
+ALTER TABLE ONLY block
     ADD CONSTRAINT block_pkey PRIMARY KEY (block_id);
 
 
 
-ALTER TABLE ONLY public.chat_session
+ALTER TABLE ONLY chat_session
     ADD CONSTRAINT chat_session_pkey PRIMARY KEY (chat_id);
 
 
 
-ALTER TABLE ONLY public.conversation_history
+ALTER TABLE ONLY conversation_history
     ADD CONSTRAINT conversation_history_pkey PRIMARY KEY (message_id);
 
 
 
-ALTER TABLE ONLY public.favorite
+ALTER TABLE ONLY favorite
     ADD CONSTRAINT favorite_pkey PRIMARY KEY (id);
 
 
 
-ALTER TABLE ONLY public.journey_chat_session
+ALTER TABLE ONLY journey_chat_session
     ADD CONSTRAINT journey_chat_session_pkey PRIMARY KEY (id);
 
 
 
-ALTER TABLE ONLY public.journey_draft
+ALTER TABLE ONLY journey_draft
     ADD CONSTRAINT journey_draft_pkey PRIMARY KEY (draft_id);
 
 
 
-ALTER TABLE ONLY public.journey
+ALTER TABLE ONLY journey
     ADD CONSTRAINT journey_pkey PRIMARY KEY (journey_id);
 
 
 
-ALTER TABLE ONLY public.journey_version
+ALTER TABLE ONLY journey_version
     ADD CONSTRAINT journey_version_pkey PRIMARY KEY (journey_version_id);
 
 
 
-ALTER TABLE ONLY public.llm_action
+ALTER TABLE ONLY llm_action
     ADD CONSTRAINT llm_action_pkey PRIMARY KEY (action_id);
 
 
 
-ALTER TABLE ONLY public.project_context
+ALTER TABLE ONLY project_context
     ADD CONSTRAINT project_context_pkey PRIMARY KEY (context_id);
 
 
 
-ALTER TABLE ONLY public.project
+ALTER TABLE ONLY project
     ADD CONSTRAINT project_pkey PRIMARY KEY (project_id);
 
 
 
-ALTER TABLE ONLY public.project_team_member
+ALTER TABLE ONLY project_team_member
     ADD CONSTRAINT project_team_member_pkey PRIMARY KEY (team_member_id);
 
 
 
-ALTER TABLE ONLY public.project_version
+ALTER TABLE ONLY project_version
     ADD CONSTRAINT project_version_pkey PRIMARY KEY (version_id);
 
 
 
-ALTER TABLE ONLY public.tenant
+ALTER TABLE ONLY tenant
     ADD CONSTRAINT tenant_pkey PRIMARY KEY (tenant_id);
 
 
 
-ALTER TABLE ONLY public.project
+ALTER TABLE ONLY project
     ADD CONSTRAINT uq_project_title_per_tenant UNIQUE (tenant_id, title);
 
 
 
-ALTER TABLE ONLY public."user"
+ALTER TABLE ONLY "user"
     ADD CONSTRAINT user_pkey PRIMARY KEY (user_id, tenant_id);
 
 
 
-ALTER TABLE ONLY public.visualization
+ALTER TABLE ONLY visualization
     ADD CONSTRAINT visualization_pkey PRIMARY KEY (visualization_id);
 
 
 
-ALTER TABLE ONLY public.worklist_task
+ALTER TABLE ONLY worklist_task
     ADD CONSTRAINT worklist_task_pkey PRIMARY KEY (task_id);
 
 
 
-CREATE INDEX idx_audit_events_event_type ON public.audit_events USING btree (event_type, occurred_at);
+CREATE INDEX idx_audit_events_event_type ON audit_events USING btree (event_type, occurred_at);
 
 
 
-CREATE INDEX idx_audit_events_journey ON public.audit_events USING btree (tenant_id, journey_id, occurred_at);
+CREATE INDEX idx_audit_events_journey ON audit_events USING btree (tenant_id, journey_id, occurred_at);
 
 
 
-CREATE INDEX idx_audit_events_project ON public.audit_events USING btree (tenant_id, project_id, occurred_at);
+CREATE INDEX idx_audit_events_project ON audit_events USING btree (tenant_id, project_id, occurred_at);
 
 
 
-CREATE INDEX idx_audit_events_resource ON public.audit_events USING btree (resource_type, resource_id, occurred_at);
+CREATE INDEX idx_audit_events_resource ON audit_events USING btree (resource_type, resource_id, occurred_at);
 
 
 
-CREATE INDEX idx_audit_events_step ON public.audit_events USING btree (tenant_id, step_id, occurred_at);
+CREATE INDEX idx_audit_events_step ON audit_events USING btree (tenant_id, step_id, occurred_at);
 
 
 
-CREATE INDEX idx_audit_events_tenant_time ON public.audit_events USING btree (tenant_id, occurred_at);
+CREATE INDEX idx_audit_events_tenant_time ON audit_events USING btree (tenant_id, occurred_at);
 
 
 
-CREATE INDEX ix_project_context_ingestion_id ON public.project_context USING btree (ingestion_id);
+CREATE INDEX ix_project_context_ingestion_id ON project_context USING btree (ingestion_id);
 
 
 
-CREATE INDEX ix_project_em_project_id ON public.project USING btree (em_project_id);
+CREATE INDEX ix_project_em_project_id ON project USING btree (em_project_id);
 
 
 
-CREATE INDEX ix_project_ingestion_id ON public.project USING btree (ingestion_id);
+CREATE INDEX ix_project_ingestion_id ON project USING btree (ingestion_id);
 
 
 
-CREATE INDEX ix_project_title ON public.project USING btree (title);
+CREATE INDEX ix_project_title ON project USING btree (title);
 
 
 
-CREATE INDEX ix_worklist_client_name ON public.worklist_task USING btree (tenant_id, client_name);
+CREATE INDEX ix_worklist_client_name ON worklist_task USING btree (tenant_id, client_name);
 
 
 
-CREATE INDEX ix_worklist_project_filter ON public.worklist_task USING btree (tenant_id, project_id, status, assigned_at);
+CREATE INDEX ix_worklist_project_filter ON worklist_task USING btree (tenant_id, project_id, status, assigned_at);
 
 
 
-CREATE INDEX ix_worklist_scope_status_assigned ON public.worklist_task USING btree (tenant_id, assignee_user_id, status, assigned_at);
+CREATE INDEX ix_worklist_scope_status_assigned ON worklist_task USING btree (tenant_id, assignee_user_id, status, assigned_at);
 
 
 
-CREATE INDEX ix_worklist_task_assignee_user_id ON public.worklist_task USING btree (assignee_user_id);
+CREATE INDEX ix_worklist_task_assignee_user_id ON worklist_task USING btree (assignee_user_id);
 
 
 
-CREATE INDEX ix_worklist_task_tenant_id ON public.worklist_task USING btree (tenant_id);
+CREATE INDEX ix_worklist_task_tenant_id ON worklist_task USING btree (tenant_id);
 
 
 
-CREATE INDEX ix_worklist_task_type_filter ON public.worklist_task USING btree (tenant_id, task_type, status, assigned_at);
+CREATE INDEX ix_worklist_task_type_filter ON worklist_task USING btree (tenant_id, task_type, status, assigned_at);
 
 
 
-CREATE UNIQUE INDEX uq_favorite_agent ON public.favorite USING btree (tenant_id, user_id, agent_id) WHERE (((entity_type)::text = 'agent'::text) AND (agent_id IS NOT NULL));
+CREATE UNIQUE INDEX uq_favorite_agent ON favorite USING btree (tenant_id, user_id, agent_id) WHERE (((entity_type)::text = 'agent'::text) AND (agent_id IS NOT NULL));
 
 
 
-CREATE UNIQUE INDEX uq_favorite_chat_session ON public.favorite USING btree (tenant_id, user_id, chat_session_id) WHERE (((entity_type)::text = 'chat_session'::text) AND (chat_session_id IS NOT NULL));
+CREATE UNIQUE INDEX uq_favorite_chat_session ON favorite USING btree (tenant_id, user_id, chat_session_id) WHERE (((entity_type)::text = 'chat_session'::text) AND (chat_session_id IS NOT NULL));
 
 
 
-CREATE UNIQUE INDEX uq_favorite_project ON public.favorite USING btree (tenant_id, user_id, project_id) WHERE (((entity_type)::text = 'project'::text) AND (project_id IS NOT NULL));
+CREATE UNIQUE INDEX uq_favorite_project ON favorite USING btree (tenant_id, user_id, project_id) WHERE (((entity_type)::text = 'project'::text) AND (project_id IS NOT NULL));
 
 
 
-CREATE UNIQUE INDEX uq_favorite_tool ON public.favorite USING btree (tenant_id, user_id, tool_id) WHERE (((entity_type)::text = 'tool'::text) AND (tool_id IS NOT NULL));
+CREATE UNIQUE INDEX uq_favorite_tool ON favorite USING btree (tenant_id, user_id, tool_id) WHERE (((entity_type)::text = 'tool'::text) AND (tool_id IS NOT NULL));
 
 
 
-ALTER TABLE ONLY public.block
-    ADD CONSTRAINT block_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id);
+ALTER TABLE ONLY block
+    ADD CONSTRAINT block_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id);
 
 
 
-ALTER TABLE ONLY public.chat_session
-    ADD CONSTRAINT chat_session_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id) ON DELETE SET NULL;
+ALTER TABLE ONLY chat_session
+    ADD CONSTRAINT chat_session_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.chat_session
-    ADD CONSTRAINT chat_session_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY chat_session
+    ADD CONSTRAINT chat_session_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.conversation_history
-    ADD CONSTRAINT conversation_history_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES public.chat_session(chat_id);
+ALTER TABLE ONLY conversation_history
+    ADD CONSTRAINT conversation_history_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_session(chat_id);
 
 
 
-ALTER TABLE ONLY public.conversation_history
-    ADD CONSTRAINT conversation_history_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id) ON DELETE SET NULL;
+ALTER TABLE ONLY conversation_history
+    ADD CONSTRAINT conversation_history_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.conversation_history
-    ADD CONSTRAINT conversation_history_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY conversation_history
+    ADD CONSTRAINT conversation_history_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.favorite
-    ADD CONSTRAINT favorite_chat_session_id_fkey FOREIGN KEY (chat_session_id) REFERENCES public.chat_session(chat_id) ON DELETE CASCADE;
+ALTER TABLE ONLY favorite
+    ADD CONSTRAINT favorite_chat_session_id_fkey FOREIGN KEY (chat_session_id) REFERENCES chat_session(chat_id) ON DELETE CASCADE;
 
 
 
-ALTER TABLE ONLY public.favorite
-    ADD CONSTRAINT favorite_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id) ON DELETE CASCADE;
+ALTER TABLE ONLY favorite
+    ADD CONSTRAINT favorite_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id) ON DELETE CASCADE;
 
 
 
-ALTER TABLE ONLY public.favorite
-    ADD CONSTRAINT favorite_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY favorite
+    ADD CONSTRAINT favorite_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.favorite
-    ADD CONSTRAINT favorite_tenant_id_user_id_fkey FOREIGN KEY (tenant_id, user_id) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY favorite
+    ADD CONSTRAINT favorite_tenant_id_user_id_fkey FOREIGN KEY (tenant_id, user_id) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.favorite
-    ADD CONSTRAINT fk_favorite_user FOREIGN KEY (tenant_id, user_id) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY favorite
+    ADD CONSTRAINT fk_favorite_user FOREIGN KEY (tenant_id, user_id) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.journey_version
-    ADD CONSTRAINT fk_journey_version_created_by_user FOREIGN KEY (tenant_id, created_by) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY journey_version
+    ADD CONSTRAINT fk_journey_version_created_by_user FOREIGN KEY (tenant_id, created_by) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.project
-    ADD CONSTRAINT fk_project_chat_session_id FOREIGN KEY (chat_session_id) REFERENCES public.chat_session(chat_id) ON DELETE SET NULL;
+ALTER TABLE ONLY project
+    ADD CONSTRAINT fk_project_chat_session_id FOREIGN KEY (chat_session_id) REFERENCES chat_session(chat_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.project_team_member
-    ADD CONSTRAINT fk_project_team_member_user FOREIGN KEY (tenant_id, user_id) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY project_team_member
+    ADD CONSTRAINT fk_project_team_member_user FOREIGN KEY (tenant_id, user_id) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.project
-    ADD CONSTRAINT fk_project_user_id FOREIGN KEY (tenant_id, user_id) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY project
+    ADD CONSTRAINT fk_project_user_id FOREIGN KEY (tenant_id, user_id) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.worklist_task
-    ADD CONSTRAINT fk_worklist_task_assignee_user FOREIGN KEY (tenant_id, assignee_user_id) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY worklist_task
+    ADD CONSTRAINT fk_worklist_task_assignee_user FOREIGN KEY (tenant_id, assignee_user_id) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.worklist_task
-    ADD CONSTRAINT fk_worklist_task_chat_id FOREIGN KEY (chat_id) REFERENCES public.chat_session(chat_id) ON DELETE SET NULL;
+ALTER TABLE ONLY worklist_task
+    ADD CONSTRAINT fk_worklist_task_chat_id FOREIGN KEY (chat_id) REFERENCES chat_session(chat_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.journey_chat_session
-    ADD CONSTRAINT journey_chat_session_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES public.chat_session(chat_id);
+ALTER TABLE ONLY journey_chat_session
+    ADD CONSTRAINT journey_chat_session_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_session(chat_id);
 
 
 
-ALTER TABLE ONLY public.journey_chat_session
-    ADD CONSTRAINT journey_chat_session_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES public.journey(journey_id);
+ALTER TABLE ONLY journey_chat_session
+    ADD CONSTRAINT journey_chat_session_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES journey(journey_id);
 
 
 
-ALTER TABLE ONLY public.journey_chat_session
-    ADD CONSTRAINT journey_chat_session_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id);
+ALTER TABLE ONLY journey_chat_session
+    ADD CONSTRAINT journey_chat_session_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id);
 
 
 
-ALTER TABLE ONLY public.journey_chat_session
-    ADD CONSTRAINT journey_chat_session_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY journey_chat_session
+    ADD CONSTRAINT journey_chat_session_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.journey_draft
-    ADD CONSTRAINT journey_draft_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES public.journey(journey_id);
+ALTER TABLE ONLY journey_draft
+    ADD CONSTRAINT journey_draft_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES journey(journey_id);
 
 
 
-ALTER TABLE ONLY public.journey_draft
-    ADD CONSTRAINT journey_draft_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id) ON DELETE SET NULL;
+ALTER TABLE ONLY journey_draft
+    ADD CONSTRAINT journey_draft_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.journey
-    ADD CONSTRAINT journey_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id) ON DELETE SET NULL;
+ALTER TABLE ONLY journey
+    ADD CONSTRAINT journey_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.journey
-    ADD CONSTRAINT journey_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY journey
+    ADD CONSTRAINT journey_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.journey_version
-    ADD CONSTRAINT journey_version_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES public.journey(journey_id) ON DELETE CASCADE;
+ALTER TABLE ONLY journey_version
+    ADD CONSTRAINT journey_version_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES journey(journey_id) ON DELETE CASCADE;
 
 
 
-ALTER TABLE ONLY public.journey_version
-    ADD CONSTRAINT journey_version_parent_version_id_fkey FOREIGN KEY (parent_version_id) REFERENCES public.journey_version(journey_version_id);
+ALTER TABLE ONLY journey_version
+    ADD CONSTRAINT journey_version_parent_version_id_fkey FOREIGN KEY (parent_version_id) REFERENCES journey_version(journey_version_id);
 
 
 
-ALTER TABLE ONLY public.journey_version
-    ADD CONSTRAINT journey_version_tenant_id_created_by_fkey FOREIGN KEY (tenant_id, created_by) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY journey_version
+    ADD CONSTRAINT journey_version_tenant_id_created_by_fkey FOREIGN KEY (tenant_id, created_by) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.journey_version
-    ADD CONSTRAINT journey_version_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY journey_version
+    ADD CONSTRAINT journey_version_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.llm_action
-    ADD CONSTRAINT llm_action_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id) ON DELETE SET NULL;
+ALTER TABLE ONLY llm_action
+    ADD CONSTRAINT llm_action_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.llm_action
-    ADD CONSTRAINT llm_action_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY llm_action
+    ADD CONSTRAINT llm_action_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.project
-    ADD CONSTRAINT project_chat_session_id_fkey FOREIGN KEY (chat_session_id) REFERENCES public.chat_session(chat_id) ON DELETE SET NULL;
+ALTER TABLE ONLY project
+    ADD CONSTRAINT project_chat_session_id_fkey FOREIGN KEY (chat_session_id) REFERENCES chat_session(chat_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.project_context
-    ADD CONSTRAINT project_context_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id) ON DELETE CASCADE;
+ALTER TABLE ONLY project_context
+    ADD CONSTRAINT project_context_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id) ON DELETE CASCADE;
 
 
 
-ALTER TABLE ONLY public.project_team_member
-    ADD CONSTRAINT project_team_member_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id);
+ALTER TABLE ONLY project_team_member
+    ADD CONSTRAINT project_team_member_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id);
 
 
 
-ALTER TABLE ONLY public.project_team_member
-    ADD CONSTRAINT project_team_member_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY project_team_member
+    ADD CONSTRAINT project_team_member_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.project_team_member
-    ADD CONSTRAINT project_team_member_tenant_id_user_id_fkey FOREIGN KEY (tenant_id, user_id) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY project_team_member
+    ADD CONSTRAINT project_team_member_tenant_id_user_id_fkey FOREIGN KEY (tenant_id, user_id) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.project
-    ADD CONSTRAINT project_tenant_id_created_by_fkey FOREIGN KEY (tenant_id, created_by) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY project
+    ADD CONSTRAINT project_tenant_id_created_by_fkey FOREIGN KEY (tenant_id, created_by) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.project
-    ADD CONSTRAINT project_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY project
+    ADD CONSTRAINT project_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.project
-    ADD CONSTRAINT project_tenant_id_user_id_fkey FOREIGN KEY (tenant_id, user_id) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY project
+    ADD CONSTRAINT project_tenant_id_user_id_fkey FOREIGN KEY (tenant_id, user_id) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.project_version
-    ADD CONSTRAINT project_version_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id);
+ALTER TABLE ONLY project_version
+    ADD CONSTRAINT project_version_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id);
 
 
 
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT user_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY "user"
+    ADD CONSTRAINT user_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public."user"
-    ADD CONSTRAINT user_tenant_id_fkey1 FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY "user"
+    ADD CONSTRAINT user_tenant_id_fkey1 FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
-ALTER TABLE ONLY public.visualization
-    ADD CONSTRAINT visualization_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES public.journey(journey_id);
+ALTER TABLE ONLY visualization
+    ADD CONSTRAINT visualization_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES journey(journey_id);
 
 
 
-ALTER TABLE ONLY public.visualization
-    ADD CONSTRAINT visualization_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.conversation_history(message_id);
+ALTER TABLE ONLY visualization
+    ADD CONSTRAINT visualization_message_id_fkey FOREIGN KEY (message_id) REFERENCES conversation_history(message_id);
 
 
 
-ALTER TABLE ONLY public.worklist_task
-    ADD CONSTRAINT worklist_task_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES public.chat_session(chat_id) ON DELETE SET NULL;
+ALTER TABLE ONLY worklist_task
+    ADD CONSTRAINT worklist_task_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES chat_session(chat_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.worklist_task
-    ADD CONSTRAINT worklist_task_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES public.journey(journey_id) ON DELETE SET NULL;
+ALTER TABLE ONLY worklist_task
+    ADD CONSTRAINT worklist_task_journey_id_fkey FOREIGN KEY (journey_id) REFERENCES journey(journey_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.worklist_task
-    ADD CONSTRAINT worklist_task_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.project(project_id) ON DELETE SET NULL;
+ALTER TABLE ONLY worklist_task
+    ADD CONSTRAINT worklist_task_project_id_fkey FOREIGN KEY (project_id) REFERENCES project(project_id) ON DELETE SET NULL;
 
 
 
-ALTER TABLE ONLY public.worklist_task
-    ADD CONSTRAINT worklist_task_tenant_id_assignee_user_id_fkey FOREIGN KEY (tenant_id, assignee_user_id) REFERENCES public."user"(tenant_id, user_id);
+ALTER TABLE ONLY worklist_task
+    ADD CONSTRAINT worklist_task_tenant_id_assignee_user_id_fkey FOREIGN KEY (tenant_id, assignee_user_id) REFERENCES "user"(tenant_id, user_id);
 
 
 
-ALTER TABLE ONLY public.worklist_task
-    ADD CONSTRAINT worklist_task_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.tenant(tenant_id);
+ALTER TABLE ONLY worklist_task
+    ADD CONSTRAINT worklist_task_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenant(tenant_id);
 
 
 
@@ -745,5 +748,5 @@ ALTER TABLE ONLY public.worklist_task
 
 
 def downgrade() -> None:
-    op.execute("DROP SCHEMA public CASCADE;")
-    op.execute("CREATE SCHEMA public;")
+    op.execute("DROP SCHEMA IF EXISTS canvas_backend CASCADE;")
+    op.execute("CREATE SCHEMA IF NOT EXISTS canvas_backend;")

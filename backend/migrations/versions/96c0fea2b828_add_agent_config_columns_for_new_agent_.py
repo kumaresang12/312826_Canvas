@@ -1,4 +1,4 @@
-"""add agent config columns for new agent builder changes to agent table
+﻿"""add agent config columns for new agent builder changes to agent table
 
 Revision ID: 96c0fea2b828
 Revises: 830177f13049
@@ -27,7 +27,7 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
         DO $$ BEGIN
             IF NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;
