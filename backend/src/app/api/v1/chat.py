@@ -1010,22 +1010,11 @@ async def get_chat_history_handler(
                 detail="Chat session not found",
             )
 
-        try:
-            target_version_id = (
-                str(version_id)
-                if version_id is not None
-                else get_active_version_id_for_chat(str(chat_id), tenant_id)
-            )
-        except DatabaseError as exc:
-            # Temporary diagnostic payload for the dev deployment: the generic
-            # history wrapper otherwise hides the SQL/migration root cause.
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail={
-                    "message": "Failed to resolve active journey version",
-                    "cause": str(exc.details or exc.message),
-                },
-            ) from exc
+        target_version_id = (
+            str(version_id)
+            if version_id is not None
+            else get_active_version_id_for_chat(str(chat_id), tenant_id)
+        )
 
         if target_version_id is not None:
             result = get_version_history_for_chat(
