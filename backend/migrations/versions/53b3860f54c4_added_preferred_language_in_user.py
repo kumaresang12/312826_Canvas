@@ -26,11 +26,11 @@ def upgrade() -> None:
             DO $$ BEGIN
                 IF NOT EXISTS (
                     SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public'
+                    WHERE table_schema = current_schema()
                       AND table_name = 'user'
                       AND column_name = 'preferred_language'
                 ) THEN
-                    ALTER TABLE public."user"
+                    ALTER TABLE "user"
                         ADD COLUMN preferred_language VARCHAR(35) NOT NULL DEFAULT 'en';
                 END IF;
             END$$;
@@ -40,5 +40,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(
-        sa.text('ALTER TABLE public."user" DROP COLUMN IF EXISTS preferred_language')
+        sa.text('ALTER TABLE "user" DROP COLUMN IF EXISTS preferred_language')
     )

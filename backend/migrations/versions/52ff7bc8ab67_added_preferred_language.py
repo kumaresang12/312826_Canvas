@@ -24,12 +24,12 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
         DO $$ BEGIN
             IF EXISTS (
                 SELECT 1 FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = '{table}'
+                WHERE table_schema = current_schema() AND table_name = '{table}'
             ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{column}'
             ) THEN
-                ALTER TABLE public.{table} ADD COLUMN {column} {definition};
+                ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;
         END$$;
         """
@@ -44,12 +44,12 @@ def _drop_column_if_exists(table: str, column: str) -> None:
         DO $$ BEGIN
             IF EXISTS (
                 SELECT 1 FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = '{table}'
+                WHERE table_schema = current_schema() AND table_name = '{table}'
             ) AND EXISTS (
                 SELECT 1 FROM information_schema.columns
-                WHERE table_schema = 'public' AND table_name = '{table}' AND column_name = '{column}'
+                WHERE table_schema = current_schema() AND table_name = '{table}' AND column_name = '{column}'
             ) THEN
-                ALTER TABLE public.{table} DROP COLUMN {column};
+                ALTER TABLE {table} DROP COLUMN {column};
             END IF;
         END$$;
         """
