@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   HeaderBar,
   NotificationBell,
@@ -8,6 +9,7 @@ import {
   useTheme,
 } from '@riai/canvas-ui';
 import { HeaderBrand, useBranding } from '@riai/canvas-shell';
+import legacyI18n from '@/i18n/config';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { TenantWorkspaceMenu } from './TenantWorkspaceMenu';
 
@@ -17,6 +19,7 @@ import { TenantWorkspaceMenu } from './TenantWorkspaceMenu';
  * Uses @riai/canvas-ui primitives; no Framework fork required.
  */
 export const AppHeader: React.FC = () => {
+  const { i18n } = useTranslation();
   const { mode, setMode } = useTheme();
   const { support } = useBranding();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
@@ -29,7 +32,12 @@ export const AppHeader: React.FC = () => {
     void refreshUnreadCount();
   }, [currentUserId, refreshUnreadCount]);
 
-  const supportLabel = support?.label ?? 'Support';
+  const supportLabel = legacyI18n.getFixedT(
+    i18n.resolvedLanguage ?? i18n.language,
+    'navigation',
+  )('header?.support', {
+    defaultValue: support?.label ?? 'Support',
+  });
 
   return (
     <HeaderBar

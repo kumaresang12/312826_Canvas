@@ -79,7 +79,7 @@ export async function installLanguageResources(
       const compatibleResources =
         target.options?.keySeparator === '?.'
           ? resources
-          : addQuestionSeparatorAliases(resources);
+          : addShellSeparatorAliases(resources);
       target.addResourceBundle(
         language,
         namespace,
@@ -92,7 +92,7 @@ export async function installLanguageResources(
   await Promise.all(targets.map((target) => target.changeLanguage(language)));
 }
 
-function addQuestionSeparatorAliases(
+function addShellSeparatorAliases(
   resources: Record<string, unknown>,
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {};
@@ -101,16 +101,19 @@ function addQuestionSeparatorAliases(
     const clonedValue = Array.isArray(value)
       ? value.map((item) =>
           item && typeof item === 'object' && !Array.isArray(item)
-            ? addQuestionSeparatorAliases(item as Record<string, unknown>)
+            ? addShellSeparatorAliases(item as Record<string, unknown>)
             : item,
         )
       : value && typeof value === 'object'
-        ? addQuestionSeparatorAliases(value as Record<string, unknown>)
+        ? addShellSeparatorAliases(value as Record<string, unknown>)
         : value;
 
     result[key] = clonedValue;
     if (clonedValue && typeof clonedValue === 'object') {
       result[`${key}?`] = clonedValue;
+    }
+    if (key.includes('.')) {
+      setNested(result, key.split('.'), clonedValue);
     }
   }
 
@@ -141,13 +144,78 @@ export function transformLocaleResponse(
       moduleName === 'construct' || moduleName === 'construct-ui';
     const hasConstructNamespace = isConstructModule && segments.length >= 3;
     const namespace = hasConstructNamespace ? segments[1] : moduleName;
-    const restPath = segments.slice(hasConstructNamespace ? 2 : 1);
+    const restPath = segments
+      .slice(hasConstructNamespace ? 2 : 1)
+      .map(decodeSegment);
 
     if (!namespaces[namespace]) namespaces[namespace] = {};
     setNested(namespaces[namespace], restPath, value);
   }
 
+  addFrameworkSidebarResources(namespaces);
   return namespaces;
+}
+
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+const SIDEBAR_SHELL_KEY_MAP: ReadonlyArray<
+  readonly [sourcePath: string, namespace: string, targetPath: string]
+> = [
+  ['sections.recentChats', 'canvas-shell', 'recentChats.title'],
+  ['actions.startNewChat', 'canvas-shell', 'recentChats.startNewChat'],
+  ['errors.failedLoadRecentChats', 'canvas-shell', 'recentChats.failedToFetch'],
+  ['status.noRecentChats', 'canvas-shell', 'recentChats.noRecentChats'],
+  ['sections.projects', 'canvas-shell', 'projects.title'],
+  ['actions.createProject', 'canvas-shell', 'projects.createProject'],
+  ['actions.createNewChat', 'canvas-shell', 'projects.createNewChat'],
+  ['actions.rename', 'canvas-shell', 'projects.rename'],
+  ['actions.archive', 'canvas-shell', 'projects.archive'],
+  ['sections.archive', 'canvas-shell', 'archived.title'],
+  ['status.noArchivedItems', 'canvas-shell', 'archived.noArchivedProjects'],
+  ['errors.failedLoadArchived', 'canvas-shell', 'archived.failedToFetch'],
+  ['actions.restore', 'canvas-shell', 'archived.restore'],
+  ['actions.restoring', 'canvas-shell', 'archived.restoring'],
+  ['actions.addToFavorites', 'canvas-shell', 'chatItem.addToFavorites'],
+  ['actions.rename', 'canvas-shell', 'chatItem.rename'],
+  ['actions.share', 'canvas-shell', 'chatItem.share'],
+  ['actions.delete', 'canvas-shell', 'chatItem.delete'],
+  ['status.untitled', 'canvas-shell', 'chatItem.untitled'],
+  ['actions.expand', 'canvas-ui', 'sidebar.expandSidebar'],
+  ['actions.collapse', 'canvas-ui', 'sidebar.collapseSidebar'],
+];
+
+function addFrameworkSidebarResources(
+  namespaces: Record<string, Record<string, unknown>>,
+): void {
+  const sidebar = namespaces.sidebar;
+  if (!sidebar) return;
+
+  for (const [sourcePath, namespace, targetPath] of SIDEBAR_SHELL_KEY_MAP) {
+    const value = getPathValue(sidebar, sourcePath.split('.'));
+    if (typeof value !== 'string') continue;
+    namespaces[namespace] ??= {};
+    setNested(namespaces[namespace], targetPath.split('.'), value);
+  }
+}
+
+function getPathValue(
+  root: Record<string, unknown>,
+  path: string[],
+): unknown {
+  let current: unknown = root;
+  for (const segment of path) {
+    if (!current || typeof current !== 'object' || Array.isArray(current)) {
+      return undefined;
+    }
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return current;
 }
 
 type NestedContainer = Record<string, unknown> | unknown[];
@@ -180,7 +248,7 @@ function setNestedValue(
 function setNested(
   obj: NestedContainer,
   path: string[],
-  value: string,
+  value: unknown,
 ): void {
   const [head, ...rest] = path;
   if (rest.length === 0) {

@@ -1,7 +1,9 @@
 import React, { useCallback } from 'react';
 import type { Selection } from 'react-aria-components';
+import { useTranslation } from 'react-i18next';
 import { Button, ChevronDownIcon, Dropdown } from '@riai/canvas-ui';
 import type { TenantMenuItem } from '../api/workspacesService';
+import { getHeaderWorkspaceTranslations } from './headerTranslations';
 import { useTenantWorkspaces } from './useTenantWorkspaces';
 
 function StatusDot() {
@@ -46,11 +48,14 @@ function WorkspaceSection({
  * Selection emits `riai:tenant:scope-changed` via useTenantWorkspaces (plugins: useOn).
  */
 export const TenantWorkspaceMenu: React.FC = () => {
+  const { i18n } = useTranslation();
+  const labels = getHeaderWorkspaceTranslations(
+    i18n.resolvedLanguage ?? i18n.language,
+  );
   const {
     tenants,
     workspaces,
     status,
-    errorMessage,
     selectedId,
     setSelectedId,
     selectedLabel,
@@ -66,6 +71,7 @@ export const TenantWorkspaceMenu: React.FC = () => {
   );
 
   const selectedKeys = selectedId ? [selectedId] : [];
+  const triggerLabel = selectedId ? selectedLabel : labels.selectWorkspace;
   const showSections = status === 'ready' && (tenants.length > 0 || workspaces.length > 0);
 
   return (
@@ -73,38 +79,40 @@ export const TenantWorkspaceMenu: React.FC = () => {
       <Button
         size="sm"
         color="secondary"
-        aria-label="Select tenant and workspace"
+        aria-label={labels.selectTenantWorkspace}
         iconTrailing={ChevronDownIcon}
         className="*:data-icon:size-4"
       >
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <StatusDot />
-          <span className="truncate max-w-[220px]">{selectedLabel}</span>
+          <span className="truncate max-w-[220px]">{triggerLabel}</span>
         </span>
       </Button>
 
       <Dropdown.Popover className="min-w-[280px] max-w-[min(360px,calc(100vw-16px))]">
         <Dropdown.Menu
-          aria-label="Select tenant and workspace"
+          aria-label={labels.selectTenantWorkspace}
           selectionMode={showSections ? 'single' : 'none'}
           selectedKeys={showSections ? selectedKeys : undefined}
           onSelectionChange={showSections ? onSelectionChange : undefined}
         >
           {status === 'error' && (
-            <Dropdown.Item isDisabled label={errorMessage ?? 'Failed to load workspaces'} />
+            <Dropdown.Item isDisabled label={labels.failedToLoad} />
           )}
           {status === 'empty' && (
-            <Dropdown.Item isDisabled label="No workspaces available" />
+            <Dropdown.Item isDisabled label={labels.noneAvailable} />
           )}
           {status === 'loading' && (
-            <Dropdown.Item isDisabled label="Loading workspaces…" />
+            <Dropdown.Item isDisabled label={labels.loading} />
           )}
 
-          {showSections && <WorkspaceSection title="Tenant" items={tenants} />}
+          {showSections && <WorkspaceSection title={labels.tenant} items={tenants} />}
           {showSections && tenants.length > 0 && workspaces.length > 0 && (
             <Dropdown.Separator />
           )}
-          {showSections && <WorkspaceSection title="Workspace" items={workspaces} />}
+          {showSections && (
+            <WorkspaceSection title={labels.workspace} items={workspaces} />
+          )}
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown.Root>

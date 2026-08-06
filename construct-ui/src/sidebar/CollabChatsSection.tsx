@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { SidebarSection, ConfirmModal, FeaturedIcon, useToast, AlertTriangleIcon } from '@riai/canvas-ui';
 import { useSidebarData, useSidebarActions, useDeleteConfirmation } from '@riai/canvas-shell';
 import { ChatItem } from '@riai/canvas-shell';
@@ -7,6 +8,7 @@ import { selectCollabChats } from './selectors';
 import { openRegularChat } from './openChatNavigation';
 
 export const CollabChatsSection: React.FC = () => {
+  const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { allChats, isLoading, errors, favoritedChatIds } = useSidebarData();
@@ -29,7 +31,7 @@ export const CollabChatsSection: React.FC = () => {
   );
 
   return (
-    <SidebarSection title="Collab Chats" defaultOpen>
+    <SidebarSection title={t('sections?.collabChats')} defaultOpen>
       {isLoading.chats && (
         <div className="canvas-sidebar-skeleton-row">
           <div className="canvas-sidebar-skeleton-icon" />
@@ -37,10 +39,10 @@ export const CollabChatsSection: React.FC = () => {
         </div>
       )}
       {!isLoading.chats && errors.chats && (
-        <p className="canvas-sidebar__empty">Failed to fetch</p>
+        <p className="canvas-sidebar__empty">{t('errors?.generic')}</p>
       )}
       {!isLoading.chats && !errors.chats && chats.length === 0 && (
-        <p className="canvas-sidebar__empty">No collab chats</p>
+        <p className="canvas-sidebar__empty">{t('status?.noCollabChats')}</p>
       )}
       {chats.map((chat) => (
         <ChatItem

@@ -31,6 +31,7 @@ import {
 } from '../sidebar/ensureDefaultSidebarCollapsed';
 import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand';
 import legacyI18n from '@/i18n/config';
+import { subscribeToLocaleChanges } from '@/i18n/localeEvents';
 import { getRoleByEmail } from '@/utils/userRoles';
 import { useLanguageStore } from '../shared/stores/languageStore';
 import { clearCachedWorkspaces } from '../api/workspacesService';
@@ -55,6 +56,8 @@ export const AppSidebar: React.FC = () => {
   const { allChats, refresh } = useSidebarData();
   const { createChat } = useSidebarActions();
   const { i18n } = useTranslation();
+  const tSidebar = (key: string): string =>
+    legacyI18n.t(key, { ns: 'sidebar' });
   const languageOptions = useLanguageStore((s) => s.options);
   const [isLanguageLoading, setIsLanguageLoading] = useState(false);
   const loadedLangsRef = useRef(new Set<string>());
@@ -97,26 +100,45 @@ export const AppSidebar: React.FC = () => {
 
   const handleLanguageChange = useCallback(
     async (code: string) => {
-      const option = languageOptions.find((l) => l.code === code);
+      const normalizedCode = code.trim().toLowerCase().split('-')[0];
+      const option = languageOptions.find(
+        (language) => language.code.toLowerCase() === normalizedCode,
+      );
       if (!option) return;
-      if (option.source?.type === 'loader' && !loadedLangsRef.current.has(code)) {
+      const targetCode = option.code;
+      if (
+        option.source?.type === 'loader' &&
+        !loadedLangsRef.current.has(targetCode)
+      ) {
         setIsLanguageLoading(true);
         try {
           const bundles = await option.source.load();
-          await installLanguageResources([i18n, legacyI18n], code, bundles);
-          loadedLangsRef.current.add(code);
+          await installLanguageResources(
+            [i18n, legacyI18n],
+            targetCode,
+            bundles,
+          );
+          loadedLangsRef.current.add(targetCode);
         } catch (err) {
-          console.error(`[i18n] Failed to load "${code}" bundle:`, err);
+          console.error(`[i18n] Failed to load "${targetCode}" bundle:`, err);
         } finally {
           setIsLanguageLoading(false);
         }
       }
       await Promise.all([
-        i18n.changeLanguage(code),
-        legacyI18n.changeLanguage(code),
+        i18n.changeLanguage(targetCode),
+        legacyI18n.changeLanguage(targetCode),
       ]);
     },
     [i18n, languageOptions],
+  );
+
+  useEffect(
+    () =>
+      subscribeToLocaleChanges((locale) => {
+        void handleLanguageChange(locale);
+      }),
+    [handleLanguageChange],
   );
 
   // Web parity: refetch list APIs only when the rail expands (not on collapse).
@@ -194,21 +216,41 @@ export const AppSidebar: React.FC = () => {
           <span onClickCapture={prepareDraftChatNav}>
             <SidebarNavItem
               to="/playground"
-              label="New chat"
+              label={tSidebar('nav?.newChat')}
               icon="sparkles"
               action
               state={DRAFT_CHAT_NAV_STATE}
             />
           </span>
-          <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
+          <SidebarNavItem
+            to="/home/dashboard"
+            label={tSidebar('nav?.dashboard')}
+            icon="dashboard"
+          />
           {/* Marketplace MFE: keep this rail slot (between Dashboards and Projects) for
               product order. Plugin is in VITE_CANVAS_PLUGINS with appearInSidebar:false
               so FederatedRemoteNavItems does not also render it. Shell RemoteRouteLoader
               loads the remote when navigating to basePath /marketplace. */}
-          <SidebarNavItem to="/marketplace" label="Marketplace" icon="marketplace" />
-          <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
-          <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
-          <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
+          <SidebarNavItem
+            to="/marketplace"
+            label={tSidebar('nav?.marketplace')}
+            icon="marketplace"
+          />
+          <SidebarNavItem
+            to="/home/projects"
+            label={tSidebar('nav?.projects')}
+            icon="projects"
+          />
+          <SidebarNavItem
+            to="/home/agents"
+            label={tSidebar('nav?.agents')}
+            icon="agents"
+          />
+          <SidebarNavItem
+            to="/home/favorites"
+            label={tSidebar('nav?.favorites')}
+            icon="favorites"
+          />
           {/* Connected apps (federated remotes, e.g. UMP / Control Plane) declared in
               VITE_CANVAS_PLUGINS. In the nav rail so they persist as icons when
               collapsed and highlight across their routes. The shell handles the

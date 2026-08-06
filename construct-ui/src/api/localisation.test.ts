@@ -68,6 +68,53 @@ describe('transformLocaleResponse', () => {
     expect(transformLocaleResponse(raw)).toEqual({ construct: { title: 'Hello' } });
   });
 
+  it('decodes escaped dots that are part of a translation key', () => {
+    const raw = {
+      'construct-ui.chat.agent_activity%2Econtext_gathering': 'Gathering context',
+    };
+
+    expect(transformLocaleResponse(raw)).toEqual({
+      chat: {
+        'agent_activity.context_gathering': 'Gathering context',
+      },
+    });
+  });
+
+  it('maps product sidebar translations into framework sidebar namespaces', () => {
+    const raw = {
+      'construct-ui.sidebar.sections.recentChats': 'Discussions récentes',
+      'construct-ui.sidebar.sections.projects': 'Projets',
+      'construct-ui.sidebar.sections.archive': 'Archives',
+      'construct-ui.sidebar.actions.startNewChat': 'Démarrer une discussion',
+      'construct-ui.sidebar.actions.expand': 'Développer',
+    };
+
+    expect(transformLocaleResponse(raw)).toEqual({
+      sidebar: {
+        sections: {
+          recentChats: 'Discussions récentes',
+          projects: 'Projets',
+          archive: 'Archives',
+        },
+        actions: {
+          startNewChat: 'Démarrer une discussion',
+          expand: 'Développer',
+        },
+      },
+      'canvas-shell': {
+        recentChats: {
+          title: 'Discussions récentes',
+          startNewChat: 'Démarrer une discussion',
+        },
+        projects: { title: 'Projets' },
+        archived: { title: 'Archives' },
+      },
+      'canvas-ui': {
+        sidebar: { expandSidebar: 'Développer' },
+      },
+    });
+  });
+
   it('returns an empty object for empty input', () => {
     expect(transformLocaleResponse({})).toEqual({});
   });
@@ -197,6 +244,33 @@ describe('installLanguageResources', () => {
       {
         journey: { journeyTab: 'Journey' },
         'journey?': { journeyTab: 'Journey' },
+      },
+      true,
+      true,
+    );
+  });
+
+  it('adds a nested shell alias for translation keys containing an escaped dot', async () => {
+    const shellTarget = {
+      options: { keySeparator: '.' },
+      addResourceBundle: vi.fn(),
+      changeLanguage: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await installLanguageResources([shellTarget], 'en', {
+      chat: {
+        'agent_activity.context_gathering': 'Gathering context',
+      },
+    });
+
+    expect(shellTarget.addResourceBundle).toHaveBeenCalledWith(
+      'en',
+      'chat',
+      {
+        'agent_activity.context_gathering': 'Gathering context',
+        agent_activity: {
+          context_gathering: 'Gathering context',
+        },
       },
       true,
       true,

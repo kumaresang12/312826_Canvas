@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { SidebarSection, ConfirmModal, FeaturedIcon, useToast, AlertTriangleIcon } from '@riai/canvas-ui';
 import { useSidebarData, useSidebarActions, useDeleteConfirmation } from '@riai/canvas-shell';
 import { ChatItem } from '@riai/canvas-shell';
@@ -7,6 +8,7 @@ import { selectServiceNowChats } from './selectors';
 import { openServiceNowChat } from './openChatNavigation';
 
 export const ServiceNowChatsSection: React.FC = () => {
+  const { t } = useTranslation('sidebar');
   const navigate = useNavigate();
   const { allChats, isLoading, errors, favoritedChatIds } = useSidebarData();
   const { renameChat, deleteChat, toggleFavorite } = useSidebarActions();
@@ -28,7 +30,7 @@ export const ServiceNowChatsSection: React.FC = () => {
   );
 
   return (
-    <SidebarSection title="ServiceNow Chats" defaultOpen>
+    <SidebarSection title={t('sections?.serviceNowChats')} defaultOpen>
       {isLoading.chats && (
         <div className="canvas-sidebar-skeleton-row">
           <div className="canvas-sidebar-skeleton-icon" />
@@ -36,10 +38,10 @@ export const ServiceNowChatsSection: React.FC = () => {
         </div>
       )}
       {!isLoading.chats && errors.chats && (
-        <p className="canvas-sidebar__empty">Failed to fetch</p>
+        <p className="canvas-sidebar__empty">{t('errors?.generic')}</p>
       )}
       {!isLoading.chats && !errors.chats && chats.length === 0 && (
-        <p className="canvas-sidebar__empty">No ServiceNow chats</p>
+        <p className="canvas-sidebar__empty">{t('status?.noServiceNowChats')}</p>
       )}
       {chats.map((chat) => (
         <ChatItem

@@ -34,6 +34,7 @@ import { parseAndThrowApiError } from "../errors";
 import { useVersionDraft } from "../hooks/useVersionDraft";
 import { useVersionRestore } from "../hooks/useVersionRestore";
 import { versionHistoryMsgToChatMessage } from "../hooks/sessionHelpers";
+import { requestLocaleChange } from "../i18n/localeEvents";
 import { useHitlStore } from "../stores/useHitlStore";
 import { authFetch } from "../api/auth-fetch";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
@@ -4432,8 +4433,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       onClick={() => {
                         if (action.key === "switch") {
                           const originalMsg = languageSwitchWarning.originalMessage;
-                          const detectedLang = languageSwitchWarning.detectedLanguage;
+                          const detectedLang = languageSwitchWarning.detectedLanguage
+                            .trim()
+                            .toLowerCase()
+                            .split("-")[0];
                           setSessionPreferredLanguage(detectedLang);
+                          requestLocaleChange(detectedLang);
                           setLanguageSwitchWarning((w) => w ? { ...w, resolved: true } : null);
                           if (originalMsg && onSendMessage) {
                             void onSendMessage(originalMsg, selectedModel, {
