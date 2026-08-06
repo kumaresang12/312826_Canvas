@@ -81,9 +81,22 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     Boolean(collabInviteStepId && collabInviteCollabId) &&
     !respondedInviteIds.has(notification.id);
 
+  const actionUrl = String(notification.raw?.action_url ?? '').trim();
+  const hasSpecificAction = hasTaskAction || hasExportAction || hasTemplateAction || hasCollabInviteAction;
+  const hasActionUrl = Boolean(actionUrl.startsWith('/')) && !hasSpecificAction;
+
+  const handleNavigateActionUrl = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (isUnread) markAsRead(notification.id);
+    closePanel();
+    navigate(actionUrl);
+  };
+
   const handleClick = () => {
     if (onSelect) {
       onSelect(notification.id);
+    } else if (hasActionUrl) {
+      handleNavigateActionUrl();
     } else if (isUnread) {
       markAsRead(notification.id);
     }
@@ -393,6 +406,15 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
               {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
             </button>
           </div>
+        )}
+        {hasActionUrl && (
+          <button
+            type="button"
+            onClick={handleNavigateActionUrl}
+            className="notification-view-task-btn text-notification-caption font-medium px-2 py-1"
+          >
+            View <span aria-hidden>→</span>
+          </button>
         )}
       </div>
     </div>
