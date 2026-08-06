@@ -1,6 +1,6 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Sidebar } from '@riai/canvas-ui';
+import { ConcentricRingsIcon, Sidebar, type AccountMenuItem } from '@riai/canvas-ui';
 import {
   SidebarNavItem,
   RecentChatsSection,
@@ -12,6 +12,7 @@ import {
   useSubSidebar,
   useAuth,
 } from '@riai/canvas-shell';
+import { LogOut04, Settings01 } from '@untitledui/icons';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
 import { CollabChatsSection } from '../sidebar/CollabChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
@@ -29,8 +30,10 @@ import {
   RIAI_SIDEBAR_COLLAPSED_KEY,
 } from '../sidebar/ensureDefaultSidebarCollapsed';
 import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand';
+import { isNewChatSidebarActive } from '../sidebar/isNewChatSidebarActive';
 import { getRoleByEmail } from '@/utils/userRoles';
 import { clearCachedWorkspaces } from '../api/workspacesService';
+import { getMicrositeUrl } from '../api/getMicrositeUrl';
 
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
@@ -64,6 +67,37 @@ export const AppSidebar: React.FC = () => {
     clearCachedWorkspaces();
     void logout();
   }, [logout]);
+
+  /** Legacy UserMenu parity: About Reinvention → Settings → Logout. */
+  const handleAboutReinvention = useCallback(() => {
+    const micrositeUrl = getMicrositeUrl();
+    if (!micrositeUrl) {
+      console.warn('Missing VITE_MICROSITE_URL configuration for About Reinvention');
+      return;
+    }
+    window.open(micrositeUrl, '_blank', 'noopener,noreferrer');
+  }, []);
+
+  const accountMenuItems = useMemo<AccountMenuItem[]>(
+    () => [
+      {
+        icon: ({ className }) => <ConcentricRingsIcon size={16} className={className} />,
+        label: 'About Reinvention',
+        onClick: handleAboutReinvention,
+      },
+      {
+        icon: Settings01,
+        label: 'Settings',
+        onClick: () => navigate('/profile'),
+      },
+      {
+        icon: LogOut04,
+        label: 'Logout',
+        onClick: handleSignOut,
+      },
+    ],
+    [handleAboutReinvention, handleSignOut, navigate],
+  );
 
   const handleChatClick = useCallback(
     (id: string, title: string | null) => {
@@ -130,6 +164,7 @@ export const AppSidebar: React.FC = () => {
               label="New chat"
               icon="sparkles"
               action
+              active={isNewChatSidebarActive(pathname)}
               state={DRAFT_CHAT_NAV_STATE}
             />
           </span>
@@ -151,8 +186,7 @@ export const AppSidebar: React.FC = () => {
         </>
       }
       user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}
-      onSignOut={handleSignOut}
-      onAccountMenuClick={() => navigate('/profile')}
+      menuItems={accountMenuItems}
       storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
       forceCollapsed={forceCollapsed}
     >

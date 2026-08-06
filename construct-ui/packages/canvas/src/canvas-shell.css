@@ -28,6 +28,12 @@
  *    JourneyPage uses min-h-screen-dynamic (min-height: 100vh) on its root div.
  *    Inside the shell the parent is already height-constrained, so cancel the
  *    min-height so the canvas fills the card rather than overflowing it.
+ *
+ * 6. CHAT COLUMN SHORT OF CARD
+ *    A previous `calc(100vh - 130px)` height on `.app-shell__main` left a gap under
+ *    the chat composer and stopped the right-panel `border-left` short of the
+ *    shell card's bottom edge. Fill the content frame with `height: 100%` instead.
+ *    Also force `.app-right-panel` to 100% (legacy uses 98% for standalone breathing room).
  */
 
 /* ── Container ──────────────────────────────────────────────────────────────── */
@@ -56,8 +62,9 @@
 [data-canvas-shell-host] .app-shell .app-shell__notification-expanded {
   grid-column: 2;
   grid-row: 2;
-  /* 100vh fills the viewport; parent overflow:hidden clips it to the card bounds */
-  height: calc(100vh - 130px) !important;
+  /* Fill the shell content frame — do not use viewport math (leaves a gap under chat) */
+  height: 100% !important;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -67,6 +74,11 @@
   border-radius: 0;
   margin-right: 0;
   margin-bottom: 0;
+}
+
+/* ── Fix 6: chat divider reaches card bottom ───────────────────────────────── */
+[data-canvas-shell-host] .app-right-panel {
+  height: 100% !important;
 }
 
 /* canvas-wrapper fills main; canvas fills wrapper */
