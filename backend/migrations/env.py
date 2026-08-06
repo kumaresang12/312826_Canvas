@@ -45,7 +45,7 @@ def _resolve_db_url() -> str:
     db_password = os.getenv("DB_PASSWORD")
     db_host = os.getenv("DB_HOST")
     db_port = os.getenv("DB_PORT")
-    db_name = os.getenv("DB_NAME")
+    db_name = "canvas_backend"  # TODO: revert — was: os.getenv("DB_NAME")
 
     missing = [
         name
@@ -75,7 +75,7 @@ def _resolve_db_url() -> str:
 # Keep the URL out of configparser to avoid its %-interpolation choking
 # on URL-encoded characters (e.g. %21 in passwords).
 _db_url = _resolve_db_url()
-_db_schema = os.getenv("DB_SCHEMA", "canvas_backend")
+_db_schema = "canvas_backend"  # TODO: revert — was: os.getenv("DB_SCHEMA", "canvas_backend")
 
 # ---------------------------------------------------------------------------
 # Logging
