@@ -11,9 +11,6 @@ export type StudioStepNavProps = {
   canNavigateTo: (step: SimpleStep) => boolean;
 };
 
-/** Vibrant teal for completed checks + active step dot (Agent Configuration design). */
-const STEP_TEAL = '#31c1b1';
-
 /**
  * Compact EXTEND chip sized for the step row.
  * Matches Figma / Untitled UI Badge sm (badge-color) — published canvas-ui
@@ -64,7 +61,7 @@ const StepIndicator: React.FC<{ isActive: boolean; isDone: boolean }> = ({
           height: 14,
           minWidth: 14,
           flexShrink: 0,
-          color: STEP_TEAL,
+          color: 'var(--color-fg-brand-primary)',
         }}
       >
         <CheckIcon />
@@ -82,14 +79,16 @@ const StepIndicator: React.FC<{ isActive: boolean; isDone: boolean }> = ({
         minWidth: 8,
         flexShrink: 0,
         borderRadius: 'var(--radius-full, 9999px)',
-        background: isActive ? STEP_TEAL : 'var(--color-border-primary, #d0d5dd)',
+        background: isActive
+          ? 'var(--color-bg-brand-solid)'
+          : 'var(--color-border-primary)',
       }}
     />
   );
 };
 
 /**
- * Step list — completed = teal check (left), active = teal dot + white pill, upcoming = gray dot.
+ * Step list — completed = brand check (left), active = brand dot + white pill, upcoming = gray dot.
  */
 export const StudioStepNav: React.FC<StudioStepNavProps> = ({
   currentStep,

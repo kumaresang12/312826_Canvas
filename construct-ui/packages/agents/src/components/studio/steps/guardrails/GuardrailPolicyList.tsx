@@ -8,15 +8,12 @@ import {
 const categoryLabel = (value: string) =>
   GUARDRAIL_POLICY_CATEGORIES.find((item) => item.value === value)?.label ?? value;
 
-/** Exact teal from Guardrails design “View details” screenshot. */
-const VIEW_DETAILS_TEAL = '#31c1b1';
-
 export const guardrailCheckboxStyle: React.CSSProperties = {
   width: 16,
   height: 16,
   margin: 0,
   flexShrink: 0,
-  accentColor: VIEW_DETAILS_TEAL,
+  accentColor: 'var(--color-fg-brand-primary)',
   cursor: 'pointer',
   borderRadius: 4,
 };
@@ -155,7 +152,6 @@ export const GuardrailPolicyList: React.FC<GuardrailPolicyListProps> = ({
                     fontWeight: 500,
                     fontSize: 14,
                     lineHeight: '20px',
-                    color: VIEW_DETAILS_TEAL,
                   }}
                 >
                   View details

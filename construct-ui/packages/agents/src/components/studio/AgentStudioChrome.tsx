@@ -3,11 +3,6 @@ import { Button } from '@riai/canvas-ui';
 import { GeneralModeBadge } from './ModeToggle';
 import { PlayIcon, SaveIcon, RocketIcon } from './StudioIcons';
 
-/** Solid teal — Publish (design screenshot). */
-const PUBLISH_TEAL = '#31c1b1';
-/** Teal → amber — Continue / Save & Finish (design screenshot). */
-const CONTINUE_GRADIENT = 'linear-gradient(90deg, #31c1b1 0%, #f5a623 100%)';
-
 export type AgentStudioHeaderProps = {
   agentTitle: string;
   canTest: boolean;
@@ -92,11 +87,6 @@ export const AgentStudioHeader: React.FC<AgentStudioHeaderProps> = ({
         data-testid="studio-header-publish"
         isDisabled={!canPublish}
         onPress={onPublish}
-        style={{
-          background: PUBLISH_TEAL,
-          borderColor: 'transparent',
-          color: '#ffffff',
-        }}
       >
         Publish
       </Button>
@@ -182,10 +172,9 @@ export const AgentStudioFooter: React.FC<AgentStudioFooterProps> = ({
         isDisabled={!canContinue}
         onPress={onContinue}
         style={{
-          background: CONTINUE_GRADIENT,
+          /* Framework CTA gradient (teal → gold) — same as KnowledgeLinksActions */
+          background: 'var(--gradient-linear-01)',
           borderColor: 'transparent',
-          color: '#ffffff',
-          boxShadow: 'var(--shadow-xs, 0 1px 2px rgba(16, 24, 40, 0.08))',
         }}
       >
         {continueLabel}

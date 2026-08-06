@@ -89,7 +89,7 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
               size="xs"
               aria-expanded={showTemplates}
               onPress={() => setShowTemplates((open) => !open)}
-              style={{ fontWeight: 500, color: '#31c1b1' }}
+              style={{ fontWeight: 500 }}
             >
               Use template
             </Button>
