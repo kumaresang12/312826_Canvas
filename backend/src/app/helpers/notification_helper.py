@@ -151,12 +151,11 @@ def _get_user_name(user_id: str, tenant_id: str) -> str:
         return cached_name if cached_name else user_id
     
     try:
-        from sqlmodel import select
+        from sqlmodel import Session, select
+        from app.db.engine import engine
         from app.db.models import User
-        from app.db.postgres import SessionLocal
-        
-        session = SessionLocal()
-        try:
+
+        with Session(engine) as session:
             query = select(User).where(
                 (User.user_id == user_id) & (User.tenant_id == tenant_id)
             )
@@ -187,8 +186,6 @@ def _get_user_name(user_id: str, tenant_id: str) -> str:
                 logger.debug(f"User {user_id} not found in database for tenant {tenant_id}")
                 _user_cache[cache_key] = None
                 return user_id
-        finally:
-            session.close()
     except Exception as e:
         logger.debug(f"Failed to resolve user name for {user_id}: {type(e).__name__}: {e}")
         _user_cache[cache_key] = None
