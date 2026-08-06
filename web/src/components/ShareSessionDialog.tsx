@@ -28,20 +28,21 @@ const STATUS_PRIORITY: Record<RecipientShareState, number> = {
 };
 
 const STAGE_LABELS: Record<string, string> = {
-  snapshot_started: "Preparing snapshot…",
+  share_snapshot_prepared: "Preparing shared snapshot…",
   source_workflow_resolved: "Workflow identified…",
-  recipient_started: "Starting…",
-  ih_workflow_cloned: "Cloning workflow…",
-  chat_session_created: "Creating chat session…",
-  journey_created: "Creating journey…",
-  journey_draft_staged: "Staging journey draft…",
-  journey_chat_session_staged: "Linking journey to chat…",
-  step_executions_staged: "Copying step executions…",
-  workflow_history_staged: "Staging workflow history…",
+  recipient_clone_started: "Starting shared copy…",
+  workflow_clone_completed: "Workflow cloned…",
+  recipient_chat_session_staged: "Creating recipient chat…",
+  recipient_journey_staged: "Creating recipient journey…",
+  journey_draft_staged: "Copying journey draft…",
+  journey_chat_link_staged: "Linking journey to chat…",
+  step_execution_records_staged: "Copying step execution records…",
+  workflow_reference_staged: "Linking cloned workflow…",
   conversation_history_staged: "Copying conversation history…",
-  chat_ingestions_staged: "Copying file references…",
+  document_references_staged: "Copying document references…",
   visualizations_staged: "Copying visualizations…",
-  transaction_committed: "Committing changes…",
+  recipient_clone_committed: "Saving shared copy…",
+  recipient_clone_failed: "Sharing failed",
 };
 
 /** Select recipients and invoke the transactional share-session SSE pipeline. */
@@ -396,6 +397,7 @@ export function ShareSessionDialog({
                                   </span>
                                 ) : null}
                                 {stageHistory.map((stage) => {
+                                  const isFailedStage = stage === "recipient_clone_failed";
                                   const isCurrentStage =
                                     !isCompleted
                                     && !isFailed
@@ -403,9 +405,17 @@ export function ShareSessionDialog({
                                   return (
                                     <span
                                       key={stage}
-                                      className={`flex min-h-5 items-center gap-1.5 text-xs ${isCurrentStage ? "text-[#1d163d]" : "text-emerald-800"}`}
+                                      className={`flex min-h-5 items-center gap-1.5 text-xs ${
+                                        isFailedStage
+                                          ? "text-red-700"
+                                          : isCurrentStage
+                                            ? "text-[#1d163d]"
+                                            : "text-emerald-800"
+                                      }`}
                                     >
-                                      {isCurrentStage ? (
+                                      {isFailedStage ? (
+                                        <LuX size={12} />
+                                      ) : isCurrentStage ? (
                                         <span className="h-3 w-3 shrink-0 rounded-full border-2 border-[#46adb4]/25 border-t-[#46adb4] animate-spin" />
                                       ) : (
                                         <LuCheck size={12} />

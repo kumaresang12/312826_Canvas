@@ -405,8 +405,14 @@ async def stream_session_share(
             select(ChatIngestion).where(ChatIngestion.chat_id == chat.chat_id)
         ).all()
 
-        # Capture scalar/JSON values before the source session closes.
-        source_workflow_id, workflow_source = _resolve_source_workflow_id(draft, messages)
+        # Only journey-backed shares own an IH workflow. A free-wheeling/Ask chat
+        # may contain historical workflow markers, but must remain a Canvas-only
+        # chat copy and must never trigger an IH clone.
+        source_workflow_id, workflow_source = (
+            _resolve_source_workflow_id(draft, messages)
+            if journey is not None
+            else (None, None)
+        )
 
     yield _event(
         "share_snapshot_prepared",
@@ -414,11 +420,12 @@ async def stream_session_share(
         has_journey=journey is not None,
         active_version_id=str(active_version.journey_version_id) if active_version else None,
     )
-    yield _event(
-        "source_workflow_resolved",
-        workflow_id=source_workflow_id,
-        source=workflow_source,
-    )
+    if source_workflow_id:
+        yield _event(
+            "source_workflow_resolved",
+            workflow_id=source_workflow_id,
+            source=workflow_source,
+        )
 
     for recipient_index, recipient_user_id in enumerate(recipients, start=1):
         new_chat_id: uuid.UUID | None = None
