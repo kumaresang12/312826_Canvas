@@ -31,6 +31,7 @@ export const IdentityBasicsSection: React.FC<IdentityBasicsSectionProps> = ({
         label="Agent name"
         aria-label="Agent name"
         placeholder="e.g. Tier-1 Support Copilot"
+        size="sm"
         value={state.agentName}
         onChange={(value) => patch({ agentName: value.slice(0, AGENT_NAME_MAX_LENGTH) })}
         isRequired
@@ -47,6 +48,7 @@ export const IdentityBasicsSection: React.FC<IdentityBasicsSectionProps> = ({
       label="Categories"
       aria-label="Categories"
       placeholder="Select a category..."
+      size="sm"
       value={state.category}
       options={CATEGORY_OPTIONS}
       isRequired
@@ -62,6 +64,7 @@ export const IdentityBasicsSection: React.FC<IdentityBasicsSectionProps> = ({
         label="Custom category"
         aria-label="Custom category"
         placeholder="Enter category name"
+        size="sm"
         value={state.customCategory}
         onChange={(customCategory) => patch({ customCategory })}
         isRequired

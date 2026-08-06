@@ -38,6 +38,7 @@ export const KnowledgeConnectorsPanel: React.FC<KnowledgeConnectorsPanelProps> =
       <StudioSelectField
         label="Connector Category"
         placeholder="Select a category..."
+        size="sm"
         value={state.category}
         options={KNOWLEDGE_CONNECTOR_CATEGORIES}
         onChange={(nextCategory) =>
@@ -51,6 +52,7 @@ export const KnowledgeConnectorsPanel: React.FC<KnowledgeConnectorsPanelProps> =
       <StudioSelectField
         label="Connector"
         placeholder={state.category ? 'Select a connector...' : 'Select a category first'}
+        size="sm"
         value={state.connector}
         options={connectorOptions}
         onChange={(connector) => patch({ connector })}
@@ -60,6 +62,7 @@ export const KnowledgeConnectorsPanel: React.FC<KnowledgeConnectorsPanelProps> =
         label="Custom API endpoint (optional)"
         aria-label="Custom API endpoint (optional)"
         placeholder="https://api.example.com/v1/search"
+        size="sm"
         value={state.customApiEndpoint}
         onChange={(customApiEndpoint) => patch({ customApiEndpoint })}
       />

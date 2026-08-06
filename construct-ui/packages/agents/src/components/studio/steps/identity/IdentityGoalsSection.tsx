@@ -54,6 +54,7 @@ export const IdentityGoalsSection: React.FC<IdentityGoalsSectionProps> = ({
     <Input
       label="Target audience"
       placeholder="e.g. Tier-1 support agents handling billing tickets"
+      size="sm"
       value={state.targetAudience}
       onChange={(targetAudience) => patch({ targetAudience })}
     />
@@ -73,6 +74,7 @@ export const IdentityGoalsSection: React.FC<IdentityGoalsSectionProps> = ({
           <Input
             aria-label={index === 0 ? 'Success metric' : `Success metric ${index + 1}`}
             placeholder="e.g. Time-to-resolution -40%"
+            size="sm"
             value={metric}
             onChange={(value) => updateMetric(index, value)}
           />
@@ -105,6 +107,7 @@ export const IdentityGoalsSection: React.FC<IdentityGoalsSectionProps> = ({
 
     <StudioSelectField
       label="Agent pattern"
+      size="sm"
       value={state.agentPattern}
       options={patternOptions}
       onChange={(agentPattern) =>

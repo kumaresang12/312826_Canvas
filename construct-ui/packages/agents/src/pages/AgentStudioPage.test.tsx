@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@riai/canvas-ui', () => ({
@@ -105,6 +105,31 @@ vi.mock('@riai/canvas-ui', () => ({
     </button>
   ),
   Badge: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
+  ModalOverlay: ({
+    children,
+    isOpen,
+    'data-testid': testId,
+  }: {
+    children?: React.ReactNode;
+    isOpen?: boolean;
+    'data-testid'?: string;
+  }) => (isOpen ? <div data-testid={testId}>{children}</div> : null),
+  Modal: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  ModalContent: ({
+    title,
+    description,
+    children,
+  }: {
+    title?: string;
+    description?: string;
+    children?: React.ReactNode;
+  }) => (
+    <div>
+      {title ? <h2>{title}</h2> : null}
+      {description ? <p>{description}</p> : null}
+      {children}
+    </div>
+  ),
   Toggle: ({
     label,
     hint,
@@ -333,10 +358,10 @@ describe('AgentStudioPage', () => {
 
     expect(continueBtn).not.toBeDisabled();
     expect(screen.getByRole('button', { name: /^save draft$/i })).not.toBeDisabled();
-    expect(screen.getByLabelText(/completed/i)).toBeInTheDocument();
     await user.click(continueBtn);
 
     expect(screen.getByRole('heading', { name: /instructions/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/completed/i)).toBeInTheDocument();
     expect(screen.getByText(/10% complete/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/system prompt/i)).toBeInTheDocument();
 
@@ -390,23 +415,25 @@ describe('AgentStudioPage', () => {
     expect(screen.getByLabelText(/filter policies by category/i)).toBeInTheDocument();
     expect(screen.getByTestId('studio-guardrail-policies')).toBeInTheDocument();
     expect(screen.getByTestId('studio-guardrail-select-all')).toBeInTheDocument();
-    expect(screen.getByText(/file type restriction/i)).toBeInTheDocument();
-    expect(screen.getByText(/duplicate detection/i)).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: /select file type restriction/i })).not.toBeChecked();
+    expect(screen.getByText(/HIPAA Compliance — Veeva & Workday/i)).toBeInTheDocument();
+    expect(screen.getByText(/Domain Isolation — GxP vs ITSM/i)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /select HIPAA Compliance/i })).not.toBeChecked();
 
-    await user.click(screen.getByRole('checkbox', { name: /select file type restriction/i }));
-    expect(screen.getByRole('checkbox', { name: /select file type restriction/i })).toBeChecked();
-    expect(screen.getByText(/1 of 8 selected/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /select HIPAA Compliance/i }));
+    expect(screen.getByRole('checkbox', { name: /select HIPAA Compliance/i })).toBeChecked();
+    expect(screen.getByText(/1 of 7 selected/i)).toBeInTheDocument();
 
-    await user.click(screen.getByTestId('studio-guardrail-details-file-type-restriction'));
-    expect(
-      screen.getByText(/reject unsupported mime types/i),
-    ).toBeInTheDocument();
+    await user.click(screen.getByTestId('studio-guardrail-details-hipaa-compliance'));
+    const modal = screen.getByTestId('studio-guardrail-details-modal');
+    expect(modal).toBeInTheDocument();
+    expect(within(modal).getByText(/Policy ID · P-001 · Privacy/i)).toBeInTheDocument();
+    expect(within(modal).getByText(/When pii >= 1 → redact/i)).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(/filter policies by category/i), 'security');
-    expect(screen.getByText(/file type restriction/i)).toBeInTheDocument();
-    expect(screen.queryByText(/duplicate detection/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/1 of 1 selected/i)).toBeInTheDocument();
+    const list = screen.getByTestId('studio-guardrail-policies');
+    expect(within(list).getByText(/Domain Isolation — GxP vs ITSM/i)).toBeInTheDocument();
+    expect(within(list).queryByText(/HIPAA Compliance — Veeva & Workday/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/0 of 2 selected/i)).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: /^save draft$/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /^continue$/i })).toBeDisabled();

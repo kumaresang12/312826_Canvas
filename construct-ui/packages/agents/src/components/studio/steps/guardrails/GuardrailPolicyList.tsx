@@ -1,5 +1,5 @@
 import React from 'react';
-import { Badge, Button } from '@riai/canvas-ui';
+import { Button } from '@riai/canvas-ui';
 import {
   GUARDRAIL_POLICY_CATEGORIES,
   type StudioGuardrailPolicy,
@@ -8,29 +8,45 @@ import {
 const categoryLabel = (value: string) =>
   GUARDRAIL_POLICY_CATEGORIES.find((item) => item.value === value)?.label ?? value;
 
+/** Exact teal from Guardrails design “View details” screenshot. */
+const VIEW_DETAILS_TEAL = '#31c1b1';
+
 export const guardrailCheckboxStyle: React.CSSProperties = {
   width: 16,
   height: 16,
   margin: 0,
   flexShrink: 0,
-  accentColor: 'var(--color-fg-brand-primary, #0d9488)',
+  accentColor: VIEW_DETAILS_TEAL,
   cursor: 'pointer',
+  borderRadius: 4,
+};
+
+/** Category pill — light gray fill, gray text, fully rounded (design screenshot). */
+const categoryPillStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  flexShrink: 0,
+  padding: '2px 8px',
+  borderRadius: 9999,
+  fontSize: 12,
+  fontWeight: 500,
+  lineHeight: '18px',
+  background: 'var(--color-bg-tertiary, #f2f4f7)',
+  color: 'var(--color-text-tertiary, #667085)',
 };
 
 export type GuardrailPolicyListProps = {
   policies: StudioGuardrailPolicy[];
   selectedIds: string[];
-  expandedIds: Set<string>;
   onTogglePolicy: (id: string) => void;
-  onToggleExpanded: (id: string) => void;
+  onViewDetails: (policy: StudioGuardrailPolicy) => void;
 };
 
 export const GuardrailPolicyList: React.FC<GuardrailPolicyListProps> = ({
   policies,
   selectedIds,
-  expandedIds,
   onTogglePolicy,
-  onToggleExpanded,
+  onViewDetails,
 }) => (
   <ul
     data-testid="studio-guardrail-policies"
@@ -46,21 +62,22 @@ export const GuardrailPolicyList: React.FC<GuardrailPolicyListProps> = ({
   >
     {policies.length === 0 ? (
       <li
+        data-testid="studio-guardrail-policies-empty"
         style={{
+          listStyle: 'none',
           margin: 0,
-          padding: '16px 14px',
-          borderRadius: 10,
-          border: '1px solid var(--color-border-secondary, #e5e7eb)',
-          fontSize: 13,
-          color: 'var(--color-text-secondary, #64748b)',
+          padding: '48px 16px',
+          textAlign: 'center',
+          fontSize: 14,
+          lineHeight: 1.5,
+          color: 'var(--color-text-tertiary, #94a3b8)',
         }}
       >
-        No policies match your search.
+        The searched policy is not available, please try search with other keyword
       </li>
     ) : (
       policies.map((policy) => {
         const checked = selectedIds.includes(policy.id);
-        const expanded = expandedIds.has(policy.id);
         return (
           <li
             key={policy.id}
@@ -68,13 +85,12 @@ export const GuardrailPolicyList: React.FC<GuardrailPolicyListProps> = ({
               display: 'flex',
               gap: 12,
               margin: 0,
-              padding: '12px 14px',
-              borderRadius: 10,
+              padding: '16px',
+              borderRadius: 8,
               border: checked
                 ? '1px solid var(--color-border-brand, #99f6e4)'
                 : '1px solid var(--color-border-secondary, #e5e7eb)',
               background: 'var(--color-bg-primary, #ffffff)',
-              boxShadow: 'var(--shadow-xs, 0 1px 2px rgba(16, 24, 40, 0.04))',
             }}
           >
             <input
@@ -82,7 +98,7 @@ export const GuardrailPolicyList: React.FC<GuardrailPolicyListProps> = ({
               aria-label={`Select ${policy.title}`}
               checked={checked}
               onChange={() => onTogglePolicy(policy.id)}
-              style={{ ...guardrailCheckboxStyle, marginTop: 3 }}
+              style={{ ...guardrailCheckboxStyle, marginTop: 2 }}
             />
             <div
               style={{
@@ -105,45 +121,44 @@ export const GuardrailPolicyList: React.FC<GuardrailPolicyListProps> = ({
                   style={{
                     fontSize: 14,
                     fontWeight: 600,
-                    color: 'var(--color-text-primary, #0f172a)',
+                    lineHeight: '20px',
+                    color: 'var(--color-text-primary, #101828)',
                   }}
                 >
                   {policy.title}
                 </span>
-                <Badge color="brand" size="sm">
+                <span
+                  data-testid={`studio-guardrail-category-${policy.id}`}
+                  style={categoryPillStyle}
+                >
                   {categoryLabel(policy.category)}
-                </Badge>
+                </span>
               </div>
               <p
                 style={{
                   margin: 0,
                   fontSize: 13,
-                  lineHeight: 1.45,
-                  color: 'var(--color-text-secondary, #64748b)',
+                  lineHeight: 1.5,
+                  color: 'var(--color-text-secondary, #667085)',
                 }}
               >
                 {policy.summary}
               </p>
-              {expanded ? (
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: 12,
-                    lineHeight: 1.45,
-                    color: 'var(--color-text-tertiary, #94a3b8)',
-                  }}
-                >
-                  {policy.detail}
-                </p>
-              ) : null}
               <div>
                 <Button
                   type="button"
                   color="link-color"
+                  size="xs"
                   data-testid={`studio-guardrail-details-${policy.id}`}
-                  onPress={() => onToggleExpanded(policy.id)}
+                  onPress={() => onViewDetails(policy)}
+                  style={{
+                    fontWeight: 500,
+                    fontSize: 14,
+                    lineHeight: '20px',
+                    color: VIEW_DETAILS_TEAL,
+                  }}
                 >
-                  {expanded ? 'Hide details' : 'View details'}
+                  View details
                 </Button>
               </div>
             </div>

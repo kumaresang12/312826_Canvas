@@ -114,6 +114,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
 
         <StudioSelectField
           label="Primary model"
+          size="sm"
           value={state.intelligenceModel}
           options={modelOptions}
           onChange={(intelligenceModel) => patch({ intelligenceModel })}
@@ -123,6 +124,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
 
         <StudioSelectField
           label="Fallback model"
+          size="sm"
           value={state.fallbackModel}
           options={modelOptions}
           onChange={(fallbackModel) => patch({ fallbackModel })}
@@ -133,6 +135,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
           <LabelWithInfo text="Context window" />
           <Input
             aria-label="Context window"
+            size="sm"
             value={String(state.contextWindow)}
             onChange={(value) =>
               patch({ contextWindow: parseModelNumber(value, state.contextWindow) })
@@ -144,6 +147,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
           <LabelWithInfo text="Temperature" />
           <Input
             aria-label="Temperature"
+            size="sm"
             value={String(state.temperature)}
             onChange={(value) =>
               patch({ temperature: parseModelNumber(value, state.temperature) })
@@ -156,6 +160,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
           <LabelWithInfo text="Max tokens" />
           <Input
             aria-label="Max tokens"
+            size="sm"
             value={String(state.maxTokens)}
             onChange={(value) => patch({ maxTokens: parseModelNumber(value, state.maxTokens) })}
           />
@@ -177,6 +182,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
 
         <StudioSelectField
           label="Retry policy"
+          size="sm"
           value={state.retryPolicy}
           options={RETRY_POLICY_OPTIONS}
           onChange={(retryPolicy) =>
@@ -188,6 +194,7 @@ export const ModelStep: React.FC<ModelStepProps> = ({ state, onStateChange }) =>
           <Input
             label="Max attempts"
             aria-label="Max attempts"
+            size="sm"
             value={String(state.maxRetryAttempts)}
             onChange={(value) =>
               patch({

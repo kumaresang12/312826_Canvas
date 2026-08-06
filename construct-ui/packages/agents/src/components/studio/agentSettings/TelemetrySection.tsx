@@ -143,6 +143,7 @@ export const TelemetrySection: React.FC<AgentSettingsSectionProps> = ({ state, p
               </div>
               <StudioSelectField
                 label="Telemetry routing destination"
+                size="sm"
                 value={state.telemetryRouting}
                 options={TELEMETRY_ROUTING_OPTIONS}
                 onChange={(telemetryRouting) =>

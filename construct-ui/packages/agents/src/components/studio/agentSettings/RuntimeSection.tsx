@@ -14,6 +14,7 @@ export const RuntimeSection: React.FC<AgentSettingsSectionProps> = ({ state, pat
     <Input
       label="Request timeout (s)"
       aria-label="Request timeout (s)"
+      size="sm"
       value={String(state.requestTimeout)}
       onChange={(value) =>
         patch({ requestTimeout: Math.max(1, parseNumber(value, state.requestTimeout)) })
@@ -22,6 +23,7 @@ export const RuntimeSection: React.FC<AgentSettingsSectionProps> = ({ state, pat
     <Input
       label="Max session (mins)"
       aria-label="Max session (mins)"
+      size="sm"
       value={String(state.maxSession)}
       onChange={(value) =>
         patch({ maxSession: Math.max(1, parseNumber(value, state.maxSession)) })

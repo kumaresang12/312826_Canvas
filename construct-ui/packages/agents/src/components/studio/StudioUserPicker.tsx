@@ -5,6 +5,7 @@ import {
   tenantUserInitial,
   type TenantUser,
 } from '../../api/users';
+import { studioControlTextStyle } from './studioFieldStyles';
 
 export type StudioUserPickerProps = {
   'aria-label'?: string;
@@ -96,10 +97,8 @@ export const StudioUserPicker: React.FC<StudioUserPickerProps> = ({
           borderRadius: 8,
           border: '1px solid var(--color-border-secondary, #e5e7eb)',
           background: 'var(--color-bg-primary, #ffffff)',
-          color: 'var(--color-text-primary, #101828)',
-          font: 'inherit',
-          fontSize: 14,
           outline: 'none',
+          ...studioControlTextStyle,
         }}
       />
 

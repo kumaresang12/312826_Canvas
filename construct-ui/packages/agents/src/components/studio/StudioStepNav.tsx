@@ -11,6 +11,9 @@ export type StudioStepNavProps = {
   canNavigateTo: (step: SimpleStep) => boolean;
 };
 
+/** Vibrant teal for completed checks + active step dot (Agent Configuration design). */
+const STEP_TEAL = '#31c1b1';
+
 /**
  * Compact EXTEND chip sized for the step row.
  * Matches Figma / Untitled UI Badge sm (badge-color) — published canvas-ui
@@ -44,8 +47,49 @@ const ExtendBadge: React.FC = () => (
   </span>
 );
 
+const StepIndicator: React.FC<{ isActive: boolean; isDone: boolean }> = ({
+  isActive,
+  isDone,
+}) => {
+  if (isDone && !isActive) {
+    return (
+      <span
+        aria-label="Completed"
+        data-testid="studio-step-check"
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 14,
+          height: 14,
+          minWidth: 14,
+          flexShrink: 0,
+          color: STEP_TEAL,
+        }}
+      >
+        <CheckIcon />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      aria-hidden
+      data-testid={isActive ? 'studio-step-dot-active' : 'studio-step-dot'}
+      style={{
+        width: 8,
+        height: 8,
+        minWidth: 8,
+        flexShrink: 0,
+        borderRadius: 'var(--radius-full, 9999px)',
+        background: isActive ? STEP_TEAL : 'var(--color-border-primary, #d0d5dd)',
+      }}
+    />
+  );
+};
+
 /**
- * Step list — soft active pill + teal dot + compact EXTEND chip.
+ * Step list — completed = teal check (left), active = teal dot + white pill, upcoming = gray dot.
  */
 export const StudioStepNav: React.FC<StudioStepNavProps> = ({
   currentStep,
@@ -71,6 +115,7 @@ export const StudioStepNav: React.FC<StudioStepNavProps> = ({
       const allowed = canNavigateTo(step);
       const disabled = !allowed && !isActive;
       const isExtend = EXTEND_STEPS.has(step);
+      const labelEmphasis = isActive || isDone;
 
       return (
         <button
@@ -88,13 +133,15 @@ export const StudioStepNav: React.FC<StudioStepNavProps> = ({
             width: '100%',
             padding: '8px 10px',
             margin: 0,
-            border: 'none',
+            border: isActive
+              ? '1px solid var(--color-border-secondary, #e4e7ec)'
+              : '1px solid transparent',
             borderRadius: 10,
             background: isActive ? 'var(--color-bg-primary, #ffffff)' : 'transparent',
             boxShadow: isActive ? 'var(--shadow-xs, 0 1px 2px rgba(15, 23, 42, 0.06))' : 'none',
-            color: isActive
-              ? 'var(--color-text-primary, #0f172a)'
-              : 'var(--color-text-tertiary, #94a3b8)',
+            color: labelEmphasis
+              ? 'var(--color-text-primary, #101828)'
+              : 'var(--color-text-tertiary, #98a2b3)',
             font: 'inherit',
             fontSize: 14,
             fontWeight: isActive ? 600 : 500,
@@ -104,31 +151,11 @@ export const StudioStepNav: React.FC<StudioStepNavProps> = ({
             opacity: disabled ? 0.55 : 1,
           }}
         >
-          <span
-            aria-hidden
-            style={{
-              width: 8,
-              height: 8,
-              minWidth: 8,
-              flexShrink: 0,
-              borderRadius: 'var(--radius-full, 9999px)',
-              background: isActive
-                ? 'var(--color-fg-brand-primary, #46afb8)'
-                : 'var(--color-border-primary, #cbd5e1)',
-            }}
-          />
+          <StepIndicator isActive={isActive} isDone={isDone} />
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {STEP_LABELS[step]}
           </span>
           {isExtend && <ExtendBadge />}
-          {isDone && (
-            <span
-              aria-label="Completed"
-              style={{ color: 'var(--color-fg-brand-primary, #46afb8)', flexShrink: 0 }}
-            >
-              <CheckIcon />
-            </span>
-          )}
         </button>
       );
     })}

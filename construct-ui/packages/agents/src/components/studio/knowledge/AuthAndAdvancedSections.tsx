@@ -22,6 +22,7 @@ export const AuthSection: React.FC<KnowledgeLinksSectionProps> = ({ state, patch
     </h3>
     <StudioSelectField
       label="Authentication"
+      size="sm"
       value={state.authentication}
       options={KNOWLEDGE_AUTH_OPTIONS}
       onChange={(authentication) =>
@@ -78,6 +79,7 @@ export const AdvancedOptionsSection: React.FC<KnowledgeLinksSectionProps> = ({
           <Input
             label="Chunk size"
             aria-label="Chunk size"
+            size="sm"
             value={String(state.chunkSize)}
             onChange={(value) =>
               patch({ chunkSize: Math.max(1, parseKnowledgeNumber(value, state.chunkSize)) })
@@ -86,6 +88,7 @@ export const AdvancedOptionsSection: React.FC<KnowledgeLinksSectionProps> = ({
           <Input
             label="Chunk overlap"
             aria-label="Chunk overlap"
+            size="sm"
             value={String(state.chunkOverlap)}
             onChange={(value) =>
               patch({
@@ -95,6 +98,7 @@ export const AdvancedOptionsSection: React.FC<KnowledgeLinksSectionProps> = ({
           />
           <StudioSelectField
             label="Embedding model"
+            size="sm"
             value={state.embeddingModel}
             options={KNOWLEDGE_EMBEDDING_MODEL_OPTIONS}
             onChange={(embeddingModel) =>

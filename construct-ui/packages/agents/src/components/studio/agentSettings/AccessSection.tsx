@@ -19,6 +19,7 @@ export const AccessSection: React.FC<AgentSettingsSectionProps> = ({ state, patc
       <Input
         aria-label="Specific users"
         placeholder="alice@co.com, bob@co.com"
+        size="sm"
         value={state.allowedUsers}
         onChange={(allowedUsers) => patch({ allowedUsers })}
       />

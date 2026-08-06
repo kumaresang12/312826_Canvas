@@ -62,7 +62,7 @@ describe('reviewModel', () => {
       businessGoal: 'Reduce ticket volume',
       users: [{ name: 'Alex', role: 'admin' }],
       systemPrompt: 'You are helpful.',
-      selectedGuardrailPolicyIds: ['file-type-restriction'],
+      selectedGuardrailPolicyIds: ['hipaa-compliance'],
     };
     expect(getReviewReadinessItems(state).map((i) => i.id)).toEqual([]);
   });

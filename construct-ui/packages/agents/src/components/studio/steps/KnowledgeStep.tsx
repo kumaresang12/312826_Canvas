@@ -166,6 +166,7 @@ export const KnowledgeStep: React.FC<KnowledgeStepProps> = ({ state, onStateChan
             {state.webSearchEnabled ? (
               <StudioSelectField
                 label="Internet access"
+                size="sm"
                 value={state.internetAccess}
                 options={INTERNET_ACCESS_OPTIONS}
                 onChange={(internetAccess) =>

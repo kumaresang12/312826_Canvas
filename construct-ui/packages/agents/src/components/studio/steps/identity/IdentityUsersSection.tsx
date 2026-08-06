@@ -73,12 +73,14 @@ export const IdentityUsersSection: React.FC<IdentityUsersSectionProps> = ({
               <Input
                 aria-label={index === 0 ? 'User name' : `User ${index + 1} name`}
                 placeholder="e.g. Maya Chen"
+                size="sm"
                 value={user.name}
                 onChange={(name) => updateUserNameFreeText(index, name)}
               />
             )}
             <StudioSelectField
               aria-label={index === 0 ? 'User role' : `User ${index + 1} role`}
+              size="sm"
               value={user.role}
               options={USER_ROLE_OPTIONS}
               onChange={(role) => updateUser(index, { role: role as StudioUser['role'] })}

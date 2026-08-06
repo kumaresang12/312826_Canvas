@@ -86,8 +86,10 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
             <Button
               type="button"
               color="link-color"
+              size="xs"
               aria-expanded={showTemplates}
               onPress={() => setShowTemplates((open) => !open)}
+              style={{ fontWeight: 500, color: '#31c1b1' }}
             >
               Use template
             </Button>
@@ -99,17 +101,14 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                gap: 8,
-                padding: 10,
-                borderRadius: 12,
-                border: '1px solid var(--color-border-secondary, #e5e7eb)',
-                background: 'var(--color-bg-secondary, #f8fafc)',
+                gap: 10,
               }}
             >
               {INSTRUCTION_TEMPLATES.map((template) => (
                 <button
                   key={template.name}
                   type="button"
+                  role="listitem"
                   onClick={() => {
                     patch({ systemPrompt: template.content });
                     setShowTemplates(false);
@@ -118,13 +117,14 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'flex-start',
-                    gap: 4,
+                    gap: 6,
                     width: '100%',
                     margin: 0,
-                    padding: '10px 12px',
+                    padding: '16px',
                     border: '1px solid var(--color-border-secondary, #e5e7eb)',
-                    borderRadius: 10,
+                    borderRadius: 8,
                     background: 'var(--color-bg-primary, #ffffff)',
+                    boxShadow: 'var(--shadow-xs, 0 1px 2px rgba(16, 24, 40, 0.04))',
                     cursor: 'pointer',
                     textAlign: 'left',
                     font: 'inherit',
@@ -132,22 +132,20 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
                 >
                   <span
                     style={{
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: 600,
-                      color: 'var(--color-text-primary, #0f172a)',
+                      lineHeight: '20px',
+                      color: 'var(--color-text-primary, #101828)',
                     }}
                   >
                     {template.name}
                   </span>
                   <span
                     style={{
-                      fontSize: 12,
-                      lineHeight: 1.45,
-                      color: 'var(--color-text-tertiary, #94a3b8)',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
+                      fontSize: 13,
+                      fontWeight: 400,
+                      lineHeight: 1.5,
+                      color: 'var(--color-text-secondary, #667085)',
                     }}
                   >
                     {template.content}
@@ -160,6 +158,7 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
 
         <StudioSelectField
           label="Tone"
+          size="sm"
           value={state.tone}
           options={TONE_OPTIONS}
           onChange={(tone) => patch({ tone: tone as StudioFormState['tone'] })}
@@ -167,6 +166,7 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
 
         <StudioSelectField
           label="Style"
+          size="sm"
           value={state.responseStyle}
           options={STYLE_OPTIONS}
           onChange={(responseStyle) =>
@@ -186,6 +186,7 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
 
         <StudioSelectField
           label="Output/Response Format"
+          size="sm"
           value={state.responseFormat}
           options={RESPONSE_FORMAT_OPTIONS}
           onChange={(responseFormat) =>
@@ -199,6 +200,7 @@ export const InstructionsStep: React.FC<InstructionsStepProps> = ({ state, onSta
           label="Trigger Conditions"
           aria-label="Trigger Conditions"
           placeholder="eg: Open P1 incidents > 3"
+          size="sm"
           value={state.triggerConditions}
           onChange={(triggerConditions) => patch({ triggerConditions })}
         />

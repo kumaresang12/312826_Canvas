@@ -35,11 +35,13 @@ export const ListingSection: React.FC<ListingSectionProps> = ({
         <Input
           label="Listing name"
           aria-label="Listing name"
+          size="sm"
           value={state.listingName}
           onChange={(listingName) => patch({ listingName })}
         />
         <StudioSelectField
           label="Category"
+          size="sm"
           value={state.listingCategory}
           options={LISTING_CATEGORY_OPTIONS}
           onChange={(listingCategory) => patch({ listingCategory })}
@@ -49,6 +51,7 @@ export const ListingSection: React.FC<ListingSectionProps> = ({
         label="Short tagline"
         aria-label="Short tagline"
         placeholder="One sentence summary"
+        size="sm"
         value={state.shortTagline}
         onChange={(shortTagline) => patch({ shortTagline })}
       />
@@ -112,6 +115,7 @@ export const ListingSection: React.FC<ListingSectionProps> = ({
             <Input
               aria-label="Add a tag"
               placeholder="Add a tag and press Enter"
+              size="sm"
               value={tagInput}
               onChange={setTagInput}
             />

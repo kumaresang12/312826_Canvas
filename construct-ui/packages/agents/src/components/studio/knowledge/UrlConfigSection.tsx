@@ -23,6 +23,7 @@ export const UrlConfigSection: React.FC<KnowledgeLinksSectionProps> = ({ state, 
         label="Website URL"
         aria-label="Website URL"
         placeholder="https://docs.example.com"
+        size="sm"
         value={state.websiteUrl}
         onChange={(websiteUrl) => patch({ websiteUrl })}
       />
@@ -31,6 +32,7 @@ export const UrlConfigSection: React.FC<KnowledgeLinksSectionProps> = ({ state, 
       </Button>
       <StudioSelectField
         label="URL type"
+        size="sm"
         value={state.urlType}
         options={KNOWLEDGE_URL_TYPE_OPTIONS}
         onChange={(urlType) =>

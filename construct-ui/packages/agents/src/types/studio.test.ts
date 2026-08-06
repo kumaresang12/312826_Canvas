@@ -279,27 +279,22 @@ describe('studio types helpers', () => {
   it('filterGuardrailPolicies filters by category and search', () => {
     expect(filterGuardrailPolicies(GUARDRAIL_POLICIES, '', 'security')).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: 'file-type-restriction', category: 'security' }),
+        expect.objectContaining({ id: 'domain-isolation', category: 'security' }),
+        expect.objectContaining({ id: 'prompt-injection-shield', category: 'security' }),
       ]),
     );
     expect(
-      filterGuardrailPolicies(GUARDRAIL_POLICIES, 'hallucination', 'all').map((p) => p.id),
-    ).toEqual(['hallucination-guardrail']);
+      filterGuardrailPolicies(GUARDRAIL_POLICIES, 'HIPAA', 'all').map((p) => p.id),
+    ).toEqual(['hipaa-compliance']);
   });
 
   it('toEmUploadPolicyIds maps selected Guardrails to EM upload policy ids', () => {
     expect(toEmUploadPolicyIds([])).toEqual([]);
-    expect(toEmUploadPolicyIds(['hallucination-guardrail', 'tone-boundary'])).toEqual([]);
-    expect(toEmUploadPolicyIds(['pii-redaction'])).toEqual(['pol_upload_pii']);
-    expect(toEmUploadPolicyIds(['file-type-restriction'])).toEqual(['pol_upload_file_size']);
+    expect(toEmUploadPolicyIds(['domain-isolation', 'prompt-injection-shield'])).toEqual([]);
+    expect(toEmUploadPolicyIds(['hipaa-compliance'])).toEqual(['pol_upload_pii']);
     expect(
-      toEmUploadPolicyIds([
-        'pii-redaction',
-        'hallucination-guardrail',
-        'file-type-restriction',
-        'pii-redaction',
-      ]),
-    ).toEqual(['pol_upload_pii', 'pol_upload_file_size']);
+      toEmUploadPolicyIds(['hipaa-compliance', 'domain-isolation', 'hipaa-compliance']),
+    ).toEqual(['pol_upload_pii']);
   });
 
   it('assessPromptHealth returns null for empty prompt and scores filled prompts', () => {

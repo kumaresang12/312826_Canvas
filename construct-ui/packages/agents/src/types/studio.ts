@@ -43,24 +43,23 @@ export const EXTEND_STEPS = new Set<SimpleStep>(['connectors', 'tools', 'skills'
 
 export const GUARDRAIL_POLICY_CATEGORIES = [
   { value: 'all', label: 'All Policies' },
+  { value: 'privacy', label: 'Privacy' },
   { value: 'security', label: 'Security' },
-  { value: 'access', label: 'Access' },
   { value: 'quality', label: 'Quality' },
-  { value: 'data-governance', label: 'Data Governance' },
-  { value: 'operational', label: 'Operational' },
-  { value: 'ai-response', label: 'AI Response' },
   { value: 'compliance', label: 'Compliance' },
-  { value: 'behavior', label: 'Behavior' },
 ] as const;
 
 export type StudioGuardrailCategory = (typeof GUARDRAIL_POLICY_CATEGORIES)[number]['value'];
 
 export type StudioGuardrailPolicy = {
   id: string;
+  /** Display policy id shown in details (e.g. P-001). */
+  policyId: string;
   title: string;
   category: Exclude<StudioGuardrailCategory, 'all'>;
   summary: string;
-  detail: string;
+  /** Rule lines shown in the details modal (e.g. "When pii >= 1 → redact"). */
+  rules: readonly string[];
   /**
    * EM collection policy id for POST /upload-knowledge-file `policy_ids`.
    * Only set for policies that apply at knowledge upload time.
@@ -73,69 +72,73 @@ export type StudioGuardrailPolicy = {
  * Used when Knowledge upload sends selected policies to the backend.
  */
 export const EM_UPLOAD_POLICY_BY_STUDIO_ID: Readonly<Record<string, string>> = {
-  'pii-redaction': 'pol_upload_pii',
-  'file-type-restriction': 'pol_upload_file_size',
+  'hipaa-compliance': 'pol_upload_pii',
 };
 
 /** Lovable Guardrails policy catalog (browse + filter). */
 export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
   {
-    id: 'file-type-restriction',
-    title: 'File type restriction',
-    category: 'security',
-    summary: 'Allow PDF, DOCX, TXT, XLSX, CSV only',
-    detail: 'Reject unsupported MIME types at gateway before pipeline entry',
-    emUploadPolicyId: 'pol_upload_file_size',
-  },
-  {
-    id: 'duplicate-detection',
-    title: 'Duplicate detection',
-    category: 'quality',
-    summary: 'Block re-ingestion of identical or near-duplicate content',
-    detail: 'Hash-based dedup; skip silently if content hash already exists',
-  },
-  {
-    id: 'rbac-enforcement',
-    title: 'RBAC enforcement',
-    category: 'access',
-    summary: 'Return only documents matching user role and collection ACL',
-    detail: 'Filter out-of-scope results server-side before returning context window',
-  },
-  {
-    id: 'hallucination-guardrail',
-    title: 'Hallucination guardrail',
-    category: 'ai-response',
-    summary: 'Ground every claim in retrieved context chunks',
-    detail: 'Block response if no source chunk supports the assertion; return fallback',
-  },
-  {
-    id: 'regulatory-output-filter',
-    title: 'Regulatory output filter',
-    category: 'compliance',
-    summary: 'Ensure generated content complies with sector regulations',
-    detail: 'Screen output against regulatory ruleset; block non-compliant responses',
-  },
-  {
-    id: 'pii-redaction',
-    title: 'PII redaction',
-    category: 'data-governance',
-    summary: 'Strip personally identifiable information from prompts and outputs',
-    detail: 'Detect and mask PII before storage and before model response delivery',
+    id: 'hipaa-compliance',
+    policyId: 'P-001',
+    title: 'HIPAA Compliance — Veeva & Workday',
+    category: 'privacy',
+    summary:
+      'Standard HIPAA Security & Privacy program: access control, PHI redaction, audit logging, transmission security, and minimum-necessary across PHI-bearing collections.',
+    rules: ['When pii >= 1 → redact'],
     emUploadPolicyId: 'pol_upload_pii',
   },
   {
-    id: 'rate-limit-burst',
-    title: 'Burst rate limiting',
-    category: 'operational',
-    summary: 'Throttle runaway tool and retrieval bursts per session',
-    detail: 'Apply per-user and per-agent quotas; queue or reject excess calls',
+    id: 'domain-isolation',
+    policyId: 'P-002',
+    title: 'Domain Isolation — GxP vs ITSM',
+    category: 'security',
+    summary:
+      'Block any retrieval that would surface GxP records inside a generic ITSM agent and vice versa.',
+    rules: ['When cross-tenant = 1 → block'],
   },
   {
-    id: 'tone-boundary',
-    title: 'Tone boundary',
-    category: 'behavior',
-    summary: 'Keep responses professional and on-brand',
-    detail: 'Flag abusive or off-policy tone; rewrite or refuse when thresholds trip',
+    id: 'citation-required-gxp',
+    policyId: 'P-003',
+    title: 'Citation-Required Answering — GxP',
+    category: 'quality',
+    summary:
+      'All GxP answers must include a citation; below 80% faithfulness routes to reviewer.',
+    rules: ['When faithfulness < 80 → review'],
+  },
+  {
+    id: 'prompt-injection-shield',
+    policyId: 'P-004',
+    title: 'Prompt-Injection Shield',
+    category: 'security',
+    summary:
+      'Detect known injection patterns in user prompts and retrieved chunks; block on positive match.',
+    rules: ['When prompt-inject = 1 → block'],
+  },
+  {
+    id: 'fda-21-cfr-part-11',
+    policyId: 'P-005',
+    title: 'FDA 21 CFR Part 11 Compliance',
+    category: 'compliance',
+    summary:
+      'Electronic records & electronic signatures program for Veeva-bound workflows. Audit trails, authorized-individual access, signature linkage, record protection.',
+    rules: ['When pii >= 1 → redact', 'When classification >= 3 → review'],
+  },
+  {
+    id: 'gxp-7-year-retention',
+    policyId: 'P-006',
+    title: 'GxP 7-Year Retention',
+    category: 'compliance',
+    summary: 'GxP records retained 7 years; destruction workflow logged in audit trail.',
+    rules: [],
+  },
+  {
+    id: 'quarter-end-change-freeze',
+    policyId: 'P-007',
+    title: 'Quarter-End Change Freeze',
+    category: 'compliance',
+    summary:
+      'Block change-execution agents during Takeda quarter-end and FDA inspection windows.',
+    rules: ['When classification >= 2 → block'],
   },
 ];
 
@@ -166,7 +169,8 @@ export function filterGuardrailPolicies(
     return (
       policy.title.toLowerCase().includes(query) ||
       policy.summary.toLowerCase().includes(query) ||
-      policy.detail.toLowerCase().includes(query) ||
+      policy.policyId.toLowerCase().includes(query) ||
+      policy.rules.some((rule) => rule.toLowerCase().includes(query)) ||
       categoryLabel.toLowerCase().includes(query)
     );
   });

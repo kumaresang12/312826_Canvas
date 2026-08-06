@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Input } from '@riai/canvas-ui';
+import { Button, Input } from '@riai/canvas-ui';
 import {
   GUARDRAIL_POLICIES,
   GUARDRAIL_POLICY_CATEGORIES,
   filterGuardrailPolicies,
   type StudioFormState,
   type StudioGuardrailCategory,
+  type StudioGuardrailPolicy,
 } from '../../../types/studio';
 import { StudioSelectField } from '../StudioSelectField';
 import { StepShell } from './StepShell';
@@ -13,6 +14,7 @@ import {
   GuardrailPolicyList,
   guardrailCheckboxStyle,
 } from './guardrails/GuardrailPolicyList';
+import { GuardrailPolicyDetailsModal } from './guardrails/GuardrailPolicyDetailsModal';
 
 export type GuardrailsStepProps = {
   state: StudioFormState;
@@ -25,7 +27,7 @@ export type GuardrailsStepProps = {
 export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateChange }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<StudioGuardrailCategory>('all');
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [detailsPolicy, setDetailsPolicy] = useState<StudioGuardrailPolicy | null>(null);
 
   const selectedIds = state.selectedGuardrailPolicyIds;
   const policies = useMemo(
@@ -60,13 +62,8 @@ export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateCh
     patchSelected([...merged]);
   };
 
-  const toggleExpanded = (id: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const clearSelection = () => {
+    patchSelected([]);
   };
 
   return (
@@ -95,56 +92,83 @@ export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateCh
           <Input
             aria-label="Search policies"
             placeholder="Search policies..."
+            size="sm"
             value={search}
             onChange={setSearch}
           />
           <StudioSelectField
             aria-label="Filter policies by category"
+            size="sm"
             value={category}
             options={GUARDRAIL_POLICY_CATEGORIES}
             onChange={(value) => setCategory(value as StudioGuardrailCategory)}
           />
         </div>
 
-        <label
+        <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 10,
-            fontSize: 13,
-            fontWeight: 500,
-            color: 'var(--color-text-primary, #0f172a)',
-            cursor: policies.length ? 'pointer' : 'default',
+            justifyContent: 'space-between',
+            gap: 12,
           }}
         >
-          <input
-            type="checkbox"
-            data-testid="studio-guardrail-select-all"
-            aria-label="Select all policies"
-            checked={allVisibleSelected}
-            ref={(el) => {
-              if (el) el.indeterminate = someVisibleSelected;
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              fontSize: 13,
+              fontWeight: 500,
+              color: 'var(--color-text-primary, #0f172a)',
+              cursor: policies.length ? 'pointer' : 'default',
             }}
-            disabled={policies.length === 0}
-            onChange={toggleSelectAllVisible}
-            style={guardrailCheckboxStyle}
-          />
-          <span>
-            Select all{' '}
-            <span style={{ color: 'var(--color-text-tertiary, #94a3b8)', fontWeight: 400 }}>
-              ({selectedVisibleCount} of {policies.length} selected)
+          >
+            <input
+              type="checkbox"
+              data-testid="studio-guardrail-select-all"
+              aria-label="Select all policies"
+              checked={allVisibleSelected}
+              ref={(el) => {
+                if (el) el.indeterminate = someVisibleSelected;
+              }}
+              disabled={policies.length === 0}
+              onChange={toggleSelectAllVisible}
+              style={guardrailCheckboxStyle}
+            />
+            <span>
+              Select all{' '}
+              <span style={{ color: 'var(--color-text-tertiary, #94a3b8)', fontWeight: 400 }}>
+                ({selectedVisibleCount} of {policies.length} selected)
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+          <Button
+            type="button"
+            color="link-gray"
+            data-testid="studio-guardrail-clear"
+            isDisabled={selectedIds.length === 0}
+            onPress={clearSelection}
+          >
+            Clear
+          </Button>
+        </div>
 
         <GuardrailPolicyList
           policies={policies}
           selectedIds={selectedIds}
-          expandedIds={expandedIds}
           onTogglePolicy={togglePolicy}
-          onToggleExpanded={toggleExpanded}
+          onViewDetails={setDetailsPolicy}
         />
       </div>
+
+      <GuardrailPolicyDetailsModal
+        policy={detailsPolicy}
+        isOpen={detailsPolicy !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailsPolicy(null);
+        }}
+      />
     </StepShell>
   );
 };

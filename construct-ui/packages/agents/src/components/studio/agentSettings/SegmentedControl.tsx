@@ -37,13 +37,13 @@ export const SegmentedControl: React.FC<SegmentedControlProps> = ({ value, onCha
             padding: '9px 12px',
             border: 'none',
             borderRadius: 8,
-            background: active ? 'var(--color-fg-brand-primary, #46afb8)' : 'transparent',
+            background: active ? '#31c1b1' : 'transparent',
             color: active
               ? 'var(--color-fg-white, #ffffff)'
               : 'var(--color-text-secondary, #6b7280)',
             font: 'inherit',
             fontSize: 13,
-            fontWeight: 500,
+            fontWeight: active ? 600 : 500,
             cursor: 'pointer',
             whiteSpace: 'nowrap',
           }}

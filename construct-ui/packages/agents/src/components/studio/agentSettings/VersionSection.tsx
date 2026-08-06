@@ -9,6 +9,7 @@ export const VersionSection: React.FC<AgentSettingsSectionProps> = ({ state, pat
     <Input
       label="Version"
       aria-label="Version"
+      size="sm"
       value={state.version}
       onChange={(version) => patch({ version })}
     />

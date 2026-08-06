@@ -25,6 +25,7 @@ export const SyncSection: React.FC<KnowledgeLinksSectionProps> = ({ state, patch
     >
       <StudioSelectField
         label="Sync frequency"
+        size="sm"
         value={state.syncFrequency}
         options={KNOWLEDGE_SYNC_FREQUENCY_OPTIONS}
         onChange={(syncFrequency) =>

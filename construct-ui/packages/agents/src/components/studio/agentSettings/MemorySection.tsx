@@ -104,6 +104,7 @@ export const MemorySection: React.FC<AgentSettingsSectionProps> = ({ state, patc
       <Input
         label="Max conversation turns"
         aria-label="Max conversation turns"
+        size="sm"
         value={String(state.maxConversationTurns)}
         onChange={(value) =>
           patch({
