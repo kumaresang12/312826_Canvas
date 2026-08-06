@@ -61,6 +61,20 @@ export type StudioGuardrailPolicy = {
   category: Exclude<StudioGuardrailCategory, 'all'>;
   summary: string;
   detail: string;
+  /**
+   * EM collection policy id for POST /upload-knowledge-file `policy_ids`.
+   * Only set for policies that apply at knowledge upload time.
+   */
+  emUploadPolicyId?: string;
+};
+
+/**
+ * Studio Guardrails catalog id → EM upload `policy_ids` value.
+ * Used when Knowledge upload sends selected policies to the backend.
+ */
+export const EM_UPLOAD_POLICY_BY_STUDIO_ID: Readonly<Record<string, string>> = {
+  'pii-redaction': 'pol_upload_pii',
+  'file-type-restriction': 'pol_upload_file_size',
 };
 
 /** Lovable Guardrails policy catalog (browse + filter). */
@@ -71,6 +85,7 @@ export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
     category: 'security',
     summary: 'Allow PDF, DOCX, TXT, XLSX, CSV only',
     detail: 'Reject unsupported MIME types at gateway before pipeline entry',
+    emUploadPolicyId: 'pol_upload_file_size',
   },
   {
     id: 'duplicate-detection',
@@ -106,6 +121,7 @@ export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
     category: 'data-governance',
     summary: 'Strip personally identifiable information from prompts and outputs',
     detail: 'Detect and mask PII before storage and before model response delivery',
+    emUploadPolicyId: 'pol_upload_pii',
   },
   {
     id: 'rate-limit-burst',
@@ -122,6 +138,19 @@ export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
     detail: 'Flag abusive or off-policy tone; rewrite or refuse when thresholds trip',
   },
 ];
+
+/** Map selected Studio Guardrails ids → EM upload policy ids (deduped, stable order). */
+export function toEmUploadPolicyIds(selectedStudioPolicyIds: readonly string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const studioId of selectedStudioPolicyIds) {
+    const emId = EM_UPLOAD_POLICY_BY_STUDIO_ID[studioId];
+    if (!emId || seen.has(emId)) continue;
+    seen.add(emId);
+    out.push(emId);
+  }
+  return out;
+}
 
 export function filterGuardrailPolicies(
   policies: readonly StudioGuardrailPolicy[],

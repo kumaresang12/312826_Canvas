@@ -4,6 +4,7 @@ import type { StudioFormState } from '../../../types/studio';
 import {
   INTERNET_ACCESS_OPTIONS,
   KNOWLEDGE_SOURCE_TABS,
+  toEmUploadPolicyIds,
 } from '../../../types/studio';
 import { KnowledgeUploadZone } from '../KnowledgeUploadZone';
 import { KnowledgeLinksPanel } from '../KnowledgeLinksPanel';
@@ -103,7 +104,7 @@ export const KnowledgeStep: React.FC<KnowledgeStepProps> = ({ state, onStateChan
                 knowledgeCollectionStatus: collectionStatus,
               })
             }
-            policyIds={state.selectedGuardrailPolicyIds}
+            policyIds={toEmUploadPolicyIds(state.selectedGuardrailPolicyIds)}
           />
         ) : null}
 

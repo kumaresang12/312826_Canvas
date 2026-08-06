@@ -13,6 +13,7 @@ import {
   knowledgeFileStatusLabel,
   knowledgeFileTypeLabel,
   filterGuardrailPolicies,
+  toEmUploadPolicyIds,
   GUARDRAIL_POLICIES,
   SIMPLE_STEPS,
   INITIAL_STUDIO_FORM_STATE,
@@ -284,6 +285,21 @@ describe('studio types helpers', () => {
     expect(
       filterGuardrailPolicies(GUARDRAIL_POLICIES, 'hallucination', 'all').map((p) => p.id),
     ).toEqual(['hallucination-guardrail']);
+  });
+
+  it('toEmUploadPolicyIds maps selected Guardrails to EM upload policy ids', () => {
+    expect(toEmUploadPolicyIds([])).toEqual([]);
+    expect(toEmUploadPolicyIds(['hallucination-guardrail', 'tone-boundary'])).toEqual([]);
+    expect(toEmUploadPolicyIds(['pii-redaction'])).toEqual(['pol_upload_pii']);
+    expect(toEmUploadPolicyIds(['file-type-restriction'])).toEqual(['pol_upload_file_size']);
+    expect(
+      toEmUploadPolicyIds([
+        'pii-redaction',
+        'hallucination-guardrail',
+        'file-type-restriction',
+        'pii-redaction',
+      ]),
+    ).toEqual(['pol_upload_pii', 'pol_upload_file_size']);
   });
 
   it('assessPromptHealth returns null for empty prompt and scores filled prompts', () => {
