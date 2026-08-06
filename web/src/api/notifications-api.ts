@@ -245,7 +245,11 @@ function mapBackendNotification(raw: Record<string, unknown>): Notification {
     type: notificationType,
     title: String(raw.title ?? ''),
     description: String(raw.description ?? ''),
-    createdAt: String(raw.created_at ?? new Date().toISOString()),
+    createdAt: (() => {
+      const ts = String(raw.created_at ?? '');
+      if (!ts) return new Date().toISOString();
+      return ts.endsWith('Z') || ts.includes('+') ? ts : ts + 'Z';
+    })(),
     priority: mappedPriority,
     status,
     relatedObject: {
