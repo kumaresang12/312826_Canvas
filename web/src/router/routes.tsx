@@ -149,7 +149,7 @@ export const routes: RouteObject[] = [
       },
       { path: 'favorites', element: <FavoritesPage /> },
       { path: 'support', element: <HelpSupportPage /> },
-      { path: 'control-plane', element: <ControlPlanePage /> },
+      { path: 'control-plane/*', element: <ControlPlanePage /> },
     ],
   },
   {
