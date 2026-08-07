@@ -975,9 +975,6 @@ class AskAiRequest(BaseModel):
     message: str | None = None  # accepted as alias for query
     model: str | None = None
     ask_mode: bool = True
-    collection_id: str | None = None
-    app_id: str | None = None
-    metadata_id: str | None = None
     # TODO(multilingual): re-enable when guardrails + language resolution are available on this branch
     # guardrails_confirmed: bool = False
     # preferred_language: str | None = None
@@ -1111,11 +1108,6 @@ async def ask_ai_stream_handler(
                 ih_payload_override={
                     "query": body.query,
                     "conversation_id": str(chat_id),
-                    **({k: v for k, v in {
-                        "collection_id": body.collection_id,
-                        "app_id": body.app_id,
-                        "metadata_id": body.metadata_id,
-                    }.items() if v is not None}),
                 },
             ),
             media_type="text/event-stream",
