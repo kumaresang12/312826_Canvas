@@ -10,15 +10,22 @@ from alembic import op
 
 
 def add_column_if_not_exists(table: str, column: str, definition: str) -> None:
+    table_ = table.replace("'", "''")
+    column_ = column.replace("'", "''")
     op.execute(sa.text(f"""
         DO $$ BEGIN
             IF NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_schema = current_schema()
-                  AND table_name = '{table}'
-                  AND column_name = '{column}'
+                  AND table_name = '{table_}'
+                  AND column_name = '{column_}'
             ) THEN
-                ALTER TABLE {table} ADD COLUMN {column} {definition};
+                EXECUTE format(
+                    'ALTER TABLE %I ADD COLUMN %I %s',
+                    '{table_}',
+                    '{column_}',
+                    $_def_${definition}$_def_$
+                );
             END IF;
         END$$;
     """))

@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 import warnings
 from logging.config import fileConfig
@@ -162,8 +162,9 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         # Ensure the target schema exists and all migrations run against it
-        connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {_db_schema}"))
-        connection.execute(text(f"SET search_path TO {_db_schema}"))
+        schema = _db_schema.replace('"', '""')
+        connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema}"'))
+        connection.execute(text(f'SET search_path TO "{schema}"'))
         connection.commit()
 
         context.configure(

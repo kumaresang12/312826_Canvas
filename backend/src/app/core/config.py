@@ -54,11 +54,7 @@ class Settings(BaseSettings):
     log_level: str = Field(default="", description="Logging level")
 
     # Database settings
-    db_host: str = Field(default="", description="Database host")
-    db_port: int = Field(default=0, description="Database port")
-    db_name: str = Field(default="", description="Database name")
-    db_schema: str = Field(default="", description="Database schema")
-    db_user: str = Field(default="", description="Database user")
+    db_schema: str = Field(default="canvas_backend", description="Database schema")
     db_password: str = Field(default="", description="Database password")
     db_sslmode: str = Field(default="", description="Database SSL mode")
 

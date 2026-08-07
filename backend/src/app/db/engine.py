@@ -20,5 +20,5 @@ DATABASE_URL = URL.create(
 engine = create_engine(
     DATABASE_URL,
     echo=settings.debug,
-    connect_args={"options": f"-c search_path={settings.db_schema}"},
+    connect_args={"options": f"-c search_path={settings.db_schema or 'canvas_backend'}"},
 )
