@@ -171,8 +171,8 @@ export const AppSidebar: React.FC = () => {
           {/* Marketplace MFE: plugin is in VITE_CANVAS_PLUGINS with appearInSidebar:false
               so FederatedRemoteNavItems does not also render it. */}
           <SidebarNavItem to="/marketplace" label="Marketplace" icon="marketplace" />
-          <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
-          <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
+          {/* <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
+          <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" /> */}
           {/* Federated remotes separated visually. Each remote controls its own entry
               via its plugin config's appearInSidebar flag. */}
           <div className="mx-3 my-2 border-t border-(--color-border-secondary)" />
