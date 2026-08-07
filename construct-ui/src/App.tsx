@@ -4,7 +4,7 @@
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
 import '@riai/canvas-ui/tokens';
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
+import * as CanvasShell from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
@@ -21,6 +21,14 @@ import { PlaygroundSessionStateSync } from '../packages/legacy/src/shims/navigat
 import { DraftChatIntentSync } from '../packages/legacy/src/shims/navigation/DraftChatIntentSync';
 import { ShellChatTitleSync } from './components/ShellChatTitleSync';
 import { alignThemeModeStorage } from './theme/alignThemeModeStorage';
+
+const { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } = CanvasShell;
+
+// 0.7.0+ exports `sidebar()` for capabilities=[]; 0.6.x uses CanvasProvider `sidebar` prop.
+const sidebarCapability =
+  typeof (CanvasShell as { sidebar?: (config: unknown) => unknown }).sidebar === 'function'
+    ? (CanvasShell as { sidebar: (config: unknown) => unknown }).sidebar
+    : null;
 
 registerPlugins(pluginRegistry);
 
@@ -53,6 +61,8 @@ const SIDEBAR_CONFIG = {
   adapter: sidebarAdapter,
   sections: { favorites: false },          // favorites is a nav link in RIAI, not a data section
 } as const;
+
+const CAPABILITIES = sidebarCapability ? [sidebarCapability(SIDEBAR_CONFIG)] : null;
 
 const AUTH_CONFIG = {
   autoLogin: false,
@@ -90,7 +100,9 @@ export function App() {
         branding={BRANDING_CONFIG}
         splash={<></>}
         auth={AUTH_CONFIG}
-        sidebar={SIDEBAR_CONFIG}
+        {...(CAPABILITIES
+          ? { capabilities: CAPABILITIES }
+          : { sidebar: SIDEBAR_CONFIG })}
       >
         <CanvasAuthBridge />
         <FloatingVideoPreview />
