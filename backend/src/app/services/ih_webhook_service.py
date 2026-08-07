@@ -79,7 +79,7 @@ def _resolve_chat_session_for_journey(
     return chat_id, recipient_user_id, incident_name
 
 
-def _extract_output_content(payload: dict[str, Any]) -> str:
+def _extract_output_content(payload: dict[str, Any]) -> str | dict[str, Any]:
     """Extract output content from payload — supports both raw output and presigned_url."""
     data_block = payload.get("data")
     if isinstance(data_block, dict):

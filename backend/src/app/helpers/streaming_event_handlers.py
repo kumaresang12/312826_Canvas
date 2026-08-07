@@ -1431,12 +1431,20 @@ async def handle_step_completed_visualization(
     )
     visualization_output = event_data.get("output")
     # IH may send output as plain text, JSON object, or wrapper payload.
-    # Always log the raw value for observability before any conversion.
+    # Log only type/size at INFO to avoid large or sensitive content in logs.
+    _output_type = type(visualization_output).__name__
+    _output_size = len(visualization_output) if isinstance(visualization_output, (str, bytes)) else None
     logger.info(
-        "IH step completed output | step_id=%s step_uuid=%s event=%s output=%s",
+        "IH step completed output | step_id=%s step_uuid=%s event=%s output_type=%s output_size=%s",
         event_data.get("step_id"),
         _db_step_uuid,
         event_name or event_data.get("type") or event_data.get("event"),
+        _output_type,
+        _output_size,
+    )
+    logger.debug(
+        "IH step completed output (full) | step_id=%s output=%s",
+        event_data.get("step_id"),
         visualization_output,
     )
     logger.debug("handle_step_completed_visualization called for step_id=%s", event_data.get("step_id"))
