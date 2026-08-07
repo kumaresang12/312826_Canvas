@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-import json
 import logging
-from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+# Imports below are only used by the commented-out webhook endpoint.
+# import json
+# from typing import Any
+# from fastapi import Depends, HTTPException, status
+# from fastapi.security import HTTPAuthorizationCredentials
+# from app.core.security import extract_tenant_and_user
+# from app.services.ih_webhook_service import IHWebhookService
+# from app.utils.keycloak import validate_access_token
+
+from fastapi import APIRouter
+from fastapi.security import HTTPBearer
 from pydantic import BaseModel, Field
-
-from app.core.security import extract_tenant_and_user
-from app.services.ih_webhook_service import IHWebhookService
-from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
 
