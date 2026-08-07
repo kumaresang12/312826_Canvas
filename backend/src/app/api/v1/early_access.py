@@ -46,41 +46,42 @@ def _enforce_post_rate_limit(request: Request) -> None:
 
         bucket.append(now)
 
-@router.post("/request", status_code=status.HTTP_201_CREATED)
-def request_early_preview_access(request: EarlyPreviewAccessRequest, http_request: Request):
-    '''Endpoint for users to request early access.'''
-    try:
-        _enforce_post_rate_limit(http_request)
-
-        # Before processing, add strip and lower the email to ensure consistency
-        request.email = request.email.strip().lower()
-        request.business_and_regions = request.business_and_regions.strip()
-        request.markets_and_industry_details = request.markets_and_industry_details.strip()
-        request.location = request.location.strip()
-
-        process_early_access_request(
-            email=request.email,
-            business_and_regions=request.business_and_regions,
-            markets_and_industry_details=request.markets_and_industry_details,
-            location=request.location
-        )
-        
-        return {"message": "Request added successfully."}
-
-    except HTTPException:
-        raise
-    except (ValidationError, ValueError) as ve:
-        logger.warning("Validation error processing early access request: %s", ve, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(ve),
-        ) from ve
-    except Exception as e:
-        logger.error("Unexpected error processing early access request: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to process early access request.",
-        ) from e
+# Security: public early-access request endpoint disabled — flagged by security team
+# @router.post("/request", status_code=status.HTTP_201_CREATED)
+# def request_early_preview_access(request: EarlyPreviewAccessRequest, http_request: Request):
+#     '''Endpoint for users to request early access.'''
+#     try:
+#         _enforce_post_rate_limit(http_request)
+#
+#         # Before processing, add strip and lower the email to ensure consistency
+#         request.email = request.email.strip().lower()
+#         request.business_and_regions = request.business_and_regions.strip()
+#         request.markets_and_industry_details = request.markets_and_industry_details.strip()
+#         request.location = request.location.strip()
+#
+#         process_early_access_request(
+#             email=request.email,
+#             business_and_regions=request.business_and_regions,
+#             markets_and_industry_details=request.markets_and_industry_details,
+#             location=request.location
+#         )
+#
+#         return {"message": "Request added successfully."}
+#
+#     except HTTPException:
+#         raise
+#     except (ValidationError, ValueError) as ve:
+#         logger.warning("Validation error processing early access request: %s", ve, exc_info=True)
+#         raise HTTPException(
+#             status_code=status.HTTP_400_BAD_REQUEST,
+#             detail=str(ve),
+#         ) from ve
+#     except Exception as e:
+#         logger.error("Unexpected error processing early access request: %s", e, exc_info=True)
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail="Failed to process early access request.",
+#         ) from e
     
 @router.get("/requests", response_model=list[EarlyAccessResponse], status_code=status.HTTP_200_OK)
 @router.get("/request", response_model=list[EarlyAccessResponse], status_code=status.HTTP_200_OK, include_in_schema=False)
