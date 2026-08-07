@@ -1,7 +1,4 @@
-import type { SidebarDataAdapter } from '@riai/canvas-contracts/sidebar';
-import type { ChatEntry } from '@riai/canvas-contracts/api/chat';
-import type { ProjectEntry } from '@riai/canvas-contracts/api/project';
-import type { FavoriteEntry } from '@riai/canvas-contracts/api/favorites';
+import type { SidebarDataAdapter, ChatEntry, ProjectEntry, FavoriteEntry } from '@riai/canvas-contracts';
 import { CHAT_ROUTES, PROJECT_ROUTES, FAVORITES_ROUTES } from '@riai/canvas-shell';
 
 // Raw API shapes (before mapping to framework types)

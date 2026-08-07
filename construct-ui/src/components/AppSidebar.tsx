@@ -1,25 +1,21 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@riai/canvas-ui';
+import type { CommandBarSection } from '@riai/canvas-ui';
 import {
   SidebarNavItem,
+  SidebarDropdownNavItem,
   RecentChatsSection,
   ProjectsSection,
-  ArchivedSection,
   FederatedRemoteNavItems,
   useSidebarData,
   useSidebarActions,
   useSubSidebar,
   useAuth,
 } from '@riai/canvas-shell';
-import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
-import { CollabChatsSection } from '../sidebar/CollabChatsSection';
-import { SharedChatsSection } from '../sidebar/SharedChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
 import {
   DRAFT_CHAT_NAV_STATE,
-  afterSidebarProjectRestored,
-  openArchivedProject,
   openDraftChat,
   openRegularChat,
   openSidebarCreateProject,
@@ -33,10 +29,6 @@ import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand'
 import { getRoleByEmail } from '@/utils/userRoles';
 import { clearCachedWorkspaces } from '../api/workspacesService';
 
-/**
- * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,
- * and the data sections (Projects, Chats, Archive) replace the old Sidebar.tsx logic.
- */
 export const AppSidebar: React.FC = () => {
   // Seed before <Sidebar> mounts so its useState reads collapsed by default.
   // Cannot use useEffect (too late for Sidebar's useState initializer); guard so
@@ -49,9 +41,11 @@ export const AppSidebar: React.FC = () => {
 
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const { pathname, state: locationState } = useLocation();
-  const { allChats, refresh } = useSidebarData();
+  const { pathname } = useLocation();
+  const { allChats, projects, refresh } = useSidebarData();
   const { createChat } = useSidebarActions();
+
+  const [searchQuery, setSearchQuery] = useState('');
 
   // Web parity: refetch list APIs only when the rail expands (not on collapse).
   useRefreshSidebarOnExpand(refresh);
@@ -73,7 +67,6 @@ export const AppSidebar: React.FC = () => {
   const forceCollapsed = !!useSubSidebar();
 
   const handleSignOut = useCallback(() => {
-    // Match legacy web logout: drop workspace cache before ending the session.
     clearCachedWorkspaces();
     void logout();
   }, [logout]);
@@ -106,60 +99,83 @@ export const AppSidebar: React.FC = () => {
 
   const handleCreateProjectChat = useCallback(
     (projectId: string) => {
-      const onPlayground =
-        pathname === '/playground' || pathname.startsWith('/playground/');
+      const onPlayground = pathname === '/playground' || pathname.startsWith('/playground/');
       openDraftChat(navigate, { projectId, isOnPlayground: onPlayground });
     },
     [navigate, pathname],
   );
 
-  const handleArchivedProjectClick = useCallback(
-    (projectId: string) => {
-      openArchivedProject(navigate, projectId);
-    },
-    [navigate],
-  );
+  // Build CommandBar sections from live sidebar data.
+  // Empty query = show everything (jump-to on open); non-empty = filter by title/name.
+  const searchSections = useMemo<CommandBarSection[]>(() => {
+    const q = searchQuery.trim().toLowerCase();
 
-  const handleProjectRestored = useCallback(
-    (projectId: string, projectName: string) => {
-      afterSidebarProjectRestored(
-        navigate,
-        pathname,
-        locationState,
-        projectId,
-        projectName,
-      );
+    const matchedChats = selectRiaiRecentChats(allChats)
+      .filter((c) => !q || (c.title ?? '').toLowerCase().includes(q))
+      .slice(0, 8)
+      .map((c) => ({ id: `chat:${c.chat_id}`, label: c.title?.trim() || 'Untitled' }));
+
+    const matchedProjects = projects
+      .filter((p) => !q || p.project_name.toLowerCase().includes(q))
+      .slice(0, 5)
+      .map((p) => ({ id: `project:${p.project_id}`, label: p.project_name }));
+
+    const sections: CommandBarSection[] = [];
+    if (matchedChats.length) sections.push({ id: 'chats', heading: 'Recent chats', items: matchedChats });
+    if (matchedProjects.length) sections.push({ id: 'projects', heading: 'Projects', items: matchedProjects });
+    return sections;
+  }, [allChats, projects, searchQuery]);
+
+  const handleSearchSelect = useCallback(
+    (itemId: string) => {
+      if (itemId.startsWith('chat:')) {
+        const chatId = itemId.slice(5);
+        handleChatClick(chatId, null);
+      } else if (itemId.startsWith('project:')) {
+        const projectId = itemId.slice(8);
+        navigate(`/home/projects/${projectId}`);
+      }
     },
-    [locationState, navigate, pathname],
+    [handleChatClick, navigate],
   );
 
   return (
     <Sidebar
       nav={
         <>
+          {/* onClickCapture seeds draft-chat state before the NavLink fires */}
           <span onClickCapture={prepareDraftChatNav}>
-            <SidebarNavItem
+            <SidebarDropdownNavItem
               to="/playground"
               label="New chat"
               icon="sparkles"
-              action
               state={DRAFT_CHAT_NAV_STATE}
-            />
+            >
+              <RecentChatsSection
+                bare
+                filter={selectRiaiRecentChats}
+                onChatClick={handleChatClick}
+                onStartNewChat={handleStartNewChat}
+              />
+            </SidebarDropdownNavItem>
           </span>
+          <SidebarDropdownNavItem to="/home/projects" label="Projects" icon="projects">
+            <ProjectsSection
+              bare
+              onChatClick={handleChatClick}
+              onCreateProject={handleCreateProject}
+              onCreateProjectChat={handleCreateProjectChat}
+            />
+          </SidebarDropdownNavItem>
           <SidebarNavItem to="/home/dashboard" label="Dashboards" icon="dashboard" />
-          {/* Marketplace MFE: keep this rail slot (between Dashboards and Projects) for
-              product order. Plugin is in VITE_CANVAS_PLUGINS with appearInSidebar:false
-              so FederatedRemoteNavItems does not also render it. Shell RemoteRouteLoader
-              loads the remote when navigating to basePath /marketplace. */}
+          {/* Marketplace MFE: plugin is in VITE_CANVAS_PLUGINS with appearInSidebar:false
+              so FederatedRemoteNavItems does not also render it. */}
           <SidebarNavItem to="/marketplace" label="Marketplace" icon="marketplace" />
-          <SidebarNavItem to="/home/projects" label="Projects" icon="projects" />
           <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
           <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" />
-          {/* Connected apps (federated remotes, e.g. UMP / Control Plane) declared in
-              VITE_CANVAS_PLUGINS. In the nav rail so they persist as icons when
-              collapsed and highlight across their routes. The shell handles the
-              lazy load-then-navigate (renders from config, no eager load, no
-              pre-open bleed, no catch-all/404 flash). */}
+          {/* Federated remotes separated visually. Each remote controls its own entry
+              via its plugin config's appearInSidebar flag. */}
+          <div className="mx-3 my-2 border-t border-(--color-border-secondary)" />
           <FederatedRemoteNavItems />
         </>
       }
@@ -168,24 +184,9 @@ export const AppSidebar: React.FC = () => {
       onAccountMenuClick={() => navigate('/profile')}
       storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
       forceCollapsed={forceCollapsed}
-    >
-      <ProjectsSection
-        onChatClick={handleChatClick}
-        onCreateProject={handleCreateProject}
-        onCreateProjectChat={handleCreateProjectChat}
-      />
-      <RecentChatsSection
-        filter={selectRiaiRecentChats}
-        onChatClick={handleChatClick}
-        onStartNewChat={handleStartNewChat}
-      />
-      <SharedChatsSection />
-      <ServiceNowChatsSection />
-      <CollabChatsSection />
-      <ArchivedSection
-        onProjectClick={handleArchivedProjectClick}
-        onProjectRestored={handleProjectRestored}
-      />
-    </Sidebar>
+      searchSections={searchSections}
+      onSearchQueryChange={setSearchQuery}
+      onSearchSelect={handleSearchSelect}
+    />
   );
 };
