@@ -2720,20 +2720,61 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 <img src={recentChatIcon} alt="" className="sidebar-icon-16 flex-shrink-0" />
                                 <button
                                   type="button"
-                                  className="min-w-0 text-left bg-transparent border-none cursor-pointer py-[var(--spacing-6)]"
+                                  className={`min-w-0 text-left bg-transparent border-none cursor-pointer ${
+                                    chatRename?.chatId === chat.chat_id &&
+                                    chatRename.source === "recent"
+                                      ? "flex items-center py-0"
+                                      : "py-[var(--spacing-6)]"
+                                  }`}
                                   onClick={() => {
                                     if (!chat.chat_id) return;
                                     openChatFromSidebar(chat);
                                   }}
                                 >
-                                  <AppTooltip
-                                    content={chat.title || "Untitled"}
-                                    wrapperClassName="block min-w-0"
-                                  >
-                                    <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
-                                      {chat.title || "Untitled"}
-                                    </span>
-                                  </AppTooltip>
+                                  {chatRename?.chatId === chat.chat_id &&
+                                  chatRename.source === "recent" ? (
+                                    <input
+                                      ref={chatRenameInputRef}
+                                      type="text"
+                                      className="sidebar-project-rename-input text-left"
+                                      value={chatRename.draft}
+                                      onChange={(event) => {
+                                        const value = event.target.value;
+                                        setChatRename((prev) =>
+                                          prev
+                                            ? { ...prev, draft: value }
+                                            : prev,
+                                        );
+                                      }}
+                                      onKeyDown={(event) => {
+                                        if (event.key === "Enter") {
+                                          event.preventDefault();
+                                          void finalizeChatRename();
+                                        } else if (event.key === "Escape") {
+                                          event.preventDefault();
+                                          skipChatRenameBlurRef.current = true;
+                                          setChatRename(null);
+                                        }
+                                      }}
+                                      onBlur={() => {
+                                        if (skipChatRenameBlurRef.current) {
+                                          skipChatRenameBlurRef.current = false;
+                                          return;
+                                        }
+                                        void finalizeChatRename();
+                                      }}
+                                      aria-label="Chat name"
+                                    />
+                                  ) : (
+                                    <AppTooltip
+                                      content={chat.title || "Untitled"}
+                                      wrapperClassName="block min-w-0"
+                                    >
+                                      <span className={`font-normal text-[14px] leading-[20px] ${SIDEBAR_SECTION_ITEM_TEXT_CLASS} group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap`}>
+                                        {chat.title || "Untitled"}
+                                      </span>
+                                    </AppTooltip>
+                                  )}
                                 </button>
                                 <button
                                   type="button"
@@ -2992,6 +3033,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             style={{
               left: sidebarContextMenu.left,
               top: sidebarContextMenu.top,
+              width: 160,
             }}
           >
             {sidebarContextMenu.kind === 'project' && (
@@ -3131,6 +3173,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             style={{
               left: archivedProjectContextMenu.left,
               top: archivedProjectContextMenu.top,
+              width: 160,
             }}
           >
             <button
