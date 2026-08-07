@@ -4,20 +4,25 @@ import {
   HeaderBar,
   NotificationBell,
   SupportIcon,
-  ThemeToggleButton,
-  useTheme,
 } from '@riai/canvas-ui';
 import { HeaderBrand, useBranding } from '@riai/canvas-shell';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { TenantWorkspaceMenu } from './TenantWorkspaceMenu';
+// TEMPORARY (design alignment): remove HeaderThemeToggle + app-header-tokens.css
+// once Framework HeaderBar / ThemeToggleButton / badge styles match design and
+// AppHeader can use stock @riai/canvas-ui chrome again.
+import { HeaderThemeToggle } from './HeaderThemeToggle';
+import './app-header-tokens.css';
 
 /**
  * RIAI product header — shell HeaderBar slots with product actions:
  * Support (branding), TenantWorkspaceMenu (CP workspaces), theme, notifications.
- * Uses @riai/canvas-ui primitives; no Framework fork required.
+ *
+ * TEMPORARY: local chrome overrides (`app-header-tokens.css`) and
+ * `HeaderThemeToggle` exist only to align with design. Remove them when
+ * AppHeader / @riai/canvas-ui header chrome is handled properly in Framework.
  */
 export const AppHeader: React.FC = () => {
-  const { mode, setMode } = useTheme();
   const { support } = useBranding();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
   const togglePanel = useNotificationStore((s) => s.togglePanel);
@@ -30,6 +35,12 @@ export const AppHeader: React.FC = () => {
   }, [currentUserId, refreshUnreadCount]);
 
   const supportLabel = support?.label ?? 'Support';
+  // Coerce so a non-numeric store value cannot leave the badge stuck "on".
+  // Offline/mock API still returns >0 from MOCK_NOTIFICATIONS (expected).
+  const safeUnreadCount =
+    typeof unreadCount === 'number' && Number.isFinite(unreadCount)
+      ? Math.max(0, unreadCount)
+      : 0;
 
   return (
     <HeaderBar
@@ -59,12 +70,9 @@ export const AppHeader: React.FC = () => {
               </Link>
             ))}
           <TenantWorkspaceMenu />
-          <ThemeToggleButton
-            mode={mode}
-            onToggle={() => setMode(mode === 'dark' ? 'light' : 'dark')}
-          />
+          <HeaderThemeToggle />
           <NotificationBell
-            unreadCount={unreadCount}
+            unreadCount={safeUnreadCount}
             onClick={togglePanel}
             disabled={false}
           />

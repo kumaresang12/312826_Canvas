@@ -1,0 +1,19 @@
+/*
+ * RIAI sidebar size overrides on Framework CSS variables.
+ * Framework defaults stay stock; construct-ui sets legacy-aligned sizes here.
+ *
+ * Removable when @riai/canvas-ui Sidebar ships matching icon/active-bg metrics
+ * (and AppSidebar can drop this import). Not the same class of TEMP as header
+ * chrome / Fix 9 — product sizing until Framework catches up.
+ */
+.canvas-sidebar {
+  --sidebar-main-nav-item-icon-size: 20px;
+  --sidebar-sub-nav-item-icon-size: 16px;
+  --sidebar-collapse-icon-size: 28px;
+  --size-sidebar-icon-active-bg: 35px;
+}
+
+/* Keep collapse + avatar centered on the rail when collapsed (RIAI polish). */
+.canvas-sidebar--collapsed .canvas-sidebar__footer {
+  align-items: center;
+}

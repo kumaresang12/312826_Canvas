@@ -1,0 +1,90 @@
+/*
+ * TEMPORARY (design alignment) — remove this file and its import from AppHeader
+ * once Framework @riai/canvas-ui HeaderBar ships matching height/padding/action/
+ * badge defaults and AppHeader chrome is handled properly.
+ *
+ * Local overrides on Framework HeaderBar variables/classes until then.
+ * Left branding unchanged; Support + Tenant stay product-owned in AppHeader.
+ */
+.canvas-header-bar {
+  --size-header-height: 64px;
+  --size-header-action-button: 36px;
+  --size-header-icon-stroke: 1.6;
+  height: var(--size-header-height);
+  /* Figma desktop header: 24px side padding (--spacing-3xl). */
+  padding: 0 var(--spacing-3xl, 24px);
+}
+
+/* Mixed right slot (Support + Tenant + icon actions): Content-level gap from Figma. */
+.canvas-header-bar__right {
+  gap: var(--spacing-lg, 12px);
+}
+
+/*
+ * Theme / notification action buttons — classes exist in canvas-ui JS but CSS
+ * is not published yet. Match Figma _Nav button: 8px pad, 6px radius, 20px icon.
+ *
+ * Color: use the same secondary text token as Support (`.canvas-header-link`).
+ * Prefer that over `--color-icon-default`, which can desync to the dark-theme
+ * light gray (#dfe7e8) and make the bell invisible on a white header.
+ */
+.canvas-header-bar .canvas-header-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--size-header-action-button);
+  height: var(--size-header-action-button);
+  padding: var(--spacing-md, 8px);
+  margin: 0;
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--color-text-secondary, #74777a);
+  opacity: 1;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease-in-out,
+    color 0.15s ease-in-out;
+}
+
+.canvas-header-bar .canvas-header-action-btn:hover:not(:disabled) {
+  background: var(--color-bg-primary_hover, var(--color-bg-hover));
+  color: var(--color-text-primary, #1e163c);
+}
+
+.canvas-header-bar .canvas-header-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.canvas-header-bar .canvas-header-action-btn img,
+.canvas-header-bar .canvas-header-action-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+  opacity: 1;
+}
+
+/*
+ * Bell paths use stroke="currentColor" + strokeWidth CSS var. Force stroke so a
+ * missing/invalid --size-header-icon-stroke cannot leave an invisible icon.
+ */
+.canvas-header-bar .canvas-header-action-btn svg,
+.canvas-header-bar .canvas-header-action-btn svg path {
+  stroke: currentColor;
+  stroke-width: var(--size-header-icon-stroke, 1.6);
+}
+
+/* Legacy-style green unread dot (product choice; Figma uses a red counter). */
+.canvas-header-bar .canvas-header-badge-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full, 9999px);
+  background: var(--color-success, var(--color-success-500, #10b981));
+  pointer-events: none;
+}

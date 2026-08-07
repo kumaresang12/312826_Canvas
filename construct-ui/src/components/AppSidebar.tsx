@@ -35,6 +35,7 @@ import { isNewChatSidebarActive } from '../sidebar/isNewChatSidebarActive';
 import { getRoleByEmail } from '@/utils/userRoles';
 import { clearCachedWorkspaces } from '../api/workspacesService';
 import { getMicrositeUrl } from '../api/getMicrositeUrl';
+import './app-sidebar-tokens.css';
 
 /**
  * construct-ui's sidebar — nav items match the legacy web/ sidebar one-for-one,

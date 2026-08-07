@@ -42,6 +42,12 @@
  * 8. CARD BOTTOM ALIGNED WITH SIDEBAR (until shell publish includes Layout 98%)
  *    Sidebar rail is h-[98%]. Match shell `main` to 98% and give the body row a
  *    definite height so % resolves. Inside fill remains Fix 7.
+ *
+ * 9. TEMP — CHAT SHARES TAB-BAR ROW; STRIP BORDER TO CHAT DIVIDER (CSS-only)
+ *    Pull `.riai-shell-tab-bar` out of flow; span with fixed `right: 25%`
+ *    (approx default chat panel). Background MUST stay transparent. Tradeoff:
+ *    border may drift at the seam if the chat column is resized. Pad canvas;
+ *    keep panel border-left. Remove when shell supports tab-bar + side-panel split.
  */
 
 /* ── Fix 8: main 98% aligns with sidebar rail bottom ───────────────────────── */
@@ -132,7 +138,7 @@ div:has(> aside.canvas-sidebar):has(> main) > main {
   min-height: 0;
 }
 
-/* app-canvas inherits the flat container — no card of its own either */
+/* app-canvas inherits the flat container — no card of its own either. */
 [data-canvas-shell-host] .app-shell .app-shell__main .app-canvas {
   height: 100%;
   min-height: 0;
@@ -153,4 +159,74 @@ div:has(> aside.canvas-sidebar):has(> main) > main {
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
+}
+
+/* ── Fix 9 (TEMP): chat shares tab-bar row; CSS-only strip border ───────────── */
+/* TabBar = canvas-ui h-10 (2.5rem). Fixed right ≈ default chat panel share. */
+[data-canvas-content-frame]:has([data-canvas-shell-host]) {
+  --riai-shell-tab-band: 2.5rem;
+  position: relative;
+}
+
+/*
+ * Span toward the chat divider with fixed right: 25%.
+ * background: transparent is required — opaque fill + z-index hid Chat title.
+ * Empty stretch ignores pointer events so canvas stays clickable.
+ */
+[data-canvas-content-frame]:has([data-canvas-shell-host]) > .riai-shell-tab-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 25%;
+  z-index: 3;
+  width: auto;
+  height: var(--riai-shell-tab-band);
+  box-sizing: border-box;
+  overflow: visible;
+  background: transparent;
+  border-bottom: 1px solid var(--color-border-default, #e9eaeb);
+  pointer-events: none;
+}
+
+[data-canvas-content-frame]:has([data-canvas-shell-host]) > .riai-shell-tab-bar > * {
+  pointer-events: auto;
+  width: max-content;
+  max-width: 100%;
+}
+
+/* Tablist rule is content-sized — wrapper border is the continuous rule. */
+[data-canvas-content-frame]:has([data-canvas-shell-host])
+  > .riai-shell-tab-bar
+  [role='tablist'] {
+  border-bottom-color: transparent;
+}
+
+/* Active tab notches the wrapper rule. */
+[data-canvas-content-frame]:has([data-canvas-shell-host])
+  > .riai-shell-tab-bar
+  [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--color-bg-default, #ffffff) !important;
+  box-shadow: 0 1px 0 0 var(--color-bg-default, #ffffff);
+}
+
+/* Journey content clears the overlaying tabs. */
+[data-canvas-shell-host] .app-shell .app-shell__main .app-canvas {
+  padding-top: var(--riai-shell-tab-band, 2.5rem);
+  box-sizing: border-box;
+}
+
+/* Vertical divider beside Chat (left of title). Part of Fix 9 TEMP — remove with block. */
+[data-canvas-shell-host] .app-right-panel {
+  border-left: 1px solid var(--color-border-default, var(--color-border-light, #e9eaeb));
+}
+
+/*
+ * Fix 9 TEMP — legacy chat.scss uses min-height: 48px; we force 2.5rem (TabBar h-10)
+ * so Chat header aligns with the shell tab band. Restore 48px when removing Fix 9.
+ */
+[data-canvas-shell-host] .app-chat__header {
+  min-height: var(--riai-shell-tab-band, 2.5rem);
+  height: var(--riai-shell-tab-band, 2.5rem);
+  box-sizing: border-box;
+  border-bottom-color: var(--color-border-default, #e9eaeb);
 }

@@ -29,11 +29,6 @@ vi.mock('@riai/canvas-ui', () => ({
     </div>
   ),
   SupportIcon: () => <span>support-icon</span>,
-  ThemeToggleButton: ({ onToggle }: { onToggle: () => void }) => (
-    <button type="button" onClick={onToggle}>
-      theme
-    </button>
-  ),
   NotificationBell: ({
     unreadCount,
     onClick,
@@ -53,7 +48,14 @@ vi.mock('@riai/canvas-ui', () => ({
       bell
     </button>
   ),
-  useTheme: () => ({ mode: 'light' as const, setMode: vi.fn() }),
+}));
+
+vi.mock('./HeaderThemeToggle', () => ({
+  HeaderThemeToggle: () => (
+    <button type="button" aria-label="Toggle dark mode">
+      theme
+    </button>
+  ),
 }));
 
 vi.mock('./TenantWorkspaceMenu', () => ({
