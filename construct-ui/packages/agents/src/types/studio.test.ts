@@ -277,29 +277,44 @@ describe('studio types helpers', () => {
   });
 
   it('filterGuardrailPolicies filters by category and search', () => {
+    expect(GUARDRAIL_POLICIES).toHaveLength(15);
     const security = filterGuardrailPolicies(GUARDRAIL_POLICIES, '', 'security');
-    expect(security).toHaveLength(6);
-    expect(security.every((p) => p.category === 'security')).toBe(true);
+    expect(security).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'domain-isolation', category: 'security' }),
+        expect.objectContaining({ id: 'prompt-injection-shield', category: 'security' }),
+        expect.objectContaining({
+          id: 'prompt-classifier',
+          category: 'security',
+          selectionDisabled: true,
+        }),
+        expect.objectContaining({
+          id: 'document-supporting-policies',
+          category: 'security',
+          selectionDisabled: true,
+        }),
+      ]),
+    );
+    expect(security.filter((p) => p.selectionDisabled)).toHaveLength(6);
     expect(
-      filterGuardrailPolicies(GUARDRAIL_POLICIES, 'Prompt Safety', 'all').map((p) => p.id),
-    ).toEqual(['prompt-safety']);
-    expect(filterGuardrailPolicies(GUARDRAIL_POLICIES, '', 'privacy')).toEqual([]);
+      filterGuardrailPolicies(GUARDRAIL_POLICIES, 'HIPAA', 'all').map((p) => p.id),
+    ).toEqual(['hipaa-compliance']);
+    expect(
+      filterGuardrailPolicies(GUARDRAIL_POLICIES, '', 'data-governance').map((p) => p.id),
+    ).toEqual(['pii-detection-at-upload']);
   });
 
   it('toEmUploadPolicyIds maps each Guardrail 1:1 to its EM upload policy id', () => {
     expect(toEmUploadPolicyIds([])).toEqual([]);
-    expect(toEmUploadPolicyIds(['prompt-classifier'])).toEqual([]);
-    expect(toEmUploadPolicyIds(['document-policies-classifier-injection'])).toEqual([
-      'pol_upload_pii',
-    ]);
-    expect(toEmUploadPolicyIds(['document-supporting-policies'])).toEqual([
-      'pol_upload_file_size',
-    ]);
+    expect(toEmUploadPolicyIds(['prompt-injection-shield'])).toEqual([]);
+    expect(toEmUploadPolicyIds(['hipaa-compliance'])).toEqual([]);
+    expect(toEmUploadPolicyIds(['pii-detection-at-upload'])).toEqual(['pol_upload_pii']);
+    expect(toEmUploadPolicyIds(['file-size-limit'])).toEqual(['pol_upload_file_size']);
     expect(
       toEmUploadPolicyIds([
-        'document-policies-classifier-injection',
-        'document-supporting-policies',
-        'document-policies-classifier-injection',
+        'pii-detection-at-upload',
+        'file-size-limit',
+        'pii-detection-at-upload',
       ]),
     ).toEqual(['pol_upload_pii', 'pol_upload_file_size']);
   });

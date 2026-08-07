@@ -3,7 +3,9 @@ import { Button, Input } from '@riai/canvas-ui';
 import {
   GUARDRAIL_POLICIES,
   GUARDRAIL_POLICY_CATEGORIES,
+  LOCKED_GUARDRAIL_POLICY_IDS,
   filterGuardrailPolicies,
+  withLockedGuardrailPolicyIds,
   type StudioFormState,
   type StudioGuardrailCategory,
   type StudioGuardrailPolicy,
@@ -26,7 +28,7 @@ export type GuardrailsStepProps = {
  */
 export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateChange }) => {
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<StudioGuardrailCategory>('security');
+  const [category, setCategory] = useState<StudioGuardrailCategory>('all');
   const [detailsPolicy, setDetailsPolicy] = useState<StudioGuardrailPolicy | null>(null);
 
   const selectedIds = state.selectedGuardrailPolicyIds;
@@ -36,16 +38,28 @@ export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateCh
   );
 
   const visibleIds = policies.map((p) => p.id);
+  const selectableIds = policies.filter((p) => !p.selectionDisabled).map((p) => p.id);
   const selectedVisibleCount = visibleIds.filter((id) => selectedIds.includes(id)).length;
+  const selectableSelectedCount = selectableIds.filter((id) => selectedIds.includes(id)).length;
+  const allSelectableSelected =
+    selectableIds.length > 0 && selectableSelectedCount === selectableIds.length;
   const allVisibleSelected =
     visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
   const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
+  const hasClearableSelection = selectedIds.some(
+    (id) => !LOCKED_GUARDRAIL_POLICY_IDS.includes(id),
+  );
 
   const patchSelected = (next: string[]) => {
-    onStateChange((prev) => ({ ...prev, selectedGuardrailPolicyIds: next }));
+    onStateChange((prev) => ({
+      ...prev,
+      selectedGuardrailPolicyIds: withLockedGuardrailPolicyIds(next),
+    }));
   };
 
   const togglePolicy = (id: string) => {
+    const policy = GUARDRAIL_POLICIES.find((p) => p.id === id);
+    if (policy?.selectionDisabled) return;
     patchSelected(
       selectedIds.includes(id)
         ? selectedIds.filter((x) => x !== id)
@@ -54,16 +68,15 @@ export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateCh
   };
 
   const toggleSelectAllVisible = () => {
-    if (allVisibleSelected) {
-      patchSelected(selectedIds.filter((id) => !visibleIds.includes(id)));
+    if (allSelectableSelected) {
+      patchSelected(selectedIds.filter((id) => !selectableIds.includes(id)));
       return;
     }
-    const merged = new Set([...selectedIds, ...visibleIds]);
-    patchSelected([...merged]);
+    patchSelected([...selectedIds, ...selectableIds]);
   };
 
   const clearSelection = () => {
-    patchSelected([]);
+    patchSelected([...LOCKED_GUARDRAIL_POLICY_IDS]);
   };
 
   return (
@@ -121,7 +134,7 @@ export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateCh
               fontSize: 13,
               fontWeight: 500,
               color: 'var(--color-text-primary, #0f172a)',
-              cursor: policies.length ? 'pointer' : 'default',
+              cursor: selectableIds.length ? 'pointer' : 'default',
             }}
           >
             <input
@@ -132,14 +145,14 @@ export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateCh
               ref={(el) => {
                 if (el) el.indeterminate = someVisibleSelected;
               }}
-              disabled={policies.length === 0}
+              disabled={selectableIds.length === 0}
               onChange={toggleSelectAllVisible}
               style={guardrailCheckboxStyle}
             />
             <span>
               Select all{' '}
               <span style={{ color: 'var(--color-text-tertiary, #94a3b8)', fontWeight: 400 }}>
-                ({selectedVisibleCount} of {policies.length} selected)
+                ({selectedVisibleCount} of {visibleIds.length} selected)
               </span>
             </span>
           </label>
@@ -147,7 +160,7 @@ export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateCh
             type="button"
             color="link-gray"
             data-testid="studio-guardrail-clear"
-            isDisabled={selectedIds.length === 0}
+            isDisabled={!hasClearableSelection}
             onPress={clearSelection}
           >
             Clear

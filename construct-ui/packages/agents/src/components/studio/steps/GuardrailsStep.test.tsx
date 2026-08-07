@@ -22,7 +22,32 @@ vi.mock('@riai/canvas-ui', () => ({
       onChange={(e) => onChange?.(e.target.value)}
     />
   ),
-  Select: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Select: ({
+    children,
+    'aria-label': ariaLabel,
+    selectedKey,
+    onSelectionChange,
+    items,
+  }: {
+    children?: ReactNode | ((item: { id: string; label: string }) => ReactNode);
+    'aria-label'?: string;
+    selectedKey?: string | null;
+    onSelectionChange?: (key: string | null) => void;
+    items?: { id: string; label: string }[];
+  }) => (
+    <select
+      aria-label={ariaLabel}
+      value={selectedKey ?? ''}
+      onChange={(e) => onSelectionChange?.(e.target.value || null)}
+    >
+      {(items ?? []).map((item) => (
+        <option key={item.id} value={item.id}>
+          {item.label}
+        </option>
+      ))}
+      {typeof children === 'function' ? null : children}
+    </select>
+  ),
   SelectItem: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Badge: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
   Button: ({
@@ -70,24 +95,70 @@ vi.mock('@riai/canvas-ui', () => ({
 import { GuardrailsStep } from './GuardrailsStep';
 import {
   INITIAL_STUDIO_FORM_STATE,
+  LOCKED_GUARDRAIL_POLICY_IDS,
   type StudioFormState,
 } from '../../../types/studio';
 
 describe('GuardrailsStep', () => {
-  it('defaults category filter to Security with all Saraswati policies checked', () => {
+  it('defaults category filter to All Policies with locked Security policies checked+disabled', () => {
     const onStateChange = vi.fn();
     render(
       <GuardrailsStep state={INITIAL_STUDIO_FORM_STATE} onStateChange={onStateChange} />,
     );
 
+    expect(screen.getByLabelText(/filter policies by category/i)).toHaveValue('all');
+    expect(screen.getByText('HIPAA Compliance — Veeva & Workday')).toBeInTheDocument();
     expect(screen.getByText('Prompt Classifier')).toBeInTheDocument();
-    expect(screen.getByText('Prompt Safety')).toBeInTheDocument();
-    expect(screen.getByText('Document supporting policies')).toBeInTheDocument();
-    expect(screen.queryByText(/HIPAA Compliance/i)).not.toBeInTheDocument();
+    expect(screen.getByText('PII detection at upload')).toBeInTheDocument();
+    expect(screen.getByText('File size limit')).toBeInTheDocument();
+    expect(screen.getByText(/6 of 15 selected/i)).toBeInTheDocument();
+
+    const promptClassifier = screen.getByRole('checkbox', { name: /select Prompt Classifier/i });
+    expect(promptClassifier).toBeChecked();
+    expect(promptClassifier).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /select Prompt Safety/i })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /select Prompt Safety/i })).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', {
+        name: /select Document Policies - Classifier and Injection/i,
+      }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole('checkbox', {
+        name: /select Document Policies - Classifier and Injection/i,
+      }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: /select HIPAA Compliance/i }),
+    ).not.toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: /select PII detection at upload/i }),
+    ).not.toBeDisabled();
+  });
+
+  it('counts locked Security policies when filtering Security', async () => {
+    const user = userEvent.setup();
+    const onStateChange = vi.fn();
+    render(
+      <GuardrailsStep state={INITIAL_STUDIO_FORM_STATE} onStateChange={onStateChange} />,
+    );
+
+    await user.selectOptions(screen.getByLabelText(/filter policies by category/i), 'security');
+
+    expect(screen.getByText('Prompt Classifier')).toBeInTheDocument();
+    expect(screen.getByText('Domain Isolation — GxP vs ITSM')).toBeInTheDocument();
+    expect(screen.queryByText('HIPAA Compliance — Veeva & Workday')).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /select Prompt Classifier/i })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /select Prompt Classifier/i })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: /select Document supporting policies/i })).toBeChecked();
-    expect(screen.getByText(/6 of 6 selected/i)).toBeInTheDocument();
-    expect(screen.getByTestId('studio-guardrail-select-all')).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /select Document supporting policies/i })).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: /select Domain Isolation/i }),
+    ).not.toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: /select Prompt-Injection Shield/i }),
+    ).not.toBeDisabled();
+    expect(screen.getByText(/6 of 8 selected/i)).toBeInTheDocument();
   });
 
   it('shows empty-state copy when search matches no policies', async () => {
@@ -95,7 +166,7 @@ describe('GuardrailsStep', () => {
     const onStateChange = vi.fn();
     const state: StudioFormState = {
       ...INITIAL_STUDIO_FORM_STATE,
-      selectedGuardrailPolicyIds: ['prompt-classifier'],
+      selectedGuardrailPolicyIds: ['hipaa-compliance', ...LOCKED_GUARDRAIL_POLICY_IDS],
     };
 
     render(<GuardrailsStep state={state} onStateChange={onStateChange} />);
@@ -107,13 +178,14 @@ describe('GuardrailsStep', () => {
     );
   });
 
-  it('clears all selected policies via Clear', async () => {
+  it('clears selectable policies via Clear but keeps locked Security policies', async () => {
     const user = userEvent.setup();
     let state: StudioFormState = {
       ...INITIAL_STUDIO_FORM_STATE,
       selectedGuardrailPolicyIds: [
-        'document-policies-classifier-injection',
-        'document-supporting-policies',
+        'hipaa-compliance',
+        'pii-detection-at-upload',
+        ...LOCKED_GUARDRAIL_POLICY_IDS,
       ],
     };
     const onStateChange = vi.fn((updater) => {
@@ -130,8 +202,9 @@ describe('GuardrailsStep', () => {
     await user.click(screen.getByTestId('studio-guardrail-clear'));
     rerender(<GuardrailsStep state={state} onStateChange={onStateChange} />);
 
-    expect(state.selectedGuardrailPolicyIds).toEqual([]);
+    expect(state.selectedGuardrailPolicyIds).toEqual([...LOCKED_GUARDRAIL_POLICY_IDS]);
     expect(screen.getByTestId('studio-guardrail-clear')).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /select Prompt Classifier/i })).toBeChecked();
   });
 
   it('opens policy details modal from View details', async () => {
@@ -142,11 +215,12 @@ describe('GuardrailsStep', () => {
       <GuardrailsStep state={INITIAL_STUDIO_FORM_STATE} onStateChange={onStateChange} />,
     );
 
-    await user.click(screen.getByTestId('studio-guardrail-details-prompt-classifier'));
+    await user.click(screen.getByTestId('studio-guardrail-details-hipaa-compliance'));
 
     const modal = screen.getByTestId('studio-guardrail-details-modal');
     expect(modal).toBeInTheDocument();
-    expect(within(modal).getByText('Prompt Classifier')).toBeInTheDocument();
-    expect(within(modal).getByText('Policy ID · P-001 · Security')).toBeInTheDocument();
+    expect(within(modal).getByText('HIPAA Compliance — Veeva & Workday')).toBeInTheDocument();
+    expect(within(modal).getByText('Policy ID · P-001 · Privacy')).toBeInTheDocument();
+    expect(within(modal).getByText('When pii >= 1 → redact')).toBeInTheDocument();
   });
 });

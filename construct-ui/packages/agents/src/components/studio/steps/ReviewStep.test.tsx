@@ -49,21 +49,22 @@ describe('reviewModel', () => {
       businessGoal: 'Reduce ticket volume',
       users: [{ name: 'Alex', role: 'admin' }],
       systemPrompt: 'You are helpful.',
+      selectedGuardrailPolicyIds: [],
     };
     const ids = getReviewReadinessItems(state).map((i) => i.id);
-    expect(ids).toEqual([]);
+    expect(ids).toEqual(['guardrails.policies']);
   });
 
-  it('adds guardrails blocker when no policy is selected', () => {
+  it('clears guardrails blocker when a policy is selected', () => {
     const state: StudioFormState = {
       ...INITIAL_STUDIO_FORM_STATE,
       agentName: 'Support Copilot',
       businessGoal: 'Reduce ticket volume',
       users: [{ name: 'Alex', role: 'admin' }],
       systemPrompt: 'You are helpful.',
-      selectedGuardrailPolicyIds: [],
+      selectedGuardrailPolicyIds: ['hipaa-compliance'],
     };
-    expect(getReviewReadinessItems(state).map((i) => i.id)).toEqual(['guardrails.policies']);
+    expect(getReviewReadinessItems(state).map((i) => i.id)).toEqual([]);
   });
 
   it('builds identity rows and compiled prompt', () => {

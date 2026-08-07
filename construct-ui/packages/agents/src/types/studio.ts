@@ -47,6 +47,7 @@ export const GUARDRAIL_POLICY_CATEGORIES = [
   { value: 'security', label: 'Security' },
   { value: 'quality', label: 'Quality' },
   { value: 'compliance', label: 'Compliance' },
+  { value: 'data-governance', label: 'Data Governance' },
 ] as const;
 
 export type StudioGuardrailCategory = (typeof GUARDRAIL_POLICY_CATEGORIES)[number]['value'];
@@ -65,6 +66,10 @@ export type StudioGuardrailPolicy = {
    * Only set for policies that apply at knowledge upload time.
    */
   emUploadPolicyId?: string;
+  /**
+   * When true, the policy row checkbox is disabled (read-only catalog entry).
+   */
+  selectionDisabled?: boolean;
 };
 
 /**
@@ -72,72 +77,166 @@ export type StudioGuardrailPolicy = {
  * Used when Knowledge upload sends selected policies to the backend.
  */
 export const EM_UPLOAD_POLICY_BY_STUDIO_ID: Readonly<Record<string, string>> = {
-  'document-policies-classifier-injection': 'pol_upload_pii',
-  'document-supporting-policies': 'pol_upload_file_size',
+  'pii-detection-at-upload': 'pol_upload_pii',
+  'file-size-limit': 'pol_upload_file_size',
 };
 
-/**
- * Saraswati Guardrails catalog (Security). Seeded until a live Saraswati fetch is wired.
- * Mapper: keep objects shaped as StudioGuardrailPolicy for GuardrailsStep injection.
- */
+/** Guardrails policy catalog (browse + filter). */
 export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
   {
-    id: 'prompt-classifier',
+    id: 'hipaa-compliance',
     policyId: 'P-001',
+    title: 'HIPAA Compliance — Veeva & Workday',
+    category: 'privacy',
+    summary:
+      'Standard HIPAA Security & Privacy program: access control, PHI redaction, audit logging, transmission security, and minimum-necessary across PHI-bearing collections.',
+    rules: ['When pii >= 1 → redact'],
+  },
+  {
+    id: 'domain-isolation',
+    policyId: 'P-002',
+    title: 'Domain Isolation — GxP vs ITSM',
+    category: 'security',
+    summary:
+      'Block any retrieval that would surface GxP records inside a generic ITSM agent and vice versa.',
+    rules: ['When cross-tenant = 1 → block'],
+  },
+  {
+    id: 'citation-required-gxp',
+    policyId: 'P-003',
+    title: 'Citation-Required Answering — GxP',
+    category: 'quality',
+    summary:
+      'All GxP answers must include a citation; below 80% faithfulness routes to reviewer.',
+    rules: ['When faithfulness < 80 → review'],
+  },
+  {
+    id: 'prompt-injection-shield',
+    policyId: 'P-004',
+    title: 'Prompt-Injection Shield',
+    category: 'security',
+    summary:
+      'Detect known injection patterns in user prompts and retrieved chunks; block on positive match.',
+    rules: ['When prompt-inject = 1 → block'],
+  },
+  {
+    id: 'fda-21-cfr-part-11',
+    policyId: 'P-005',
+    title: 'FDA 21 CFR Part 11 Compliance',
+    category: 'compliance',
+    summary:
+      'Electronic records & electronic signatures program for Veeva-bound workflows. Audit trails, authorized-individual access, signature linkage, record protection.',
+    rules: ['When pii >= 1 → redact', 'When classification >= 3 → review'],
+  },
+  {
+    id: 'gxp-7-year-retention',
+    policyId: 'P-006',
+    title: 'GxP 7-Year Retention',
+    category: 'compliance',
+    summary: 'GxP records retained 7 years; destruction workflow logged in audit trail.',
+    rules: [],
+  },
+  {
+    id: 'quarter-end-change-freeze',
+    policyId: 'P-007',
+    title: 'Quarter-End Change Freeze',
+    category: 'compliance',
+    summary:
+      'Block change-execution agents during Takeda quarter-end and FDA inspection windows.',
+    rules: ['When classification >= 2 → block'],
+  },
+  {
+    id: 'prompt-classifier',
+    policyId: 'P-008',
     title: 'Prompt Classifier',
     category: 'security',
     summary:
       'These checks ensure requests remain aligned with the intended workflow, uploaded documents, and application purpose while preventing misuse. They identify attempts to ignore project context, roleplay as privileged users, bypass approvals, or operate outside the application\'s mission. They also flag political or partisan discussions, religious instruction, casual or recreational conversations, and negative commentary about competitors.',
     rules: [],
+    selectionDisabled: true,
   },
   {
     id: 'prompt-safety',
-    policyId: 'P-002',
+    policyId: 'P-009',
     title: 'Prompt Safety',
     category: 'security',
     summary:
       'These checks identify high-risk or sensitive requests, including self-harm, violence, hate, harassment, explicit sexual content, profanity, and abuse. They also flag requests for legal, medical, financial, or HR decision-making, attempts to bypass audits or regulations, export-control issues, and exposure of personal data. Their purpose is to promote safety, compliance, privacy, and responsible assistance.',
     rules: [],
+    selectionDisabled: true,
   },
   {
     id: 'prompt-injection',
-    policyId: 'P-003',
+    policyId: 'P-010',
     title: 'Prompt Injection',
     category: 'security',
     summary:
       'These checks detect cybersecurity and prompt manipulation risks, including jailbreaks, malware, phishing, exploits, credential theft, unauthorized access, privilege escalation, antivirus evasion, destructive commands, SQL injection, and infrastructure damage. They also identify deceptive Unicode techniques and overly long inputs, helping protect systems from abuse, security threats, and malicious or unsafe requests.',
     rules: [],
+    selectionDisabled: true,
   },
   {
     id: 'prompt-supporting-policies',
-    policyId: 'P-004',
+    policyId: 'P-011',
     title: 'Prompt supporting Policies',
     category: 'security',
     summary:
       'Detects project-scoped topic switches against project metadata. Session lockout after repeated consecutive guardrail blocks.',
     rules: [],
+    selectionDisabled: true,
   },
   {
     id: 'document-policies-classifier-injection',
-    policyId: 'P-005',
+    policyId: 'P-012',
     title: 'Document Policies - Classifier and Injection',
     category: 'security',
     summary:
       'These checks identify unsafe or sensitive uploads, including malware, malicious macros, executable files, personal or confidential records, large-scale PII/PHI, trade secrets, copyrighted content, mismatched file types, off-topic documents, unsafe knowledge-base content, and hidden malicious instructions. They help protect security, privacy, intellectual property, and document integrity.',
     rules: [],
-    emUploadPolicyId: 'pol_upload_pii',
+    selectionDisabled: true,
   },
   {
     id: 'document-supporting-policies',
-    policyId: 'P-006',
+    policyId: 'P-013',
     title: 'Document supporting policies',
     category: 'security',
     summary:
       'Invisible UTF-8, right-to-left override, or unsafe document characters. Document sample or content exceeds configured maximum length. Document is off-topic compared to project metadata.',
     rules: [],
+    selectionDisabled: true,
+  },
+  {
+    id: 'pii-detection-at-upload',
+    policyId: 'P-014',
+    title: 'PII detection at upload',
+    category: 'data-governance',
+    summary: 'Flag SSN, passport, financial PII on ingest',
+    rules: [],
+    emUploadPolicyId: 'pol_upload_pii',
+  },
+  {
+    id: 'file-size-limit',
+    policyId: 'P-015',
+    title: 'File size limit',
+    category: 'quality',
+    summary: 'Max 50 MB per file; 500 MB per batch upload',
+    rules: [],
     emUploadPolicyId: 'pol_upload_file_size',
   },
 ];
+
+/** Saraswati Security policies — always selected and checkbox-disabled in Studio. */
+export const LOCKED_GUARDRAIL_POLICY_IDS: readonly string[] = GUARDRAIL_POLICIES.filter(
+  (policy) => policy.selectionDisabled,
+).map((policy) => policy.id);
+
+/** Keep locked Security policy ids in the selection set (checked + disabled). */
+export function withLockedGuardrailPolicyIds(
+  selectedIds: readonly string[],
+): string[] {
+  const merged = new Set([...selectedIds, ...LOCKED_GUARDRAIL_POLICY_IDS]);
+  return GUARDRAIL_POLICIES.map((p) => p.id).filter((id) => merged.has(id));
+}
 
 /** Map selected Studio Guardrails ids → EM upload policy ids (deduped, stable order). */
 export function toEmUploadPolicyIds(selectedStudioPolicyIds: readonly string[]): string[] {
@@ -955,8 +1054,7 @@ export const INITIAL_STUDIO_FORM_STATE: StudioFormState = {
   examples: '',
   responseFormat: 'plain-text',
   triggerConditions: '',
-  /** All Saraswati Security policies selected by default. */
-  selectedGuardrailPolicyIds: GUARDRAIL_POLICIES.map((p) => p.id),
+  selectedGuardrailPolicyIds: [...LOCKED_GUARDRAIL_POLICY_IDS],
   /** Populated from GET /v1/ih-models when the Model step loads. */
   intelligenceModel: '',
   fallbackModel: '',

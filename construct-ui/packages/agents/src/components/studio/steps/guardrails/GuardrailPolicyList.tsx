@@ -75,6 +75,7 @@ export const GuardrailPolicyList: React.FC<GuardrailPolicyListProps> = ({
     ) : (
       policies.map((policy) => {
         const checked = selectedIds.includes(policy.id);
+        const selectionDisabled = Boolean(policy.selectionDisabled);
         return (
           <li
             key={policy.id}
@@ -88,14 +89,22 @@ export const GuardrailPolicyList: React.FC<GuardrailPolicyListProps> = ({
                 ? '1px solid var(--color-border-brand, #99f6e4)'
                 : '1px solid var(--color-border-secondary, #e5e7eb)',
               background: 'var(--color-bg-primary, #ffffff)',
+              opacity: selectionDisabled ? 0.72 : 1,
             }}
           >
             <input
               type="checkbox"
               aria-label={`Select ${policy.title}`}
               checked={checked}
-              onChange={() => onTogglePolicy(policy.id)}
-              style={{ ...guardrailCheckboxStyle, marginTop: 2 }}
+              disabled={selectionDisabled}
+              onChange={() => {
+                if (!selectionDisabled) onTogglePolicy(policy.id);
+              }}
+              style={{
+                ...guardrailCheckboxStyle,
+                marginTop: 2,
+                cursor: selectionDisabled ? 'not-allowed' : 'pointer',
+              }}
             />
             <div
               style={{
