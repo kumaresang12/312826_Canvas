@@ -794,6 +794,64 @@ export interface UserItem {
   updated_at?: string;
 }
 
+export interface ShareRecipient {
+  user_id: string;
+  name: string | null;
+  email: string | null;
+}
+
+export interface SessionShareStreamEvent {
+  type: string;
+  metadata?: Record<string, unknown>;
+}
+
+/** Start the recipient-copy pipeline and surface its SSE progress to the caller. */
+export async function shareChatSession(
+  chatId: string,
+  recipientUserIds: string[],
+  onEvent?: (event: SessionShareStreamEvent) => void,
+): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/share/stream`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({ recipient_user_ids: recipientUserIds }),
+    },
+  );
+  if (!response.ok || !response.body) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.detail ?? `HTTP error ${response.status}`);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    pending += decoder.decode(value, { stream: !done });
+    // SSE frames may be normalized to CRLF by an ingress/proxy, while local
+    // FastAPI usually uses LF. Accept both delimiters so progress events are
+    // not silently left in the pending buffer.
+    const records = pending.split(/\r?\n\r?\n/);
+    pending = records.pop() ?? "";
+    for (const record of records) {
+      const data = record
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trimStart())
+        .join("\n");
+      if (!data) continue;
+      try {
+        onEvent?.(JSON.parse(data) as SessionShareStreamEvent);
+      } catch {
+        // Ignore malformed intermediary SSE records; terminal errors arrive as JSON events.
+      }
+    }
+    if (done) break;
+  }
+}
+
 /**
  * Fetch all users in the tenant.
  * GET /v1/users
@@ -6082,24 +6140,6 @@ export async function fetchJourneyTemplates(
     ...data,
     items,
   };
-}
-
-// ============================================================================
-// JOURNEY DRAFT FROM TEMPLATE API
-// ============================================================================
-
-export interface CreateDraftFromTemplateRequest {
-  template_id: string;
-  chat_id: string;
-  model: string;
-}
-
-/**
- * POST /v1/template/draft â€” Create a journey draft from a saved template.
- * Returns an SSE stream (same format as /stream).
- */
-export function getDraftFromTemplateUrl(): string {
-  return `${API_BASE_URL}/v1/template/draft`;
 }
 
 // ============================================================================

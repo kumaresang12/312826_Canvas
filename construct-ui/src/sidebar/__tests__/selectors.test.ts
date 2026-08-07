@@ -4,6 +4,7 @@ import {
   selectRiaiRecentChats,
   selectServiceNowChats,
   selectCollabChats,
+  selectSharedChats,
 } from '../selectors';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -28,8 +29,9 @@ const COLLAB    = makeChat({ chat_id: 'collab',     created_from: null,         
 const WORKLIST  = makeChat({ chat_id: 'worklist',   created_from: 'worklist',              type: null         });
 // Edge case: ServiceNow + collab combined — goes to Collab only (type wins)
 const SN_COLLAB = makeChat({ chat_id: 'sn-collab',  created_from: 'servicenow_remediate',  type: 'collab-chat' });
+const SHARED = makeChat({ chat_id: 'shared', created_from: null, type: 'shared' });
 
-const ALL = [REGULAR, SERVICENOW, COLLAB, WORKLIST, SN_COLLAB];
+const ALL = [REGULAR, SERVICENOW, COLLAB, WORKLIST, SN_COLLAB, SHARED];
 
 // ── selectRiaiRecentChats ──────────────────────────────────────────────────────
 
@@ -54,6 +56,10 @@ describe('selectRiaiRecentChats', () => {
     expect(selectRiaiRecentChats([SN_COLLAB])).toHaveLength(0);
   });
 
+  it('excludes shared chats', () => {
+    expect(selectRiaiRecentChats([SHARED])).toHaveLength(0);
+  });
+
   it('returns only regular chats from a mixed list', () => {
     const result = selectRiaiRecentChats(ALL);
     expect(result).toHaveLength(1);
@@ -62,6 +68,12 @@ describe('selectRiaiRecentChats', () => {
 
   it('returns empty array for empty input', () => {
     expect(selectRiaiRecentChats([])).toHaveLength(0);
+  });
+});
+
+describe('selectSharedChats', () => {
+  it('returns only shared chats from a mixed list', () => {
+    expect(selectSharedChats(ALL)).toEqual([SHARED]);
   });
 });
 
@@ -139,14 +151,16 @@ describe('partition invariant', () => {
     const recent    = selectRiaiRecentChats([REGULAR]).length;
     const servicenow = selectServiceNowChats([REGULAR]).length;
     const collab    = selectCollabChats([REGULAR]).length;
-    expect(recent + servicenow + collab).toBe(1);
+    const shared = selectSharedChats([REGULAR]).length;
+    expect(recent + servicenow + collab + shared).toBe(1);
   });
 
   it('ServiceNow chat appears in exactly one section', () => {
     const total =
       selectRiaiRecentChats([SERVICENOW]).length +
       selectServiceNowChats([SERVICENOW]).length +
-      selectCollabChats([SERVICENOW]).length;
+      selectCollabChats([SERVICENOW]).length +
+      selectSharedChats([SERVICENOW]).length;
     expect(total).toBe(1);
   });
 
@@ -154,7 +168,8 @@ describe('partition invariant', () => {
     const total =
       selectRiaiRecentChats([COLLAB]).length +
       selectServiceNowChats([COLLAB]).length +
-      selectCollabChats([COLLAB]).length;
+      selectCollabChats([COLLAB]).length +
+      selectSharedChats([COLLAB]).length;
     expect(total).toBe(1);
   });
 
@@ -162,7 +177,8 @@ describe('partition invariant', () => {
     const total =
       selectRiaiRecentChats([WORKLIST]).length +
       selectServiceNowChats([WORKLIST]).length +
-      selectCollabChats([WORKLIST]).length;
+      selectCollabChats([WORKLIST]).length +
+      selectSharedChats([WORKLIST]).length;
     expect(total).toBe(0);
   });
 
@@ -170,8 +186,18 @@ describe('partition invariant', () => {
     const total =
       selectRiaiRecentChats([SN_COLLAB]).length +
       selectServiceNowChats([SN_COLLAB]).length +
-      selectCollabChats([SN_COLLAB]).length;
+      selectCollabChats([SN_COLLAB]).length +
+      selectSharedChats([SN_COLLAB]).length;
     expect(total).toBe(1);
     expect(selectCollabChats([SN_COLLAB])).toHaveLength(1);
+  });
+
+  it('shared chat appears in exactly one section (Shared)', () => {
+    const total =
+      selectRiaiRecentChats([SHARED]).length +
+      selectServiceNowChats([SHARED]).length +
+      selectCollabChats([SHARED]).length +
+      selectSharedChats([SHARED]).length;
+    expect(total).toBe(1);
   });
 });

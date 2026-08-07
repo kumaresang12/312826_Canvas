@@ -503,7 +503,7 @@ def is_user_journey_owner(
     tenant_id: str,
     journey_id: UUID | None,
 ) -> bool:
-    """Return True when the user owns the journey via a standard-chat JourneyChatSession.
+    """Return True when the user owns the journey via a standard or shared JourneyChatSession.
 
     ``collab-chat`` sessions are explicitly excluded: when a collaborator accepts
     an invite, ``_ensure_collab_chat_session`` inserts a ``JourneyChatSession``
@@ -520,7 +520,7 @@ def is_user_journey_owner(
             JourneyChatSession.journey_id == journey_id,
             JourneyChatSession.tenant_id == tenant_id,
             JourneyChatSession.user_id == user_id,
-            ChatSession.type == "standard-chat",
+            ChatSession.type.in_(["standard-chat", "shared"]),
             ChatSession.is_deleted == False,  # noqa: E712
         )
     )
@@ -806,7 +806,7 @@ def resolve_visualization_read_access(
 
     Access is granted when ANY of the following conditions is true (evaluated in order):
 
-    1. **Journey owner** — the requester has a ``standard-chat`` JourneyChatSession
+    1. **Journey owner** — the requester has a ``standard-chat`` or ``shared`` JourneyChatSession
        for this journey.  ``collab-chat`` sessions are explicitly excluded so that
        accepted collaborators cannot be mistaken for the owner.
 
@@ -816,10 +816,10 @@ def resolve_visualization_read_access(
     Raises PermissionError when none of the conditions are met.
     To add a new access condition, append an early-return branch before the final raise.
     """
-    # Condition 1: journey owner via a standard-chat session.
+    # Condition 1: journey owner via a standard or recipient-owned shared session.
     # Filter by user_id directly so the query checks existence rather than
     # selecting an arbitrary row and comparing — avoids false denials when
-    # multiple standard-chat sessions exist for the same journey.
+    # multiple owner sessions exist for the same journey.
     owner_exists = db.exec(
         select(JourneyChatSession.user_id)
         .join(ChatSession, JourneyChatSession.chat_id == ChatSession.chat_id)
@@ -827,7 +827,7 @@ def resolve_visualization_read_access(
             JourneyChatSession.journey_id == journey_id,
             JourneyChatSession.tenant_id == tenant_id,
             JourneyChatSession.user_id == user_id,
-            ChatSession.type == "standard-chat",
+            ChatSession.type.in_(["standard-chat", "shared"]),
             ChatSession.is_deleted == False,  # noqa: E712
         )
         .limit(1)
