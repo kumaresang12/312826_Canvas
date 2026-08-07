@@ -92,6 +92,36 @@ def _resolve_step_uuid_from_ih_step_id(
     raise LookupError(f"Could not find step UUID for ih step_id={ih_step_key}")
 
 
+def resolve_step_title_from_flow_json(flow_json: dict[str, Any] | None, step_identifier: str) -> str:
+    """Resolve step title from flow_json by step_id/uuid text.
+
+    Returns "step" when a matching node has no title or when no matching
+    node is found.
+    """
+    identifier = str(step_identifier or "").strip()
+    if not identifier:
+        return "step"
+
+    for step in _iter_flow_steps(flow_json):
+        step_id_candidates = {
+            str(step.get("step_id") or "").strip(),
+            str(step.get("id") or "").strip(),
+        }
+        if identifier not in step_id_candidates:
+            continue
+
+        step_title = str(
+            step.get("title")
+            or step.get("stepName")
+            or step.get("step_name")
+            or step.get("name")
+            or ""
+        ).strip()
+        return step_title or "step"
+
+    return "step"
+
+
 async def _download_markdown(presigned_url: str) -> str:
     timeout = httpx.Timeout(FETCH_TIMEOUT_SECONDS)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
