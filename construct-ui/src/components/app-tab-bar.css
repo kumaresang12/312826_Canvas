@@ -2,6 +2,8 @@
  * Shell TabBar uses Untitled UI `bg-primary`/`text-primary` for the active surface.
  * RIAI legacy maps `--color-primary` to brand teal, so active tabs go teal-on-teal
  * (label invisible). Override only inside this wrapper.
+ *
+ * Separate from Fix 9 TEMP layout in canvas-shell.css.
  */
 .riai-shell-tab-bar [role='tab'][aria-selected='true'] {
   background-color: var(--color-bg-white, #ffffff) !important;
