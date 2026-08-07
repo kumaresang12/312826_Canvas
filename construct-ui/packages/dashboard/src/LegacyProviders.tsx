@@ -2,6 +2,7 @@ import React from 'react';
 import { AuthProvider } from '@/auth/context/AuthProvider';
 import { ThemeProvider } from '@/theme';
 import { ThemeModeBridge } from '../../../src/theme/ThemeModeBridge';
+import { DashboardShellHost } from './DashboardShellHost';
 
 /**
  * Wraps legacy web/ components with the same providers LegacyApp provides,
@@ -14,6 +15,9 @@ import { ThemeModeBridge } from '../../../src/theme/ThemeModeBridge';
  * ThemeProvider: web's own tenant-themed CSS variable injection (WorklistView uses useTheme).
  * ThemeModeBridge: keeps shell + legacy light/dark in sync (sidebar/header migration).
  *
+ * DashboardShellHost: height/overflow bridge for tabular chrome — covers gallery and
+ * every sibling tab opened from it (EM, AMS, Worklist, User Dashboard).
+ *
  * Note: ProjectsProvider is intentionally omitted. DashboardGallery does not consume
  * useProjects(); including it caused a redundant GET /v1/projects on every dashboard mount
  * alongside the shell's SidebarDataContext fetch.
@@ -22,7 +26,7 @@ export const LegacyProviders: React.FC<{ children: React.ReactNode }> = ({ child
   <AuthProvider>
     <ThemeProvider initialTenant="default" initialMode="light">
       <ThemeModeBridge />
-      {children}
+      <DashboardShellHost>{children}</DashboardShellHost>
     </ThemeProvider>
   </AuthProvider>
 );
