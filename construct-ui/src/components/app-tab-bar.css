@@ -9,3 +9,10 @@
   border-color: var(--color-border-default, #e9eaeb) !important;
   border-bottom-color: var(--color-bg-white, #ffffff) !important;
 }
+
+/* AccountMenu Button wraps children in a non-flex [data-text] span, breaking ml-auto on the check icon */
+[role="menu"] [role="menuitem"] [data-text] {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
