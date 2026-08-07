@@ -572,6 +572,11 @@ class Journey(SQLModel, table=True):
         default=None,
         sa_column=Column(String(255), nullable=True),
     )
+    shared_by: Optional[str] = Field(default=None, max_length=255)
+    shared_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
     created_at: datetime = Field(
         sa_column=Column(
             TIMESTAMP,
@@ -1280,6 +1285,17 @@ class JourneyTemplate(SQLModel, table=True):
     source_journey_id: Optional[uuid.UUID] = Field(
         default=None,
         sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    # Immutable source-version provenance for journey templates.  This is
+    # deliberately separate from the template backing journey's own version
+    # pointers (approved_journey_version_id/pending_journey_version_id).
+    source_journey_version_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            PG_UUID(as_uuid=True),
+            ForeignKey("journey_version.journey_version_id", ondelete="SET NULL"),
+            nullable=True,
+        ),
     )
     is_archived: bool = Field(
         default=False,

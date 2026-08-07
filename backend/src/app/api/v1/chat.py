@@ -4,12 +4,14 @@ import json
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import AppException, DatabaseError, ForbiddenError, NotFoundError
-from app.core.security import extract_tenant_and_user
+from pydantic import BaseModel, model_validator
+from app.core.config import settings
+from app.core.security import extract_tenant_and_user, extract_tenant_and_user_from_cookie_or_bearer
 from app.models.chat import (
     ChatCollaborationInfo,
     ChatSessionRequest,
@@ -60,7 +62,9 @@ from app.helpers import event_helper
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+ask_ai_router = APIRouter()
 security = HTTPBearer()
+optional_security = HTTPBearer(auto_error=False)
 
 _REMEDIATE_CREATED_FROM = "servicenow_remediate"
 _REMEDIATE_ALLOWED_ASSISTANT_TYPES = {"hitl_request", "journey_run_content"}
@@ -892,7 +896,21 @@ async def stream_chat_handler(
         except Exception:
             logger.debug("Failed to resolve journey context for chat %s", chat_id, exc_info=True)
 
-        version_seq, version_tag = get_version_draft_context(payload.version_id)
+        # The canvas does not include version_id for every ordinary chat turn.
+        # For a journey-backed chat, keep those turns on the journey's active
+        # version rather than persisting an unversioned draft that can become a
+        # newer, competing baseline.  An explicitly requested version still
+        # wins, which preserves version-view behavior.
+        effective_version_id = payload.version_id
+        if effective_version_id is None and _chat_journey_id is not None:
+            active_version_id = get_active_version_id_for_chat(
+                str(chat_id),
+                tenant_id,
+            )
+            if active_version_id:
+                effective_version_id = UUID(active_version_id)
+
+        version_seq, version_tag = get_version_draft_context(effective_version_id)
 
         # Log user message to conversation history
         user_message_id = log_conversation_message(
@@ -906,8 +924,8 @@ async def stream_chat_handler(
             message_type="chat_message",
             model_used=payload.model if payload is not None else None,
             ask_mode=ask_mode,
-            version_id=payload.version_id,
-            is_draft=payload.version_id is not None,
+            version_id=effective_version_id,
+            is_draft=effective_version_id is not None,
             version_tag=version_tag,
         )
 
@@ -919,7 +937,7 @@ async def stream_chat_handler(
                 access_token=credentials.credentials,
                 model=payload.model if payload is not None else None,
                 ask_mode=ask_mode,
-                version_id=payload.version_id,
+                version_id=effective_version_id,
                 version_seq=version_seq,
                 chat_id=chat_id,
                 project_id=project_id,
@@ -950,6 +968,159 @@ async def stream_chat_handler(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Chat stream failed: {exc!s}",
         ) from exc
+
+
+class AskAiRequest(BaseModel):
+    query: str | None = None
+    message: str | None = None  # accepted as alias for query
+    model: str | None = None
+    ask_mode: bool = True
+    # TODO(multilingual): re-enable when guardrails + language resolution are available on this branch
+    # guardrails_confirmed: bool = False
+    # preferred_language: str | None = None
+
+    @model_validator(mode="after")
+    def resolve_query(self) -> "AskAiRequest":
+        if not self.query and self.message:
+            self.query = self.message
+        if not self.query:
+            raise ValueError("query is required")
+        return self
+
+
+@ask_ai_router.post("/{chat_id}/ask-ai/stream", status_code=status.HTTP_200_OK)
+async def ask_ai_stream_handler(
+    chat_id: UUID,
+    body: AskAiRequest,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(optional_security),
+):
+    """Stream Enterprise Memory ask-ai responses.
+
+    Reuses the full chat pipeline (session lookup, message logging, streaming)
+    but calls IH /v1/ask-ai/stream instead of /v1/chat/completions/stream.
+    """
+    try:
+        tenant_id, user_id = await extract_tenant_and_user_from_cookie_or_bearer(request, credentials)
+
+        chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not chat_session:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chat session not found")
+
+        project_id = chat_session.get("project_id")
+
+        # TODO(multilingual): restore language resolution when available on this branch
+        # preferred_language = resolve_language(
+        #     body.preferred_language or parse_accept_language(request.headers.get("Accept-Language"))
+        # )
+
+        # TODO(multilingual): restore guardrails check when guardrails_check_prompt, RailDecision,
+        # _policy_reject_stream, _context_switch_warning_stream, _unsupported_language_stream,
+        # and SUPPORTED_LANGUAGES are available on this branch.
+        #
+        # conversation_history_text: list[dict] = []
+        # try:
+        #     history_rows = get_conversation_history_with_raw_content(str(chat_id), str(tenant_id), user_id=user_id)
+        #     recent_turns: list[dict] = []
+        #     for m in history_rows[-12:]:
+        #         role = str(m.get("role") or "").lower()
+        #         content = (m.get("content") or "").strip().replace("\n", " ")
+        #         if not content or role not in {"user", "assistant"}:
+        #             continue
+        #         if m.get("source") == "canvas_auto":
+        #             continue
+        #         cap = 250 if role == "user" else 350
+        #         recent_turns.append({"role": role, "content": content[:cap]})
+        #     conversation_history_text = recent_turns[-8:]
+        # except Exception:
+        #     logger.exception("Failed to build conversation history for guardrails")
+        #
+        # guardrail_workflow_context = ""
+        # guardrail_project_context: str | None = None
+        # if project_id:
+        #     try:
+        #         proj_ctx = get_project_context_for_ih(project_id, str(tenant_id))
+        #         parts = []
+        #         if proj_ctx.get("project_name"):
+        #             parts.append(f"Project: {proj_ctx['project_name']}")
+        #         if proj_ctx.get("project_description"):
+        #             parts.append(f"Description: {proj_ctx['project_description']}")
+        #         if proj_ctx.get("client"):
+        #             parts.append(f"Client: {proj_ctx['client']}")
+        #         if proj_ctx.get("industry"):
+        #             industry_str = ", ".join(proj_ctx["industry"]) if isinstance(proj_ctx["industry"], list) else str(proj_ctx["industry"])
+        #             parts.append(f"Industry: {industry_str}")
+        #         guardrail_workflow_context = " | ".join(parts) if parts else f"project_id={project_id}"
+        #         guardrail_project_context = guardrail_workflow_context if parts else None
+        #     except Exception:
+        #         logger.exception("Failed to build workflow context for guardrails")
+        #         guardrail_workflow_context = f"project_id={project_id}"
+        #
+        # if body.guardrails_confirmed:
+        #     rail_decision = RailDecision(allowed=True)
+        # else:
+        #     rail_decision = await guardrails_check_prompt(
+        #         message=body.query,
+        #         workflow_context=guardrail_workflow_context,
+        #         uploaded_documents=[],
+        #         conversation_history=conversation_history_text,
+        #         chat_id=str(chat_id),
+        #         guardrails_confirmed=False,
+        #         project_context=guardrail_project_context,
+        #         accept_language=preferred_language,
+        #     )
+        #
+        # if rail_decision.block:
+        #     return StreamingResponse(_policy_reject_stream(rail_decision.rule_violated, rail_decision.message, rail_decision.reason), media_type="text/event-stream")
+        # if rail_decision.requires_confirmation and not body.guardrails_confirmed:
+        #     return StreamingResponse(_context_switch_warning_stream(message=rail_decision.confirmation_message or "This looks like a context switch. Proceed?", reason=rail_decision.reason, original_message=body.query, suggested_actions=rail_decision.suggested_actions or None), media_type="text/event-stream")
+        # if rail_decision.detected_language and rail_decision.detected_language.lower() not in SUPPORTED_LANGUAGES:
+        #     return StreamingResponse(_unsupported_language_stream(detected_language=rail_decision.detected_language, warning_message=rail_decision.warning_message), media_type="text/event-stream")
+
+        user_message_id = log_conversation_message(
+            chat_id=chat_id,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=body.query,
+            raw_message=body.query,
+            role="User",
+            message_type="chat_message",
+            ask_mode=body.ask_mode,
+        )
+
+        generate_title = not bool(chat_session.get("title"))
+        access_token = credentials.credentials if credentials else None
+
+        return StreamingResponse(
+            stream_and_log_chat_completion(
+                message=body.query,
+                access_token=access_token,
+                chat_id=chat_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                user_message_id=user_message_id,
+                model=body.model,
+                ask_mode=body.ask_mode,
+                generate_title=generate_title,
+                ih_url_override=f"{settings.ih_url.rstrip('/')}/v1/ask-ai/stream",
+                ih_payload_override={
+                    "query": body.query,
+                    "conversation_id": str(chat_id),
+                },
+            ),
+            media_type="text/event-stream",
+        )
+
+    except HTTPException:
+        raise
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
+    except Exception as exc:
+        logger.error("Failed to stream ask-ai: %s", exc)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Ask AI stream failed: {exc!s}") from exc
 
 
 @router.get(

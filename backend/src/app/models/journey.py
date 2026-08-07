@@ -139,6 +139,11 @@ class TemplateStatus(str, Enum):
 
 class JourneyTemplateRequest(BaseModel):
     draft_id: Optional[UUID] = None
+    # The source journey version selected by the creator.  ``draft_id`` remains
+    # for backwards compatibility and to identify the source journey, but a
+    # journey template must be copied from this immutable version snapshot when
+    # one is available.
+    source_journey_version_id: Optional[UUID] = None
     template_name: str = Field(..., min_length=1)
     template_description: str = Field(..., min_length=1)
     mode: TemplateMode = TemplateMode.ASK
@@ -188,12 +193,6 @@ class JourneyTemplateRequest(BaseModel):
                 raise ValueError("approver_name is required when visibility is public")
         return self
     
-
-class JourneyTemplateDraftRequest(BaseModel):
-    template_id: UUID
-    chat_id: UUID
-    model: str | None = None
-
 
 # class PromptTemplateSeedResponse(BaseModel):
 #     source_path: str

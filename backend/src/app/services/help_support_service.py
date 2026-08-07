@@ -241,29 +241,6 @@ class HelpSupportS3Service:
         )
         return {"url": str(url), "expires_in_hours": expires_hours}
 
-    def get_object_metadata(self, object_key: str) -> dict[str, Any]:
-        """Return object metadata including optional thumbnail URL for videos."""
-        normalized_key = object_key.strip().strip("/")
-        if not normalized_key:
-            raise ValueError("object_key is required")
-
-        bucket = self._get_bucket_for_key(normalized_key)
-        metadata = self.s3_client.head_object(Bucket=bucket, Key=normalized_key)
-        size = int(metadata.get("ContentLength") or 0)
-        content_type = str(
-            metadata.get("ContentType") or self._guess_content_type(normalized_key)
-        )
-        thumbnail_url = self.get_asset_thumbnail_url(normalized_key)
-
-        return {
-            "key": normalized_key,
-            "size": size,
-            "size_mb": round(size / (1024 * 1024), 2),
-            "content_type": content_type,
-            "modified": self._to_iso(metadata.get("LastModified")),
-            "thumbnail_url": thumbnail_url,
-        }
-
     def get_video_thumbnail_url(self, video_key: str) -> str | None:
         """Return thumbnail URL for a video if a thumbnail object exists."""
         return self.get_asset_thumbnail_url(video_key)

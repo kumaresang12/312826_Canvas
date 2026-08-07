@@ -1,0 +1,7 @@
+{
+  "name": "@riai/dashboard",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "RIAI Dashboard plugin — exposes the DashboardGallery at /home/dashboard as a proper React Router route (strangler-fig extraction from Canvas internal doc-tab)."
+}
