@@ -19,7 +19,6 @@ and sample responses.
   - `/`
   - `/health`
   - `/v1/health/*`
-  - `/v1/early-access/*`
 
 Example authenticated header:
 
@@ -1170,39 +1169,6 @@ Sample tools-list response:
     "id": "tool-123",
     "name": "PPT Generator",
     "description": "Generates slide decks from canvas conversations"
-  }
-]
-```
-
-### 3.14 Early access
-
-| Method | Path | Filters / params | Body | Response |
-| --- | --- | --- | --- | --- |
-| `POST` | `/v1/early-access/request` | None | `EarlyPreviewAccessRequest` | `{ "message": "Request added successfully." }` |
-| `GET` | `/v1/early-access/requests` | None | None | `list[EarlyAccessResponse]` |
-
-Request body:
-
-```json
-{
-  "email": "jane.doe@company.com",
-  "business_and_regions": "Products, North America",
-  "markets_and_industry_details": "Retail and consumer goods",
-  "location": "Chicago"
-}
-```
-
-Sample list response:
-
-```json
-[
-  {
-    "request_id": "c10e8400-e29b-41d4-a716-446655440010",
-    "email": "jane.doe@company.com",
-    "business_and_regions": "Products, North America",
-    "markets_and_industry_details": "Retail and consumer goods",
-    "location": "Chicago",
-    "created_at": "2026-04-06T10:25:00Z"
   }
 ]
 ```

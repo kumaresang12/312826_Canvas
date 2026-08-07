@@ -545,3 +545,24 @@ async def create_ih_journey(
 
     logger.info("IH create-journey succeeded workflow_id=%s", workflow_id)
     return str(workflow_id)
+
+
+async def clone_ih_journey(workflow_id: str, access_token: str, tenant_id: str) -> str:
+    """Create an independent IH workflow copy for a shared journey."""
+    try:
+        token = await exchange_token_for_access(access_token, audience=settings.ih_audience)
+        # Workflow IDs belong to the Integration Hub tenant, which can differ
+        # from Canvas' application tenant passed by the share request.
+        ih_tenant_id = settings.ih_tenant_id or tenant_id
+        headers = {"accept": "application/json", "tenant-id": ih_tenant_id, "Authorization": f"Bearer {token}"}
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.post(f"{settings.ih_url.rstrip('/')}/v1/journeys/{workflow_id}/clone", headers=headers)
+            response.raise_for_status()
+            cloned_id = response.json().get("cloned_journey_id")
+        if not cloned_id:
+            raise ValueError("IH clone response did not contain cloned_journey_id")
+        return str(cloned_id)
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(status_code=exc.response.status_code, detail="Integration Hub failed to clone workflow") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Integration Hub workflow clone failed") from exc

@@ -31,6 +31,28 @@ class SourceProduct:
     CANVAS = "canvas"
 
 
+async def _notify_session_shared(*, tenant_id: str, recipient_user_id: str, sender_user_id: str, chat_id: str, title: str, access_token: str | None = None) -> None:
+    sender_name = _get_user_name(sender_user_id, tenant_id)
+    notification = Notification(
+        title="A session was shared with you",
+        description=f"{sender_name} has shared a chat session with you.",
+        priority=Priority.MEDIUM,
+        type="session_shared", source_product=SourceProduct.CANVAS,
+        org_id=tenant_id, org_name=tenant_id, recipient_user_id=recipient_user_id,
+        action_url=f"/canvas/playground/{chat_id}", action_label="Open Link",
+        detail_body="The shared view includes chat history and generated artifacts.",
+        actor_id=sender_user_id, actor_name=sender_name, entity_id=chat_id,
+        entity_type="chat_session", tags=["session", "share"],
+        key_details=[KeyDetail(label="Session title", value=title)],
+    )
+    await _publish([notification], access_token=access_token)
+
+
+def fire_session_shared(*, tenant_id: str, recipient_user_id: str, sender_user_id: str, chat_id: str, title: str, access_token: str | None = None) -> None:
+    if _is_enabled():
+        _fire(_notify_session_shared(tenant_id=tenant_id, recipient_user_id=recipient_user_id, sender_user_id=sender_user_id, chat_id=chat_id, title=title, access_token=access_token))
+
+
 class KeyDetail:
     def __init__(self, *, label: str, value: str):
         self.label = label
@@ -129,12 +151,11 @@ def _get_user_name(user_id: str, tenant_id: str) -> str:
         return cached_name if cached_name else user_id
     
     try:
-        from sqlmodel import select
+        from sqlmodel import Session, select
+        from app.db.engine import engine
         from app.db.models import User
-        from app.db.postgres import SessionLocal
-        
-        session = SessionLocal()
-        try:
+
+        with Session(engine) as session:
             query = select(User).where(
                 (User.user_id == user_id) & (User.tenant_id == tenant_id)
             )
@@ -165,8 +186,6 @@ def _get_user_name(user_id: str, tenant_id: str) -> str:
                 logger.debug(f"User {user_id} not found in database for tenant {tenant_id}")
                 _user_cache[cache_key] = None
                 return user_id
-        finally:
-            session.close()
     except Exception as e:
         logger.debug(f"Failed to resolve user name for {user_id}: {type(e).__name__}: {e}")
         _user_cache[cache_key] = None

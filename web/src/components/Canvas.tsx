@@ -18,11 +18,15 @@ import {
 import {
   useCreateJourneyVersion,
   useDeleteChatSession,
+  useGetProject,
   type JourneyExecutionTimingResponse,
   useGetJourneyDetails,
   useGetJourneyExecutionTiming,
+  useListUsers,
   type PublishedCodeSource,
+  type ShareRecipient,
 } from "../api/session-api";
+import { useAuth } from "../auth/hooks/useAuth";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
 import { CreateAgentPage } from "../components/agent-creation";
 import Collections from "../pages/CollectionsPage";
@@ -64,6 +68,7 @@ import {
   type PlaygroundTabMetadata,
 } from "../playground";
 import { journeyIdFromLocationState } from "../hooks/sessionRouteParams";
+import { shouldPushDocTabChatToSession } from "../utils/shouldPushDocTabChatToSession";
 import { ROUTE_PATHS } from "../router/paths";
 import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useCanvasTabStore } from "../stores/useCanvasTabStore";
@@ -89,6 +94,7 @@ import { findGenericAmsDashboardTab } from "../utils/amsDashboardTab";
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
+import { ShareSessionDialog } from "./ShareSessionDialog";
 import { McpVideoRenderer } from "../mcp/components/McpVideoRenderer";
 import type { VideoItem } from "../mcp/components/McpVideoRenderer";
 import { McpImageRenderer } from "../mcp/components/McpImageRenderer";
@@ -437,6 +443,9 @@ const Canvas: React.FC<CanvasProps> = ({
   onSharedTemplatePreviewTabActiveChange,
   onViewComments,
 }) => {
+  const { user: currentUser } = useAuth();
+  const getProject = useGetProject();
+  const listUsers = useListUsers();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
     Record<string, JourneyExecutionTimingResponse | null>
@@ -668,6 +677,12 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const [askModeCopied, setAskModeCopied] = useState(false);
+  const [isShareSessionDialogOpen, setIsShareSessionDialogOpen] =
+    useState(false);
+  const [shareProjectContext, setShareProjectContext] = useState<{
+    projectId: string;
+    projectName: string;
+  } | null>(null);
   const [askModeCopyToast, setAskModeCopyToast] = useState<{
     title: string;
     message: string;
@@ -690,6 +705,34 @@ const Canvas: React.FC<CanvasProps> = ({
   const [effectiveProjectId, setEffectiveProjectId] = useState<
     string | null | undefined
   >(sessionProjectId);
+  const loadShareRecipients = useCallback(async (): Promise<ShareRecipient[]> => {
+    if (effectiveProjectId) {
+      const project = await getProject(effectiveProjectId);
+      setShareProjectContext({
+        projectId: effectiveProjectId,
+        projectName: project.project_name,
+      });
+      return (project.team_members ?? [])
+        .map((member) => ({
+          user_id: member.user_id ?? member.id ?? "",
+          name: `${member.first_name ?? ""} ${member.last_name ?? ""}`.trim() || null,
+          email: member.email ?? null,
+        }))
+        .filter(
+          (member) =>
+            member.user_id && member.user_id !== currentUser?.id,
+        );
+    }
+
+    setShareProjectContext(null);
+    return (await listUsers())
+      .map((user) => ({
+        user_id: user.user_id,
+        name: user.name || null,
+        email: user.email || null,
+      }))
+      .filter((user) => user.user_id !== currentUser?.id);
+  }, [currentUser?.id, effectiveProjectId, getProject, listUsers]);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
@@ -702,6 +745,7 @@ const Canvas: React.FC<CanvasProps> = ({
   >(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const tabBarLeadPushRef = useRef<string | null>(null);
+  const pendingShellFollowChatIdRef = useRef<string | null>(null);
   const lastActiveChatSessionIdRef = useRef<string | undefined>(
     activeChatSessionId,
   );
@@ -925,14 +969,25 @@ const Canvas: React.FC<CanvasProps> = ({
   const activePlaygroundTabMetadata = getTabMetadata(activeDocTab);
 
   // Active tab metadata drives journey resolution — not stale route state.
+  // Snapshot journeyId: null means "no journey" — do not `null ?? otherId`
+  // (that reuses the previous chat's journey after a shell-tab switch).
+  const snapshotJourneyIdForResolve = hasActiveDocTabSessionSnapshot
+    ? activeDocTabSessionSnapshot?.journeyId
+    : undefined;
   const resolvedJourneyId = isActiveJourneyOnlyTab
     ? activeDocTab?.journeyId ?? activePlaygroundTabMetadata?.journeyId ?? undefined
     : effectiveJourneyContextChatSessionId
-      ? (activeDocTabSessionSnapshot?.journeyId ??
-        activeDocTab?.journeyId ??
-        activePlaygroundTabMetadata?.journeyId ??
-        (canUseSessionFallback ? sessionJourneyId : undefined) ??
-        undefined)
+      ? typeof snapshotJourneyIdForResolve === "string" &&
+        snapshotJourneyIdForResolve.trim()
+        ? snapshotJourneyIdForResolve
+        : snapshotJourneyIdForResolve === null && hasActiveDocTabSessionSnapshot
+          ? canUseSessionFallback
+            ? sessionJourneyId ?? undefined
+            : undefined
+          : activeDocTab?.journeyId ??
+            activePlaygroundTabMetadata?.journeyId ??
+            (canUseSessionFallback ? sessionJourneyId : undefined) ??
+            undefined
       : activeDocTab?.journeyId ?? activePlaygroundTabMetadata?.journeyId ?? undefined;
   const resolvedJourneyStatusForActiveTab = isActiveJourneyOnlyTab
     ? resolvedJourneyId
@@ -951,21 +1006,35 @@ const Canvas: React.FC<CanvasProps> = ({
     : undefined;
 
   // Keep journey id isolated per chat tab and reactive for first-load rendering.
+  // Only stamp when this chat owns the primary session — otherwise a shell-tab
+  // navigate race writes the previous chat's journey onto the new tab.
   useEffect(() => {
     if (!activeChatSessionId || !sessionJourneyId) return;
+    if (!canUseSessionFallback) return;
     setTabSessionSnapshot(activeChatSessionId, {
       journeyId: sessionJourneyId,
     });
-  }, [activeChatSessionId, sessionJourneyId, setTabSessionSnapshot]);
+  }, [
+    activeChatSessionId,
+    sessionJourneyId,
+    canUseSessionFallback,
+    setTabSessionSnapshot,
+  ]);
 
   // Persist journeyStatus in tab snapshot so it survives tab switches and
   // left-rail re-opens.
   useEffect(() => {
     if (!activeChatSessionId || journeyStatus == null) return;
+    if (!canUseSessionFallback) return;
     setTabSessionSnapshot(activeChatSessionId, {
       journeyStatus,
     });
-  }, [activeChatSessionId, journeyStatus, setTabSessionSnapshot]);
+  }, [
+    activeChatSessionId,
+    journeyStatus,
+    canUseSessionFallback,
+    setTabSessionSnapshot,
+  ]);
 
   // Read the active version id for the current tab early so useHierarchicalJourneyFlow
   // can fetch the correct draft (view vs live) before other hooks run.
@@ -1658,6 +1727,7 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     if (!activeChatSessionId) {
       lastActiveChatSessionIdRef.current = undefined;
+      pendingShellFollowChatIdRef.current = null;
       return;
     }
 
@@ -1668,11 +1738,24 @@ const Canvas: React.FC<CanvasProps> = ({
     const didActiveChatChange =
       lastActiveChatSessionIdRef.current !== activeChatSessionId;
     lastActiveChatSessionIdRef.current = activeChatSessionId;
+    if (didActiveChatChange) {
+      pendingShellFollowChatIdRef.current = activeChatSessionId;
+    }
     const currentActiveTab = docTabs.find((tab) => tab.id === activeDocTabId);
 
-    // Tab bar owns chat session for the visible tab — push up, don't pull down.
+    // Canvas doc-tab owns the session only when the user clicked a doc tab
+    // (parent has not changed yet). When the shell/sidebar changes the active
+    // chat, follow that chat instead of pushing the old doc tab back — otherwise
+    // Greeting's chat panel updates while the canvas keeps Angular's journey.
     const tabLeadChatId = currentActiveTab?.chatSessionId;
-    if (tabLeadChatId && tabLeadChatId !== activeChatSessionId) {
+    if (
+      shouldPushDocTabChatToSession({
+        tabLeadChatId,
+        activeChatSessionId,
+        didActiveChatChange,
+        pendingShellFollowChatId: pendingShellFollowChatIdRef.current,
+      })
+    ) {
       if (tabBarLeadPushRef.current !== tabLeadChatId) {
         tabBarLeadPushRef.current = tabLeadChatId;
         onSelectChatTab?.(tabLeadChatId);
@@ -1681,6 +1764,7 @@ const Canvas: React.FC<CanvasProps> = ({
     }
     if (tabLeadChatId === activeChatSessionId) {
       tabBarLeadPushRef.current = null;
+      pendingShellFollowChatIdRef.current = null;
     }
 
     // A draft tab may still exist in the bar while the user views a bound chat tab.
@@ -3025,12 +3109,22 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    const journeyIdForActiveTab = hasActiveDocTabSessionSnapshot
-      ? (activeDocTabSessionSnapshot?.journeyId ??
-        sessionJourneyId ??
-        navigationJourneyId ??
-        null)
-      : (sessionJourneyId ?? navigationJourneyId ?? null);
+    // Snapshot journeyId: null means "no journey". Do not fall through with
+    // `null ?? sessionJourneyId` — that fires the previous chat's /draft.
+    const snapshotJourneyId = hasActiveDocTabSessionSnapshot
+      ? activeDocTabSessionSnapshot?.journeyId
+      : undefined;
+    let journeyIdForActiveTab: string | null = null;
+    if (typeof snapshotJourneyId === "string" && snapshotJourneyId.trim()) {
+      journeyIdForActiveTab = snapshotJourneyId;
+    } else if (snapshotJourneyId === null && hasActiveDocTabSessionSnapshot) {
+      journeyIdForActiveTab =
+        canUseSessionFallback && sessionJourneyId ? sessionJourneyId : null;
+    } else if (canUseSessionFallback && sessionJourneyId) {
+      journeyIdForActiveTab = sessionJourneyId;
+    } else if (navigationJourneyId) {
+      journeyIdForActiveTab = navigationJourneyId;
+    }
 
     const draftLoadKey = `${activeChatSessionId}:${journeyIdForActiveTab ?? "no-journey"}`;
     if (draftLoadedForChatKeyRef.current === draftLoadKey) {
@@ -3089,6 +3183,7 @@ const Canvas: React.FC<CanvasProps> = ({
     navigationJourneyId,
     activeDocTabSessionSnapshot,
     hasActiveDocTabSessionSnapshot,
+    canUseSessionFallback,
     sessionProjectId,
     getCachedCanvasDocument,
     getCachedSessionSnapshot,
@@ -4396,6 +4491,12 @@ const Canvas: React.FC<CanvasProps> = ({
                                 isAskModeSession ||
                                 activeSelectedAgent === "Ask"
                               }
+                              onShare={
+                                templateId
+                                  ? undefined
+                                  : () => setIsShareSessionDialogOpen(true)
+                              }
+                              isShareDisabled={activeStreams > 0}
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
                               }
@@ -4534,7 +4635,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           />
                         ) : isCanvasWorkspace ? (
                           <CanvasWorkspaceView />
-                        ) : worklistTemplateDocument ? (
+                        ) : worklistTemplateDocument && (!isVersionViewModeForHierarchicalLoad || activeVersionIdForHierarchicalLoad === sessionJourneyActiveVersionId) ? (
                           <HierarchicalJourneyFlowView
                             key={`${activeDocTabId}:worklist-review`}
                             document={worklistTemplateDocument}
@@ -4566,7 +4667,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           />
                         ) : hierarchicalDocument ? (
                           <HierarchicalJourneyFlowView
-                            key={`${activeDocTabId}:${liveDraftEpoch}`}
+                            key={`${activeDocTabId}:${isVersionViewModeForHierarchicalLoad ? (activeVersionIdForHierarchicalLoad ?? "none") : liveDraftEpoch}`}
                             document={hierarchicalDocument}
                             journeyId={resolvedJourneyId}
                             journeyTiming={activeJourneyTiming}
@@ -4593,6 +4694,12 @@ const Canvas: React.FC<CanvasProps> = ({
                             currTemplateId={templateId}
                             isTemplateOpened={isTemplateOpened}
                             onViewComments={onViewComments}
+                            onShareSession={
+                              templateId
+                                ? undefined
+                                : () => setIsShareSessionDialogOpen(true)
+                            }
+                            isShareDisabled={activeStreams > 0}
                           />
                         ) : isHierarchicalLoading ? (
                           <div className="flex min-h-0 flex-1">
@@ -4860,6 +4967,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                         }
                                         isTemplateReadOnly={
                                           effectiveIsReadOnly ||
+                                          isVersionViewModeForHierarchicalLoad ||
                                           (isTemplateOpened === "template-noedit" &&
                                             templateStatus !== "Published")
                                         }
@@ -4973,6 +5081,28 @@ const Canvas: React.FC<CanvasProps> = ({
           )}
         </div>
       </main>
+      <ShareSessionDialog
+        chatId={activeChatSessionId}
+        isOpen={isShareSessionDialogOpen}
+        loadRecipients={loadShareRecipients}
+        ownerName={currentUser?.name}
+        ownerEmail={currentUser?.email}
+        projectName={
+          shareProjectContext &&
+          shareProjectContext.projectId === effectiveProjectId
+            ? shareProjectContext.projectName
+            : null
+        }
+        onClose={() => setIsShareSessionDialogOpen(false)}
+        onComplete={(recipientCount) => {
+          window.dispatchEvent(new Event("canvas-shared-session-created"));
+          setJourneySaveToast({
+            title: "Session shared",
+            message: `Shared successfully with ${recipientCount} recipient${recipientCount === 1 ? "" : "s"}.`,
+            variant: "success",
+          });
+        }}
+      />
       {showProjectSavedToast && (
         <Toast
           title="Project saved successfully!"

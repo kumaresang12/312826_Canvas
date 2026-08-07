@@ -49,6 +49,10 @@ interface RightPanelProps {
     initialBoundaryMessageId?: string | null;
     isTemplateNoEdit: boolean;
     isTemplateReadOnly: boolean;
+    isTemplateChat?: boolean;
+    /** The approved/published version for a template — highlighted in the version list. */
+    approvedVersionId?: string | null;
+    templateStatus?: string | null;
     /** Server-side active_version_id from the journey entity, used to seed version context on page load (Phase 11). */
     journeyActiveVersionId?: string | null;
     /** Server-side active_version_label from the journey entity (chat header on resume). */
@@ -106,6 +110,9 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             isReadOnly={chatProps.isReadOnly}
             initialBoundaryMessageId={chatProps.initialBoundaryMessageId}
             isTemplateNoEdit={chatProps.isTemplateNoEdit}
+            isTemplateChat={chatProps.isTemplateChat}
+            approvedVersionId={chatProps.approvedVersionId}
+            templateStatus={chatProps.templateStatus}
             journeyActiveVersionId={chatProps.journeyActiveVersionId}
             journeyActiveVersionLabel={chatProps.journeyActiveVersionLabel}
           />
