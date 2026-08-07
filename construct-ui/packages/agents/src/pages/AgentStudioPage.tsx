@@ -260,13 +260,18 @@ export const AgentStudioPage: React.FC = () => {
 
   const showReadyOverlay =
     showTestScreen && buildFinish.phase === 'ready' && Boolean(agentId);
-  const finishOverlay = buildFinish.showProgress || showReadyOverlay || hydrateStatus === 'loading';
+  const finishOverlay =
+    buildFinish.showProgress ||
+    showReadyOverlay ||
+    hydrateStatus === 'loading' ||
+    isSavingAgent;
 
   const overlayOrStep = renderStudioOverlay({
     hydrateStatus,
     hydrateError,
     showReadyOverlay,
     showProgress: buildFinish.showProgress,
+    isSavingAgent,
     form,
     agentId,
     deployUrl: buildFinish.deployUrl,

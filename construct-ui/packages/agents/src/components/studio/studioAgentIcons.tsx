@@ -131,11 +131,13 @@ const LOCAL_ICONS: Partial<Record<StudioAgentIconId, React.FC<IconProps>>> = {
 
 /** Resolve an agent icon: canvas-ui registry first, then local stroke SVGs. */
 export function resolveStudioAgentIcon(
-  id: StudioAgentIconId,
+  id: string,
   props?: IconProps,
 ): React.ReactElement | null {
-  const fromFramework = resolveIcon(id, props);
+  const key = id.trim();
+  if (!key) return null;
+  const fromFramework = resolveIcon(key, props);
   if (fromFramework) return fromFramework;
-  const Local = LOCAL_ICONS[id];
+  const Local = LOCAL_ICONS[key as StudioAgentIconId];
   return Local ? <Local {...props} /> : null;
 }

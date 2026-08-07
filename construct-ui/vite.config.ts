@@ -81,6 +81,32 @@ function legacyNavigationShim() {
 }
 
 /**
+ * Agents list icons: Studio saves preset ids (`zap`, `lightbulb`). web's stub only
+ * knows `/images/` paths. Redirect to construct-ui AgentListIcon (Framework
+ * resolveIcon + Studio local SVGs) when hosted in construct-ui.
+ */
+function legacyAgentListIconShim() {
+  const webSrc = resolve(repoRoot, 'web/src').replace(/\\/g, '/');
+  const shim = resolve(__dirname, 'packages/agents/src/components/AgentListIcon.tsx');
+  const needle = `${webSrc}/components/AgentListIcon`;
+  return {
+    name: 'legacy-agent-list-icon-shim',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined) {
+      if (!importer || !/AgentListIcon/.test(source)) return null;
+      let abs: string;
+      if (source.startsWith('@/')) abs = join(webSrc, source.slice(2));
+      else if (source.startsWith('.')) abs = resolve(dirname(importer), source);
+      else if (isAbsolute(source)) abs = source;
+      else return null;
+      const norm = abs.replace(/\\/g, '/').replace(/\.(t|j)sx?$/, '');
+      if (norm === needle) return shim;
+      return null;
+    },
+  };
+}
+
+/**
  * `@riai/canvas-ui` publishes `img()`/`getAssetUrl()` with BASE_URL baked to `"/"`.
  * Under `/riai/canvas-web/` that breaks header logos and theme icons. Redirect the
  * package's assets entry to a host shim that reads construct-ui's Vite BASE_URL.
@@ -262,6 +288,7 @@ export default defineConfig(({ mode }) => {
       federationPlugin,
       legacyAuthShim(),
       legacyNavigationShim(),
+      legacyAgentListIconShim(),
       canvasUiAssetsShim(),
       cpRemotePlugin(),
       react(),

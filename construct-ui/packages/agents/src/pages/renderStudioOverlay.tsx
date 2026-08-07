@@ -1,6 +1,7 @@
 import React from 'react';
 import { TryAgentScreen } from '../components/studio/TryAgentScreen';
 import { SimpleBuildProgress } from '../components/studio/SimpleBuildProgress';
+import { SavingAgentProgress } from '../components/studio/SavingAgentProgress';
 import { renderStudioStep } from './renderStudioStep';
 import type { SimpleStep, StudioFormState } from '../types/studio';
 import type { StudioBuildPhase } from '../hooks/useAgentBuildFinish';
@@ -10,6 +11,8 @@ export type StudioOverlayParams = {
   hydrateError: string | null;
   showReadyOverlay: boolean;
   showProgress: boolean;
+  /** Guardrails Save — full-area loader while POST /v1/agents runs. */
+  isSavingAgent: boolean;
   form: StudioFormState;
   agentId: string;
   deployUrl: string | null | undefined;
@@ -38,6 +41,7 @@ export function renderStudioOverlay(params: StudioOverlayParams): React.ReactNod
     hydrateError,
     showReadyOverlay,
     showProgress,
+    isSavingAgent,
     form,
     agentId,
     deployUrl,
@@ -122,6 +126,10 @@ export function renderStudioOverlay(params: StudioOverlayParams): React.ReactNod
         onDismiss={onDismissProgress}
       />
     );
+  }
+
+  if (isSavingAgent) {
+    return <SavingAgentProgress agentName={form.agentName} />;
   }
 
   return (

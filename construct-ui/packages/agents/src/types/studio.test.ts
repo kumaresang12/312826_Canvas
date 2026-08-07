@@ -288,13 +288,14 @@ describe('studio types helpers', () => {
     ).toEqual(['hipaa-compliance']);
   });
 
-  it('toEmUploadPolicyIds maps selected Guardrails to EM upload policy ids', () => {
+  it('toEmUploadPolicyIds maps each Guardrail 1:1 to its EM upload policy id', () => {
     expect(toEmUploadPolicyIds([])).toEqual([]);
-    expect(toEmUploadPolicyIds(['domain-isolation', 'prompt-injection-shield'])).toEqual([]);
+    expect(toEmUploadPolicyIds(['prompt-injection-shield'])).toEqual([]);
     expect(toEmUploadPolicyIds(['hipaa-compliance'])).toEqual(['pol_upload_pii']);
+    expect(toEmUploadPolicyIds(['domain-isolation'])).toEqual(['pol_upload_file_size']);
     expect(
       toEmUploadPolicyIds(['hipaa-compliance', 'domain-isolation', 'hipaa-compliance']),
-    ).toEqual(['pol_upload_pii']);
+    ).toEqual(['pol_upload_pii', 'pol_upload_file_size']);
   });
 
   it('assessPromptHealth returns null for empty prompt and scores filled prompts', () => {

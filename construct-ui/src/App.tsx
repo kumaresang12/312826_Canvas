@@ -4,7 +4,7 @@
 // spec/canvas-riai-separation-plan.md). registerPlugins auto-discovers packages/*.
 import '@riai/canvas-ui/tokens';
 import { BrowserRouter } from 'react-router-dom';
-import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry, sidebar } from '@riai/canvas-shell';
+import { AppRoutes, CanvasProvider, DevPanel, pluginRegistry } from '@riai/canvas-shell';
 import { ThemeProvider } from '@riai/canvas-ui';
 import { registerPlugins } from './plugins';
 import { AppLayout } from './components/AppLayout';
@@ -48,14 +48,11 @@ const sidebarAdapter = new RiaiSidebarAdapter({
   onChatDeleted: (chatId) => useChatSyncStore.getState().markDeleted(chatId),
 });
 
-// Stable module-level config objects — avoid inline literals in JSX props which
-// would create new object references every render and break CanvasProvider's memoization.
+// Stable module-level config — avoid inline literals that break CanvasProvider memoization.
 const SIDEBAR_CONFIG = {
   adapter: sidebarAdapter,
   sections: { favorites: false },          // favorites is a nav link in RIAI, not a data section
 } as const;
-
-const CAPABILITIES = [sidebar(SIDEBAR_CONFIG)];
 
 const AUTH_CONFIG = {
   autoLogin: false,
@@ -93,7 +90,7 @@ export function App() {
         branding={BRANDING_CONFIG}
         splash={<></>}
         auth={AUTH_CONFIG}
-        capabilities={CAPABILITIES}
+        sidebar={SIDEBAR_CONFIG}
       >
         <CanvasAuthBridge />
         <FloatingVideoPreview />

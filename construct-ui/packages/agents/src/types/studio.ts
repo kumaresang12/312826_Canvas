@@ -68,11 +68,12 @@ export type StudioGuardrailPolicy = {
 };
 
 /**
- * Studio Guardrails catalog id → EM upload `policy_ids` value.
+ * Studio Guardrails catalog id → EM upload `policy_ids` value (1:1).
  * Used when Knowledge upload sends selected policies to the backend.
  */
 export const EM_UPLOAD_POLICY_BY_STUDIO_ID: Readonly<Record<string, string>> = {
   'hipaa-compliance': 'pol_upload_pii',
+  'domain-isolation': 'pol_upload_file_size',
 };
 
 /** Lovable Guardrails policy catalog (browse + filter). */
@@ -95,6 +96,7 @@ export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
     summary:
       'Block any retrieval that would surface GxP records inside a generic ITSM agent and vice versa.',
     rules: ['When cross-tenant = 1 → block'],
+    emUploadPolicyId: 'pol_upload_file_size',
   },
   {
     id: 'citation-required-gxp',
