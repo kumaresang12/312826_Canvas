@@ -25,7 +25,6 @@ const PublishWizard = lazy(() =>
 );
 
 const AuthLogoutPage = lazy(() => import('../pages/AuthLogoutPage'));
-const EarlyPreviewPage = lazy(() => import('../pages/EarlyPreviewPage'));
 
 let hasPreloadedJourneyPage = false;
 const preloadJourneyPage = () => {
@@ -117,13 +116,6 @@ export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
   { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
-  {
-    path: ROUTE_PATHS.EARLY_PREVIEW,
-    element: <EarlyPreviewPage />,
-    handle: {
-      bypassLayout: true,
-    },
-  },
   {
     path: ROUTE_PATHS.HOME,
     element: (

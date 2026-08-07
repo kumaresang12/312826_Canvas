@@ -18,11 +18,15 @@ import {
 import {
   useCreateJourneyVersion,
   useDeleteChatSession,
+  useGetProject,
   type JourneyExecutionTimingResponse,
   useGetJourneyDetails,
   useGetJourneyExecutionTiming,
+  useListUsers,
   type PublishedCodeSource,
+  type ShareRecipient,
 } from "../api/session-api";
+import { useAuth } from "../auth/hooks/useAuth";
 import type { RightPanelContentProps } from "../contexts/RightPanelContext";
 import { CreateAgentPage } from "./agent/create";
 import Collections from "../pages/CollectionsPage";
@@ -94,6 +98,7 @@ import { findGenericAmsDashboardTab } from "../utils/amsDashboardTab";
 
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import { AskModeToolbar } from "./AskModeToolbar";
+import { ShareSessionDialog } from "./ShareSessionDialog";
 import { McpVideoRenderer } from "../mcp/components/McpVideoRenderer";
 import type { VideoItem } from "../mcp/components/McpVideoRenderer";
 import { McpImageRenderer } from "../mcp/components/McpImageRenderer";
@@ -443,6 +448,9 @@ const Canvas: React.FC<CanvasProps> = ({
   onSharedTemplatePreviewTabActiveChange,
   onViewComments,
 }) => {
+  const { user: currentUser } = useAuth();
+  const getProject = useGetProject();
+  const listUsers = useListUsers();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [journeyTimingById, setJourneyTimingById] = useState<
     Record<string, JourneyExecutionTimingResponse | null>
@@ -674,6 +682,12 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const [askModeCopied, setAskModeCopied] = useState(false);
+  const [isShareSessionDialogOpen, setIsShareSessionDialogOpen] =
+    useState(false);
+  const [shareProjectContext, setShareProjectContext] = useState<{
+    projectId: string;
+    projectName: string;
+  } | null>(null);
   const [askModeCopyToast, setAskModeCopyToast] = useState<{
     title: string;
     message: string;
@@ -696,6 +710,34 @@ const Canvas: React.FC<CanvasProps> = ({
   const [effectiveProjectId, setEffectiveProjectId] = useState<
     string | null | undefined
   >(sessionProjectId);
+  const loadShareRecipients = useCallback(async (): Promise<ShareRecipient[]> => {
+    if (effectiveProjectId) {
+      const project = await getProject(effectiveProjectId);
+      setShareProjectContext({
+        projectId: effectiveProjectId,
+        projectName: project.project_name,
+      });
+      return (project.team_members ?? [])
+        .map((member) => ({
+          user_id: member.user_id ?? member.id ?? "",
+          name: `${member.first_name ?? ""} ${member.last_name ?? ""}`.trim() || null,
+          email: member.email ?? null,
+        }))
+        .filter(
+          (member) =>
+            member.user_id && member.user_id !== currentUser?.id,
+        );
+    }
+
+    setShareProjectContext(null);
+    return (await listUsers())
+      .map((user) => ({
+        user_id: user.user_id,
+        name: user.name || null,
+        email: user.email || null,
+      }))
+      .filter((user) => user.user_id !== currentUser?.id);
+  }, [currentUser?.id, effectiveProjectId, getProject, listUsers]);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledAgentCreationLocationKeyRef = useRef<string | null>(null);
@@ -4519,6 +4561,12 @@ const Canvas: React.FC<CanvasProps> = ({
                                 isAskModeSession ||
                                 activeSelectedAgent === "Ask"
                               }
+                              onShare={
+                                templateId
+                                  ? undefined
+                                  : () => setIsShareSessionDialogOpen(true)
+                              }
+                              isShareDisabled={activeStreams > 0}
                               onOpenProject={() =>
                                 openProjectConfigurationForActiveChat("view")
                               }
@@ -4716,6 +4764,12 @@ const Canvas: React.FC<CanvasProps> = ({
                             currTemplateId={templateId}
                             isTemplateOpened={isTemplateOpened}
                             onViewComments={onViewComments}
+                            onShareSession={
+                              templateId
+                                ? undefined
+                                : () => setIsShareSessionDialogOpen(true)
+                            }
+                            isShareDisabled={activeStreams > 0}
                           />
                         ) : isHierarchicalLoading ? (
                           <div className="flex min-h-0 flex-1">
@@ -5097,6 +5151,28 @@ const Canvas: React.FC<CanvasProps> = ({
           )}
         </div>
       </main>
+      <ShareSessionDialog
+        chatId={activeChatSessionId}
+        isOpen={isShareSessionDialogOpen}
+        loadRecipients={loadShareRecipients}
+        ownerName={currentUser?.name}
+        ownerEmail={currentUser?.email}
+        projectName={
+          shareProjectContext &&
+          shareProjectContext.projectId === effectiveProjectId
+            ? shareProjectContext.projectName
+            : null
+        }
+        onClose={() => setIsShareSessionDialogOpen(false)}
+        onComplete={(recipientCount) => {
+          window.dispatchEvent(new Event("canvas-shared-session-created"));
+          setJourneySaveToast({
+            title: "Session shared",
+            message: `Shared successfully with ${recipientCount} recipient${recipientCount === 1 ? "" : "s"}.`,
+            variant: "success",
+          });
+        }}
+      />
       {showProjectSavedToast && (
         <Toast
           title="Project saved successfully!"
