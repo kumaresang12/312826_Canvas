@@ -1,4 +1,4 @@
-"""Postgres connection wiring.
+﻿"""Postgres connection wiring.
 
 Provides a minimal module-level connection for health checks and simple
 usage. For production, prefer using a database connection pool and an
@@ -38,7 +38,7 @@ def get_connection():
         user=settings.db_user,
         password=settings.db_password,
         sslmode=settings.db_sslmode,
-        options=f"-c search_path={settings.db_schema}",
+        options=f"-c search_path={settings.db_schema or 'canvas_backend'}",
     )
 
 
