@@ -888,10 +888,22 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     };
   }, [canEditCacheKey]);
 
-  const markdownContent = useMemo(
-    () => getMarkdownFromVisualizationResponse(apiMarkdown),
-    [apiMarkdown],
-  );
+  const markdownContent = useMemo(() => {
+    const raw = getMarkdownFromVisualizationResponse(apiMarkdown);
+    // TODO(temp): figma-processor steps return a JSON blob — extract just the message.
+    const rawOutput = apiMarkdown?.raw_output as Record<string, unknown> | undefined;
+    const rawData = rawOutput?.data as Record<string, unknown> | undefined;
+    const agentId = typeof rawData?.agent_id === "string" ? rawData.agent_id : "";
+    if (agentId.includes("figma-processor")) {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        return typeof parsed?.message === "string" ? parsed.message : raw;
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }, [apiMarkdown]);
   const selectedVisualizationType = useMemo(() => {
     return normalizeVisualizationType(apiMarkdown?.visualization_type);
   }, [apiMarkdown?.visualization_type]);

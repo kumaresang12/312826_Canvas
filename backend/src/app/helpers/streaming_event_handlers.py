@@ -1430,8 +1430,33 @@ async def handle_step_completed_visualization(
         status="completed",
     )
     visualization_output = event_data.get("output")
+    # IH may send output as plain text, JSON object, or wrapper payload.
+    # Log only type/size at INFO to avoid large or sensitive content in logs.
+    _output_type = type(visualization_output).__name__
+    _output_size = len(visualization_output) if isinstance(visualization_output, (str, bytes)) else None
+    logger.info(
+        "IH step completed output | step_id=%s step_uuid=%s event=%s output_type=%s output_size=%s",
+        event_data.get("step_id"),
+        _db_step_uuid,
+        event_name or event_data.get("type") or event_data.get("event"),
+        _output_type,
+        _output_size,
+    )
+    logger.debug(
+        "IH step completed output (full) | step_id=%s output=%s",
+        event_data.get("step_id"),
+        visualization_output,
+    )
     logger.debug("handle_step_completed_visualization called for step_id=%s", event_data.get("step_id"))
-    if visualization_output and isinstance(visualization_output, str):
+    if visualization_output is not None:
+        if isinstance(visualization_output, str):
+            visualization_output_text = visualization_output
+        else:
+            try:
+                visualization_output_text = json.dumps(visualization_output, ensure_ascii=False)
+            except Exception:
+                visualization_output_text = str(visualization_output)
+
         log_fn = context.get("log_conversation_message")
         save_vis = context.get("save_visualization_for_step")
         try:
@@ -1442,7 +1467,7 @@ async def handle_step_completed_visualization(
                     project_id=context.get("project_id"),
                     tenant_id=context.get("tenant_id"),
                     user_id=context.get("user_id"),
-                    message=visualization_output,
+                    message=visualization_output_text,
                     raw_message=json.dumps(event_data),
                     role="Assistant",
                     message_type="visualization",
