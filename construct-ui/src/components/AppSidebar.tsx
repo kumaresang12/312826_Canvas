@@ -15,6 +15,7 @@ import {
 } from '@riai/canvas-shell';
 import { ServiceNowChatsSection } from '../sidebar/ServiceNowChatsSection';
 import { CollabChatsSection } from '../sidebar/CollabChatsSection';
+import { SharedChatsSection } from '../sidebar/SharedChatsSection';
 import { selectRiaiRecentChats } from '../sidebar/selectors';
 import {
   DRAFT_CHAT_NAV_STATE,
@@ -143,6 +144,18 @@ export const AppSidebar: React.FC = () => {
 
   // Web parity: refetch list APIs only when the rail expands (not on collapse).
   useRefreshSidebarOnExpand(refresh);
+
+  // A completed Share Session pipeline creates a new chat for the recipient.
+  // Refresh immediately so the Shared Chats section reflects it without a reload.
+  useEffect(() => {
+    const refreshAfterShare = () => {
+      void refresh.chats();
+    };
+    window.addEventListener('canvas-shared-session-created', refreshAfterShare);
+    return () => {
+      window.removeEventListener('canvas-shared-session-created', refreshAfterShare);
+    };
+  }, [refresh]);
 
   // Collapse the main rail to its icon rail while a route's sub-sidebar is active
   // (e.g. UMP's UmpSubSidebar) — matches the shell's default Sidebar behavior.
@@ -279,6 +292,7 @@ export const AppSidebar: React.FC = () => {
         onChatClick={handleChatClick}
         onStartNewChat={handleStartNewChat}
       />
+      <SharedChatsSection />
       <ServiceNowChatsSection />
       <CollabChatsSection />
       <ArchivedSection

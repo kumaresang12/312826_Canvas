@@ -112,19 +112,33 @@ def _is_zip(data: bytes) -> bool:
 def _is_csv(data: bytes) -> bool:
     """Heuristic check for CSV content.
 
-    CSV has no magic bytes, so we verify that the content is valid UTF-8 (or
-    ASCII) text and contains at least one comma or tab delimiter within the
-    first 8 KB.  This is intentionally lenient – the real parsing happens
-    downstream in Enterprise Memory.
+    CSV has no magic bytes, so we verify:
+      1. The content decodes as valid text — UTF-8 (with or without BOM) or
+         Latin-1 as a fallback for Windows-1252 / ISO-8859-1 Excel exports.
+      2. At least one CSV structural character is present: comma (multi-column),
+         tab (TSV), or newline (single-column / header-only files, including
+         Excel UTF-8 BOM exports that contain only ``\\r\\n`` after the BOM).
+      3. No null bytes (rules out binary files mis-typed as CSV).
+
+    This is intentionally lenient – the real parsing happens downstream in
+    Enterprise Memory.
     """
     sample = data[:8192]
+    # Strip UTF-8 BOM if present before decoding
+    if sample.startswith(b"\xef\xbb\xbf"):
+        sample = sample[3:]
     try:
         text = sample.decode("utf-8")
     except UnicodeDecodeError:
-        return False
+        # Fall back to Latin-1 (covers Windows-1252 / ISO-8859-1 CSV exports)
+        try:
+            text = sample.decode("latin-1")
+        except UnicodeDecodeError:
+            return False
 
-    # Must contain at least one typical CSV delimiter
-    if "," not in text and "\t" not in text:
+    # Must contain at least one typical CSV delimiter (comma, tab, or newline
+    # for single-column / header-only files, e.g. Excel UTF-8 BOM exports)
+    if "," not in text and "\t" not in text and "\n" not in text:
         return False
 
     # Reject if there are too many null bytes (likely binary)

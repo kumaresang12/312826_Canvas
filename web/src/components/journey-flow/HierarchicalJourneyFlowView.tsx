@@ -29,6 +29,7 @@ import {
   MdInfo,
   MdOutlineRefresh,
 } from "react-icons/md";
+import { LuShare2 } from "react-icons/lu";
 
 import AppTooltip from "../AppTooltip";
 import type {
@@ -263,6 +264,10 @@ interface HierarchicalJourneyFlowViewProps {
   currTemplateId: string; // from chat session API "template_id" field
   isTemplateOpened: string; // from chat session API "type" field
   onViewComments?: () => void;
+  /** Opens the independent-copy share dialog for this chat session. */
+  onShareSession?: () => void;
+  /** Active chat streaming from the parent shell. */
+  isShareDisabled?: boolean;
 }
 
 const TemplatePreviewContext = createContext(false);
@@ -1577,6 +1582,11 @@ interface StepAddDropdownProps {
   onAddActivity?: () => void;
   onAddSubActivity: () => void;
   primaryColor?: string;
+  /**
+   * When true, "+" stays openable but "Add Activity" is disabled
+   * (same visual treatment as Add Sub-Activity). Used for template/read-only,
+   * mid-execution, collab, and successfully completed steps.
+   */
   disabled?: boolean;
 }
 
@@ -1591,12 +1601,6 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
-
-  useEffect(() => {
-    if (disabled) {
-      setIsOpen(false);
-    }
-  }, [disabled]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -1644,18 +1648,13 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
 
   return (
     <div ref={containerRef} className="relative">
-      <AppTooltip
-        content={disabled ? "Not available during journey execution" : "Add"}
-      >
+      <AppTooltip content="Add">
         <button
           ref={addButtonRef}
-          className={`w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 ${disabled ? "opacity-40 cursor-not-allowed" : "opacity-100"}`}
+          className="w-6 h-6 bg-[var(--color-bg-white)] rounded-[4px] flex items-center justify-center shadow-md z-20 opacity-100"
           style={{ color: primaryColor, border: `1px solid ${primaryColor}` }}
-          disabled={disabled}
-          aria-disabled={disabled}
           onClick={(e) => {
             e.stopPropagation();
-            if (disabled) return;
             setIsOpen((prev) => !prev);
           }}
         >
@@ -1687,11 +1686,23 @@ const StepAddDropdown: React.FC<StepAddDropdownProps> = ({
             <div className="w-28 h-14 justify-start pl-2">
               <button
                 type="button"
+                disabled={disabled}
+                aria-disabled={disabled}
+                title={
+                  disabled
+                    ? "Cannot add activity in the current journey state"
+                    : undefined
+                }
                 onClick={() => {
+                  if (disabled) return;
                   onAddActivity?.();
                   setIsOpen(false);
                 }}
-                className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
+                className={`text-xs font-normal font-['Graphik'] leading-7 ${
+                  disabled
+                    ? "text-[var(--color-text-muted)] cursor-not-allowed opacity-60"
+                    : "text-[var(--color-text-default)]"
+                }`}
               >
                 Add Activity
               </button>
@@ -2008,7 +2019,13 @@ const StepItem: React.FC<StepItemProps> = ({
     typeof step.status === "string" && step.status.trim().length > 0
       ? step.status
       : "pending";
-  const effectiveStatus = liveStatusByStepId.get(step.id) ?? stepStatus;
+  const effectiveStatusRaw = liveStatusByStepId.get(step.id) ?? stepStatus;
+  const effectiveStatus =
+    typeof effectiveStatusRaw === "string"
+      ? effectiveStatusRaw.trim().toLowerCase()
+      : "pending";
+  // US 1101: after successful completion, keep "+" but disable "Add Activity" in the menu.
+  const isStepCompleted = effectiveStatus === "completed";
   const definitionStatus =
     ((step as Record<string, unknown>).definition_status as
       | string
@@ -2284,7 +2301,7 @@ const StepItem: React.FC<StepItemProps> = ({
                   onAddActivity={handleAddActivity}
                   onAddSubActivity={handleAddSubActivity}
                   primaryColor={phaseStyles.primaryColor}
-                  disabled={isAddActivityDisabled}
+                  disabled={isAddActivityDisabled || isStepCompleted}
                 />
               </div>
             )}
@@ -2482,7 +2499,7 @@ const StepItem: React.FC<StepItemProps> = ({
                 onAddActivity={handleAddActivity}
                 onAddSubActivity={handleAddSubActivity}
                 primaryColor={phaseStyles.primaryColor}
-                disabled={isAddActivityDisabled}
+                disabled={isAddActivityDisabled || isStepCompleted}
               />
             </div>
           )}
@@ -3336,6 +3353,8 @@ interface HeaderMoreOptionsMenuProps {
   isCollabChat: boolean;
   isRunOrRerunEnabled: boolean;
   onViewComments?: () => void;
+  onShareSession?: () => void;
+  isShareDisabled?: boolean;
 }
 
 const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
@@ -3350,6 +3369,8 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
   isCollabChat,
   isRunOrRerunEnabled,
   onViewComments,
+  onShareSession,
+  isShareDisabled = false,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ top: 0, left: 0 });
@@ -3411,6 +3432,30 @@ const HeaderMoreOptionsMenu: React.FC<HeaderMoreOptionsMenuProps> = ({
         left: Math.max(8, position.left),
       }}
     >
+      {onShareSession ? (
+        <AppTooltip
+          content={
+            isShareDisabled
+              ? "Sharing is unavailable while the chat is processing, the journey is executing, or changes are still streaming."
+              : ""
+          }
+          multiline
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-[var(--color-text-default)] transition-colors hover:bg-[var(--color-bg-subtle)] disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isShareDisabled}
+            onClick={() => {
+              onShareSession();
+              onClose();
+            }}
+          >
+            <LuShare2 />
+            <span>Share</span>
+          </button>
+        </AppTooltip>
+      ) : null}
       {["published", "rejected"].includes(currTemplateStatus?.toLowerCase()) ? (
         <>
           <AppTooltip
@@ -4662,6 +4707,8 @@ const SECTION_PHASE_NODE_GAP = 16;
 const SECTION_PHASE_NODE_BASE_HEIGHT = 110;
 const SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT = 180;
 const SECTION_SUBPHASE_COLUMNS = 3;
+const SECTION_CONTENT_BOTTOM_PADDING = 96;
+const SECTION_CONTENT_BOTTOM_BUFFER = SECTION_CONTENT_BOTTOM_PADDING;
 
 // Module-level refs for callbacks passed into React Flow node data.
 // React Flow may not re-render custom nodes when only function refs in data change.
@@ -5248,27 +5295,33 @@ const JourneySectionReactFlowView: React.FC<
   );
 
   const sectionContentHeight = useMemo(() => {
-    const phases = document.phases ?? [];
-    if (phases.length === 0) {
+    if (sectionNodes.length === 0) {
       return 400;
     }
 
-    let totalHeight = 24;
-    phases.forEach((phase, index) => {
-      const measured = measuredPhaseHeights[phase.id];
-      const isExpanded = expandedPhases.has(phase.id);
-      const phaseHeight =
-        typeof measured === "number" && measured > 0
-          ? measured
-          : estimateSectionPhaseNodeHeight(phase, isExpanded);
-      totalHeight += phaseHeight;
-      if (index < phases.length - 1) {
-        totalHeight += SECTION_PHASE_NODE_GAP;
-      }
-    });
+    const maxNodeBottom = sectionNodes.reduce((maxBottom, node) => {
+      const fallbackHeight =
+        node.type === "sectionPhase"
+          ? SECTION_PHASE_NODE_BASE_HEIGHT
+          : SECTION_SUBPHASE_CARD_ESTIMATED_HEIGHT;
+      const resolvedHeight =
+        typeof node.height === "number" && node.height > 0
+          ? node.height
+          : typeof node.style?.height === "number" && node.style.height > 0
+            ? node.style.height
+            : fallbackHeight;
 
-    return totalHeight + 96;
-  }, [document.phases, expandedPhases, measuredPhaseHeights]);
+      return Math.max(maxBottom, node.position.y + resolvedHeight);
+    }, 0);
+
+    return Math.max(400, Math.ceil(maxNodeBottom + SECTION_CONTENT_BOTTOM_BUFFER));
+  }, [sectionNodes]);
+
+  const scaledSectionContentMinHeight = useMemo(() => {
+    const scaledContentHeight = Math.ceil((sectionContentHeight * zoomLevel) / 100);
+    // Keep enough scroll extent for zoomed content without adding extra static space.
+    return Math.max(sectionContentHeight, scaledContentHeight);
+  }, [sectionContentHeight, zoomLevel]);
 
   const sectionPanHandlers = useDragToPan(
     sectionContainerRef,
@@ -5576,54 +5629,62 @@ const JourneySectionReactFlowView: React.FC<
           />
         )}
         <div
-          className="origin-top-left transition-transform duration-200 px-6 pt-6 pb-24"
+          className="px-6 pt-6"
           style={{
-            transform: `scale(${zoomLevel / 100})`,
-            transformOrigin: "top left",
-            width: `${10000 / zoomLevel}%`,
+            minHeight: scaledSectionContentMinHeight,
+            paddingBottom: SECTION_CONTENT_BOTTOM_PADDING,
           }}
         >
-          <ReactFlowProvider>
-            <ReactFlow
-              nodes={sectionNodes}
-              edges={[]}
-              onNodesChange={onSectionNodesChange}
-              onNodeDragStart={onSectionNodeDragStart}
-              onNodeDragStop={onSectionNodeDragStop}
-              nodeTypes={sectionNodeTypes}
-              nodesDraggable={false}
-              nodesConnectable={false}
-              selectionOnDrag={false}
-              selectionMode={SelectionMode.Partial}
-              panOnDrag={false}
-              panOnScroll={false}
-              zoomOnScroll={false}
-              zoomOnPinch={false}
-              zoomOnDoubleClick={false}
-              preventScrolling={false}
-              defaultViewport={SECTION_DEFAULT_VIEWPORT}
-              minZoom={1}
-              maxZoom={1}
-              fitView={false}
-              proOptions={{ hideAttribution: true }}
-              className="journey-flow-react-flow journey-flow-react-flow--section"
-              style={{
-                width: "100%",
-                height: sectionContentHeight,
-              }}
-            >
-              <SectionNodeInternalsSync
-                nodeIds={sectionNodes.map((node) => node.id)}
-                layoutKey={sectionNodesLayoutKey}
-              />
-              <Background
-                variant={BackgroundVariant.Dots}
-                gap={16}
-                size={1}
-                color="rgba(156, 163, 175, 0.4)"
-              />
-            </ReactFlow>
-          </ReactFlowProvider>
+          <div
+            className="origin-top-left transition-transform duration-200"
+            style={{
+              transform: `scale(${zoomLevel / 100})`,
+              transformOrigin: "top left",
+              width: `${10000 / zoomLevel}%`,
+            }}
+          >
+            <ReactFlowProvider>
+              <ReactFlow
+                nodes={sectionNodes}
+                edges={[]}
+                onNodesChange={onSectionNodesChange}
+                onNodeDragStart={onSectionNodeDragStart}
+                onNodeDragStop={onSectionNodeDragStop}
+                nodeTypes={sectionNodeTypes}
+                nodesDraggable={false}
+                nodesConnectable={false}
+                selectionOnDrag={false}
+                selectionMode={SelectionMode.Partial}
+                panOnDrag={false}
+                panOnScroll={false}
+                zoomOnScroll={false}
+                zoomOnPinch={false}
+                zoomOnDoubleClick={false}
+                preventScrolling={false}
+                defaultViewport={SECTION_DEFAULT_VIEWPORT}
+                minZoom={1}
+                maxZoom={1}
+                fitView={false}
+                proOptions={{ hideAttribution: true }}
+                className="journey-flow-react-flow journey-flow-react-flow--section"
+                style={{
+                  width: "100%",
+                  height: sectionContentHeight,
+                }}
+              >
+                <SectionNodeInternalsSync
+                  nodeIds={sectionNodes.map((node) => node.id)}
+                  layoutKey={sectionNodesLayoutKey}
+                />
+                <Background
+                  variant={BackgroundVariant.Dots}
+                  gap={16}
+                  size={1}
+                  color="rgba(156, 163, 175, 0.4)"
+                />
+              </ReactFlow>
+            </ReactFlowProvider>
+          </div>
         </div>
       </div>
     </div>
@@ -5656,6 +5717,8 @@ const HierarchicalJourneyFlowView: React.FC<
   currTemplateId,
   isTemplateOpened,
   onViewComments,
+  onShareSession,
+  isShareDisabled: isShareDisabledByStream = false,
 }) => {
   const { t: tTooltip } = useTranslation("tooltips");
   const { t: tJourney } = useTranslation("journey");
@@ -7382,6 +7445,8 @@ const HierarchicalJourneyFlowView: React.FC<
           normalizedJourneyStatus === "execution_paused" ||
           normalizedTimingStatus === "execution_started" ||
           normalizedTimingStatus === "execution_paused";
+  const isShareDisabled =
+    isShareDisabledByStream || isJourneyInExecutionMode || isDraftPutInFlight;
 
   const executeStepsById = useCallback(
     async (stepIds: string[]) => {
@@ -8622,6 +8687,15 @@ const HierarchicalJourneyFlowView: React.FC<
                   isCollabChat={isCollabChat}
                   isRunOrRerunEnabled={isRunOrRerunEnabled}
                   onViewComments={onViewComments}
+                  onShareSession={
+                    !isJourneyReadOnly &&
+                    !isTemplatePreview &&
+                    !currTemplateId &&
+                    chatSessionId
+                      ? onShareSession
+                      : undefined
+                  }
+                  isShareDisabled={isShareDisabled}
                 />
 
                 {/* Run / Re-Run button. Label is step-level (every step in a

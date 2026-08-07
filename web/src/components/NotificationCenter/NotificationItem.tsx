@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { downloadNotificationArtifact } from '../../api/artifacts-api';
 import { useCreateChatSession, useRespondToCollabInvite, useUpdateWorklistTask } from '../../api/session-api';
 import { ROUTE_PATHS } from '../../router/paths';
+import { useConversationTitleByChatStore } from '../../stores/conversationTitleByChatStore';
 import { useNotificationStore } from '../../stores/notificationStore';
 import type { Notification } from '../../types/notifications';
 import AppTooltip from '../AppTooltip';
@@ -64,6 +65,15 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
   const hasTaskAction = notification.type === 'task_assigned' && Boolean(notification.taskContext);
   const hasExportAction = notification.type === 'tool_completed' && Boolean(notification.exportContext);
   const hasTemplateAction = Boolean(notification.templateContext?.templateId);
+  const sharedSessionPathMatch = String(notification.raw?.action_url ?? '').match(
+    /\/playground\/([a-f0-9-]{36})(?:[/?#]|$)/i,
+  );
+  const sharedSessionChatId = sharedSessionPathMatch?.[1] ?? notification.relatedObject.id;
+  const sharedSessionTitle = notification.keyDetails?.find(
+    (detail) => detail.label.trim().toLowerCase() === 'session title',
+  )?.value?.trim() || undefined;
+  const hasSharedSessionAction =
+    notification.type === 'session_shared' && Boolean(sharedSessionChatId);
   const relatedLabel = notification.relatedObject.projectName ?? notification.relatedObject.name;
   const keyDetails = notification.keyDetails ?? [];
   const keyDetailValue = (label: string): string => {
@@ -190,6 +200,25 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
     } else {
       navigate(`${ROUTE_PATHS.PROMPT_LIBRARY}?view=my&tab=journey`);
     }
+  };
+
+  const handleOpenSharedSession = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!sharedSessionChatId) return;
+    if (isUnread) markAsRead(notification.id);
+    if (sharedSessionTitle) {
+      useConversationTitleByChatStore.getState().setTitleForChat(
+        sharedSessionChatId,
+        sharedSessionTitle,
+      );
+    }
+    closePanel();
+    navigate(ROUTE_PATHS.PLAYGROUND, {
+      state: {
+        sessionId: sharedSessionChatId,
+        conversationTitle: sharedSessionTitle,
+      },
+    });
   };
 
   const handleInviteResponse = async (e: React.MouseEvent, _action: 'accept' | 'decline') => {
@@ -375,6 +404,15 @@ export function NotificationItem({ notification, isSelected, onSelect }: Notific
             className="notification-view-task-btn text-notification-caption font-medium px-2 py-1"
           >
             View Template <span aria-hidden>→</span>
+          </button>
+        )}
+        {hasSharedSessionAction && (
+          <button
+            type="button"
+            onClick={handleOpenSharedSession}
+            className="notification-view-task-btn text-notification-caption font-medium px-2 py-1"
+          >
+            Open Link <span aria-hidden>→</span>
           </button>
         )}
         {hasCollabInviteAction && (

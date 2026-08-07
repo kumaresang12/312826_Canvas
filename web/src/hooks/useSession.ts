@@ -12,7 +12,6 @@ import {
   useGetChatSessionById,
   useGetChatSessionHistory,
   useGetJourneyById,
-  getDraftFromTemplateUrl,
 } from "../api/session-api";
 import type { CollabStepAccessFromApi } from "../api/session-api";
 import {
@@ -3285,24 +3284,10 @@ export const useSession = (
         (msg) => msg.role === "user" && msg.content === initialMessage,
       );
       if (!messageExists) {
-        // If a templateId is present (Prompt Library card from API), call /draft instead of /stream
-        const templateId = (location.state as { templateId?: string } | null)
-          ?.templateId;
-        const draftOverrides = templateId
-          ? {
-              overrideUrl: getDraftFromTemplateUrl(),
-              overrideBody: {
-                template_id: templateId,
-                chat_id: session.sessionId,
-              },
-            }
-          : {};
-
         sendMessageWithStream(initialMessage ?? "", initialModel, {
           ...(typeof initialAskMode === "boolean" && {
             askMode: initialAskMode,
           }),
-          ...draftOverrides,
         }).catch((err) => {
           console.error("Failed to send initial message:", err);
           initialMessageTriggeredRef.current = false;

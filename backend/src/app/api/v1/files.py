@@ -11,7 +11,7 @@ from app.core.domain_errors import FileErrors
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user_from_cookie_or_bearer
 from app.db.engine import engine
-from app.models.files import CreateFileRequest, FileContentResponse, TreeEntry, UploadFilesResponse
+from app.models.files import FileContentResponse, TreeEntry
 from app.services.journey_service import validate_journey_access_for_user
 from app.services.files_service import FilesService
 from app.services.visualization_service import VisualizationService
@@ -121,21 +121,6 @@ def _require_journey_id_from_source_path(path_value: str, field_name: str) -> st
 			f"{field_name} must follow 'source-code/<journey_id>/...'"
 		)
 	return journey_id
-
-
-@router.post(
-	"",
-	status_code=status.HTTP_200_OK,
-	response_model=UploadFilesResponse,
-	summary="Create a file from presigned URL",
-)
-async def create_file(payload: CreateFileRequest):
-	"""Download from URL and upload extracted content to MinIO."""
-	files_service = FilesService()
-	return await files_service.create_file(
-		url=payload.url,
-		journey_id=payload.journey_id,
-	)
 
 
 @router.get(

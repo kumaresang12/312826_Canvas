@@ -112,6 +112,10 @@ export function useVersionRestore({
         setActiveVersionId(v.journey_version_id);
         setIsVersionViewMode(true);
         setActiveVersionLabel?.(v.label ?? `Version ${v.version_seq}`);
+        // The eye action is a view transition, not just a selection in the
+        // version list. Once the version-scoped history has loaded, return the
+        // right panel to the chat transcript so it matches the read-only canvas.
+        setShowVersionHistory(false);
       } catch (err) {
         console.warn("[useVersionRestore] loadViewVersion failed:", err);
         onRestoreError("Failed to load version", "Could not load version history. Please try again.");

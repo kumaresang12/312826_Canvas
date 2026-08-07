@@ -889,6 +889,7 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 					<button
 						ref={addButtonRef}
 						type="button"
+						title="Add"
 						onClick={(event) => {
 							event.stopPropagation();
 							setIsAddMenuOpen(prev => !prev);
@@ -909,12 +910,24 @@ const JourneyInfoCard: React.FC<JourneyInfoCardProps> = ({
 							<div className="w-28 h-14 justify-start pl-2">
 								<button
 									type="button"
+									disabled={isCompleted}
+									aria-disabled={isCompleted}
+									title={
+										isCompleted
+											? "Cannot add activity after this step is completed"
+											: undefined
+									}
 									onClick={(event) => {
 										event.stopPropagation();
+										if (isCompleted) return;
 										setIsAddMenuOpen(false);
 										onAddActivity?.();
 									}}
-									className="text-[var(--color-text-default)] text-xs font-normal font-['Graphik'] leading-7"
+									className={`text-xs font-normal font-['Graphik'] leading-7 ${
+										isCompleted
+											? "text-[var(--color-text-muted)] cursor-not-allowed opacity-60"
+											: "text-[var(--color-text-default)]"
+									}`}
 								>
 									{tJourney('menu?.addActivity')}
 								</button>

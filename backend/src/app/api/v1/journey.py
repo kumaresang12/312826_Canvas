@@ -22,7 +22,6 @@ from app.models.journey import (
     StaticPromptSeedResponse,
     JourneyUpdateDraftRequest,
     JourneyUpdateDraftRequiredRequest,
-    JourneyTemplateDraftRequest,
     JourneyStepExecutionRequest,
     JourneyReconnectStreamRequest,
     IHJourneyStatusResponse,
@@ -1712,80 +1711,6 @@ async def api_get_static_prompts(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve static prompt templates",
         ) from e
-
-@template_router.post("/draft")
-async def api_draft_for_journey_template(
-    request: JourneyTemplateDraftRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-) -> StreamingResponse:
-    """Create a new journey draft from existing template."""
-    try:
-        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
-
-        template = get_journey_template_details(template_id=str(request.template_id))
-        if not template:
-            raise NotFoundError(
-                message=f"Journey template {request.template_id} not found",
-                resource="journey_template",
-            )
-
-        # Validate if chat session exists and belongs to the user before proceeding with journey creation
-        chat_session = get_chat_session_by_id(str(request.chat_id), tenant_id, user_id)
-        if not chat_session:
-            raise NotFoundError(
-                message=f"Chat session {request.chat_id} not found",
-                resource="chat_session",
-            )
-
-        # TODO: Call POST /v1/journeys API and create local journey draft.
-        # journey_id_from_ih = await call_create_journey_api_with_template(
-        #     template=template,
-        #     access_token=credentials.credentials,
-        # )   
-        # journey_id_from_ih = "j-c266ade2bec6" 
-        # logger.info("api_draft_for_journey_template: journey_id_from_ih=%s", journey_id_from_ih)
-
-        # if not journey_id_from_ih:
-        #     raise HTTPException(
-        #         status_code=status.HTTP_502_BAD_GATEWAY,
-        #         detail="Failed to create journey from IH",
-        #     )
-        
-        # If Journey creation in IH is successful, we have to create a payload as message and send it to stream_log_chat_completion
-        # message = f"<!-- workflow_id: `{journey_id_from_ih}` -->\n {template.get('execution_payload', {})}"
-        message = f"{template.get('execution_payload', {})}"
-        logger.info("Streaming journey template execution with message: %s", message)
-        
-        stream = stream_and_log_chat_completion(
-            message=message,
-            access_token=credentials.credentials,
-            chat_id=request.chat_id,
-            project_id=None,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            model=request.model if request.model is not None else None,
-        )
-        
-        return StreamingResponse(stream, media_type="text/event-stream")
-
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(e.message),
-        ) from e
-    except Exception as e:
-        logger.error("Unexpected error creating draft from template: %s", e, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create journey draft from template",
-        ) from e
-
 
 @template_router.post("/{template_id}/publish-for-review", response_model=dict)
 async def api_publish_template_for_review(
