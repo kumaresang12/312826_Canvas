@@ -308,15 +308,15 @@ describe('studio types helpers', () => {
     expect(toEmUploadPolicyIds([])).toEqual([]);
     expect(toEmUploadPolicyIds(['prompt-injection-shield'])).toEqual([]);
     expect(toEmUploadPolicyIds(['hipaa-compliance'])).toEqual([]);
-    expect(toEmUploadPolicyIds(['pii-detection-at-upload'])).toEqual(['pol_upload_pii']);
-    expect(toEmUploadPolicyIds(['file-size-limit'])).toEqual(['pol_upload_file_size']);
+    expect(toEmUploadPolicyIds(['pii-detection-at-upload'])).toEqual(['pol-0004-uploadpii']);
+    expect(toEmUploadPolicyIds(['file-size-limit'])).toEqual(['pol-0002-uploadfilesize']);
     expect(
       toEmUploadPolicyIds([
         'pii-detection-at-upload',
         'file-size-limit',
         'pii-detection-at-upload',
       ]),
-    ).toEqual(['pol_upload_pii', 'pol_upload_file_size']);
+    ).toEqual(['pol-0004-uploadpii', 'pol-0002-uploadfilesize']);
   });
 
   it('assessPromptHealth returns null for empty prompt and scores filled prompts', () => {

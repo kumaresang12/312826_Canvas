@@ -77,8 +77,8 @@ export type StudioGuardrailPolicy = {
  * Used when Knowledge upload sends selected policies to the backend.
  */
 export const EM_UPLOAD_POLICY_BY_STUDIO_ID: Readonly<Record<string, string>> = {
-  'pii-detection-at-upload': 'pol_upload_pii',
-  'file-size-limit': 'pol_upload_file_size',
+  'pii-detection-at-upload': 'pol-0004-uploadpii',
+  'file-size-limit': 'pol-0002-uploadfilesize',
 };
 
 /** Guardrails policy catalog (browse + filter). */
@@ -212,7 +212,7 @@ export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
     category: 'data-governance',
     summary: 'Flag SSN, passport, financial PII on ingest',
     rules: [],
-    emUploadPolicyId: 'pol_upload_pii',
+    emUploadPolicyId: 'pol-0004-uploadpii',
   },
   {
     id: 'file-size-limit',
@@ -221,7 +221,7 @@ export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
     category: 'quality',
     summary: 'Max 50 MB per file; 500 MB per batch upload',
     rules: [],
-    emUploadPolicyId: 'pol_upload_file_size',
+    emUploadPolicyId: 'pol-0002-uploadfilesize',
   },
 ];
 
