@@ -165,6 +165,23 @@
   background-color: transparent;
 }
 
+/*
+ * Ring art size must follow the viewport, NOT .home-page height.
+ * Shell height-fill grows .home-page after mount; max-height:100% then scales
+ * the SVG up so the ring looks fine on first paint and "doubled" once cards/input layout.
+ *
+ * TODO(remove): Drop `.home-page-bg-art` (and HomePage className) when `/home` is
+ * rebuilt from Framework cards or migrated into construct-ui — shell/page should
+ * own the hero background natively then.
+ */
+.home-page-bg-art {
+  width: auto;
+  height: auto;
+  max-width: min(100%, var(--home-bg-stage-width, 1600px));
+  max-height: min(70vh, var(--home-bg-stage-height, 1024px));
+  object-fit: contain;
+}
+
 .home-main {
   padding-top: var(--home-hero-padding-top);
 }

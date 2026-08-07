@@ -1,0 +1,65 @@
+/*
+ * `/home` shell height-fill bridge (html[data-riai-home-fill]).
+ *
+ * TODO(remove): Delete this file + useHomeShellFill (+ test) when `/home` is
+ * rebuilt from Framework page/cards or the screen is fully migrated into
+ * construct-ui with shell-native layout (no legacy HomePage h-full centering).
+ *
+ * Height fill only — carousel/chat center like legacy.
+ * Ring framing lives on .home-page-bg-art (viewport-capped, not parent-height).
+ */
+html[data-riai-home-fill] main {
+  position: relative !important;
+  height: 100% !important;
+  min-height: 0;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Override shell Fix 8 98% band on /home — white strip under content. */
+html[data-riai-home-fill] div:has(> aside.canvas-sidebar):has(> main) > main {
+  height: 100% !important;
+  align-self: stretch !important;
+}
+
+html[data-riai-home-fill] main > div:last-child {
+  height: 100% !important;
+  min-height: 0;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-riai-home-fill] main > div:last-child > * {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-riai-home-fill] .canvas-page {
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+html[data-riai-home-fill] .canvas-page > * {
+  flex: 1 1 0%;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+html[data-riai-home-fill] .home-page {
+  flex: 1 1 0%;
+  height: 100% !important;
+  min-height: 0;
+  width: 100%;
+}

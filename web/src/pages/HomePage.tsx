@@ -240,10 +240,15 @@ const HomePage: React.FC = () => {
         className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-0"
         aria-hidden="true"
       >
+        {/*
+          TODO(remove): home-page-bg-art + shell height-fill bridge
+          (useHomeShellFill / app-layout-home.css) when /home is rebuilt from
+          Framework cards or migrated into construct-ui.
+        */}
         <img
           src={mode === "dark" ? img("home-bg-dark.svg") : img("home-bg.svg")}
           alt=""
-          className="max-w-full max-h-full w-auto h-auto object-contain"
+          className="home-page-bg-art"
         />
       </div>
       <div className="home-main relative z-10 mx-auto max-w-5xl w-full px-0 pb-0 flex-1 flex flex-col justify-center min-h-0">
