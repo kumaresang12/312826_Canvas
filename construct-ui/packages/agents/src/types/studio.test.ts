@@ -277,24 +277,30 @@ describe('studio types helpers', () => {
   });
 
   it('filterGuardrailPolicies filters by category and search', () => {
-    expect(filterGuardrailPolicies(GUARDRAIL_POLICIES, '', 'security')).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: 'domain-isolation', category: 'security' }),
-        expect.objectContaining({ id: 'prompt-injection-shield', category: 'security' }),
-      ]),
-    );
+    const security = filterGuardrailPolicies(GUARDRAIL_POLICIES, '', 'security');
+    expect(security).toHaveLength(6);
+    expect(security.every((p) => p.category === 'security')).toBe(true);
     expect(
-      filterGuardrailPolicies(GUARDRAIL_POLICIES, 'HIPAA', 'all').map((p) => p.id),
-    ).toEqual(['hipaa-compliance']);
+      filterGuardrailPolicies(GUARDRAIL_POLICIES, 'Prompt Safety', 'all').map((p) => p.id),
+    ).toEqual(['prompt-safety']);
+    expect(filterGuardrailPolicies(GUARDRAIL_POLICIES, '', 'privacy')).toEqual([]);
   });
 
   it('toEmUploadPolicyIds maps each Guardrail 1:1 to its EM upload policy id', () => {
     expect(toEmUploadPolicyIds([])).toEqual([]);
-    expect(toEmUploadPolicyIds(['prompt-injection-shield'])).toEqual([]);
-    expect(toEmUploadPolicyIds(['hipaa-compliance'])).toEqual(['pol_upload_pii']);
-    expect(toEmUploadPolicyIds(['domain-isolation'])).toEqual(['pol_upload_file_size']);
+    expect(toEmUploadPolicyIds(['prompt-classifier'])).toEqual([]);
+    expect(toEmUploadPolicyIds(['document-policies-classifier-injection'])).toEqual([
+      'pol_upload_pii',
+    ]);
+    expect(toEmUploadPolicyIds(['document-supporting-policies'])).toEqual([
+      'pol_upload_file_size',
+    ]);
     expect(
-      toEmUploadPolicyIds(['hipaa-compliance', 'domain-isolation', 'hipaa-compliance']),
+      toEmUploadPolicyIds([
+        'document-policies-classifier-injection',
+        'document-supporting-policies',
+        'document-policies-classifier-injection',
+      ]),
     ).toEqual(['pol_upload_pii', 'pol_upload_file_size']);
   });
 

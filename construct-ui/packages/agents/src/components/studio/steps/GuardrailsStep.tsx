@@ -26,7 +26,7 @@ export type GuardrailsStepProps = {
  */
 export const GuardrailsStep: React.FC<GuardrailsStepProps> = ({ state, onStateChange }) => {
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState<StudioGuardrailCategory>('all');
+  const [category, setCategory] = useState<StudioGuardrailCategory>('security');
   const [detailsPolicy, setDetailsPolicy] = useState<StudioGuardrailPolicy | null>(null);
 
   const selectedIds = state.selectedGuardrailPolicyIds;

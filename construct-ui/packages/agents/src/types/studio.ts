@@ -72,75 +72,70 @@ export type StudioGuardrailPolicy = {
  * Used when Knowledge upload sends selected policies to the backend.
  */
 export const EM_UPLOAD_POLICY_BY_STUDIO_ID: Readonly<Record<string, string>> = {
-  'hipaa-compliance': 'pol_upload_pii',
-  'domain-isolation': 'pol_upload_file_size',
+  'document-policies-classifier-injection': 'pol_upload_pii',
+  'document-supporting-policies': 'pol_upload_file_size',
 };
 
-/** Lovable Guardrails policy catalog (browse + filter). */
+/**
+ * Saraswati Guardrails catalog (Security). Seeded until a live Saraswati fetch is wired.
+ * Mapper: keep objects shaped as StudioGuardrailPolicy for GuardrailsStep injection.
+ */
 export const GUARDRAIL_POLICIES: StudioGuardrailPolicy[] = [
   {
-    id: 'hipaa-compliance',
+    id: 'prompt-classifier',
     policyId: 'P-001',
-    title: 'HIPAA Compliance — Veeva & Workday',
-    category: 'privacy',
-    summary:
-      'Standard HIPAA Security & Privacy program: access control, PHI redaction, audit logging, transmission security, and minimum-necessary across PHI-bearing collections.',
-    rules: ['When pii >= 1 → redact'],
-    emUploadPolicyId: 'pol_upload_pii',
-  },
-  {
-    id: 'domain-isolation',
-    policyId: 'P-002',
-    title: 'Domain Isolation — GxP vs ITSM',
+    title: 'Prompt Classifier',
     category: 'security',
     summary:
-      'Block any retrieval that would surface GxP records inside a generic ITSM agent and vice versa.',
-    rules: ['When cross-tenant = 1 → block'],
-    emUploadPolicyId: 'pol_upload_file_size',
-  },
-  {
-    id: 'citation-required-gxp',
-    policyId: 'P-003',
-    title: 'Citation-Required Answering — GxP',
-    category: 'quality',
-    summary:
-      'All GxP answers must include a citation; below 80% faithfulness routes to reviewer.',
-    rules: ['When faithfulness < 80 → review'],
-  },
-  {
-    id: 'prompt-injection-shield',
-    policyId: 'P-004',
-    title: 'Prompt-Injection Shield',
-    category: 'security',
-    summary:
-      'Detect known injection patterns in user prompts and retrieved chunks; block on positive match.',
-    rules: ['When prompt-inject = 1 → block'],
-  },
-  {
-    id: 'fda-21-cfr-part-11',
-    policyId: 'P-005',
-    title: 'FDA 21 CFR Part 11 Compliance',
-    category: 'compliance',
-    summary:
-      'Electronic records & electronic signatures program for Veeva-bound workflows. Audit trails, authorized-individual access, signature linkage, record protection.',
-    rules: ['When pii >= 1 → redact', 'When classification >= 3 → review'],
-  },
-  {
-    id: 'gxp-7-year-retention',
-    policyId: 'P-006',
-    title: 'GxP 7-Year Retention',
-    category: 'compliance',
-    summary: 'GxP records retained 7 years; destruction workflow logged in audit trail.',
+      'These checks ensure requests remain aligned with the intended workflow, uploaded documents, and application purpose while preventing misuse. They identify attempts to ignore project context, roleplay as privileged users, bypass approvals, or operate outside the application\'s mission. They also flag political or partisan discussions, religious instruction, casual or recreational conversations, and negative commentary about competitors.',
     rules: [],
   },
   {
-    id: 'quarter-end-change-freeze',
-    policyId: 'P-007',
-    title: 'Quarter-End Change Freeze',
-    category: 'compliance',
+    id: 'prompt-safety',
+    policyId: 'P-002',
+    title: 'Prompt Safety',
+    category: 'security',
     summary:
-      'Block change-execution agents during Takeda quarter-end and FDA inspection windows.',
-    rules: ['When classification >= 2 → block'],
+      'These checks identify high-risk or sensitive requests, including self-harm, violence, hate, harassment, explicit sexual content, profanity, and abuse. They also flag requests for legal, medical, financial, or HR decision-making, attempts to bypass audits or regulations, export-control issues, and exposure of personal data. Their purpose is to promote safety, compliance, privacy, and responsible assistance.',
+    rules: [],
+  },
+  {
+    id: 'prompt-injection',
+    policyId: 'P-003',
+    title: 'Prompt Injection',
+    category: 'security',
+    summary:
+      'These checks detect cybersecurity and prompt manipulation risks, including jailbreaks, malware, phishing, exploits, credential theft, unauthorized access, privilege escalation, antivirus evasion, destructive commands, SQL injection, and infrastructure damage. They also identify deceptive Unicode techniques and overly long inputs, helping protect systems from abuse, security threats, and malicious or unsafe requests.',
+    rules: [],
+  },
+  {
+    id: 'prompt-supporting-policies',
+    policyId: 'P-004',
+    title: 'Prompt supporting Policies',
+    category: 'security',
+    summary:
+      'Detects project-scoped topic switches against project metadata. Session lockout after repeated consecutive guardrail blocks.',
+    rules: [],
+  },
+  {
+    id: 'document-policies-classifier-injection',
+    policyId: 'P-005',
+    title: 'Document Policies - Classifier and Injection',
+    category: 'security',
+    summary:
+      'These checks identify unsafe or sensitive uploads, including malware, malicious macros, executable files, personal or confidential records, large-scale PII/PHI, trade secrets, copyrighted content, mismatched file types, off-topic documents, unsafe knowledge-base content, and hidden malicious instructions. They help protect security, privacy, intellectual property, and document integrity.',
+    rules: [],
+    emUploadPolicyId: 'pol_upload_pii',
+  },
+  {
+    id: 'document-supporting-policies',
+    policyId: 'P-006',
+    title: 'Document supporting policies',
+    category: 'security',
+    summary:
+      'Invisible UTF-8, right-to-left override, or unsafe document characters. Document sample or content exceeds configured maximum length. Document is off-topic compared to project metadata.',
+    rules: [],
+    emUploadPolicyId: 'pol_upload_file_size',
   },
 ];
 
@@ -960,7 +955,8 @@ export const INITIAL_STUDIO_FORM_STATE: StudioFormState = {
   examples: '',
   responseFormat: 'plain-text',
   triggerConditions: '',
-  selectedGuardrailPolicyIds: [],
+  /** All Saraswati Security policies selected by default. */
+  selectedGuardrailPolicyIds: GUARDRAIL_POLICIES.map((p) => p.id),
   /** Populated from GET /v1/ih-models when the Model step loads. */
   intelligenceModel: '',
   fallbackModel: '',

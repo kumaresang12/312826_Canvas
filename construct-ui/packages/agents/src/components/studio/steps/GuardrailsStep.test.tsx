@@ -74,12 +74,28 @@ import {
 } from '../../../types/studio';
 
 describe('GuardrailsStep', () => {
+  it('defaults category filter to Security with all Saraswati policies checked', () => {
+    const onStateChange = vi.fn();
+    render(
+      <GuardrailsStep state={INITIAL_STUDIO_FORM_STATE} onStateChange={onStateChange} />,
+    );
+
+    expect(screen.getByText('Prompt Classifier')).toBeInTheDocument();
+    expect(screen.getByText('Prompt Safety')).toBeInTheDocument();
+    expect(screen.getByText('Document supporting policies')).toBeInTheDocument();
+    expect(screen.queryByText(/HIPAA Compliance/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /select Prompt Classifier/i })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /select Document supporting policies/i })).toBeChecked();
+    expect(screen.getByText(/6 of 6 selected/i)).toBeInTheDocument();
+    expect(screen.getByTestId('studio-guardrail-select-all')).toBeChecked();
+  });
+
   it('shows empty-state copy when search matches no policies', async () => {
     const user = userEvent.setup();
     const onStateChange = vi.fn();
     const state: StudioFormState = {
       ...INITIAL_STUDIO_FORM_STATE,
-      selectedGuardrailPolicyIds: ['hipaa-compliance'],
+      selectedGuardrailPolicyIds: ['prompt-classifier'],
     };
 
     render(<GuardrailsStep state={state} onStateChange={onStateChange} />);
@@ -95,7 +111,10 @@ describe('GuardrailsStep', () => {
     const user = userEvent.setup();
     let state: StudioFormState = {
       ...INITIAL_STUDIO_FORM_STATE,
-      selectedGuardrailPolicyIds: ['hipaa-compliance', 'domain-isolation'],
+      selectedGuardrailPolicyIds: [
+        'document-policies-classifier-injection',
+        'document-supporting-policies',
+      ],
     };
     const onStateChange = vi.fn((updater) => {
       state =
@@ -123,12 +142,11 @@ describe('GuardrailsStep', () => {
       <GuardrailsStep state={INITIAL_STUDIO_FORM_STATE} onStateChange={onStateChange} />,
     );
 
-    await user.click(screen.getByTestId('studio-guardrail-details-hipaa-compliance'));
+    await user.click(screen.getByTestId('studio-guardrail-details-prompt-classifier'));
 
     const modal = screen.getByTestId('studio-guardrail-details-modal');
     expect(modal).toBeInTheDocument();
-    expect(within(modal).getByText('HIPAA Compliance — Veeva & Workday')).toBeInTheDocument();
-    expect(within(modal).getByText('Policy ID · P-001 · Privacy')).toBeInTheDocument();
-    expect(within(modal).getByText('When pii >= 1 → redact')).toBeInTheDocument();
+    expect(within(modal).getByText('Prompt Classifier')).toBeInTheDocument();
+    expect(within(modal).getByText('Policy ID · P-001 · Security')).toBeInTheDocument();
   });
 });
