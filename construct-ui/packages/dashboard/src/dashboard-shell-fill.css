@@ -1,0 +1,35 @@
+/*
+ * Dashboard tabular scroll fill (shell 0.8).
+ *
+ * DOM (simplified):
+ *   [data-canvas-content-frame] → … → Outlet → .canvas-page → [data-dashboard-shell-host]
+ *
+ * IMPORTANT: scope with :has([data-dashboard-shell-host]). This CSS stays in the
+ * document after visiting Dashboards; without :has it would also restyle playground
+ * `.canvas-page` (e.g. plugin error) and create a stray scrollbar.
+ */
+[data-canvas-content-frame]:has([data-dashboard-shell-host]) .canvas-page {
+  box-sizing: border-box;
+  flex: 1 1 0%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+[data-canvas-content-frame]:has([data-dashboard-shell-host]) .canvas-page > * {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+}
+
+[data-canvas-content-frame] [data-dashboard-shell-host] {
+  flex: 1 1 0% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  min-width: 0;
+  overflow: auto !important;
+}

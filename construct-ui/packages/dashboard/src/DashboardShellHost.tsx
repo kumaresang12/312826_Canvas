@@ -1,4 +1,5 @@
 import React from 'react';
+import './dashboard-shell-fill.css';
 
 /**
  * Height/overflow bridge for dashboard plugin routes inside shell tabular chrome.
@@ -8,9 +9,10 @@ import React from 'react';
  * through LegacyProviders only — without this host, `h-full` / `overflow-auto`
  * on those pages never resolve and scrollbars disappear.
  *
- * Scoped to dashboard pages only; does not touch playground or page-chrome routes.
+ * CSS (`dashboard-shell-fill.css`) loads with this host only — not via AppLayout.
  */
 const hostStyle: React.CSSProperties = {
+  flex: '1 1 0%',
   height: '100%',
   width: '100%',
   minHeight: 0,
