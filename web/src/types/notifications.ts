@@ -21,6 +21,7 @@ export type NotificationType =
   | 'delivery_blocker'
   | 'mention_or_collaboration'
   | 'collaboration_invited'
+  | 'session_shared'
   | 'tool_completed'
   | 'template_approval_requested'
   | 'template_submitted'

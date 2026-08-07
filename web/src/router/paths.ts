@@ -3,7 +3,6 @@ export const ROUTE_PATHS = {
   CANVAS: '/canvas',
   STRATEGY: '/strategy',
   EXAMPLE: '/example',
-  EARLY_PREVIEW: '/early-preview',
   PLAYGROUND: '/playground',
   TYPOGRAPHY_DEMO: '/typography-demo',
   ICON_SHOWCASE: '/icon-showcase',
