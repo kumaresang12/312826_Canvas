@@ -87,6 +87,16 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
     notification.type === 'collaboration_invited' &&
     Boolean(collabInviteStepId && collabInviteCollabId) &&
     !respondedInviteIds.has(notification.id);
+  const actionUrl = String(notification.raw?.action_url ?? '').trim();
+  const hasTemplateAction = Boolean(notification.templateContext?.templateId);
+  const hasSpecificAction = hasTaskAction || hasExportAction || hasTemplateAction || hasCollabInviteAction;
+  const hasActionUrl = Boolean(actionUrl.startsWith('/')) && !hasSpecificAction;
+
+  const handleNavigateActionUrl = () => {
+    if (notification.status === 'unread') markAsRead(notification.id);
+    closePanel();
+    navigate(actionUrl);
+  };
   const visibleKeyDetails = keyDetails.filter((detail) => !isTechnicalIdDetailLabel(detail.label));
   const hasKeyDetails = visibleKeyDetails.length > 0;
 
@@ -288,6 +298,15 @@ export function NotificationDetail({ notification }: NotificationDetailProps) {
                 {isSubmittingInviteResponse ? 'Processing…' : 'Decline'}
               </button>
             </div>
+          )}
+          {hasActionUrl && (
+            <button
+              type="button"
+              onClick={handleNavigateActionUrl}
+              className="notification-view-task-btn shrink-0 px-2 py-1 text-notification-caption font-medium hover:underline"
+            >
+              View <span aria-hidden>→</span>
+            </button>
           )}
         </div>
       </div>
