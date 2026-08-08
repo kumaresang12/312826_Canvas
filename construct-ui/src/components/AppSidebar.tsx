@@ -27,8 +27,13 @@ import {
 } from '../sidebar/ensureDefaultSidebarCollapsed';
 import { useRefreshSidebarOnExpand } from '../sidebar/useRefreshSidebarOnExpand';
 import { getRoleByEmail } from '@/utils/userRoles';
-import { clearCachedWorkspaces } from '../api/workspacesService';
+import { useAccountMenuItems } from './useAccountMenuItems';
 
+/**
+ * construct-ui sidebar — Framework `<Sidebar>` with product nav + account menu
+ * (`menuItems` Persona / Workspace / Language submenus + actions).
+ * Account flyouts require `@riai/canvas-ui` with AccountMenu submenu support.
+ */
 export const AppSidebar: React.FC = () => {
   // Seed before <Sidebar> mounts so its useState reads collapsed by default.
   // Cannot use useEffect (too late for Sidebar's useState initializer); guard so
@@ -39,11 +44,12 @@ export const AppSidebar: React.FC = () => {
     seededCollapsedRef.current = true;
   }
 
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { allChats, projects, refresh } = useSidebarData();
   const { createChat } = useSidebarActions();
+  const menuItems = useAccountMenuItems();
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -65,11 +71,6 @@ export const AppSidebar: React.FC = () => {
   // Collapse the main rail to its icon rail while a route's sub-sidebar is active
   // (e.g. UMP's UmpSubSidebar) — matches the shell's default Sidebar behavior.
   const forceCollapsed = !!useSubSidebar();
-
-  const handleSignOut = useCallback(() => {
-    clearCachedWorkspaces();
-    void logout();
-  }, [logout]);
 
   const handleChatClick = useCallback(
     (id: string, title: string | null) => {
@@ -171,17 +172,14 @@ export const AppSidebar: React.FC = () => {
           {/* Marketplace MFE: plugin is in VITE_CANVAS_PLUGINS with appearInSidebar:false
               so FederatedRemoteNavItems does not also render it. */}
           <SidebarNavItem to="/marketplace" label="Marketplace" icon="marketplace" />
-          {/* <SidebarNavItem to="/home/agents" label="Agents" icon="agents" />
-          <SidebarNavItem to="/home/favorites" label="Favorites" icon="favorites" /> */}
-          {/* Federated remotes separated visually. Each remote controls its own entry
-              via its plugin config's appearInSidebar flag. */}
+          {/* Federated remotes — icons from ConfigMap sidebarIcon → @riai/canvas-ui ICONS
+              (brain / cpuChip after Framework publish). */}
           <div className="mx-3 my-2 border-t border-(--color-border-secondary)" />
           <FederatedRemoteNavItems />
         </>
       }
       user={{ name: user?.name, email: user?.email, subtitle: getRoleByEmail(user?.email) }}
-      onSignOut={handleSignOut}
-      onAccountMenuClick={() => navigate('/profile')}
+      menuItems={menuItems}
       storageKey={RIAI_SIDEBAR_COLLAPSED_KEY}
       forceCollapsed={forceCollapsed}
       searchSections={searchSections}
