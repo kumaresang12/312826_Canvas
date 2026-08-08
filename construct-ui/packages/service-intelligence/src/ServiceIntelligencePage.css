@@ -156,6 +156,38 @@
   color: var(--color-bg-default, #ffffff) !important;
 }
 
+.si-incident-detail {
+  background: color-mix(in srgb, var(--color-bg-default, #ffffff) 76%, var(--color-bg-muted, #f3f5f8));
+}
+
+.si-incident-detail .border-border {
+  border-color: var(--color-border-default-alt, var(--color-border-default, #e9eaeb)) !important;
+}
+
+.si-incident-detail-sidebar,
+.si-incident-detail-header,
+.si-incident-detail-footer {
+  border-color: var(--color-border-default-alt, var(--color-border-default, #e9eaeb)) !important;
+  background: color-mix(in srgb, var(--color-bg-default, #ffffff) 86%, transparent);
+}
+
+.si-incident-detail-sidebar {
+  border-right: 1px solid var(--color-border-default-alt, var(--color-border-default, #e9eaeb));
+}
+
+.si-incident-detail-header {
+  border-bottom: 1px solid var(--color-border-default-alt, var(--color-border-default, #e9eaeb));
+}
+
+.si-incident-detail-footer {
+  border-top: 1px solid var(--color-border-default-alt, var(--color-border-default, #e9eaeb));
+}
+
+.si-incident-detail-nav-button.is-active {
+  border-color: var(--color-border-default-alt, var(--color-border-default, #e9eaeb)) !important;
+  background: var(--color-bg-default, #ffffff) !important;
+}
+
 @media (max-width: 900px) {
   .service-intelligence-header {
     flex-direction: column;

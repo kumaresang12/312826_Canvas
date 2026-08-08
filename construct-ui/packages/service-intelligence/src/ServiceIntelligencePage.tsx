@@ -1,7 +1,9 @@
 import React from 'react';
 import './ServiceIntelligencePage.css';
+import type { Ticket } from '../mock/data';
 import ManagerOverview from './overview/ManagerOverview';
 import IncidentsTable from './incidents/IncidentsTable';
+import IncidentDetail from './incidents/IncidentDetail';
 
 const ALL_TABS = [
   'Overview',
@@ -78,6 +80,7 @@ export function ServiceIntelligencePage(): React.JSX.Element {
   const [persona, setPersona] = React.useState<Persona>('Service engineer');
   const [tab, setTab] = React.useState<Tab>('Overview');
   const [askAiOpen, setAskAiOpen] = React.useState(false);
+  const [selectedTicket, setSelectedTicket] = React.useState<Ticket | null>(null);
 
   const visibleTabs = tabsForPersona(persona);
 
@@ -86,6 +89,7 @@ export function ServiceIntelligencePage(): React.JSX.Element {
     const allowedTabs = tabsForPersona(nextPersona);
     setPersona(nextPersona);
     setAskAiOpen(false);
+    setSelectedTicket(null);
     if (!allowedTabs.includes(tab)) {
       setTab('Overview');
     }
@@ -93,28 +97,44 @@ export function ServiceIntelligencePage(): React.JSX.Element {
 
   const handleTabClick = (nextTab: Tab) => {
     setAskAiOpen(false);
+    setSelectedTicket(null);
     setTab(nextTab);
   };
 
   const activePersona = askAiOpen ? persona : personaForTab(tab);
 
-  const handleOverviewOpen = () => {
+  const handleOverviewOpen = (ticket?: Ticket) => {
     setAskAiOpen(false);
     setTab('Incidents');
+    setSelectedTicket(ticket ?? null);
   };
 
   const handleJumpSystemHealth = () => {
     setAskAiOpen(false);
+    setSelectedTicket(null);
     setTab('System Health');
   };
 
   const handleJumpProactive = () => {
     setAskAiOpen(false);
+    setSelectedTicket(null);
     setTab('Proactive AI Alerts');
   };
 
   const handlePriorityClick = () => {
     setAskAiOpen(false);
+    setSelectedTicket(null);
+    setTab('Incidents');
+  };
+
+  const handleTicketOpen = (ticket: Ticket) => {
+    setAskAiOpen(false);
+    setTab('Incidents');
+    setSelectedTicket(ticket);
+  };
+
+  const handleTicketBack = () => {
+    setSelectedTicket(null);
     setTab('Incidents');
   };
 
@@ -181,14 +201,18 @@ export function ServiceIntelligencePage(): React.JSX.Element {
           </>
         ) : tab === 'Overview' ? (
           <ManagerOverview
-            onOpen={handleOverviewOpen}
-            onJumpIncidents={handleOverviewOpen}
+            onOpen={handleTicketOpen}
+            onJumpIncidents={() => handleOverviewOpen()}
             onJumpSystemHealth={handleJumpSystemHealth}
             onJumpProactive={handleJumpProactive}
             onPriorityClick={handlePriorityClick}
           />
         ) : tab === 'Incidents' ? (
-          <IncidentsTable persona={persona} title="Incidents" />
+          selectedTicket ? (
+            <IncidentDetail ticket={selectedTicket} onBack={handleTicketBack} persona={persona} />
+          ) : (
+            <IncidentsTable persona={persona} title="Incidents" onOpen={handleTicketOpen} />
+          )
         ) : (
           <>
             <div className="service-tab-content-header">

@@ -39,4 +39,18 @@ describe('ServiceIntelligencePage', () => {
     expect(screen.getByRole('tab', { name: 'Incidents' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
   });
+
+  it('opens incident details when an incident row is clicked and can return to the list', () => {
+    render(<ServiceIntelligencePage />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Incidents' }));
+    fireEvent.click(screen.getByText('INC0010052'));
+
+    expect(screen.getByRole('button', { name: 'Back to incidents' })).toBeInTheDocument();
+    expect(screen.getByText('Goods receipt posting failure')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to incidents' }));
+
+    expect(screen.getByRole('heading', { name: 'Incidents' })).toBeInTheDocument();
+  });
 });
