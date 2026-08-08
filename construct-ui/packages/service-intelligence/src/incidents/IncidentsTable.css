@@ -1,0 +1,346 @@
+.si-incidents-surface .border-border {
+  border-color: var(--color-border-default-alt, var(--color-border-default, #e9eaeb)) !important;
+}
+
+.si-incidents-surface .si-active-line {
+  background: var(--color-brand-teal, #1a9d8f);
+}
+
+.si-incidents-surface .si-teal-text {
+  color: var(--color-brand-teal, #1a9d8f);
+}
+
+.si-incidents-surface .si-teal-soft-bg {
+  background: color-mix(in srgb, var(--color-brand-teal, #1a9d8f) 15%, white);
+}
+
+.si-incidents-surface .si-token-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-default, #d8dde4);
+  padding: 0 10px;
+  background: var(--color-bg-default, #ffffff);
+  color: var(--color-text-primary, #141719);
+}
+
+.si-incidents-surface .si-token-button-primary {
+  border-color: var(--color-brand-teal, #1a9d8f);
+  background: var(--color-brand-teal, #1a9d8f);
+  color: var(--color-bg-default, #ffffff);
+}
+
+.si-incidents-surface .si-token-button-primary:hover {
+  filter: brightness(0.95);
+}
+
+.si-incidents-surface .si-token-button-muted {
+  color: var(--color-text-secondary, #59606a);
+}
+
+.si-incidents-surface .si-search-wrap {
+  position: relative;
+}
+
+.si-incidents-surface .si-search-control {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--color-border-default, #d8dde4);
+  border-radius: 8px;
+  background: var(--color-bg-default, #ffffff);
+  transition: border-color 120ms ease;
+}
+
+.si-incidents-surface .si-search-control:focus-within {
+  border-color: var(--color-brand-teal, #1a9d8f);
+}
+
+.si-incidents-surface .si-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-secondary, #59606a);
+}
+
+.si-incidents-surface .si-search-input {
+  border: 0;
+  background: transparent;
+  min-width: 208px;
+}
+
+.si-incidents-surface .si-search-input:focus {
+  outline: 0;
+}
+
+.si-incidents-surface .si-input {
+  border: 1px solid var(--color-border-default, #d8dde4);
+  background: var(--color-bg-default, #ffffff);
+  color: var(--color-text-primary, #141719);
+  border-radius: 8px;
+  padding: 0 10px;
+}
+
+.si-incidents-surface .si-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--color-border-default, #d8dde4);
+  border-radius: 8px;
+  padding: 0 8px;
+  height: 36px;
+  color: var(--color-text-secondary, #59606a);
+  background: var(--color-bg-default, #ffffff);
+}
+
+.si-incidents-surface .si-filter-chip select {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary, #141719);
+  font-size: 12px;
+}
+
+.si-incidents-surface .si-filter-count {
+  font-size: 10px;
+  color: var(--color-text-secondary, #59606a);
+}
+
+.si-incidents-surface .si-msf-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.si-incidents-surface .si-msf-wrap.is-open {
+  z-index: 70;
+}
+
+.si-incidents-surface .si-msf-label {
+  font-size: 12px;
+  color: var(--color-text-secondary, #59606a);
+  line-height: 1;
+}
+
+.si-incidents-surface .si-msf-trigger {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-default, #d8dde4);
+  background: var(--color-bg-default, #ffffff);
+  color: var(--color-text-primary, #141719);
+  padding: 0 10px;
+  font-size: 12px;
+  text-align: left;
+  transition: border-color 120ms ease;
+}
+
+.si-incidents-surface .si-msf-trigger:hover {
+  border-color: var(--color-border-strong, #b8bfc9);
+}
+
+.si-incidents-surface .si-msf-trigger:focus-visible {
+  outline: 0;
+  border-color: var(--color-brand-teal, #1a9d8f);
+}
+
+.si-incidents-surface .si-msf-trigger-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.si-incidents-surface .si-msf-inline-label {
+  color: var(--color-text-secondary, #59606a);
+}
+
+.si-incidents-surface .si-msf-popover {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  z-index: 80;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-default, #d8dde4);
+  background: var(--color-bg-default, #ffffff);
+  box-shadow: 0 12px 32px rgba(10, 14, 20, 0.12);
+  padding: 4px;
+}
+
+.si-incidents-surface .si-filters-row {
+  position: relative;
+  z-index: 60;
+  overflow: visible;
+}
+
+.si-incidents-surface .si-msf-separator {
+  height: 1px;
+  background: var(--color-border-default, #d8dde4);
+  margin: 4px 2px;
+}
+
+.si-incidents-surface .si-msf-list {
+  max-height: 256px;
+  overflow-y: auto;
+}
+
+.si-incidents-surface .si-msf-item {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-primary, #141719);
+  font-size: 12px;
+  text-align: left;
+}
+
+.si-incidents-surface .si-msf-item:hover {
+  background: color-mix(in srgb, var(--color-bg-muted, #f3f5f8) 65%, white);
+}
+
+.si-incidents-surface .si-msf-check {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--color-border-strong, #8f99a8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-default, #ffffff);
+  flex-shrink: 0;
+}
+
+.si-incidents-surface .si-msf-check-fill {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.si-incidents-surface .si-msf-check.is-on {
+  border-color: var(--color-brand-teal, #1a9d8f);
+}
+
+.si-incidents-surface .si-msf-check.is-on .si-msf-check-fill {
+  background: var(--color-brand-teal, #1a9d8f);
+}
+
+.si-incidents-surface .si-msf-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.si-incidents-surface .si-msf-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.si-incidents-surface .si-scope-toggle {
+  background: transparent;
+}
+
+.si-incidents-surface .si-scope-toggle.is-active {
+  background: var(--color-text-primary, #141719) !important;
+  color: var(--color-bg-default, #ffffff) !important;
+}
+
+.si-incidents-surface .si-bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--color-border-default, #d8dde4);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--color-bg-default, #ffffff);
+  color: var(--color-text-primary, #141719);
+  font-size: 12px;
+}
+
+.si-incidents-surface .si-bulk-bar button {
+  border: 1px solid var(--color-border-default, #d8dde4);
+  border-radius: 8px;
+  padding: 3px 8px;
+  background: var(--color-bg-default, #ffffff);
+}
+
+.si-incidents-surface .si-icon-btn {
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  padding: 2px;
+  color: var(--color-text-secondary, #59606a);
+}
+
+.si-incidents-surface .si-icon-btn:hover {
+  background: var(--color-bg-muted, #f3f5f8);
+}
+
+.si-incidents-surface .si-chevron-right {
+  transform: rotate(180deg);
+}
+
+.si-incidents-surface .si-reassign-wrap {
+  position: relative;
+}
+
+.si-incidents-surface .si-inline-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-default, #d8dde4);
+  background: var(--color-bg-default, #ffffff);
+  font-size: 11px;
+}
+
+.si-incidents-surface .si-reassign-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 320px;
+  border: 1px solid var(--color-border-default, #d8dde4);
+  border-radius: 10px;
+  background: var(--color-bg-default, #ffffff);
+  box-shadow: 0 12px 32px rgba(10, 14, 20, 0.12);
+  padding: 10px;
+  z-index: 10;
+}
+
+.si-incidents-surface .si-textarea {
+  min-height: 64px;
+  width: 100%;
+  padding: 8px 10px;
+}
+
+.si-incidents-surface .si-reassign-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.si-incidents-surface .si-new-incident {
+  padding: 14px;
+}
+
+.si-incidents-surface .si-card {
+  border: 1px solid var(--color-border-default, #d8dde4);
+  border-radius: 12px;
+  background: var(--color-bg-default, #ffffff);
+}

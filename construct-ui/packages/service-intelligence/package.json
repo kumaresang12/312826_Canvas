@@ -1,0 +1,7 @@
+{
+  "name": "@riai/service-intelligence",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "RIAI Service Intelligence plugin exposed at /home/service-intelligence."
+}
