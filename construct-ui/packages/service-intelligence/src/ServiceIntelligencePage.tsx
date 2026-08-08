@@ -160,68 +160,71 @@ export function ServiceIntelligencePage(): React.JSX.Element {
         </label>
       </header> */}
 
-      <div className="service-tab-bar" role="tablist" aria-label="Service Intelligence tabs">
-        <div className="service-tab-track">
-          {visibleTabs.map((tabName) => {
-            const isActive = !askAiOpen && tab === tabName;
-            return (
-              <button
-                key={tabName}
-                role="tab"
-                aria-selected={isActive}
-                data-active={isActive}
-                onClick={() => handleTabClick(tabName)}
-                className={`service-tab-button${isActive ? ' is-active' : ''}`}
-              >
-                {tabName}
-              </button>
-            );
-          })}
-          {/* <button
-            role="tab"
-            aria-selected={askAiOpen}
-            data-active={askAiOpen}
-            onClick={() => setAskAiOpen(true)}
-            className={`service-tab-button service-tab-button--ask-ai${askAiOpen ? ' is-active' : ''}`}
-          >
-            <span aria-hidden>✦</span>
-            Ask AI
-          </button> */}
+      <div className="service-tabs-shell">
+        <div className="service-tab-bar" role="tablist" aria-label="Service Intelligence tabs">
+          <div className="service-tab-track">
+            {visibleTabs.map((tabName) => {
+              const isActive = !askAiOpen && tab === tabName;
+              return (
+                <button
+                  key={tabName}
+                  role="tab"
+                  aria-selected={isActive}
+                  data-active={isActive}
+                  onClick={() => handleTabClick(tabName)}
+                  className={`service-tab-button${isActive ? ' is-active' : ''}`}
+                >
+                  {tabName}
+                </button>
+              );
+            })}
+            {/* <button
+              role="tab"
+              aria-selected={askAiOpen}
+              data-active={askAiOpen}
+              onClick={() => setAskAiOpen(true)}
+              className={`service-tab-button service-tab-button--ask-ai${askAiOpen ? ' is-active' : ''}`}
+            >
+              <span aria-hidden>✦</span>
+              Ask AI
+            </button> */}
+          </div>
         </div>
-      </div>
-
-      <div className="service-tab-content" aria-live="polite">
-        {askAiOpen ? (
-          <>
-            <div className="service-tab-content-header">
-              <span className="service-tab-kicker">{activePersona}</span>
-              <h2>Ask AI</h2>
-            </div>
-            <p>Ask AI mode is active. Keep your existing workflow components here.</p>
-          </>
-        ) : tab === 'Overview' ? (
-          <ManagerOverview
-            onOpen={handleTicketOpen}
-            onJumpIncidents={() => handleOverviewOpen()}
-            onJumpSystemHealth={handleJumpSystemHealth}
-            onJumpProactive={handleJumpProactive}
-            onPriorityClick={handlePriorityClick}
-          />
-        ) : tab === 'Incidents' ? (
-          selectedTicket ? (
-            <IncidentDetail ticket={selectedTicket} onBack={handleTicketBack} persona={persona} />
+        <div className="service-tab-content" aria-live="polite">
+          {askAiOpen ? (
+            <>
+              <div className="service-tab-content-header">
+                <span className="service-tab-kicker">{activePersona}</span>
+                <h2>Ask AI</h2>
+              </div>
+              <p>Ask AI mode is active. Keep your existing workflow components here.</p>
+            </>
           ) : (
-            <IncidentsTable persona={persona} title="Incidents" onOpen={handleTicketOpen} />
-          )
-        ) : (
-          <>
-            <div className="service-tab-content-header">
-              <span className="service-tab-kicker">{activePersona}</span>
-              <h2>{tab}</h2>
-            </div>
-            <p>{tab} content area is now rendered inside the Service Intelligence plugin route.</p>
-          </>
-        )}
+            tab === 'Overview' ? (
+              <ManagerOverview
+                onOpen={handleTicketOpen}
+                onJumpIncidents={() => handleOverviewOpen()}
+                onJumpSystemHealth={handleJumpSystemHealth}
+                onJumpProactive={handleJumpProactive}
+                onPriorityClick={handlePriorityClick}
+              />
+            ) : tab === 'Incidents' ? (
+              selectedTicket ? (
+                <IncidentDetail ticket={selectedTicket} onBack={handleTicketBack} persona={persona} />
+              ) : (
+                <IncidentsTable persona={persona} title="Incidents" onOpen={handleTicketOpen} />
+              )
+            ) : (
+              <>
+                <div className="service-tab-content-header">
+                  <span className="service-tab-kicker">{activePersona}</span>
+                  <h2>{tab}</h2>
+                </div>
+                <p>{tab} content area is now rendered inside the Service Intelligence plugin route.</p>
+              </>
+            )
+          )}
+        </div>
       </div>
     </section>
   );
